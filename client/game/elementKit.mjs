@@ -223,6 +223,29 @@ const SKINS = {
     float rag=smoothstep(0.,.05,.985-.075*fbm(q*9.+seed)-r)*smoothstep(0.,.08,spread*1.12-r);
     vec3 c=mix(vec3(.07,.03,.02),cDeep,smoothstep(0.,.3,hot)); c=mix(c,cBody,smoothstep(.25,.68,hot)); c=mix(c,cLight,smoothstep(.72,1.,hot)*.85);
     float a=rag*min(1.,left*2.4); gl_FragColor=vec4(c*a,a);`,
+  // scorch: what a blast leaves on the ground: black at the heart, ragged, embers going out in it
+  scorch: `
+    float n=fbm(q*4.+seed), fine=vn(q*17.+seed*3.); float rag=1.-smoothstep(.42,.95,r+(n-.5)*.75);
+    float hot=smoothstep(.5,.85,fine*.6+n*.5)*smoothstep(.35,1.,left)*(.55+.45*sin(time*9.+n*30.))*(1.-smoothstep(.2,.8,r));
+    float a=rag*(.35+.45*n)*min(1.,left*1.7); vec3 c=mix(cDeep,cLight,hot);
+    gl_FragColor=vec4(vec3(.055,.04,.03)*a+c*hot*rag*.9,a);`,
+  // fuse: the ground over a buried core, cracking open from the middle out as it is about to go. Its rim is where the
+  // blast will reach, burning in broken lengths from the first
+  fuse: `
+    float n=fbm(q*5.+seed), open_=smoothstep(.0,.16,spread*1.05-r+(n-.5)*.12);
+    float v1=crack(q*3.6+.45*vec2(vn(q*5.+seed),vn(q*5.+seed+9.))+seed,.075+.07*spread), v2=crack(q*8.+seed*2.,.09)*.55;
+    float vein=clamp(v1+v2,0.,1.)*open_*(1.-smoothstep(.9,1.,r)), beat=.65+.35*sin(time*(9.+26.*spread)-r*7.);
+    float lick=vn(vec2(atan(q.y,q.x)*7.,time*1.7+seed)), rim=smoothstep(.945,.975,r+(fbm(q*16.+seed)-.5)*.035)*(1.-smoothstep(.985,1.,r))*(.35+.65*smoothstep(.3,.7,lick));
+    float hot=clamp(vein*(.45+.75*spread)*beat+rim*(.75+.25*spread),0.,1.);
+    float under=(1.-r)*(1.-r)*spread*.5; vec3 c=mix(cDeep,cBody,smoothstep(.05,.5,hot)); c=mix(c,cLight,smoothstep(.62,1.,hot));
+    float dark=open_*(1.-smoothstep(.86,.98,r))*.34; gl_FragColor=vec4((c*(hot+under*.6)+cBody*under*.35)*left,clamp(max(dark,hot*.7),0.,1.)*left);`,
+  // cooling: where a core went off: broken black ground, its cracks white hot and going out from the edge inward
+  cooling: `
+    float n=fbm(q*4.6+seed), rag=1.-smoothstep(.62,.97,r+(n-.5)*.5), cool=clamp(left*1.35-r*.55+(n-.5)*.3,0.,1.);
+    float v1=crack(q*3.4+.5*vec2(vn(q*5.+seed),vn(q*5.+seed+9.))+seed,.1+.16*cool), v2=crack(q*7.6+seed*2.,.1+.1*cool)*.7;
+    float vein=clamp(v1+v2,0.,1.)*cool, pool=smoothstep(.45*cool+.02,.0,r)*cool*(.6+.6*n);
+    float hot=clamp(vein*1.1+pool,0.,1.)*rag; vec3 c=mix(cDeep,cBody,smoothstep(.08,.5,hot)); c=mix(c,cLight,smoothstep(.6,1.,hot));
+    float a=rag*(.62+.3*n)*min(1.,left*2.2); gl_FragColor=vec4(vec3(.05,.032,.024)*a+c*hot*min(1.,left*3.),a);`,
   // rime: feathers of ice running out from the blow to the edge, glinting as the eye moves over it
   frost: `
     float grow=smoothstep(0.,.12,spread*1.12-r-(fbm(q*7.+seed)-.5)*.22);
@@ -269,7 +292,7 @@ function disc(rings = 8, turns = 64) {
 }
 /** warp: (x, z) of the round footprint to where it really lies, metres (the rules' own rim). */
 export class GroundSkin {
-  constructor(look, { radius, warp = null, lift = 0.06, seed = 0 }) {
+  constructor(look, { radius, warp = null, lift = 0.06, seed = 0, skin = look }) {
     const l = ELEMENT_LOOKS[look], { at, index } = disc(), position = [], place = [];
     for (let i = 0; i < at.length; i += 2) {
       const x = at[i] * radius, z = at[i + 1] * radius, to = warp ? warp(x, z) : { x, z };
@@ -284,8 +307,8 @@ export class GroundSkin {
         // a crooked line where the noise crosses its middle, one width however steep the noise is there
         float crack(vec2 p,float w){ float n=vn(p), gx=vn(p+vec2(.06,0.))-n, gy=vn(p+vec2(0.,.06))-n; return 1.-smoothstep(0.,w,abs(n-.5)/max(length(vec2(gx,gy))/.06,.55)); }
         float running_(float r){ return spread<1.?smoothstep(.14,0.,abs(r-spread))*.6:0.; }
-        void main(){ float r=length(q); if(r>1.) discard; ${SKINS[look]} }` }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = look === 'fire' ? -1.5 : 2; // (molten lies under the broken plates)
+        void main(){ float r=length(q); if(r>1.) discard; ${SKINS[skin]} }` }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = skin === 'fire' ? -1.5 : 2; // (molten lies under the broken plates)
   }
   update({ time, left, spread }) { const u = this.mesh.material.uniforms; u.time.value = time; u.left.value = left; u.spread.value = spread; }
   dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
@@ -362,6 +385,39 @@ export class IceGarden {
   dispose() { this.mesh.removeFromParent(); this.mesh.dispose(); }
 }
 
+let burstIce = null;
+/** Ice breaking out of the point a cold bolt struck: spikes driven out every way at once, which then let go and scatter. */
+export class IceBurst {
+  constructor({ radius = 1.4, count = 14, seed = Math.random() * 90, floor = null } = {}) {
+    if (!burstIce) { burstIce = shyOfEye(crystalMaterial(), 0.7, 2.1); burstIce.emissive.setHex(0x3f9fdc); burstIce.emissiveIntensity = 0.75; }
+    this.mesh = new THREE.InstancedMesh(crystalGeometry(), burstIce, count);
+    this.mesh.frustumCulled = false; this.mesh.castShadow = false; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.age = 0; this.radius = radius; this.floor = floor; this.life = 0.62;
+    const rnd = (n) => { const s = Math.sin(n * 91.7 + seed * 47.3) * 43758.5453; return s - Math.floor(s); };
+    this.own = Array.from({ length: count }, (_, i) => {
+      const y = 1 - 1.55 * (i + 0.5) / count, a = i * 2.39996 + seed, flat = Math.sqrt(Math.max(0, 1 - y * y));
+      return { way: new THREE.Vector3(Math.cos(a) * flat + 0.5 * (rnd(i + 21) - 0.5), y + 0.12 + 0.5 * (rnd(i + 22) - 0.5), Math.sin(a) * flat + 0.5 * (rnd(i + 23) - 0.5)).normalize(), long: 0.34 + 1.05 * rnd(i) ** 1.6, wide: 0.13 + 0.09 * rnd(i + 3), turn: rnd(i + 7) * TAU, fling: 1.6 + 2.2 * rnd(i + 5), wait: 0.025 * rnd(i + 9) };
+    });
+    this.update(0);
+  }
+  /** False once it has gone. */
+  update(dt) {
+    const t = this.age += dt, R = this.radius;
+    this.own.forEach((o, i) => {
+      const grown = 1 - (1 - clamp01((t - o.wait) / 0.075)) ** 3, loose = Math.max(0, t - 0.17 - o.wait), left = 1 - clamp01(loose / 0.4);
+      const long = R * 0.62 * o.long * grown * (0.35 + 0.65 * left) * Math.min(1, left * 3), off = R * 0.05 + loose * o.fling * R * 0.55;
+      turner.position.copy(o.way).multiplyScalar(off); turner.position.y -= 3.6 * loose * loose;
+      if (this.floor !== null) turner.position.y = Math.max(this.floor, turner.position.y);
+      turner.quaternion.setFromUnitVectors(UP, o.way); turner.rotateY(o.turn); if (loose) turner.rotateX(loose * (4 + 5 * o.wide * 4) * (i % 2 ? 1 : -1));
+      const wide = Math.max(1e-4, R * 0.62 * o.long * o.wide * grown * Math.min(1, left * 2)); turner.scale.set(wide, Math.max(1e-4, long), wide);
+      turner.updateMatrix(); this.mesh.setMatrixAt(i, turner.matrix);
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+    return t < this.life;
+  }
+  dispose() { this.mesh.removeFromParent(); this.mesh.dispose(); }
+}
+
 // --- lightning ------------------------------------------------------------------------------------------------------
 /** Threads of lightning as one mesh, each turned to the eye in the shader. threads: [{ points, width }]. */
 export function boltStrips(threads) {
@@ -429,7 +485,7 @@ export function warmElementKit() {
   group.name = 'element kit (kept warm, never seen)';
   const whirl = new Whirl(), blast = new Blast(); whirl.update({ time: 0, level: 1, foot: 1, top: 1, height: 1 });
   group.add(whirl.group, blast.mesh);
-  for (const look of Object.keys(SKINS)) group.add(new GroundSkin(look, { radius: 0.01 }).mesh);
+  for (const skin of Object.keys(SKINS)) group.add(new GroundSkin(ELEMENT_LOOKS[skin] ? skin : 'fire', { radius: 0.01, skin }).mesh);
   const bolt = new THREE.Mesh(boltStrips([{ points: [new THREE.Vector3(), new THREE.Vector3(0, 0.01, 0)], width: 0.001 }]), boltMaterial());
   bolt.frustumCulled = false; group.add(bolt);
   group.scale.setScalar(1e-5); group.position.y = -1e4;

@@ -20,6 +20,8 @@ import { HealShimmers } from '../worlds/healShimmer.mjs';
 import { BodyFire, FireBurst, warmFireKit, wingsMesh } from '../worlds/fireKit.mjs';
 import { CONJURED } from '../../shared/src/spells.mjs';
 import { warmVortexTrail } from './vortexBlade.mjs';
+import { Blast, GroundSkin, IceBurst, warmElementKit } from './elementKit.mjs';
+import { SpellFires, boltFire } from './spellFires.mjs';
 
 const MAX_TRANSIENTS = 260;
 const DAMAGE_NUMBER_BASE_SCALE = 1.22;
@@ -33,7 +35,7 @@ const SPELL_LOOKS = Object.freeze({
   gale: { core: 0xf4f7f2, emissive: 0xdfe8dc, shell: 0xe8efe6, heart: 0xffffff, light: 0xe2ebe0, bits: [0xf2f5ef, 0xd8e2d4], flash: 0xe8f0e6, burst: 0xf5f8f3, ring: 0xdbe5d8, cloud: 0xe9eee6 },
 });
 // (what a Ballet throws in ice is drawn as Frostfire, at its own size)
-const drawnAs = (spell) => CONJURED[spell]?.chill ? 'frostfire' : spell;
+const drawnAs = (spell) => CONJURED[spell]?.cold ? 'frostfire' : spell;
 const lookFor = (spell) => SPELL_LOOKS[drawnAs(spell)] ?? SPELL_LOOKS.fireball;
 
 // A crescent ribbon in the XY plane, centred on the origin: width swells to its middle and tapers to both points;
@@ -66,7 +68,6 @@ function crescentGeometry({ radius, width, arc, segments }) {
   return geometry;
 }
 
-
 // Shared authored mesh; instances are cloned into each projectile. A faceted stone keeps it visible if the asset fails.
 let coreflagrationAssetPromise = null;
 function createCoreflagrationOrb() {
@@ -75,16 +76,11 @@ function createCoreflagrationOrb() {
   const fallbackMaterial = new THREE.MeshStandardMaterial({ color: 0x342822, emissive: 0x803014, emissiveIntensity: 0.6, flatShading: true });
   const fallback = new THREE.Mesh(fallbackGeometry, fallbackMaterial);
   group.add(fallback);
-  // The short fuse cannot wait for an asynchronous model load: always show a safe warning perimeter.
-  const boundaryGeometry = new THREE.RingGeometry(2.94, 3.0, 48);
-  const boundaryMaterial = new THREE.MeshBasicMaterial({
-    color: 0xe68738, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false,
-  });
-  const boundary = new THREE.Mesh(boundaryGeometry, boundaryMaterial);
-  boundary.rotation.x = -Math.PI / 2;
-  boundary.position.y = 0.02;
-  boundary.visible = false;
-  group.add(boundary);
+  // The ground about it cracks open to exactly as far as it will reach, from the moment it lies there (nothing of it
+  // waits for the model to load). It lies on the ground under the core, not at the core's own height.
+  const warning = new GroundSkin('fire', { radius: SPELLS.coreflagration.radius, skin: 'fuse', lift: 0.03, seed: Math.random() * 9 });
+  warning.mesh.visible = false;
+  group.add(warning.mesh);
   let model = null;
   let ring = null;
   let wake = null;
@@ -92,6 +88,7 @@ function createCoreflagrationOrb() {
   let clips = [];
   let activePhase = null;
   let action = null;
+  group.userData.setGround = (drop) => { warning.mesh.position.y = -drop; };
   group.userData.corePhase = 'airborne';
   group.userData.coreProgress = 0;
   group.userData.setCorePhase = (phase, progress) => {
@@ -110,11 +107,11 @@ function createCoreflagrationOrb() {
     }
     if (ring) {
       // The authored warning contains opaque flame spikes. Keep the ball's animation,
-      // but use the restrained perimeter below so the short fuse stays readable.
+      // but use the cracking ground instead, so the short fuse stays readable.
       ring.visible = false;
     }
     if (wake) wake.visible = phase !== 'armed';
-    boundary.visible = phase === 'armed';
+    warning.mesh.visible = phase === 'armed';
   };
   group.userData.update = (t) => {
     const armed = group.userData.corePhase === 'armed';
@@ -130,7 +127,7 @@ function createCoreflagrationOrb() {
       // Visibly charge the core as detonation nears: incandescent heat and energetic vibration
       fallbackMaterial.emissiveIntensity = 0.6 + 1.8 * progress;
       fallbackMaterial.emissive.setHex(progress > 0.65 ? 0xffb040 : 0xd84814);
-      boundaryMaterial.opacity = 0.35 + 0.45 * progress;
+      warning.update({ time: t, left: 1, spread: 0.2 + 0.8 * progress });
       if (model) {
         const pulse = 1 + (progress > 0.35 ? Math.sin(t * (24 + progress * 24)) * (0.04 + 0.05 * progress) : 0);
         model.scale.setScalar(pulse);
@@ -138,7 +135,6 @@ function createCoreflagrationOrb() {
     }
     // The authored ring is a warning of the actual radius, never an expanding decorative hitbox.
     if (ring) ring.visible = false;
-    // Keep the perimeter mathematically fixed at 3m. Do not enlarge the entire GLB.
     if (!armed && model) model.scale.setScalar(1);
   };
   group.userData.dispose = () => {
@@ -146,8 +142,7 @@ function createCoreflagrationOrb() {
     if (model) mixer?.uncacheRoot(model);
     fallbackGeometry.dispose();
     fallbackMaterial.dispose();
-    boundaryGeometry.dispose();
-    boundaryMaterial.dispose();
+    warning.dispose();
   };
   coreflagrationAssetPromise ??= new Promise((resolve) => new GLTFLoader().load(
     appUrl('/client/assets/props/coreflagration/coreflagration-core.glb'), (gltf) => resolve(gltf),
@@ -197,6 +192,8 @@ export class Effects {
     this.chilledBodies = new Map();
     this.transients = [];
     this.heals = new HealShimmers(scene);
+    this.fires = new SpellFires(scene); // the flames, wisps and sparks of thrown spells
+    this.marks = []; // what blasts leave on the ground, going (#groundMark)
     this.bursts = []; // blasts of the fire kit under way (fireBurst)
     this.burning = new Map(); // the fire on each burning body (afflict)
     this.basicMaterials = new Map();
@@ -267,7 +264,6 @@ export class Effects {
     this.blastGeometry = new THREE.IcosahedronGeometry(0.5, 2);
     this.groundRingGeometry = new THREE.RingGeometry(0.8, 1, 40);
     this.blastFrontGeometry = new THREE.SphereGeometry(1, 24, 12);
-    this.scorchGeometry = new THREE.CircleGeometry(1, 24);
     this.shardGeometry = new THREE.BoxGeometry(0.04, 0.04, 0.2);
     this.moteGeometry = new THREE.BoxGeometry(0.03, 0.03, 0.03);
     this.flameGeometry = new THREE.OctahedronGeometry(0.1, 0);
@@ -391,6 +387,7 @@ export class Effects {
   setDensity(density = 1) {
     this.density = Math.max(0.25, Math.min(1, density));
     this.maxTransients = Math.round(MAX_TRANSIENTS * this.density);
+    this.fires.density = this.density;
   }
 
   #basicMaterial(color) {
@@ -1182,6 +1179,10 @@ export class Effects {
     group.add(this.warmBlast);
     this.warmFires ??= warmFireKit();
     group.add(this.warmFires);
+    this.warmElements ??= warmElementKit();
+    group.add(this.warmElements);
+    this.warmIce ??= new IceBurst({ radius: 0.01, count: 1 });
+    group.add(this.warmIce.mesh);
     this.warmVortex ??= warmVortexTrail();
     group.add(this.warmVortex);
     group.add(new THREE.Sprite(this.windPuffMaterial));
@@ -1529,32 +1530,6 @@ export class Effects {
     }
   }
 
-  #ember(point, projectileVelocity = null, size = 1) {
-    const material = this.emberMaterials[Math.random() < 0.55 ? 0 : 1];
-    const mesh = new THREE.Mesh(this.emberGeometry, material);
-    mesh.scale.setScalar(size);
-    mesh.position.set(
-      point.x + (Math.random() - 0.5) * 0.07,
-      point.y + (Math.random() - 0.5) * 0.07,
-      point.z + (Math.random() - 0.5) * 0.07,
-    );
-    mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
-
-    const velocity = new THREE.Vector3((Math.random() - 0.5) * 0.65, Math.random() * 0.45, (Math.random() - 0.5) * 0.65);
-    if (projectileVelocity) {
-      const backwards = new THREE.Vector3(-projectileVelocity.x, -projectileVelocity.y, -projectileVelocity.z);
-      if (backwards.lengthSq() > 1e-6) velocity.add(backwards.normalize().multiplyScalar(0.55 + Math.random() * 0.35));
-    }
-
-    this.#addTransient(mesh, {
-      velocity,
-      life: 0.18 + Math.random() * 0.15,
-      shrink: true,
-      gravity: 1.8,
-      spin: new THREE.Vector3(3, 4, 5),
-    });
-  }
-
   /**
    * A spell breaking. Fire: a swelling fireball out toward its reach, a shock ring along the ground, smoke, embers and
    * a flash of light. Frost: a burst of ice shards, a frost ring and cold mist.
@@ -1571,16 +1546,8 @@ export class Effects {
     this.#addTransient(front, { life: 0.16, own: true,
       tick: age => { front.material.uniforms.uFade.value = Math.sin(Math.PI * Math.min(1, age / 0.16)) * 0.55; },
       expand: (0.7 / 0.08 - 1) / 0.16 });
-    const materials = this.#spellMaterials('fireball');
-    for (let i = 0, n = this.#many(7); i < n; i++) {
-      const angle = i * Math.PI * 2 / n;
-      const flame = new THREE.Mesh(this.flameGeometry, i % 2 ? materials.shell : materials.blast);
-      flame.position.copy(at);
-      flame.scale.set(2.2, 3.0, 2.2);
-      this.#addTransient(flame, { life: 0.18, fade: true, shrink: true,
-        velocity: new THREE.Vector3(Math.cos(angle) * 4, 1.4, Math.sin(angle) * 4),
-        spin: new THREE.Vector3(2, 4, 1) });
-    }
+    this.fires.spray(point, 16, { tints: [0xffd27a, 0xff5a18], speed: 5, life: 0.35, floor: point.y - 0.3 });
+    this.fires.gobs('core', point, 5, { speed: 3.4, size: 0.24, floor: point.y - 0.3 });
     this.#flashLight(point, 0xff9a38, 11, 0.12, radius * 1.5);
   }
 
@@ -1635,6 +1602,23 @@ export class Effects {
       tick:(age)=>{front.material.uniforms.uFade.value=Math.sin(Math.PI*Math.min(1,age/life));}});
   }
 
+  // what a blast leaves on the ground for a moment. left(u): how much of it there is, u from 0 to 1 over its life
+  #groundMark(skin, point, ground, radius, life) {
+    if (!Number.isFinite(ground) || point.y - ground < -0.2 || point.y - ground > radius) return;
+    const mark = new GroundSkin(skin === 'frost' ? 'frost' : 'fire', { radius: Math.max(0.2, radius), skin, lift: 0.035, seed: Math.random() * 9 });
+    mark.mesh.position.set(point.x, ground, point.z); mark.life = life; mark.age = 0;
+    mark.update({ time: 0, left: 1, spread: 0.3 });
+    this.scene.add(mark.mesh); this.marks.push(mark);
+    while (this.marks.length > 8) this.marks.shift().dispose();
+  }
+  // ice breaking out of a point (gone with the other blasts)
+  #iceBurst(point, radius, count, floor = null) {
+    const ice = new IceBurst({ radius, count: Math.max(4, Math.round(count * (0.5 + 0.5 * this.density))), floor: Number.isFinite(floor) ? floor - point.y : null });
+    ice.mesh.position.set(point.x, point.y, point.z);
+    this.scene.add(ice.mesh); this.bursts.push(ice);
+    while (this.bursts.length > 10) this.bursts.shift().dispose();
+  }
+
   /** A knight being mended (or not): the green shimmer round him (healShimmer.mjs). */
   healing(id,position,on,dt,options){this.heals.show(id,position,on,dt,options);}
 
@@ -1644,22 +1628,35 @@ export class Effects {
     const chest={x:point.x,y:point.y+1.1,z:point.z},kinds=new Set(loads);
     this.#flashLight(chest,ally?0x8dffb4:0xfff0c8,9,.2,5);
     this.#contactPuff(chest,ally?0xb9f7cd:0xe6efe2,{size:.5,rise:.6,life:.45});
-    // (an enemy's Fire bursts: physicBurst; an ally's warms him)
-    if(kinds.has('fire')&&ally)this.sparks(chest,0xffb35a,8);
+    // (an ally is helped: motes of what helped them rise round them. An enemy's Fire bursts: physicBurst)
+    const rising=(tints,n=14)=>{for(let i=0,k=this.#many(n);i<k;i++){const a=i*2.399963,r=.45+.25*((i*.618)%1);
+      this.fires.spark({x:point.x+Math.cos(a)*r,y:point.y+.1+.9*((i*.381)%1),z:point.z+Math.sin(a)*r},{x:-Math.sin(a)*.9,y:1.9+1.3*((i*.27)%1),z:Math.cos(a)*.9},{tint:tints[i%tints.length],life:.6+.4*((i*.53)%1),half:.022,gravity:0,drag:1.2,long:.07});}};
+    const thrown=(tints,n,speed)=>this.fires.spray(chest,n,{tints,speed,life:.6,half:.026,gravity:7});
+    if(ally)rising([0xe9ffe9,0x8dffb4],18);
+    if(kinds.has('fire')&&ally)rising([0xffd28a,0xff8a3d]);
+    if(kinds.has('frost')&&!ally){this.#iceBurst(chest,1.35,20);this.fireBurst('frostfire',chest,{radius:1.3,power:.4});this.#groundMark('frost',{...point,y:point.y+.1},point.y,1.8,1.8);}
     if(kinds.has('frost'))for(let i=0,n=this.#many(ally?7:14);i<n;i++){const a=i*2.399963;
       this.#frostMote({x:chest.x+Math.cos(a)*.35,y:chest.y+.5*Math.sin(i*1.7),z:chest.z+Math.sin(a)*.35},new THREE.Vector3(Math.cos(a)*1.6,.5,Math.sin(a)*1.6),.5);}
-    if(kinds.has('gale')){this.groundShock(point,{radius:ally?1.3:2.2});for(let i=0,n=this.#many(5);i<n;i++){const a=i*Math.PI*.4;
+    if(kinds.has('gale')){
+      const gust=new Blast('gale',{radius:ally?1.5:3,ground:true,life:ally?.5:.42,strength:ally?.8:1.6});gust.mesh.position.set(point.x,point.y+.05,point.z);gust.mesh.frustumCulled=false;this.scene.add(gust.mesh);this.bursts.push(gust);
+      this.groundShock(point,{radius:ally?1.3:2.2});for(let i=0,n=this.#many(5);i<n;i++){const a=i*Math.PI*.4;
       this.#contactPuff({x:point.x+Math.cos(a)*.5,y:point.y+.3+i*.25,z:point.z+Math.sin(a)*.5},0xe4f2e6,{size:.4,rise:1.6,life:.5,velocity:new THREE.Vector3(-Math.sin(a)*2.4,1.2,Math.cos(a)*2.4)});}}
-    if(kinds.has('steel'))this.steelGlint(chest,dir??{x:0,z:1},{strength:.8,ring:false,scale:.8});
-    if(kinds.has('spark')){this.sparks(chest,0xb9a4ff,12);this.sparks({...chest,y:chest.y+.4},0xf0eaff,6);}
+    if(kinds.has('steel')){this.steelGlint(chest,dir??{x:0,z:1},{strength:1,ring:!ally,scale:1});if(ally)rising([0xffffff,0xc3cbd6]);else thrown([0xffffff,0xaab4c2],16,4.5);}
+    if(kinds.has('spark')){if(ally)rising([0xf0eaff,0xb9a4ff]);else{thrown([0xffffff,0xcdbcff,0x9b7dff],26,6.5);this.#flashLight(chest,0xb9a4ff,16,.16,6);}}
   }
 
-  /** Infucision's Fire going off: a chemist's fire, white and green, and the glass of its vial. */
+  /** Infucision's Fire going off: a great burst of plain fire, with the green of the vial it came in at its heart and in its glass. */
   physicBurst(point,{radius=3,ground=null}={}){
     if(!point||![point.x,point.y,point.z].every(Number.isFinite))return;
-    this.fireBurst('physic',point,{radius:radius*.72,power:.6});
-    this.#pressureFront(point,radius);
-    this.#flashLight(point,0xb9ff8a,24,.24,radius*2.8);
+    const on=Number.isFinite(ground)&&point.y-ground<radius?ground:null;
+    this.fireBurst('fireball',point,{radius:radius*.95,power:1.3});
+    this.fireBurst('physic',point,{radius:radius*.34,power:.5});
+    // (and a second roll of it, close to the ground, out to the edge of what it hurts)
+    if(on!==null)this.fireBurst('fireball',{x:point.x,y:on+.1,z:point.z},{radius:radius*1.05,power:.7,low:true});
+    this.#pressureFront(point,radius,'fireball',.34);
+    this.fires.spray(point,40,{tints:[0xfff3c4,0xffb03a,0xff6a1e,0x9df0a0],speed:radius*2.7,up:1.2,floor:on,half:.03,life:.8});
+    this.#groundMark('scorch',point,ground,radius*.8,2);
+    this.#flashLight(point,0xff8a3a,46,.42,radius*3.4);
     for(let i=0,n=this.#many(14);i<n;i++){
       const a=i*2.399963,shard=new THREE.Mesh(this.shardGeometry,this.#basicMaterial(i%3?0xc9ffe0:0x7fe8a6));
       shard.position.set(point.x,point.y,point.z);shard.scale.setScalar(.5+.35*((i*.618)%1));
@@ -1669,18 +1666,25 @@ export class Effects {
     }
   }
 
+  /** A core going off in the ground: not a ball of flame but the ground opening, a column of molten fire straight up
+   *  out of it, gobs of rock thrown wide and trailing fire, and cracks left glowing as they cool. */
   coreEruption(point, radius = SPELLS.coreflagration.radius, ground = null) {
-    this.impact(point, {spell:'fireball',radius,ground});
-    const at=new THREE.Vector3(point.x,point.y,point.z);
-    // A ruptured stone vents upward: a brief central plume and heavy dark fragments,
-    // distinct from Fireball's rounded travelling flame. Every fragment is presentation only.
-    this.fireBurst('core',point,{radius:radius*.7,power:.8});
-    const stone=this.#basicMaterial(0x332820);
-    for(let i=0,n=this.#many(8);i<n;i++) {
-      const a=i*Math.PI/4,chip=new THREE.Mesh(this.impactFlashGeometry,stone);
-      chip.position.copy(at);chip.scale.set(.65,.9,.65);
-      this.#addTransient(chip,{life:.4+(i%3)*.06,shrink:true,gravity:15,
-        velocity:new THREE.Vector3(Math.cos(a)*3,3.5+(i%3),Math.sin(a)*3),spin:new THREE.Vector3(8,5,7)});
+    const on = Number.isFinite(ground) && point.y - ground < radius ? ground : null, foot = on ?? point.y;
+    const presentation = impactWorldPresentation(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(point.x, point.y, point.z)));
+    if (presentation.cameraFlash) this.#cameraFlash(SPELL_LOOKS.coreflagration.flash, 0.09, 0.75);
+    this.#flashLight(point, 0xff7a24, 44, 0.42, radius * 3.4);
+    this.#pressureFront(point, radius, 'coreflagration', 0.3);
+    this.fireBurst('core', { x: point.x, y: foot + 0.15, z: point.z }, { radius: radius * 0.86, power: 1.1, low: on !== null });
+    this.fires.plume('core', { x: point.x, y: foot + 0.1, z: point.z }, { height: radius * 1.05, wide: radius * 0.34 });
+    this.fires.gobs('core', { x: point.x, y: foot, z: point.z }, 9, { speed: 7.5, size: 0.34, floor: on });
+    this.fires.spray(point, 34, { tints: [0xffe0a0, 0xff8a28, 0xff4a14], speed: radius * 3.2, up: 1.35, floor: on, half: 0.028, life: 0.75 });
+    this.#groundMark('cooling', point, ground, radius, 1.7);
+    const stone = this.#basicMaterial(0x332820);
+    for (let i = 0, n = this.#many(9); i < n; i++) {
+      const a = i * 2.39996, chip = new THREE.Mesh(this.impactFlashGeometry, stone);
+      chip.position.set(point.x, foot + 0.2, point.z); chip.scale.setScalar(0.4 + 0.5 * ((i * 0.618) % 1));
+      this.#addTransient(chip, { life: 0.6 + (i % 3) * 0.12, shrink: true, gravity: 15, floorY: on === null ? null : on + 0.05,
+        velocity: new THREE.Vector3(Math.cos(a) * 3.6, 4.4 + (i % 3) * 1.1, Math.sin(a) * 3.6), spin: new THREE.Vector3(8, 5, 7) });
     }
   }
 
@@ -1713,20 +1717,16 @@ export class Effects {
     heart.scale.setScalar(radius * 0.14);
     this.#addTransient(heart, { life: 0.1, expand: 5, fade: true });
 
-    if (!profile.frost) {
-      for (let i = 0, n = this.#many(Math.round(4 * profile.size)); i < n; i += 1) {
-        const angle = i * 2.4 + Math.random();
-        const reach = radius * 0.1;
-        const lobe = new THREE.Mesh(this.flameGeometry, i % 2 ? materials.shell : materials.blast);
-        lobe.position.copy(at).add(new THREE.Vector3(Math.cos(angle) * reach, Math.random() * reach, Math.sin(angle) * reach));
-        const compact = radius * profile.denseReach / 0.26;
-        lobe.scale.set(compact * 0.8, compact * (1.3 + Math.random() * 0.4), compact * 0.8);
-        this.#addTransient(lobe, { life: profile.blastLife * (0.7 + Math.random() * 0.3), expand: 3, shrink: true, fade: true, velocity: new THREE.Vector3(Math.cos(angle), 1.1, Math.sin(angle)), spin: new THREE.Vector3(1.5, 3, 2) });
-      }
+    // the body of it: Fireball's flame rolling out to most of its reach, a Ballet's quick and pale, Frostfire's cold and
+    // blue with ice breaking out of its heart (embers and motes are too small and too many for a blast of their own)
+    if (presentation.showWorldBurst) {
+      const small = profile.size < 0.85, look = profile.frost ? 'frostfire' : spell === 'fireball' ? 'fireball' : 'vortex';
+      if (profile.size >= 0.5) this.fireBurst(look, point, { radius: radius * 0.8, power: small ? 0.1 : profile.frost ? 0.5 : 0.7 });
+      if (profile.frost) this.#iceBurst(point, Math.max(0.5, radius * 0.7), 7 + 15 * profile.size, ground);
     }
-
-    // (a Coreflagration's second, larger blast has its own: coreEruption; embers are too small and too many for one)
-    if (presentation.showWorldBurst && !profile.frost && !profile.isCore && profile.size >= 0.85) this.fireBurst(spell === 'fireball' ? 'fireball' : 'vortex', point, { radius: radius * 0.5, power: 0.25 });
+    this.fires.spray(point, 6 + 24 * profile.size, { tints: profile.frost ? [0xffffff, 0x9fe0ff, 0x6fc4ff] : spell === 'fireball' ? [0xffe0a0, 0xffa03a, 0xff5a1c] : [0xfff4c8, 0xffc45a],
+      speed: radius * (profile.frost ? 2.4 : 3), floor: Number.isFinite(ground) ? ground : null, half: profile.frost ? 0.016 : 0.022, life: profile.frost ? 0.55 : 0.5, gravity: profile.frost ? 5 : 9 });
+    if (profile.size >= 0.5) this.#groundMark(profile.frost ? 'frost' : 'scorch', point, ground, radius * (profile.frost ? 0.72 : 0.62), profile.frost ? 1.5 : 1.7);
 
     // Ground pressure clears quickly and never becomes a solid painted danger disc.
     const drop = Number.isFinite(ground) ? point.y - ground : Infinity;
@@ -1738,12 +1738,6 @@ export class Effects {
       wave.scale.setScalar(Math.max(0.05, groundReach * 0.12));
       this.#addTransient(wave, { life: 0.21, expand: growth(Math.max(0.05, groundReach * 0.12), Math.max(0.05, groundReach), 0.21), fade: true });
       wave.material.opacity = wave.userData.baseOpacity = 0.09 * profile.size;
-      const mark = new THREE.Mesh(this.scorchGeometry, materials.mark);
-      mark.position.set(point.x, ground + 0.018, point.z);
-      mark.rotation.x = -Math.PI / 2;
-      mark.scale.setScalar(radius * 0.25);
-      this.#addTransient(mark, { life: profile.frost ? 0.8 : 1.2, fade: true });
-      mark.material.opacity = mark.userData.baseOpacity = profile.frost ? 0.12 : 0.18;
     }
 
     for (let i = 0, n = this.#many(profile.smokeCount); i < n; i += 1) {
@@ -1752,32 +1746,6 @@ export class Effects {
       mist.scale.setScalar(radius * (profile.frost ? 0.25 : spell === 'coreflagration' ? 0.22 : 0.18));
       const smokeLife = spell === 'coreflagration' ? 0.35 : profile.frost ? 0.6 : 0.8;
       this.#addTransient(mist, { life: smokeLife, velocity: new THREE.Vector3((Math.random() - 0.5) * 0.4, profile.frost ? 0.1 : 0.7, (Math.random() - 0.5) * 0.4), expand: 1.4, fade: true, drag: 1.3 });
-    }
-    for (let i = 0, n = this.#many(profile.fragmentCount); i < n; i += 1) {
-      const isRock = spell === 'coreflagration' && i % 3 === 0;
-      const fragment = new THREE.Mesh(
-        profile.frost || isRock ? this.shardGeometry : this.emberGeometry,
-        profile.frost ? materials.bits[i % 2] : isRock ? materials.bits[1] : this.emberMaterials[i % 2],
-      );
-      fragment.position.copy(at);
-      fragment.scale.setScalar(profile.size * (profile.frost ? 1 : isRock ? 0.9 : 0.75));
-      const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.75 + 0.15, Math.random() - 0.5).normalize();
-      fragment.lookAt(at.clone().add(dir));
-      this.#addTransient(fragment, {
-        velocity: dir.multiplyScalar(((profile.frost ? 4 : 5.5) + Math.random() * 3.5) * (0.65 + 0.35 * profile.strength)),
-        life: profile.frost ? 0.5 : spell === 'coreflagration' ? 0.34 : 0.38,
-        gravity: isRock ? 9.8 : 8,
-        shrink: true,
-        drag: 1.2,
-        spin: new THREE.Vector3(4, 6, 5),
-      });
-    }
-    if (!profile.frost) {
-      for (let i = 0, n = this.#many(Math.round(5 * profile.size)); i < n; i += 1) {
-        const angle = Math.random() * Math.PI * 2;
-        const reach = Math.random() * radius * 0.35;
-        this.#flame({ x: point.x + Math.cos(angle) * reach, y: point.y + Math.random() * 0.25, z: point.z + Math.sin(angle) * reach }, profile.size);
-      }
     }
   }
 
@@ -1831,26 +1799,7 @@ export class Effects {
     const light = this.lights.hold(lookFor(spell).light, 5 * profile.size);
     group.scale.setScalar(profile.size);
     this.scene.add(group);
-    return { spell: drawnAs(spell), group, light, profile, phase: Math.random() * Math.PI * 2, lastPosition: null, trailCarry: 0 };
-  }
-
-  #elementalTrail(point, velocity, profile) {
-    if (profile.frost) {
-      this.#frostMote(point, new THREE.Vector3((Math.random() - 0.5) * 0.25, 0.08, (Math.random() - 0.5) * 0.25), profile.trailLife);
-      const mist = new THREE.Sprite(this.#elementalMist('frostfire'));
-      mist.position.set(point.x, point.y, point.z);
-      mist.scale.set(0.16, 0.25, 1);
-      this.#addTransient(mist, { life: profile.trailLife, expand: 2.5, fade: true });
-      return;
-    }
-    const flame = new THREE.Mesh(this.flameGeometry, this.#spellMaterials('fireball').shell);
-    const way = new THREE.Vector3(velocity?.x ?? 0, velocity?.y ?? 0, velocity?.z ?? 0);
-    if (way.lengthSq() > 1e-8) way.normalize();
-    flame.position.set(point.x + (Math.random() - 0.5) * 0.08 * profile.size, point.y + (Math.random() - 0.5) * 0.08 * profile.size, point.z);
-    flame.lookAt(flame.position.clone().add(way));
-    flame.scale.set(0.55 * profile.size, 0.55 * profile.size, (1.2 + Math.random() * 0.6) * profile.size);
-    this.#addTransient(flame, { life: profile.trailLife, shrink: true, fade: true, velocity: way.multiplyScalar(-0.6), spin: new THREE.Vector3(1.5, 2, 3) });
-    this.#ember(point, velocity, profile.size);
+    return { spell: drawnAs(spell), fire: boltFire(spell, profile), group, light, profile, phase: Math.random() * Math.PI * 2, lastPosition: null, trailCarry: 0 };
   }
 
   // a mote of frost shed along a bolt's path or off a chilled body: small, pale, drifting
@@ -1859,19 +1808,6 @@ export class Effects {
     const mesh = new THREE.Mesh(this.moteGeometry, materials.bits[Math.random() < 0.5 ? 0 : 1]);
     mesh.position.set(point.x + (Math.random() - 0.5) * 0.08, point.y + (Math.random() - 0.5) * 0.08, point.z + (Math.random() - 0.5) * 0.08);
     this.#addTransient(mesh, { velocity, life: life + Math.random() * 0.15, shrink: true, gravity: 0.6, spin: new THREE.Vector3(2, 3, 2) });
-  }
-
-  // a lick of flame where a blast has caught
-  #flame(point, size = 1) {
-    const mesh = new THREE.Mesh(this.flameGeometry, this.emberMaterials[Math.random() < 0.6 ? 0 : 1]);
-    mesh.scale.setScalar(size);
-    mesh.position.set(point.x, point.y, point.z);
-    this.#addTransient(mesh, {
-      velocity: new THREE.Vector3((Math.random() - 0.5) * 0.3, 1.2 + Math.random() * 0.9, (Math.random() - 0.5) * 0.3),
-      life: 0.3 + Math.random() * 0.25,
-      shrink: true,
-      spin: new THREE.Vector3(3, 5, 2),
-    });
   }
 
   /**
@@ -1958,7 +1894,8 @@ export class Effects {
         if (armed && effect.coreArmedAt !== p.armedAt) { effect.coreArmedAt = p.armedAt; effect.coreArmedPhaseStart = effect.phase; }
         const progress = armed && duration > 0 ? Math.max(0, Math.min(1, (effect.phase - (effect.coreArmedPhaseStart ?? effect.phase)) / duration)) : 0;
         effect.group.userData.setCorePhase?.(armed ? 'armed' : 'airborne', progress);
-        if (armed) { effect.lastPosition = null; effect.group.quaternion.identity(); }
+        effect.armed = armed;
+        if (armed) { effect.lastPosition = null; effect.group.quaternion.identity(); const under = this.groundBelow?.(next); effect.group.userData.setGround?.(Number.isFinite(under) ? next.y - under : 0); }
         else if (p.velocity) effect.group.lookAt(effect.group.position.clone().add(new THREE.Vector3(p.velocity.x, p.velocity.y, p.velocity.z)));
       }
       if (effect.lastPosition) {
@@ -1968,11 +1905,10 @@ export class Effects {
           maxSamples: effect.profile.maxTrailSamples,
         });
         effect.trailCarry = trail.carry;
-        for (const point of trail.points) {
-          this.#elementalTrail(point, p.velocity, effect.profile);
-        }
+        this.fires.shed(effect.fire, trail.points, p.velocity, effect.profile.size);
       }
 
+      effect.velocity = p.velocity;
       effect.group.position.set(next.x, next.y, next.z);
       // a bolt points along its flight
       if (effect.spell === 'frostfire' && p.velocity) effect.group.lookAt(next.x + p.velocity.x, next.y + p.velocity.y, next.z + p.velocity.z);
@@ -2014,6 +1950,13 @@ export class Effects {
         effect.light.light.position.copy(effect.group.position);
         effect.light.light.intensity = (effect.profile.frost ? 4.8 : 6.8 + Math.sin(effect.phase * 12) * 1.2) * effect.profile.size ** 2;
       }
+    }
+
+    this.fires.update(dt, this.camera, [...this.projectiles.values()].filter((e) => !e.armed).map((e) => ({ kind: e.fire, position: e.group.position, velocity: e.velocity, size: e.profile.size, phase: e.phase })));
+    for (let i = this.marks.length - 1; i >= 0; i -= 1) {
+      const mark = this.marks[i]; mark.age += dt; const u = mark.age / mark.life;
+      if (u >= 1) { this.marks.splice(i, 1)[0].dispose(); continue; }
+      mark.update({ time: mark.age, left: (1 - u) ** 1.2, spread: Math.min(1.2, 0.3 + mark.age * 6) });
     }
 
     for (let i = this.transients.length - 1; i >= 0; i -= 1) {

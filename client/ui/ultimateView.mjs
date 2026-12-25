@@ -71,6 +71,12 @@ function viewOf(local, serverNow, { practice = false } = {}) {
 // how a held button reads in the hint: the mouse's buttons as a player says them, any other key as its key chip does
 const HELD_WORDS = Object.freeze({ Mouse0: 'LEFT CLICK', Mouse2: 'RIGHT CLICK', Mouse1: 'MIDDLE CLICK' });
 
+/** What a knight caught in a tornado can do about it. */
+export function caughtHint({ touch = false, bindings = {} } = {}) {
+  const word = (action, fallback) => { const code = touch ? null : bindings[action]?.[0]; return code ? HELD_WORDS[code] ?? keyLabel(code).toUpperCase() : fallback; };
+  return `HOLD ${word('jump', 'JUMP')} - GET OUT SOONER   ·   HOLD ${word('guard', 'GUARD')} - HURT LESS   ·   BOTH SPEND STAMINA`;
+}
+
 /**
  * The line under a Vortex's name as it is lit: how it is steered. Hold the attack for the fire, the guard for the
  * blade: said by the buttons the player has (their own bindings; on a touch screen, the buttons' names).
@@ -80,6 +86,6 @@ export function vortexHint({ touch = false, bindings = {}, element = 'fire' } = 
     const code = touch ? null : bindings[action]?.[0];
     return code ? HELD_WORDS[code] ?? keyLabel(code).toUpperCase() : fallback;
   };
-  if (element === 'gale') return `${word('attack', 'ATTACK')} - TORNADO   ·   ${word('guard', 'GUARD')} - DRAW IN   ·   + ${word('jump', 'JUMP')} - RISE`;
+  if (element === 'gale') return `${word('attack', 'ATTACK')} - TORNADO   ·   ${word('guard', 'GUARD')} - WIND UP, LET GO TO BURST   ·   + ${word('jump', 'JUMP')} - RISE`;
   return `${word('attack', 'ATTACK')} - ${element === 'frost' ? 'ICE' : 'FIRE'}   ·   ${word('guard', 'GUARD')} - BLADE`;
 }

@@ -540,7 +540,7 @@ export class MedescisionRenderer {
     this.#harpoonAndTether(state, nowSec, thrust, flash);
     this.#newThrusts(state);
     this.lances.update(dt);
-    this.trail.update(dt, this.flyer.visible ? this.flyer.position : null, state.harpoon.loads);
+    this.trail.update(dt, this.flyer.visible ? this.flyer.position : null, this.flyer.visible ? state.harpoon.loads : state.prepared?.properties, state.harpoon.state === 'ready' ? this.locator('fx_tether_origin', this.breech ??= new THREE.Vector3()) : null);
     this.#updateArrestorFx(state, nowSec, dt);
   }
 

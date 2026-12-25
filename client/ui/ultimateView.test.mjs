@@ -64,7 +64,7 @@ test('the line under a Vortex\'s name says how it is steered, by the buttons the
   assert.equal(vortexHint({ bindings: { attack: ['KeyJ'], guard: ['KeyK'] } }), 'J - FIRE   ·   K - BLADE', 'rebound: their own keys');
   assert.equal(vortexHint({ touch: true, bindings: { attack: ['Mouse0'], guard: ['Mouse2'] } }), 'ATTACK - FIRE   ·   GUARD - BLADE', 'on a touch screen: the buttons\' names');
   assert.equal(vortexHint({ bindings: {}, element: 'frost' }), 'ATTACK - ICE   ·   GUARD - BLADE');
-  assert.match(vortexHint({ bindings: {}, element: 'gale' }), /^ATTACK - TORNADO .* GUARD - DRAW IN .* \+ JUMP - RISE$/);
+  assert.match(vortexHint({ bindings: {}, element: 'gale' }), /^ATTACK - TORNADO .* GUARD - WIND UP, LET GO TO BURST .* \+ JUMP - RISE$/);
   assert.equal(vortexHint({ bindings: {} }), 'ATTACK - FIRE   ·   GUARD - BLADE');
 });
 

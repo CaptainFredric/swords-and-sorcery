@@ -60,7 +60,8 @@ export class InfusedTrail {
     this.points = new THREE.Points(g, this.material); this.points.frustumCulled = false; this.points.visible = false; this.points.renderOrder = 7; parent.add(this.points);
     this.motes = []; this.last = null; this.n = 0;
   }
-  update(dt, at, loads) {
+  /** at: the head's place in flight; home: where a loaded head waits in the breech (it smoulders with what it carries). */
+  update(dt, at, loads, home = null) {
     for (const m of this.motes) { m.age += dt; m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; }
     this.motes = this.motes.filter((m) => m.age < m.life);
     if (at && loads?.length) {
@@ -70,6 +71,13 @@ export class InfusedTrail {
         const k = (i + 1) / n, a = (this.n += 1) * 2.399963, c = raw(ELEMENT[loads[this.n % loads.length]] ?? NONE);
         if (this.motes.length >= MOTES) this.motes.shift();
         this.motes.push({ x: from.x + (at.x - from.x) * k + Math.cos(a) * 0.1, y: from.y + (at.y - from.y) * k + Math.sin(a) * 0.1, z: from.z + (at.z - from.z) * k, vx: Math.cos(a) * 0.7, vy: Math.sin(a) * 0.7 + 0.25, vz: Math.sin(a * 1.7) * 0.5, age: 0, life: 0.4 + 0.25 * ((this.n * 0.618) % 1), c });
+      }
+    }
+    if (!at && home && loads?.length) {
+      for (this.due = (this.due ?? 0) + dt * (10 + 5 * Math.min(4, loads.length)); this.due >= 1; this.due -= 1) {
+        const a = (this.n += 1) * 2.399963, c = raw(ELEMENT[loads[this.n % loads.length]] ?? NONE);
+        if (this.motes.length >= MOTES) this.motes.shift();
+        this.motes.push({ x: home.x + Math.cos(a) * 0.1, y: home.y + Math.sin(a) * 0.1, z: home.z + Math.sin(a * 1.7) * 0.1, vx: Math.cos(a) * 0.28, vy: 0.35 + 0.2 * Math.sin(a), vz: Math.sin(a) * 0.28, age: 0, life: 0.55, c });
       }
     }
     this.last = at ? at.clone() : null;

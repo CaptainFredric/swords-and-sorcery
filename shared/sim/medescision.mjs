@@ -11,7 +11,7 @@
 // as every other.
 import { surfaceHeightAt, segmentAabbHit, resolvePlayerWorld } from '../src/collision.mjs';
 import { orientedBoxHit } from '../src/orientedBox.mjs';
-import { strongerChill, spellFor, burnFrom } from '../src/spells.mjs';
+import { strongerChill, spellFor } from '../src/spells.mjs';
 import { fieldContact } from '../src/oneHitStatus.mjs';
 import { galeWindAt } from '../src/gale.mjs';
 import { callSteel, permanentSteel, steelMitigate, steelStrength, steelTakes } from '../src/steel.mjs';
@@ -25,7 +25,7 @@ import { fightFlightSolids } from './fightFlight.mjs';
 import { dragOonSolids } from './dragOonGeometry.mjs';
 import { flushQueuedSiegeLoadout, selectedMedescisionInfusions, selectedSiegeSkill } from '../src/siegeLoadout.mjs';
 import { BODY, stepBody, bodyContacts, bodyImpulse, onWheels, rightCarriage, spinFrom } from './medescisionBody.mjs';
-import { INFUSION, deliverInfusions, infusionCost, normalizeInfusions, burstOf, infusionWorth, SPELL_ELEMENT, FIELD_ELEMENT, elementsOn } from './medescisionInfusions.mjs';
+import { INFUSION, deliverInfusions, infusionCost, normalizeInfusions, burstFire, burstOf, SPELL_ELEMENT, FIELD_ELEMENT, elementsOn } from './medescisionInfusions.mjs';
 import { noteFlung, noteHarpooned, noteLetGo, noteStruck, noteTreatmentOver, stepTrails } from './medescisionDeath.mjs';
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 import { FLIGHT_TETHER, flightHopsFree, flightWinchSpeed, holdFlightTether } from './flightTether.mjs';
@@ -1755,14 +1755,7 @@ function landedFire(room, m, hit, machine, nowSec, deps) {
   const h = m.harpoon, n = h.payload.loads.filter((k) => k === 'fire').length, burst = burstOf(n);
   const near = enemiesNearOf(room, m)(hit.point, burst.radius), onMachine = machineIsEnemy(room, m, machine);
   if (!near.length && !onMachine) return false;
-  for (const o of near) {
-    deps.applyDamage?.(room, m.operatorId, o.id, burst.damage, 'medescision-infucision', nowSec, null, {});
-    // (caught close: it catches, a Fireball's Burn, as long as the loads make it)
-    if (o.alive && len3(sub3(o.position, hit.point)) <= burst.radius * 0.6) {
-      const burn = burnFrom(spellFor('fireball'), 1, m.operatorId, nowSec);
-      if (burn) { burn.licksLeft = Math.round(burn.licksLeft * infusionWorth(n)); burn.until = nowSec + burn.interval * burn.licksLeft; o.burn = burn; }
-    }
-  }
+  burstFire(room, m, hit.point, near, n, nowSec, deps.applyDamage);
   if (onMachine) deps.damageFleetMachine?.(room, machine, burst.damage, m.operatorId, 'medescision-infucision', nowSec, { componentId: hit.componentId ?? 'hull', point: hit.point });
   h.payload.loads = h.payload.loads.filter((k) => k !== 'fire');
   if (!h.payload.loads.length) h.payload = null;

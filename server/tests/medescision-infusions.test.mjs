@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deliverInfusions, INFUSION, normalizeInfusions } from '../../shared/sim/medescisionInfusions.mjs';
+import { burstOf, deliverInfusions, INFUSION, normalizeInfusions } from '../../shared/sim/medescisionInfusions.mjs';
 import { STEEL, steelStrength, callSteel } from '../../shared/src/steel.mjs';
 import { conductRemaining } from '../../shared/src/oneHitStatus.mjs';
 import { MOVEMENT, movePlayer } from '../../shared/src/movement.mjs';
@@ -54,6 +54,17 @@ test('Gale shoves an enemy away from the carriage; Frost chills; Fire bursts and
   deliver(friend, true, ['frost']);
   assert.equal(friend.burn, null);
   assert.ok(friend.medescisionInfusion.healLeft === 70 && Math.abs(friend.medescisionInfusion.rate - 70 / INFUSION.deliverSec) < 1e-9);
+});
+
+test('Fire goes off on whoever it strikes and takes in those near: hurt less toward the edge, thrown back, set alight if close; the one on the hook is not thrown off it', () => {
+  const foe = knight(), close = { ...knight(), id: 'close', position: { x: 1.4, y: 0, z: -8 } }, edge = { ...knight(), id: 'edge', position: { x: INFUSION.burstRadius - 0.1, y: 0, z: -8 } }, hits = {};
+  foe.position = { x: 0, y: 0, z: -8 };
+  deliver(foe, false, ['fire'], 10, { applyDamage: (_r, _a, id, n, _s, _t, push) => { hits[id] = { n, push }; }, enemiesNear: (at, r) => { assert.equal(r, INFUSION.burstRadius); return [foe, close, edge]; } });
+  assert.equal(hits.k.n, INFUSION.burstDamage); assert.equal(hits.k.push, null);
+  assert.equal(hits.close.n, INFUSION.burstDamage); assert.ok(hits.close.push.x > 3 && hits.close.push.y > 0);
+  assert.ok(hits.edge.n < INFUSION.burstDamage * 0.65 && hits.edge.n >= INFUSION.burstDamage * 0.5, `${hits.edge.n}`);
+  assert.ok(foe.burn && close.burn && !edge.burn);
+  assert.ok(burstOf(3).radius > burstOf(2).radius && burstOf(3).damage > burstOf(2).damage);
 });
 
 const flat = { floors: [{ id: 'floor', center: [0, -0.1, 0], size: [60, 0.2, 60], y: 0 }], ramps: [], solids: [], spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }], abyssY: -9 };

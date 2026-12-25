@@ -98,10 +98,19 @@ test('the attack lets all of it go as one tornado: as great as what was left of 
   const weak = late.room.events.find((e) => e.type === 'balletTornado'); assert.ok(weak.power < 0.1 && balletTornado(weak.power).radius < 1.8);
 });
 
-test('a guard facing it is not lifted while it holds, but is dragged, Blustered, and hurt a little; and a wall ends it there', () => {
-  const g = dance('gale', [0, -8], { attack: true }); g.b.yaw = g.b.input.yaw = Math.PI; g.b.input.guard = true; let up = 0;
-  g.run(9, commit + 1.4, () => { g.b.guarding = g.b.guardStamina > 0; up = Math.max(up, g.b.position.y); });
-  assert.ok(up < 1.2, `${up}`); assert.ok(g.b.guardStamina < 100 && g.b.health < 100 && g.b.health > 60, `${g.b.health}`); assert.ok(blusterSeverity(g.b.blustered, commit + 1.4) > 0.3);
+test('a guard does not stand against it: he is taken up all the same, hurt less for the stamina he spends; and a wall ends it there', () => {
+  const met = (held, does) => { const d = dance('gale', [0, -8], { attack: true }); d.b.yaw = d.b.input.yaw = Math.PI; Object.assign(d.b.input, held); let up = 0, aloft = 0;
+    d.run(9, commit + 4, () => { if (held.guard) d.b.guarding = d.b.guardStamina > 0 && d.b.grounded; does?.(d.b); up = Math.max(up, d.b.position.y); if (d.b.position.y > 0.5) aloft += 0.02; }); return { ...d, up, aloft }; };
+  const open = met({}), guarded = met({ guard: true }), through = met({ guard: true, forward: 1, f: 1 });
+  for (const m of [guarded, through]) {
+    assert.ok(m.up > 2.5 && m.aloft > 1.2, `${m.up} for ${m.aloft}`); assert.ok(m.room.events.some((e) => e.type === 'balletCaught' && e.targetId === 'b'));
+    assert.ok(100 - m.b.health > 15 && m.b.health > open.b.health + 15, `${m.b.health} against ${open.b.health}`);
+  }
+  // (Steel is what keeps its feet)
+  const plated = met({}, (b) => { b.steel = { calledAt: 0, fullUntil: 1e9 }; }); assert.ok(plated.up < 0.5 && !plated.room.events.some((e) => e.type === 'balletCaught'), `${plated.up}`);
+  // (however little is left of it, whoever it meets goes up)
+  const late = dance('gale', [40, 0]); late.run(9, commit + V.activeSec - 0.6); Object.assign(late.b.position, { x: 0, y: 0, z: -6 }); late.a.input.attack = true; late.run(commit + V.activeSec - 0.58, commit + V.activeSec + 2);
+  assert.ok(late.room.events.some((e) => e.type === 'balletCaught'));
   const w = dance('gale', [40, 0], { attack: true });
   const walled = { ...field, solids: [{ id: 'wall', center: [0, 3, -10], size: [20, 6, 1] }] };
   for (let t = 9; t < commit + 3; t += 0.02) stepRoom(w.room, 0.02, t, walled);
@@ -144,4 +153,19 @@ test('whoever is near a tornado is dragged in after it', () => {
   const { room, b, run } = dance('gale', [4.6, -14], { attack: true }); let nearest = Infinity;
   run(9, commit + 2.2, () => { nearest = Math.min(nearest, Math.abs(b.position.x)); });
   assert.ok(nearest < 3.6, `${nearest}`); assert.ok(room.events.some((e) => e.type === 'balletTornado'));
+});
+
+test('at ease it draws them in toward the blade; a guard in it costs stamina and keeps out most of the harm', () => {
+  const out = dance('gale', [4, 0]); out.run(9, commit + 1.2); assert.ok(out.b.position.x < 3.4, `${out.b.position.x}`);
+  const lost = (guard) => { const d = dance('gale', [0, -3.6]); d.b.yaw = d.b.input.yaw = Math.PI; d.b.input.guard = guard; d.run(9, commit + 1.6, () => { Object.assign(d.b.position, { x: 0, y: 0, z: -3.6 }); d.b.guarding = guard; }); return { hurt: 100 - d.b.health, stamina: d.b.guardStamina }; };
+  const open = lost(false), guarded = lost(true);
+  assert.ok(guarded.hurt > 2 && guarded.hurt < open.hurt * 0.45, `${guarded.hurt} of ${open.hurt}`); assert.ok(guarded.stamina < 95, `${guarded.stamina}`);
+});
+
+test('Guard winds it up; let go, it springs open and throws them back, the harder the longer it was held; the attack takes it into the tornado instead', () => {
+  const sprung = (held, then = {}) => { const d = dance('gale', [3.2, 0], { guard: true }); const at = commit + held; d.run(9, at, () => Object.assign(d.b.position, { x: 3.2, y: 0, z: 0 })); Object.assign(d.a.input, { guard: false, ...then }); const was = d.b.health; d.run(at + 0.02, at + 0.6);
+    return { event: d.room.events.find((e) => e.type === 'balletSpring'), hurt: was - d.b.health, out: d.b.position.x }; };
+  const long = sprung(2), short = sprung(0.95), tap = sprung(0.35), loosed = sprung(2, { attack: true });
+  assert.ok(long.event.power === 1 && long.event.reach > short.event.reach && long.hurt > short.hurt && long.out > 4.5, JSON.stringify([long, short]));
+  assert.equal(tap.event, undefined); assert.equal(loosed.event, undefined);
 });

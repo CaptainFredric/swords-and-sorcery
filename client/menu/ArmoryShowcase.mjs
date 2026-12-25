@@ -946,7 +946,7 @@ export class ArmoryShowcase {
             continue;
           }
           this.effects().impact(projectile.burst, { spell: projectile.spell, radius: spell.radius ?? 1.8, ground });
-          const recipe = spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size }) : spell.chill ? frostImpactRecipe() : fireballImpactRecipe();
+          const recipe = spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size }) : spell.chill ? frostImpactRecipe() : fireballImpactRecipe();
           this.#play(recipe, projectile.burst, spell.conjured ? 0.6 : 0.9);
         }
         continue;

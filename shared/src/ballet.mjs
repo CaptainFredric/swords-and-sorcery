@@ -5,13 +5,16 @@
 //          hit, by each ball's size, and thaws in between (moreCold, shared/src/spells.mjs); a cut adds to it too, and
 //          never scorches.
 //   Gale:  no missiles at all. A wind turns about the knight and goes where he goes:
-//            nothing held: wide. It slows and Blusters whoever stands in it, wears at them, and drags at what is shot in;
+//            nothing held: wide. It draws whoever stands in it toward the blade, slows and Blusters them, wears at them,
+//                   and drags at what is shot in. A guard keeps out most of the harm, for stamina, and none of the pull;
 //            Guard: drawn in close and fast. Shots are thrown back out of it, and with Jump held too it bears him up for
-//                   as long as it lasts;
+//                   as long as it lasts. It winds up as it is held: let go, it springs open and throws them all back;
 //            attack: all of it let go at once, off the blade, as one great tornado the way he faces. What is left of the
 //                    ultimate is what it is made of: loosed at once it is huge, at the very end it is modest. It sets out
-//                    small and grows with every metre it goes, takes up whom it can, and bursts where it ends. Let go in
-//                    the air, it reaches from the ground to him and over, and is the thinner for it.
+//                    small and grows with every metre it goes, takes up whoever it meets, and bursts where it ends. Let
+//                    go in the air, it reaches from the ground to him and over, and is the thinner for it. No guard
+//                    stands against it: the answer to it is not to be there. Taken up, Guard held spends stamina to be
+//                    hurt less, and Jump held spends it to be out sooner; only hardened Steel keeps its feet.
 // Pure rules and measures; shared/sim/balletGale.mjs runs them. Current tuning (provisional).
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -24,7 +27,7 @@ export const BALLET = Object.freeze({
   }),
   gale: Object.freeze({
     radius: 4.6, tight: 2.5, height: 3.2,          // metres about the knight: at ease, and drawn in by Guard
-    damagePerSec: 9, tightDamagePerSec: 11, tickSec: 0.25, edge: 0.55, // (this share of it at the rim)
+    damagePerSec: 11, tightDamagePerSec: 12, tickSec: 0.25, edge: 0.55, // (this share of it at the rim)
     linger: Object.freeze({ seconds: 3, damage: 1.7, bluster: 1.6, forgets: 1.5 }), // the longer he stays in it: up to this many times as much
     pace: 0.66, guardedPace: 0.85, holdSec: 0.15,  // how fast an enemy in it can move
     bluster: Object.freeze({ severity: 0.62, seconds: 1.4 }),
@@ -32,6 +35,10 @@ export const BALLET = Object.freeze({
     repel: Object.freeze({ reach: 1.7, push: 95, gone: 0.85 }), // Guard: from this many times its radius out they are pushed; inside this share of it they are blown apart
     lift: Object.freeze({ speed: 4.6, accel: 38 }), // Guard and Jump
     contactShove: 2.4,
+    draws: Object.freeze({ accel: 24, most: 1.9, eye: 3.4 }), // wide: they are drawn in toward him, to at most this pace, and left just out of the blade's reach: the last step is his
+    guarded: Object.freeze({ damage: 0.3, costPerSec: 9 }),   // what of its harm gets past a guard, and what it costs the guard
+    // Guard let go: what was wound up in it (from `least` to all of it, over `windSec`) is thrown outward at once
+    spring: Object.freeze({ windSec: 1.3, least: 0.3, reach: Object.freeze([3.6, 5.6]), damage: Object.freeze([6, 16]), shove: Object.freeze([5, 11]), lift: Object.freeze([1.5, 4]), guarded: 0.4 }),
   }),
   // the tornado, from the least it can be to the most
   tornado: Object.freeze({
@@ -42,12 +49,11 @@ export const BALLET = Object.freeze({
     aloft: Object.freeze({ most: 30, thins: 0.4, over: 16 }),  // let go in the air: how far down it reaches, and how much of its width that costs
     draws: Object.freeze({ reach: 1.9, accel: 34, most: 7.5 }), // its windbox: from this many radii out they are dragged in, to at most this pace
     bluster: Object.freeze({ severity: 1, seconds: 2.2 }),
-    guarded: Object.freeze({ damage: 0.4, pull: 0.45 }),       // what of it still gets past a guard
+    guarded: Object.freeze({ damage: 0.5, costPerSec: 30 }),   // Guard held in its grip: what of it still hurts, and the stamina that costs
     struggle: Object.freeze({ costPerSec: 42, needs: Object.freeze([16, 44]), out: 8, up: 4.5 }), // Jump held in its grip: stamina spent, and how much of it frees him
     burst: Object.freeze({ radius: Object.freeze([2.6, 5.4]), damage: Object.freeze([12, 27]), shove: Object.freeze([6, 11]), lift: Object.freeze([3.5, 7]), edge: 0.45 }),
-    picksUp: 1.35, holdSec: 2.3, reelSec: 0.2, turn: 6.4, climb: 0.5, climbsMost: 7,   // the radius from which it lifts a knight; for how long, how fast round, how high (of its height, and in metres)
-    push: 9,                                       // (one it does not lift, and one behind a guard, is only pushed)
-    guardCostPerSec: 46,
+    holdSec: Object.freeze([1.3, 2.5]), reelSec: 0.2, turn: 6.4, climb: 0.5, climbsMost: 7,   // how long it keeps a knight up (the bigger it is, the longer); how fast round, how high (of its height, and in metres)
+    push: 9,                                       // (one in hardened Steel, and one it has done with, is only pushed)
     machine: Object.freeze({ damage: 1.6, accel: 15 }),
     douses: 0.5,                                   // power from which it puts fires out along its way
     wall: 0.45,
@@ -77,6 +83,17 @@ export function balletLift(state, input, rules = BALLET.gale.lift) {
     ? { speed: rules.speed, accel: rules.accel } : null;
 }
 
+/** The wind let go of having been wound up by Guard for `wound` seconds, or null if there was too little of it. */
+export function balletSpring(wound = 0, rules = BALLET.gale.spring) {
+  const p = clamp01(wound / rules.windSec), at = ([least, most]) => mix(least, most, p);
+  return p < rules.least ? null : { power: p, reach: at(rules.reach), damage: at(rules.damage), shove: at(rules.shove), lift: at(rules.lift) };
+}
+
+/** How long a tornado of this radius keeps hold of a knight. */
+export function tornadoHold(radius, rules = BALLET.tornado) {
+  return mix(rules.holdSec[0], rules.holdSec[1], clamp01((radius - 1) / 2.4));
+}
+
 /** The tornado a Ballet with `share` (0..1) of itself left lets go. */
 export function balletTornado(share, rules = BALLET.tornado) {
   const p = clamp01(share), at = ([least, most]) => mix(least, most, p);
@@ -104,7 +121,7 @@ export function lingering(seconds, rules, key = 'damage') {
 
 /** Where a knight it has picked up is: round and round its middle, and climbing. age: since it took them. */
 export function tornadoSeat(storm, seat, age, rules = BALLET.tornado) {
-  const a = seat.angle + rules.turn * age, out = storm.radius * 0.5, climb = 1 - (1 - clamp01(age / rules.holdSec)) ** 2;
+  const a = seat.angle + rules.turn * age, out = storm.radius * 0.5, climb = 1 - (1 - clamp01(age / (seat.holds ?? rules.holdSec[1]))) ** 2;
   return { x: storm.position.x + Math.sin(a) * out, y: storm.position.y + mix(seat.from, Math.max(seat.from, Math.min(rules.climbsMost, storm.height * rules.climb)), climb), z: storm.position.z + Math.cos(a) * out };
 }
 

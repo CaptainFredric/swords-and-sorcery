@@ -1,5 +1,6 @@
 // Medescision as the second prototype machine: behind the same gate as DRAG-OON in the Siege Blades picker, the
 // Armory's prototype loadouts and the Practice list; its three Skills equippable; its copy names felt mechanics.
+import { infusionCard, infusionDelivered } from './infusionCard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { siegePickerCards, siegePickerMarkup, siegePickerStatus, SIEGE_MACHINE_PORTRAITS } from './SiegeMachinePicker.mjs';
@@ -143,4 +144,19 @@ test('the desktop control tiles: harpoon, let go and Leap follow the carriage, w
   // rebinding shows through; a wreck shows nothing
   assert.equal(medescisionControlTiles(base, { ...binds, jump: ['KeyV'] })[2].key, 'V');
   assert.equal(medescisionControlTiles({ ...base, mode: 'DESTROYED' }, binds), null);
+});
+
+test('the loaded harpoon in words: what is aboard, what it does to an enemy and an ally, what the next press adds', () => {
+  const m = (more) => ({ skillId: 'infucision', mode: 'DRIVE', harpoon: { state: 'ready' }, supply: 220, infusionIn: 0, nextInfusion: 'frost', nextInfusionCost: 25, ...more });
+  assert.equal(infusionCard(m({ skillId: 'spearerOfBadNews' })), null, 'nothing aboard and another Skill: nothing to say');
+  const empty = infusionCard(m({}));
+  assert.deepEqual([empty.title, empty.empty, empty.foot, empty.aimed], ['HARPOON EMPTY', true, 'SKILL: LOAD FROST · 25 SUPPLY', null]);
+  const full = infusionCard(m({ prepared: { properties: ['fire', 'fire', 'gale'] }, infusionIn: 3.2 }), { aimed: 'ally' });
+  assert.deepEqual(full.chips.map((c) => [c.id, c.count]), [['fire', 2], ['gale', 1]]);
+  assert.deepEqual([full.title, full.aimed, full.foot], ['HARPOON CARRIES', 'ally', 'FROST NEXT, IN 4s']);
+  assert.match(full.rows.find((r) => r.who === 'enemy').text, /Explosion and Burn ×2 · Knocked away/);
+  assert.match(full.rows.find((r) => r.who === 'ally').text, /^\+70 health · Heals twice as fast, cures Chill · Tailwind$/);
+  assert.equal(infusionCard(m({ supply: 10, prepared: { properties: ['fire'] } })).foot, 'FROST NEEDS 25 SUPPLY');
+  assert.deepEqual(infusionDelivered({ ally: false, loads: ['fire'] }, { to: 'operator', name: 'Kay' }), { title: 'INFUCISION HIT KAY', text: 'Explosion and Burn' });
+  assert.equal(infusionDelivered({ ally: true, loads: ['spark'] }, { to: 'struck' }).text, '+70 health · Spell and Dash ready');
 });

@@ -35,7 +35,9 @@ const PIECE_VERTEX = `
     vec3 up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
     if(upright>.5){ right=normalize(vec3(right.x,0.,right.z)+vec3(1e-5,0.,0.)); up=normalize(mix(vec3(0.,1.,0.),up,.18)); }
     vec3 p=at+right*(uv.x-.5)*iForm.x+up*(upright>.5?uv.y:uv.y-.5)*iForm.y;
-    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+    vec4 eye=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*eye;
+    // (a billow's lower half counts as nearer than it is, so the ground does not cut it off in a straight line)
+    if(upright<.5){ vec4 near_=projectionMatrix*(eye+vec4(0.,0.,min(iForm.y*1.5*max(0.,.62-uv.y),-eye.z*.35),0.)); gl_Position.z=near_.z/near_.w*gl_Position.w; }
   }
 `;
 const FLAME_FRAGMENT = `
@@ -58,6 +60,7 @@ const FLAME_FRAGMENT = `
       // a billow: round, rolling, eaten from within as it cools
       vec2 q=(vUv-.5)*2.; float r=length(q), n=fbm(q*1.7+vec2(vSeed*31.,vSeed*13.-time*.7));
       f=1.12-r*1.12+(n-.5)*1.15-(1.-vHeat)*1.25;
+      f-=2.2*smoothstep(.8,1.,r); // (round to the last: never cut square by the edge of its own piece)
     }
     float body=smoothstep(0.,mix(.14,.3,upright),f);
     if(upright>.5) body*=smoothstep(-.02,.2,vUv.y); // (no hard foot: it rises out of the ground's own glow)
@@ -271,7 +274,7 @@ export class Exhaust {
 /** One blast of fire: billows thrown out and up, rolling as they cool, and the smoke they leave. Gone after `life`. */
 export class FireBurst {
   constructor(look, { radius = 3, power = 1, density = 1, flat: low = false } = {}) {
-    const l = this.look = FIRE_LOOKS[look]; this.radius = radius; this.low = low; this.life = 1.5 + 0.35 * power; this.age = 0;
+    const l = this.look = FIRE_LOOKS[look]; this.radius = radius; this.low = low; this.life = 1.5 + 0.45 * power; this.age = 0; this.lag = 0.12 + 0.12 * power; // (its smoke comes after its fire, the bigger the later)
     this.group = new THREE.Group();
     this.billows = new Pieces(Math.max(5, Math.round((9 + 7 * power) * density)), l, 'billow');
     this.smoke = new Pieces(Math.max(3, Math.round((7 + 6 * power) * density)), l, 'smoke');
@@ -289,7 +292,7 @@ export class FireBurst {
       b.put(Math.cos(a) * out, R * (this.low ? 0.06 : 0.1) + R * (this.low ? 0.12 : 0.42) * hash(i + 17) * go, Math.sin(a) * out, size, size, k, 1 - u * u);
     }
     for (let i = 0; i < s.capacity; i++) {
-      const a = i * GOLDEN + 1, k = hash(i + 5), age = t - 0.12 - 0.06 * (i % 4); if (age < 0) continue;
+      const a = i * GOLDEN + 1, k = hash(i + 5), age = t - this.lag - 0.06 * (i % 4); if (age < 0) continue;
       const u = age / (0.8 + 0.7 * k); if (u >= 1) continue;
       const go = 1 - (1 - u) ** 2, out = R * (0.14 + 0.42 * k) * go, size = R * (0.32 + 0.5 * go);
       s.put(Math.cos(a) * out, R * 0.12 + R * (this.low ? 0.3 : 0.62) * go * (0.5 + k), Math.sin(a) * out, size, size, k, 0.75 * this.look.smokiness * Math.min(1, u / 0.15) * (1 - u) ** 1.3);
