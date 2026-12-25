@@ -1,3 +1,5 @@
+import { SnapshotUnpacker } from '../shared/src/snapshotPacking.mjs';
+
 // Observe real game WebSocket frames from CDP. Never send gameplay commands
 // from this probe, and retain only the fields needed to explain acceptance.
 export function observeAcceptanceWire(label) {
@@ -7,6 +9,7 @@ export function observeAcceptanceWire(label) {
   let previousSnapshot;
   let lastInputAt = 0;
   let peakAltitude = 0;
+  const unpackers = new Map(); // (one for each connection's packed snapshots, as GameSocket has)
   const wire = { state: null, forward: null, movement: null };
 
   function report(stage, details) {
@@ -22,9 +25,14 @@ export function observeAcceptanceWire(label) {
   wire.observe = ({ method, params }) => {
     const sent = method === 'Network.webSocketFrameSent';
     if (!sent && method !== 'Network.webSocketFrameReceived') return;
-    if (params.response.opcode !== 1) return;
+    const { opcode, payloadData } = params.response;
+    let text = payloadData;
+    if (opcode === 2 && !sent) {
+      if (!unpackers.has(params.requestId)) unpackers.set(params.requestId, new SnapshotUnpacker());
+      text = new TextDecoder().decode(unpackers.get(params.requestId).unpack(Uint8Array.from(Buffer.from(payloadData, 'base64')).buffer));
+    } else if (opcode !== 1) return;
     let packet;
-    try { packet = JSON.parse(params.response.payloadData); } catch { return; }
+    try { packet = JSON.parse(text); } catch { return; }
     if (!sent && packet.type === 'joined') {
       socketId = params.requestId;
       playerId = wire.playerId = packet.playerId;
