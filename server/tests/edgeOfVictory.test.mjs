@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom, killPlayer } from '../../shared/sim/combat.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { edgeCollectSpells, edgeConstrainActor, edgeAlive } from '../../shared/sim/edgeOfVictory.mjs';
+import { edgeConstrainActor, edgeAlive } from '../../shared/sim/edgeOfVictory.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 
 function makeMatch() {
@@ -23,22 +23,8 @@ test('Edge creates four scattered competitors; state and pickups replicate', () 
   assert.equal(new Set(positions).size, 4);
   const snapshot = serializeSnapshot(room, 0, 'knight');
   assert.equal(snapshot.edgeOfVictory.playersRemaining, 4);
-  assert.equal(snapshot.edgeOfVictory.pickups.length, 4);
-});
-
-test('pickups are authoritative single-owner acquisitions in existing spell slot', () => {
-  const room = makeMatch();
-  const p = room.players.get('knight'), first = room.edgeOfVictory.pickups[0];
-  p.position = { ...first.position };
-  for (const actor of room.players.values()) if (actor !== p) actor.position = { x: 0, y: 0, z: -9 };
-  edgeCollectSpells(room, 1);
-  assert.equal(first.available, false);
-  assert.equal(first.collectedBy, 'knight');
-  assert.equal(p.spell, first.spell);
-  assert.ok(p.preparedSpells.includes(first.spell));
-  const count = room.events.filter((event) => event.type === 'edgeSpellCollected' && event.pickupId === first.id).length;
-  edgeCollectSpells(room, 1.1);
-  assert.equal(room.events.filter((event) => event.type === 'edgeSpellCollected' && event.pickupId === first.id).length, count);
+  assert.equal(snapshot.edgeOfVictory.pickups.length, room.edgeOfVictory.pickups.length);
+  assert.ok(snapshot.edgeOfVictory.pickups.length >= 6);
 });
 
 test('outward refusal never deals damage; inward directions remain available', () => {

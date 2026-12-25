@@ -554,6 +554,12 @@ export class GestureLayer {
     return this.#react({ kind, at, until: at + EMOTE_WAIT, side: 1, variant: drawn(`${kind}:${key ?? at}`) });
   }
 
+  /** What he was doing on purpose is over early (a rest somebody has interrupted). */
+  cease(kind, at) {
+    this.pending = this.pending.filter((r) => r.kind !== kind);
+    for (const a of this.active) if (a.kind === kind && !a.fading) a.fading = { at };
+  }
+
   /** A gesture he is told to make (the tutorial's Rival, a menu's knight), once for each time it is told. */
   perform(kind, at, wait = EMOTE_WAIT) {
     if (!GESTURES[kind] || !Number.isFinite(at) || this.seen.has(`told:${kind}:${at}`)) return false;

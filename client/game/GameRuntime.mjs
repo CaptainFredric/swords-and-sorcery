@@ -96,8 +96,7 @@ import {
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
   whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
-  glassFallsRecipe, rustThroughRecipe,
-} from './sound/soundRecipes.mjs';
+  glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
 import { ULTIMATES, ultimateFor, ultimateStartup, ultimateWhirl, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -168,6 +167,9 @@ import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { caughtHint, vortexHint } from '../ui/ultimateView.mjs';
 import { BalletWinds } from './balletWinds.mjs';
+import { EdgeRestView } from './edgeRestView.mjs';
+import { FindLabels } from '../ui/findLabels.mjs';
+import { EDGE_FINDS, journeyLine } from '../../shared/src/edgeFinds.mjs';
 import { balletElement } from '../../shared/src/ballet.mjs';
 
 // the mounted Fight-and-Flight sight's near clip (metres). The rider's helmet, pauldrons, body and sword arm are hidden
@@ -295,6 +297,8 @@ export class GameRuntime {
     this.valkyrieAuras=new ValkyrieKnightAuras(this.scene);
     this.whirlFunnels = new WhirlFunnels(this.scene);
     this.balletWinds = new BalletWinds(this.scene);
+    this.edgeRest = new EdgeRestView(this.scene);
+    this.findLabels = new FindLabels(this.hud.root);
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
     this.scene.fog = new THREE.FogExp2(SCENE_PRESENTATION.fogColor, SCENE_PRESENTATION.fogDensity);
@@ -697,6 +701,8 @@ export class GameRuntime {
     this.input.onCastLocal = (metadata = {}) => {
       if (this.trialControlsLocked || this.localAuth?.medescisionPatientOf) return;
       const intendedSpell = metadata.spell ?? this.localAuth?.spell;
+      // (nothing learned yet, in Edge of Victory: the key is the gauntlet's)
+      if (intendedSpell === null) { if (!this.#tryLocalJab(this.socket.serverNow())) this.#play(deniedRecipe(), null, 0.5); return; }
       const mounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.operatingMedescisionId);
       const paxDrag = this.localAuth?.aboardDragOonId ? (this.latestSnapshot?.machines?.find(m => m?.id === this.localAuth.aboardDragOonId) || this.latestSnapshot?.dragOon) : null;
       // Preserve mounted casting restrictions. Passengers in DRAG-OON cast freely unless hatches are sealed.
@@ -790,7 +796,7 @@ export class GameRuntime {
       // ends; if the host never takes the key, they are let down again). Not while the palm or the fist is busy: then
       // the host takes the key a moment later, and its word starts the brace
       const free = me?.alive && !((me.staggerUntil ?? -Infinity) > now) && this.weapon.castReleased && this.weapon.canJab();
-      if (free && ultimateFor(me.ultimate).id === 'sunder') {
+      if (free && me.ultimate && ultimateFor(me.ultimate).id === 'sunder') {
         this.weapon.brace(this.presentationNow() / 1000 + ULTIMATES.sunder.startupSec);
         this.braceAskedAt = this.presentationNow();
       }
@@ -1879,8 +1885,7 @@ export class GameRuntime {
         if(event.playerId===this.playerId)
           this.hud.flashText('ON FOOT · THE FIGHT CONTINUES','sunder',850);
       }
-      if(event.type==='edgeSpellCollected'&&event.playerId===this.playerId)
-        this.hud.flashText('SPELL FOUND · '+String(event.spell).toUpperCase(),'sunder',1050);
+      if(event.type?.startsWith('edge'))this.#edgeEvent(event);
       // what a Disaster leaves on me, said plainly as it happens (the elements show it on the knight for everyone)
       if(event.type==='oneHitConduct'&&event.playerId===this.playerId)this.hud.flashText('SHOCKING CONDUCT · YOUR NEXT BLOW SHOCKS YOU','sunder',1500);
       if(event.type==='oneHitBlustered'&&event.playerId===this.playerId)this.hud.flashText('BLUSTERED · YOU TURN SLOWLY','sunder',1400);
@@ -5121,6 +5126,24 @@ export class GameRuntime {
     return Boolean(m.forward || m.right || m.jump || this.input.attackHeld || this.input.guardHeld);
   }
 
+  // what happens to a knight among Edge of Victory's finds: taking them, lying down, and the old engines
+  #edgeEvent(event) {
+    const mine = event.playerId === this.playerId, found = EDGE_FINDS[event.what];
+    if (event.type === 'edgeRest') {
+      this.remotePlayers.rest(event.playerId, event.at, event.phase !== 'begun');
+      if (event.phase !== 'begun') this.edgeRest.over(event.playerId);
+      this.#play(pillowRecipe(Math.random, { over: event.phase !== 'begun' }), mine ? null : event, 0.8);
+    } else if (event.type === 'edgeFound' && found) {
+      this.#play(findTakenRecipe(Math.random, { shield: found.form === 'shield' }), mine ? null : this.#bodyPosition(event.playerId), 0.85);
+      if (!mine) return;
+      if (event.ready) this.#play(ultimateReadyRecipe(), null, 1);
+      this.hud.flashText(found.gives.toUpperCase(), 'ready', found.kind === 'ultimate' ? 3000 : 1700, event.ready ? 'It all comes back to you. Ready now.' : found.title);
+    } else if (!mine) return;
+    else if (event.type === 'edgeRestRefused') { this.#play(deniedRecipe(), null, 0.5); this.hud.flashText('NOT TIRED', '', 1100); }
+    else if (event.type === 'edgeRumour') this.hud.flashText(event.real ? 'THE RUMOUR WAS TRUE' : 'NOTHING HERE', event.real ? 'ready' : '', 2400, event.real ? 'An old SO-FIST-ICATION. It will not last long.' : 'Perhaps it was another field.');
+    else if (event.type === 'edgeOldMachine') this.hud.flashText(event.phase === 'groans' ? 'IT WILL NOT LAST MUCH LONGER' : 'IT HAS FALLEN APART', '', 1900);
+  }
+
   // Edge of Victory's country shows itself to a knight as he comes to it: the whole field and its ring, then his road
   #arrive() {
     const edge = this.latestSnapshot?.edgeOfVictory, me = this.localAuth;
@@ -5130,12 +5153,8 @@ export class GameRuntime {
     if (late) return;
     // (his road is another one every match: he comes along it looking where it goes)
     this.input.yaw = Math.atan2(me.position.x - edge.center.x, me.position.z - edge.center.z); this.input.pitch = 0;
+    this.hud.setArrivalNotice?.(me.name || 'A Spellblade', journeyLine(me.position, edge.turn ?? 0, edge.center));
     if (this.latestSnapshot.worldId !== STANDING_GROUND.id) return;
-    const road = STANDING_GROUND.spawnPoints.reduce((best, p) => {
-      const d = Math.hypot(p.x - me.position.x, p.z - me.position.z);
-      return d < best.d ? { d, name: p.road } : best;
-    }, { d: Infinity, name: '' }).name;
-    if (road) this.hud.flashText(`YOU COME BY ${road.toUpperCase()}`, 'ready', 4200, 'Be the last knight standing');
     if (this.view.cameraMotion < 0.05) return;
     this.standbyFlyover = createArrival({ spot: me.position, yaw: this.input.yaw, center: edge.center, radius: edge.radius,
       startMs: performance.now(), priorThirdPerson: Boolean(this.onFootThirdPerson) });
@@ -5821,6 +5840,9 @@ export class GameRuntime {
       this.camera.position.y -= view.camera.y * (1 - motion);
       this.camera.rotation.x = this.input.pitch + (this.cameraKick + view.camera.pitch * helm) * motion;
       this.camera.rotation.z = view.camera.roll * motion * helm;
+      // (his head laid over on a pillow)
+      const laid = this.edgeRest.view;
+      this.camera.rotation.z += laid.roll * motion * helm; this.camera.rotation.x += laid.pitch * motion * helm; this.camera.position.y -= laid.drop * helm;
       this.cameraKick *= Math.exp(-dt * 15);
       let outside = false;
       if (this.chase > 0) {
@@ -5907,6 +5929,7 @@ export class GameRuntime {
     this.#showAfflictions(dt);
     // (the sword's ribbon follows the blade; the Gale's funnel, the menu's own, stands round whoever spins in it)
     this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.socket.serverNow());
+    this.edgeRest.update(dt, this.socket.serverNow(), this.latestSnapshot?.players, (id, name) => this.remotePlayers.boneOf(id, name), { id: this.playerId, inHelm: !this.chase, camera: this.camera });
     this.balletWinds.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.latestSnapshot?.balletStorms, { at: this.latestSnapshot?.serverTime ?? 0, now: this.socket.serverNow(), camera: this.camera });
     // (each is heard going round, wherever it is)
     this.stormBeat = (this.stormBeat ?? 0) + dt;
@@ -6345,6 +6368,8 @@ export class GameRuntime {
       this.hud.ballistaControls = { bindings: this.input.bindings, touch: Boolean(this.touch), view: this.siegeView };
       this.hud.viewYaw = this.input.yaw;
       this.hud.update(this.localAuth, this.latestSnapshot, this.socket.serverNow());
+      this.findLabels.update(this.latestSnapshot, this.localAuth, this.camera, { solids: this.activeWorld?.solids, now: this.socket.serverNow(), key: keyLabel(this.input.bindings?.interact?.[0] ?? 'KeyT'), touch: Boolean(this.touch), hidden: Boolean(this.standbyFlyover) || Boolean(this.localAuth?.operatingBallistaId || this.localAuth?.operatingRamId) });
+      if (this.touch) this.touch.offeredFind = this.findLabels.offered;
       // Server-authoritative one-target lock, projected after the mounted
       // camera has settled. The marker follows the ENEMY, not the reticle,
       // in either cockpit or third-person view.
@@ -6630,7 +6655,7 @@ export class GameRuntime {
     clearInterval(this.networkInputTimer);
     this.socket.setInputSampler?.(null);
     this.#clearRestlessFinale();
-    this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.whirlFunnels.dispose();this.balletWinds.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
+    this.edgeRest.dispose();this.findLabels.dispose();this.siegeSound.dispose();this.ramSound.dispose();this.flightSound.dispose();this.dragOonSound.dispose();this.medescisionSound.dispose();this.ramRenderer.dispose();this.flightRenderer.dispose();this.valkyrieAuras.dispose();this.whirlFunnels.dispose();this.balletWinds.dispose();this.fleetRenderer?.dispose();this.dragOonEffects?.dispose();
     clearTimeout(this.appealCut);
     this.lecture.reset();
     if (this.voice?.onSpoken === this.subtitleHook) this.voice.onSpoken = null;

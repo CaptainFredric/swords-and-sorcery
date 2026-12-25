@@ -151,6 +151,8 @@ function edgeSafeProjectedPosition(prior, proposed, world, height) {
   if (!world?.edgeBoundary) return proposed;
   const legal=edgeLimitPoint(proposed,world.edgeBoundary.center,
     world.edgeBoundary.radius,MOVEMENT.playerRadius);
+  // (well inside the ring there was nothing to project: where the ordinary collision left him is where he is)
+  if(legal.x===proposed.x&&legal.z===proposed.z)return proposed;
   const checked=resolvePlayerWorld(legal,MOVEMENT.playerRadius,world.solids??[],height);
   const pathBlocked=(world.solids??[]).some(box=>{
     const hit=segmentAabbHit([prior.x,prior.y+.9,prior.z],

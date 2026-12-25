@@ -620,15 +620,16 @@ export class HUD {
 
     // the Q tile shows whichever spell was carried in from the Armory; while it cools, the key is the gauntlet's (the
     // fist on the tile, the spell's own mark small in its corner, its cooldown still counting down)
-    const spell = spellFor(local.spell);
+    // (Edge of Victory begins with none: the key is the gauntlet's, and says so)
+    const bare = local.spell === null, spell = spellFor(local.spell);
     // (in the Practice Yard the key stays the spell's while it cools: it comes back after a moment)
     const practice = snapshot?.mode === 'PRACTICE' && !snapshot.tutorial;
     const prepared = preparedSpellView(local, serverNow);
     const currentPrepared = prepared.spells.find((entry) => entry.current);
-    const cooling = !prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice;
+    const cooling = bare || !prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice;
     this.#preparedSpells(prepared);
     const shield = shieldTileView(local);
-    const face = shield ? `${spell.id}:${shield.label}` : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
+    const face = shield ? `${spell.id}:${shield.label}` : bare ? 'none' : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
     if (shield && this.spell.dataset.face !== face) {
       this.spell.dataset.face = face;
       this.spell.dataset.spell = spell.id;
@@ -642,9 +643,9 @@ export class HUD {
       this.spell.classList.toggle('fist', cooling);
       say(this.spellLabel, cooling ? 'GAUNTLET' : (spell.short ?? spell.label).toUpperCase());
       this.spellIcon.innerHTML = iconSvg(cooling ? 'gauntlet' : spell.id);
-      if (this.spellBadge) this.spellBadge.innerHTML = cooling ? iconSvg(spell.id) : '';
+      if (this.spellBadge) this.spellBadge.innerHTML = cooling && !bare ? iconSvg(spell.id) : '';
     }
-    this.#ability(this.spell, shield ? 0 : prepared.visible ? currentPrepared?.remaining ?? 0 : Math.max(0, (local.spellReadyAt ?? 0) - serverNow), spell.cooldownSec, shield?.status);
+    this.#ability(this.spell, shield || bare ? 0 : prepared.visible ? currentPrepared?.remaining ?? 0 : Math.max(0, (local.spellReadyAt ?? 0) - serverNow), spell.cooldownSec, shield?.status);
     if (shield) {
       // (no cooldown: the tile empties as the shield is worn away)
       this.spell.style.setProperty('--cooldown', String(1 - shield.share));
@@ -677,12 +678,6 @@ export class HUD {
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow));
     this.fieldMap?.update(snapshot, local, serverNow, this.viewYaw ?? local.yaw ?? 0);
-    if (snapshot?.mode === 'EDGE_OF_VICTORY' && local.alive && snapshot.edgeOfVictory?.pickups?.length) {
-      const nearby = snapshot.edgeOfVictory.pickups.filter(p=>p.available&&p.kind==='spell')
-        .map(p=>({...p,distance:Math.hypot(p.position.x-local.position.x,p.position.z-local.position.z)}))
-        .sort((a,b)=>a.distance-b.distance)[0];
-      if(nearby && nearby.distance<22) this.matchInfo.textContent += ' · '+nearby.spell.toUpperCase()+' '+Math.round(nearby.distance)+'m';
-    }
     const siege = dragOonHudView(local,snapshot,serverNow,this.ballistaControls)??fightFlightHudView(local,snapshot,serverNow,this.ballistaControls)??soFistHudView(local,snapshot,serverNow,this.ballistaControls)??biByeHudView(local, snapshot, serverNow, this.ballistaControls);
     const inDragOon=Boolean(local?.alive&&(local.operatingDragOonId||local.aboardDragOonId));
     this.root.classList.toggle('ballista-mounted', Boolean(local?.alive && (local.operatingBallistaId||local.operatingRamId||local.operatingFightFlightId||inDragOon||local.operatingMedescisionId)));
@@ -1245,8 +1240,10 @@ export class HUD {
   // seconds count down
   #ultimate(local, serverNow, practice = false) {
     if (!this.ultimate) return;
+    const tile = this.ultimate, none = local.ultimate === null;
+    if (tile.hidden !== none) tile.hidden = none;
+    if (none) return;
     const view = ultimateView(local, serverNow, { practice });
-    const tile = this.ultimate;
     // (the tile is the ultimate carried: its own mark and name)
     const mark = view.icon ?? view.ultimate.id;
     if (this.ultimateShown !== mark) {
@@ -1319,7 +1316,7 @@ export class HUD {
   #technique(local, snapshot, serverNow, practice) {
     const tile = this.technique;
     if (!tile) return;
-    const absent = Boolean(snapshot?.tutorial);
+    const absent = Boolean(snapshot?.tutorial) || local.technique === null;
     if (tile.hidden !== absent) tile.hidden = absent;
     if (absent) return;
     const view = techniqueTileView(local, serverNow, this.ballistaControls?.bindings);
@@ -1363,6 +1360,18 @@ export class HUD {
     this.#syncStatusCaptionLane();
     const duration = compactCombatStatusDurationMs(text,durationMs);
     this.flashTimer = setTimeout(() => { this.flash.className = 'status-flash'; }, duration);
+  }
+
+  /** Edge of Victory: who has come, and what he was in the middle of. */
+  setArrivalNotice(name, line) {
+    const card = document.querySelector('#arrival-notice');
+    if (!card) return;
+    const [who, what] = card.children;
+    who.textContent = name; what.textContent = line;
+    card.hidden = false;
+    card.classList.remove('show'); void card.offsetWidth; card.classList.add('show');
+    clearTimeout(this.arrivalTimer);
+    this.arrivalTimer = setTimeout(() => { card.hidden = true; }, 6200);
   }
 
   #syncStatusCaptionLane() {

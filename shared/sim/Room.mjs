@@ -31,6 +31,8 @@ import { createBiByeLlista, dismountBiByeLlista } from './biByeLlista.mjs';
 import { removeDragOonOccupant } from './dragOonCrew.mjs';
 import { getMachineKind } from './fleetGeometry.mjs';
 import { retireMedescision, leaveMedescisions } from './medescision.mjs';
+import { bareHands } from './edgeFinds.mjs';
+import { placeOldMachines } from './edgeOldMachines.mjs';
 import { createEdgeOfVictoryState, edgeCapacity, edgeSeed, edgeSpawnOrder, eliminateEdgePlayer, updateEdgeSurvivors } from './edgeOfVictory.mjs';
 import { EMOTE_RULE, emoteOf } from './emotes.mjs';
 
@@ -1301,6 +1303,7 @@ export class Room {
       player.preparedSpells = normalizePreparedSpells(player.spell, player.startingPreparedSpells ?? player.preparedSpells);
       player.ultimate = isUltimate(player.startingUltimate) ? player.startingUltimate : player.ultimate;
       Object.assign(player, freshCombatState(spawn, nowSec));
+      if (this.mode === GAME_MODES.EDGE_OF_VICTORY) bareHands(player); else player.edgeCarries = null;
       player.killfeedPreviousKiller=null;
       player.killfeedConsecutiveDeaths=0;
       player.killfeedPelting=null;
@@ -1318,7 +1321,10 @@ export class Room {
     this.ruptures = [];
     this.balletStorms = [];
     this.edgeOfVictory = this.mode === GAME_MODES.EDGE_OF_VICTORY ? createEdgeOfVictoryState(this.world, nowSec, null, edgeSeed(this.code, this.roundGeneration)) : null;
-    if (this.edgeOfVictory) updateEdgeSurvivors(this, nowSec);
+    if (this.edgeOfVictory) {
+      this.edgeOfVictory.rumours = placeOldMachines(this, this.edgeOfVictory.config.oldMachines, edgeSeed(this.code, this.roundGeneration));
+      updateEdgeSurvivors(this, nowSec);
+    }
     for (const player of this.players.values()) player.lobbyReady = false;
     // (a mode that asks for it opens in peace: its bots start nothing for a few seconds, or until a player does)
     beginPeace(this, nowSec, this.policy.openingPeaceSec ?? 0);

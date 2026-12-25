@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { COURT_Y, RING_ROAD, ROAD_LINES, STANDING_GROUND, STANDING_GROUND_HALF } from '../../shared/worlds/standingGround.mjs';
+import { COURT_Y, DOORWAY, DWELLINGS, doorOffset, RING_ROAD, ROAD_LINES, STANDING_GROUND, STANDING_GROUND_HALF, WALL } from '../../shared/worlds/standingGround.mjs';
 import { BACKDROP_MOODS, backdropLighting, buildBackdrop } from './kit/backdrop.mjs';
 import { KIT_PALETTE as P, facetMesh, kitMaterials, seededRandom, shadeColor, valueNoise } from './kit/facetKit.mjs';
 import { FlameSet } from './kit/flames.mjs';
-import { cottage, createBatch, hedgerow, masonry, palisade, tree } from './kit/kitPieces.mjs';
+import { createBatch, hedgerow, masonry, palisade, tree } from './kit/kitPieces.mjs';
 import { chimneySmoke } from './kit/chimneySmoke.mjs';
+import { furnishing, hollowDwelling } from './kit/hollowDwelling.mjs';
 import { pathDistance } from './kit/kitTerrain.mjs';
 import { drawnFloors, flagstoneTexture } from './kit/surfaceTextures.mjs';
 import { drawWorldProps } from './kit/worldProps.mjs';
@@ -58,6 +59,11 @@ export class StandingGroundRenderer {
     const chimneys = [];
     for (const s of W.solids) this.#solid(squareAt(s.center[0], s.center[2]), rand, s, chimneys);
     const flames = [], glows = [];
+    for (const d of DWELLINGS) {
+      const drawn = hollowDwelling(squareAt(d.x, d.z), rand, d, { wall: WALL, doorway: DOORWAY, offset: doorOffset(d) });
+      if (drawn.chimney) chimneys.push(drawn.chimney);
+      flames.push(...drawn.flames);
+    }
     for (const p of W.props) { const drawn = drawWorldProps(squareAt(p.x, p.z), rand, [p]); flames.push(...drawn.flames); glows.push(...drawn.glows); }
     this.#meadow(squareAt, rand);
     squares.forEach((batch, i) => {
@@ -176,7 +182,8 @@ export class StandingGroundRenderer {
       case 'fieldwall': return masonry(batch, rand, s, { style: 'drystone', color: STONE.mid });
       case 'hedge': return hedgerow(batch, rand, s);
       case 'palisade': return palisade(batch, rand, s);
-      case 'cottage': { const { chimney } = cottage(batch, rand, s, { roof: s.roof, door: s.door }); chimneys.push(chimney); return; }
+      case 'dwelling': case 'ceiling': return; // (drawn whole, from DWELLINGS)
+      case 'furnishing': return furnishing(batch, rand, s);
       case 'tree': return tree(batch, rand, { x, z, scale: s.scale * 1.25, kind: s.tree });
       case 'boulder': batch.stone.lump({ cx: x, cy: sy * 0.42, cz: z, rx: sx * 0.56, ry: sy * 0.6, rz: sz * 0.56, color: shadeColor(0x86837a, 0.88 + rand() * 0.2), rand, squash: 0.14 }); return;
       case 'waystone': {

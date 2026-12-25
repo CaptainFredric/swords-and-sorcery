@@ -11,6 +11,10 @@ import { propSolids } from './props.mjs';
 //   the Hill Fort      (west) two banks, one inside the other, with timber on them
 //   the Orchard        (south-west), the Pinewood (north), the Beacon (east), the Sheepfold, the Quarry stones
 //
+// The cottages, the Tithe Barn and the lone huts can be walked into (DWELLINGS): a doorway, a room, and something worth
+// having in it. Old siege engines stand about the country: three ballistas everyone can see on the map, and a
+// SO-FIST-ICATION or two that are only a rumour until somebody goes and looks (`edge.oldMachines`).
+//
 // Everything that looks solid is, and nothing invisible stands in anyone's way: what keeps a knight here is
 // shared/sim/edgeOfVictory.mjs's business, and it is not a wall. Current layout (provisional).
 
@@ -37,6 +41,7 @@ export const LANDMARKS = Object.freeze([
   { id: 'village', name: 'The Village', x: 66, z: 50 },
   { id: 'camp', name: 'The Muster Field', x: -8, z: 82 },
   { id: 'fort', name: 'The Hill Fort', x: -80, z: 12 },
+  { id: 'barn', name: 'The Tithe Barn', x: 68, z: -10 },
 ].map((l) => Object.freeze(l)));
 
 /** Every road's line over the ground, [x, z] points from the edge of the country inward (drawn, and kept clear). */
@@ -98,13 +103,56 @@ const fence = (x0, z0, x1, z1, height, kind, extra = {}) => {
     }
   }
 };
+/** A dwelling's walls round a doorway or two, with a ceiling over them (its roof is only drawn). */
+function raise(d) {
+  const h = d.walls, half = DOORWAY.width / 2, plaster = { kind: 'dwelling', of: d.id, material: d.kind === 'barn' ? 'timber' : 'plaster' };
+  for (const side of [-1, 1]) {
+    const z = d.z + side * (d.sz / 2 - WALL / 2), at = d.x + doorOffset(d), [x0, x1] = [d.x - d.sx / 2, d.x + d.sx / 2], part = (name, a, b, y, tall) =>
+      solids.push(box(`${d.id}-${name}${side}`, (a + b) / 2, y, z, b - a, tall, WALL, plaster));
+    if (d.doors.includes(side > 0 ? '+z' : '-z')) { part('left', x0, at - half, 0, h); part('right', at + half, x1, 0, h); part('lintel', at - half, at + half, DOORWAY.height, h - DOORWAY.height); }
+    else part('wall', x0, x1, 0, h);
+    solids.push(box(`${d.id}-end${side}`, d.x + side * (d.sx / 2 - WALL / 2), 0, d.z, WALL, h, d.sz - WALL * 2, plaster));
+  }
+  solids.push(box(`${d.id}-ceiling`, d.x, h, d.z, d.sx, 0.3, d.sz, { ...plaster, kind: 'ceiling' }));
+  // what stands in the corners furthest from the way in (the rest of the room is drawn only: kit/hollowDwelling.mjs)
+  const back = d.doors.includes('-z') ? 1 : -1, stand = (piece, x, w, tall, deep, side = back) => solids.push(box(`${d.id}-${piece}${side}`, x, 0, d.z + side * (d.sz / 2 - WALL - deep / 2 - 0.02), w, tall, deep, { kind: 'furnishing', piece, of: d.id, material: 'timber' }));
+  if (d.kind === 'barn') { for (const side of [-1, 1]) stand('bales', d.x - d.sx / 2 + WALL + 1, 1.9, 1.8, 2.2, side); return; }
+  stand('bed', d.x - d.sx / 2 + WALL + 0.48, 0.92, 0.75, 1.9);
+  stand('table', d.x + d.sx / 2 - WALL - 0.55, 0.95, 0.76, 0.7);
+}
 const tree = (x, z, scale, kind) => !inRoad(x, z, 2.2) && solids.push(box(`tree-${serial++}`, x, 0, z, 0.5 * scale, 4.2 * scale, 0.5 * scale,
   { kind: 'tree', tree: kind, scale, material: 'timber' }));
 const prop = (kind, x, z, extra = {}) => props.push({ kind, x, z, ...extra });
 
-// where spells lie: one a little way in along each road, and one at each place worth going to
-const PICKUP_SPOTS = [...ROADS.map((r, i) => { const a = r.angle + (i === 9 ? 0.23 : i % 2 ? 0.07 : -0.07); return { x: +(Math.sin(a) * 97).toFixed(2), y: 0, z: +(-Math.cos(a) * 97).toFixed(2) }; }),
-  { x: 0, y: COURT_Y, z: 0 }, { x: -62, y: 0, z: -58 }, { x: 58.5, y: 0, z: -67.5 }, { x: 66, y: 0, z: 50 }, { x: -7, y: 0, z: 82 }, { x: -82, y: 2.4, z: 12 }];
+/**
+ * The buildings a knight can walk into: `doors` are the faces with a doorway in them (a room with two is no trap).
+ * [id, what it is, x, z, width, depth, doors, roof]
+ */
+export const DWELLINGS = Object.freeze([
+  ['cottage-0', 'cottage', 50, 40, 8, 6, ['+z'], 'thatch'], ['cottage-1', 'cottage', 66, 34, 9, 6, ['+z', '-z'], 'thatch'],
+  ['cottage-2', 'cottage', 82, 42, 6.6, 8, ['-z'], 'slate'], ['cottage-3', 'cottage', 84, 60, 7, 7, ['-z'], 'thatch'],
+  ['cottage-4', 'cottage', 67, 68, 9, 6, ['-z', '+z'], 'slate'], ['cottage-5', 'cottage', 48, 60, 7, 6, ['-z'], 'thatch'],
+  ['tithe-barn', 'barn', 68, -10, 14, 8.4, ['-z', '+z'], 'thatch'],
+  ['woodcutters', 'hut', -29, -66, 6.4, 6, ['+z'], 'slate'], ['shepherds', 'hut', 59, 90, 6.4, 6, ['-z'], 'thatch'],
+  ['lodge', 'hut', -66, -22, 7.4, 6, ['-z', '+z'], 'slate'], ['charcoal-burners', 'hut', -30, 62, 6.4, 6, ['+z'], 'thatch'],
+].map(([id, kind, x, z, sx, sz, doors, roof]) => Object.freeze({ id, kind, x, z, sx, sz, doors: Object.freeze(doors), roof, walls: kind === 'barn' ? 3.8 : 3 })));
+export const WALL = 0.36, DOORWAY = Object.freeze({ width: 1.7, height: 2.3 });
+/** Where a dwelling's doorway stands along its face, from the middle. */
+export const doorOffset = (d) => (d.kind === 'barn' ? 0 : -d.sx * 0.16);
+
+// what lies where: a book or a spell a little way in along each road, so nobody walks far with nothing; something in
+// every room; and the places that might have an ultimate, of which only two or three do
+const PICKUP_SPOTS = [...ROADS.map((r, i) => { const a = r.angle + (i === 9 ? 0.23 : i % 2 ? 0.07 : -0.07); return { x: +(Math.sin(a) * 97).toFixed(2), y: 0, z: +(-Math.cos(a) * 97).toFixed(2), kind: i % 2 ? 'technique' : 'spell' }; }),
+  { x: 0, y: COURT_Y, z: 0, kind: 'ultimate' }, { x: -62, y: 0, z: -58, kind: 'ultimate' }, { x: 58.5, y: 0, z: -67.5, kind: 'ultimate' }, { x: 99, y: 0, z: -19, kind: 'ultimate' }, { x: -82, y: 2.4, z: 12, kind: 'ultimate' },
+  { x: 66, y: 0, z: 50, kind: 'spell' }, { x: -7, y: 0, z: 82, kind: 'technique' }, { x: -58, y: 0, z: 66, kind: 'spell' }, { x: 34, y: 0, z: -28, kind: 'technique' }, { x: -34, y: 0, z: 8, kind: 'spell' },
+  ...DWELLINGS.map((d, i) => ({ x: d.x + d.sx * (d.kind === 'barn' ? 0.3 : 0.22), y: 0, z: d.z, kind: ['rest', 'spell', 'technique', 'rest', 'spell', 'technique', 'ultimate', 'rest', 'spell', 'technique', 'rest'][i] }))];
+
+/** The old siege engines. The ballistas are on everyone's map; of the rumours, only `real` of them are true. */
+export const OLD_MACHINES = Object.freeze({
+  ballistas: Object.freeze([{ id: 'camp', x: -7, z: 67, yaw: 0 }, { id: 'fort', x: -65.5, z: 23.5, y: 1.2, yaw: -Math.PI / 2 }, { id: 'east-field', x: 84, z: -31, yaw: Math.PI / 2 }].map(Object.freeze)),
+  rumours: Object.freeze([{ id: 'quarry', x: -88, z: -24, yaw: -2 }, { id: 'orchard', x: -88, z: 82, yaw: -2.4 }, { id: 'glade', x: 13, z: -51, yaw: 3 }, { id: 'fold', x: 40, z: 78, yaw: 0.4 }, { id: 'long-meadow', x: 97, z: 15, yaw: 1 }].map(Object.freeze)),
+  real: 2,
+});
 
 // --- the Broken Court -------------------------------------------------------------------------------------------
 terrace('court', 0, 0, 44, 44, 0, COURT_Y, 'stone');
@@ -143,9 +191,7 @@ fence(44, -44, 58, -44, 1.05, 'fieldwall'); fence(63, -44, 76, -44, 1.05, 'field
 for (let i = 0; i < 9; i += 1) solids.push(box(`grave-${i}`, 70 + (i % 3) * 2.4 - 1.3, 0, -71 + Math.floor(i / 3) * 5, 0.75, 1.05, 0.24, { kind: 'grave' }));
 
 // --- the Village ------------------------------------------------------------------------------------------------
-for (const [i, x, z, sx, sz, door, roof] of [[0, 50, 40, 8, 6, '+z', 'thatch'], [1, 66, 34, 9, 6, '+z', 'thatch'], [2, 82, 42, 6, 8, '-z', 'slate'],
-  [3, 84, 60, 7, 7, '-z', 'thatch'], [4, 67, 68, 9, 6, '-z', 'slate'], [5, 48, 60, 7, 6, '-z', 'thatch']])
-  solids.push(box(`cottage-${i}`, x, 0, z, sx, 3, sz, { kind: 'cottage', door, roof, material: 'plaster' }));
+for (const d of DWELLINGS) raise(d);
 solids.push(box('well', 74.5, 0, 57.5, 1.9, 1, 1.9, { kind: 'well' }));
 prop('cart', 56, 65.5, { facing: Math.PI / 2 }); prop('barrel', 61, 38.2); prop('barrel', 61.8, 37.9); prop('woodpile', 51.5, 35.6, { length: 2.4 });
 prop('sacks', 78.2, 47); prop('crate', 78.4, 64.8, { stack: true }); prop('lantern', 61.5, 47.5); prop('lantern', 72, 62.5);
@@ -237,7 +283,13 @@ for (const r of ramps) {
   const cx = (r.minX + r.maxX) / 2, cz = (r.minZ + r.maxZ) / 2, half = (r.axis === 'x' ? r.maxX - r.minX : r.maxZ - r.minZ) / 2;
   for (const t of [-half - 1.6, 0, half + 1.6]) node(`${r.id}${t < 0 ? '-a' : t > 0 ? '-b' : ''}`, cx + (r.axis === 'x' ? t : 0), cz + (r.axis === 'z' ? t : 0));
 }
-for (const [id, x, z] of [['chapel-west', 51, -64.2], ['chapel-east', 66, -66.8], ['chapel-south', 58.5, -50], ['nave', 58.5, -60], ['nave-north', 58.5, -74], ['beacon-door', 94, -19], ['beacon', 99, -19]]) node(id, x, z);
+for (const [id, x, z] of [['chapel-west', 51, -64.2], ['chapel-east', 66, -66.8], ['chapel-south', 58.5, -50], ['nave', 58.5, -60], ['nave-north', 58.5, -74], ['beacon-door', 94, -19], ['beacon', 97.4, -19]]) node(id, x, z);
+for (const d of DWELLINGS) {
+  const at = d.x + doorOffset(d);
+  node(`${d.id}-room`, at, d.z);
+  node(`${d.id}-back`, d.x + d.sx * 0.2, d.z + 0.9);
+  for (const door of d.doors) { const way = door === '+z' ? 1 : -1; node(`${d.id}-door${door}`, at, d.z + way * (d.sz / 2 - WALL / 2)); node(`${d.id}-out${door}`, at, d.z + way * (d.sz / 2 + 1.8)); }
+}
 
 const spawn = (x, z) => ({ x, y: 0, z, yaw: Math.atan2(x, z) });
 
@@ -253,7 +305,8 @@ export const STANDING_GROUND = Object.freeze({
     center: Object.freeze({ x: 0, z: 0 }),
     defaultCompetitors: 12,
     sight: 62, wary: 10, forage: 34,
-    pickups: Object.freeze(PICKUP_SPOTS.map(Object.freeze)),
+    finds: Object.freeze(PICKUP_SPOTS.map(Object.freeze)), ultimates: 3,
+    oldMachines: OLD_MACHINES,
     lastGrounds: Object.freeze([{ x: 0, z: 0 }, { x: -62, z: -58 }, { x: 66, z: 50 }, { x: -7, z: 82 }, { x: 57, z: -32 }].map(Object.freeze)),
     stages: Object.freeze([[0, RING], [30, RING], [70, 86], [88, 86], [120, 52], [138, 52], [165, 28], [182, 28], [205, 13], [225, 13], [245, 7]]
       .map(([second, radius]) => Object.freeze({ second, radius }))),

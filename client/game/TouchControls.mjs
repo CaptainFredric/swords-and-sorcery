@@ -723,7 +723,7 @@ export class TouchControls {
     const inTutorial = Boolean(snapshot?.tutorial);
     this.tutorialActive = inTutorial;
     const mounted = Boolean(local.alive && (local.operatingBallistaId || local.operatingRamId || local.operatingFightFlightId || drag));
-    this.buttons.technique.hidden=mounted||inTutorial;
+    this.buttons.technique.hidden=mounted||inTutorial||local.technique===null;
     const label=this.buttons.technique.querySelector('span');
     if(label)label.textContent=local.technique==='whirl_wind'?'CUT':local.technique==='to_the_point'?local.looseSword?'NO SWORD':'THROW':'RIPOSTE';
     const machine = drag ? db : flight ? fb : ram ? rb : bl;
@@ -793,7 +793,7 @@ export class TouchControls {
     } else {
       this.buttons.spell.hidden = false;
       this.buttons.spell.classList.remove('steel-ward-active');
-      this.#showSpell(spellFor(local.spell), !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local));
+      this.#showSpell(spellFor(local.spell), local.spell === null || !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local), local.spell === null);
     }
     if (this.preparedTouch) this.#showPreparedTouch();
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
@@ -1239,6 +1239,15 @@ export class TouchControls {
             this.buttons.interact.setAttribute('aria-label',nearDragOon?'Board DRAG-OON':nearFlight?'Mount Fight-and-Flight':nearRam?'Operate ram':nearMedBed?'Board Medescision bed':nearMed?'Mount Medescision':'Mount ballista');
           }
           if (this.buttons.deploy) this.buttons.deploy.hidden = true;
+        } else if (this.offeredFind) {
+          if (this.buttons.interact) {
+            this.buttons.interact.hidden = false;
+            delete this.buttons.interact.dataset.mountTarget;
+            const label = this.buttons.interact.querySelector('span'), text = this.offeredFind.kind === 'rest' ? 'REST' : 'TAKE';
+            if (label && label.textContent !== text) label.textContent = text;
+            this.buttons.interact.setAttribute('aria-label', text === 'REST' ? 'Lie down on the pillow' : 'Take what lies here and put down what you carry');
+          }
+          if (this.buttons.deploy) this.buttons.deploy.hidden = true;
         } else if (carryingLadder || nearRestlessLadder || throwLadder) {
           if (this.buttons.interact) {
             this.buttons.interact.hidden = false;
@@ -1513,6 +1522,8 @@ export class TouchControls {
   #showUltimate(local, serverNow, practice = false) {
     const button = this.buttons.ultimate;
     if (!button) return;
+    button.classList.toggle('not-carried', local.ultimate === null);
+    if (local.ultimate === null) return;
     const view = ultimateView(local, serverNow, { practice });
     // (the button is the ultimate carried: its own mark and name)
     const mark = view.icon ?? view.ultimate.id;
@@ -1589,7 +1600,7 @@ export class TouchControls {
   }
 
   // the spell button wears the carried spell, or, while that cools, the gauntlet
-  #showSpell(spell, cooling, shield = null) {
+  #showSpell(spell, cooling, shield = null, bare = false) {
     const button = this.buttons.spell;
     if (!button) return;
     button.hidden = false;
@@ -1599,7 +1610,7 @@ export class TouchControls {
       button.style?.setProperty?.('--cooldown', String(1 - shield.share));
       button.setAttribute('aria-label', shield.words.toUpperCase());
     }
-    const face = shield ? `${spell.id}:${shield.label}` : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
+    const face = shield ? `${spell.id}:${shield.label}` : bare ? 'none' : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
     if (button.dataset.face === face) return;
     button.dataset.face = face;
     button.dataset.spell = spell.id;
@@ -1608,7 +1619,7 @@ export class TouchControls {
     button.classList.toggle('steel', spell.id === 'steel');
     button.classList.toggle('coreflagration', spell.id === 'coreflagration');
     button.classList.toggle('fist', Boolean(shield ? shield.fist : cooling));
-    if (!shield) button.setAttribute('aria-label', cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());
+    if (!shield) button.setAttribute('aria-label', bare ? 'GAUNTLET' : cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());
     button.setAttribute('aria-disabled', 'false');
     button.querySelector('span').textContent = shield ? shield.short : cooling ? 'FIST' : (spell.short ?? spell.label).toUpperCase();
     button.querySelector('svg').innerHTML = ICONS[shield ? shield.icon : cooling ? 'gauntlet' : spell.id] ?? ICONS.fireball;
@@ -1618,7 +1629,7 @@ export class TouchControls {
       badge.className = 'touch-badge';
       button.append(badge);
     }
-    badge.innerHTML = shield?.badge ? iconSvg(shield.badge) : !shield && cooling ? iconSvg(spell.id) : '';
+    badge.innerHTML = shield?.badge ? iconSvg(shield.badge) : !shield && cooling && !bare ? iconSvg(spell.id) : '';
     const cooldown = this.cooldowns.find((entry) => entry.element === button);
     if (cooldown) cooldown.seconds = spell.cooldownSec;
   }

@@ -67,6 +67,7 @@ import {operatedSiegeSteelMachine} from './siegeSteel.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { renownTrialCombatOpen, serializeRenownTrial } from './renownTrials.mjs';
 import { edgeSnapshot } from './edgeOfVictory.mjs';
+import { askForFind } from './edgeFinds.mjs';
 import { requestSwordTechnique, techniqueView } from './swordTechniqueLive.mjs';
 import { modeCall, modeSnapshot } from './modeRuntime.mjs';
 import { interactRestlessLadder, ladderReach, throwableLadder } from './restlessDayMode.mjs';
@@ -301,6 +302,7 @@ const carriedView = (p) => {
   if (p.looseSword) view.looseSword = looseSwordView(p.looseSword);
   if (p.weatheredBlade && p.weatheredBlade.spent < 5) view.weatheredBlade = { until: p.weatheredBlade.until, spent: p.weatheredBlade.spent };
   if (p.slide) view.slide = { ...p.slide };
+  if (p.resting) view.resting = { startedAt: p.resting.startedAt, until: p.resting.until };
   if (p.plunge) view.plunge = { ...p.plunge };
   if (p.plungeDown) view.plungeDown = { ...p.plungeDown };
   return view;
@@ -333,7 +335,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
     suddenDeath: room.suddenDeath,
     renownTrial: room.mode === GAME_MODES.RENOWN_TRIALS ? serializeRenownTrial(room, nowSec) : null,
     overtime: Boolean(room.overtime),
-    edgeOfVictory: edgeSnapshot(room),
+    edgeOfVictory: edgeSnapshot(room, recipientId),
     modeState: modeSnapshot(room,nowSec),
     siegeBlades: room.mode === GAME_MODES.SIEGE_BLADES ? (modeSnapshot(room, nowSec) ?? null) : null,
     highGrounds: room.highGrounds ? {
@@ -468,7 +470,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       parries: p.parries,
       abyssKills: p.abyssKills,
       spell: p.spell,
-      technique: p.technique ?? 'rigid_riposte',
+      technique: p.technique === null ? null : p.technique ?? 'rigid_riposte',
       ballet: p.ballet ?? 'spell',
       swordTechnique: techniqueView(p,nowSec),
       swordTechniqueReadyAt: p.swordTechniqueReadyAt ?? 0,
@@ -1127,6 +1129,8 @@ export function applyRoomCommand(room, player, message, time) {
       return reason?{rejected:reason}:{};
     }
     case 'siegeOperate': {
+      // Edge of Victory: what is lying at his feet first, then any old machine beside it
+      if (room.edgeOfVictory && !message.machine && askForFind(room, player, time)) return {};
       // Medescision first: leave its seat, board its bed, or take an unoccupied compatible seat
       if (hasMedescision(room) && !(room.mode === GAME_MODES.PRACTICE && player.practiceUiFocus && player.operatingMedescisionId)) {
         const handled = medescisionOperate(room, player, time, { practice: room.mode === GAME_MODES.PRACTICE });

@@ -67,6 +67,8 @@ import { recastReady, recordUse } from '../src/practiceRecast.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { renownTrialCombatOpen } from './renownTrials.mjs';
 import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './edgeOfVictory.mjs';
+import { dropFinds } from './edgeFinds.mjs';
+import { leftStanding } from './edgeOldMachines.mjs';
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
 import { BALLET, balletElement, tornadoPower } from '../src/ballet.mjs';
@@ -686,6 +688,8 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil) return false;
   if (flashFrozen(player, nowSec)) return false;
+  // (Edge of Victory: a hand with no spell yet found has none to cast)
+  if (player.spell === null) return false;
   const practice = practising(room, player);
   const spell = spellFor(player.spell);
   if (spell.kind === 'shield') return shieldKey(room, player, castDirection(direction), nowSec, nowSec);
@@ -820,6 +824,8 @@ function stepSteelInfusion(room, player, nowSec) {
 export function tryCastOrGauntlet(room, playerId, direction, nowSec, pressedAt = nowSec) {
   const player = room.players.get(playerId);
   if (!player) return false;
+  // (and its key is the gauntlet's)
+  if (player.spell === null) return tryGauntletStrike(room, playerId, nowSec, pressedAt);
   if (spellFor(player.spell).kind === 'shield') return shieldKey(room, player, castDirection(direction), nowSec, pressedAt);
   // A cooling mounted Steel key never becomes a free gauntlet strike.
   if (player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId)
@@ -1205,7 +1211,7 @@ function openStrike(room, player, strike, nowSec) {
   room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
   // (for Seize Thy Slayer: whether a damaging spell was there to be thrown as this strike began, and what it would do)
   const spell = spellFor(player.spell);
-  const castable = spell.kind !== 'ward' && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
+  const castable = player.spell !== null && spell.kind !== 'ward' && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
   recordChallengeFact(room, { type: 'swordSwing', playerId: player.id, chainId: player.attackChainId, strikeIndex: strike,
     spellReady: castable, spellNominal: castable ? nominalSpellDamage(spell) : 0, at: nowSec });
   if (player.leftUnspeared && !player.swordTechnique) {
@@ -2210,6 +2216,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {
     // A defeated knight is eliminated, never placed on a respawn clock.
     victim.respawnAt = Infinity;
+    dropFinds(room, victim);
     eliminateEdgePlayer(room, victimId, nowSec);
   }
   // (decisive: the fall lost the match, which that kill has just won)
@@ -4069,6 +4076,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
+  // (Edge of Victory: none until one is found)
+  if (player.ultimate === null) return false;
   if (nowSec < player.staggerUntil || nowSec < (player.ultimateLockedUntil ?? -Infinity)) return false;
   if (flashFrozen(player, nowSec)) return false;
   if (player.ultimateState) return false;
@@ -4596,7 +4605,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     return room.events;
   }
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {
-    stepEdgeOfVictory(room, nowSec, world);
+    stepEdgeOfVictory(room, nowSec, world, 0);
     edgeHandleMountedOperators(room, nowSec);
   }
   if (room.state !== 'PLAYING') return room.events;
@@ -4797,7 +4806,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.ultimateState.phase==='active'&&player.ultimateState.oneHit?.form==='plunge';
     player.shakenNow=nowSec;
     const frozen=nowSec < (player.oneHitFrozenUntil??-Infinity);
-    const input = frozen ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
+    // (his head on a pillow, he is not going anywhere: stirring is what ends it, edgeFinds.mjs)
+    const input = frozen || player.resting ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
       : staggered
       ? { forward: 0, right: 0, jump: false, crouch: Boolean(player.input?.crouch), yaw: player.yaw, pitch: player.pitch }
       : plunging
@@ -5067,14 +5077,14 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if (op) recordTransform(op, nowSec);
     }
   }
-  for (const ram of fleet.filter(m => getMachineKind(m) === 'ram')) {
+  for (const ram of fleet.filter(m => getMachineKind(m) === 'ram' && !leftStanding(room, m))) {
     if (!isOthersFreeze || ram.operatorId === activeActorId) {
       stepSoFistication(room, ram, dt, nowSec, world);
       const op = room.players.get(ram.operatorId);
       if (op) recordTransform(op, nowSec);
     }
   }
-  for (const ballista of fleet.filter(m => getMachineKind(m) === 'ballista')) {
+  for (const ballista of fleet.filter(m => getMachineKind(m) === 'ballista' && !leftStanding(room, m))) {
     if (!isOthersFreeze || ballista.operatorId === activeActorId) {
       stepBiByeLlista(room, ballista, dt, nowSec);
     }
@@ -5141,7 +5151,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   stepFlightBurnZones(room,nowSec);
   if(!room.freezeProjectiles) stepDragOonFields(room, dt, nowSec, world);
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {
-    stepEdgeOfVictory(room, nowSec, world);
+    stepEdgeOfVictory(room, nowSec, world, dt);
     edgeHandleMountedOperators(room, nowSec);
   }
   // Practice readiness is independent of the earned meter; do not overwrite it.

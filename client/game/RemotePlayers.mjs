@@ -961,6 +961,20 @@ export class RemotePlayers {
     (shell.root.userData.gestures ??= new GestureLayer()).emote(intent, at, id);
   }
 
+  /** A short rest, begun or cut short (edgeRestView.mjs has the pillow). */
+  rest(id, at, over = false) {
+    const shell = this.#shellOf(id);
+    if (!shell) return;
+    const gestures = shell.root.userData.gestures ??= new GestureLayer();
+    if (over) gestures.cease('emote:rest', at); else gestures.emote('rest', at, id);
+  }
+
+  /** One of a drawn knight's bones, by name, or null. */
+  boneOf(id, name) {
+    const root = this.#shellOf(id)?.root;
+    return root?.visible ? root.getObjectByName(name) ?? root.getObjectByName(name.replace('.', '')) ?? null : null;
+  }
+
   /**
    * One ballista bolt through a second knight (its impact events, which every observer has): now and then its knight
    * stops to admire his work, looking out toward `point` where it struck. key: the bolt's id.
