@@ -1,0 +1,195 @@
+/* The desktop HUD, cut from the same cloth as the menus: iron plaques with brass rims, a crimson band for the name, the
+   key on a brass cap. Every ability, on foot or at a machine, is one of these tiles, in one row in one place.
+   Touch keeps its own buttons (mobile.css): every rule here is for a keyboard and mouse only. */
+.hud { --tile: clamp(66px, 5.5cqw, 82px); --tile-gap: 8px; font-variant-numeric: lining-nums; --plate: linear-gradient(180deg, #443a30, #2a231d 55%, #1d1814); }
+body:not(.touch-ui) .bottom-hud { left: 22px; right: 22px; bottom: 20px; }
+body:not(.touch-ui) .abilities { gap: var(--tile-gap); align-items: flex-end; }
+body:not(.touch-ui) .abilities .ability {
+  width: var(--tile); height: calc(var(--tile) + 20px); padding: 0; border: 1px solid #8a6c3c; border-radius: 4px;
+  display: grid; grid-template: 1fr 25px / minmax(0, 1fr); gap: 0; overflow: hidden; background: var(--plate); color: #f1dfae;
+  box-shadow: 0 0 0 1px #17120e, 0 4px 12px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(236, 201, 127, .35);
+}
+body:not(.touch-ui) .abilities .ability[hidden] { display: none !important; }
+body:not(.touch-ui) .abilities .ability .ability-icon {
+  grid-area: 1 / 1; place-self: center; width: 100%; height: 100%; margin: 0; border-radius: 0; opacity: 1; position: static;
+  background: radial-gradient(circle at 50% 54%, color-mix(in srgb, currentColor 26%, transparent), transparent 62%);
+}
+body:not(.touch-ui) .abilities .ability .ability-icon svg { width: 54%; height: auto; aspect-ratio: 1; margin-top: 6%; stroke-width: 1.8; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .8)) drop-shadow(0 0 5px color-mix(in srgb, currentColor 45%, transparent)); }
+/* the name, on its band */
+body:not(.touch-ui) .abilities .ability em {
+  grid-area: 2 / 1; z-index: 2; display: grid; place-content: center; align-self: stretch; padding: 0 3px; overflow: hidden;
+  font: 800 10px/1 var(--font-script); letter-spacing: .06em; text-align: center; white-space: normal; text-overflow: clip; text-wrap: balance; color: #f0dfb4;
+  background: linear-gradient(180deg, #8a2922, #5b1a16); border-top: 1px solid rgba(236, 201, 127, .5); text-shadow: 0 1px 1px rgba(0, 0, 0, .7);
+}
+/* the key, on a brass cap in the corner */
+body:not(.touch-ui) .abilities .ability b {
+  position: absolute; z-index: 4; top: 4px; left: 4px; min-width: 19px; box-sizing: border-box; padding: 3px 4px 2px; text-align: center;
+  font: 900 11px/1 var(--font-script); letter-spacing: .02em; color: #2a1c10; border: 0; border-radius: 3px;
+  background: linear-gradient(180deg, #f2d692, #c0923f); box-shadow: 0 1px 0 #6f5122, 0 2px 3px rgba(0, 0, 0, .55);
+}
+/* what it says: nothing while ready; seconds large over the icon; a share or a store in the corner; words on a strip */
+body:not(.touch-ui) .abilities .ability strong { position: absolute; z-index: 3; font-family: var(--font-script); font-variant-numeric: lining-nums tabular-nums; color: #fff3d6; pointer-events: none; }
+body:not(.touch-ui) .abilities .ability[data-says="ready"] strong { display: none; }
+body:not(.touch-ui) .abilities .ability[data-says="count"] strong { left: 0; right: 0; top: 0; bottom: 25px; display: grid; place-items: center; font: 900 calc(var(--tile) * .32)/1 var(--font-script); text-shadow: 0 0 6px #000, 0 2px 3px #000; }
+body:not(.touch-ui) .abilities .ability[data-says="share"] strong { right: 5px; bottom: 28px; font-weight: 900; font-size: 13px; line-height: 1; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
+body:not(.touch-ui) .abilities .ability[data-says="word"] strong { left: 0; right: 0; bottom: 25px; padding: 3px 1px 2px; font-weight: 800; font-size: 9.5px; line-height: 1; letter-spacing: .05em; text-align: center; white-space: nowrap; color: #f6dfa4; background: rgba(12, 9, 7, .82); }
+/* cooling: the shade runs back round the icon like a clock hand, and the band goes to iron */
+body:not(.touch-ui) .abilities .ability::after { inset: 0 0 25px; transform: none; z-index: 1; background: conic-gradient(rgba(10, 8, 6, .74) calc(var(--cooldown, 0) * 360deg), transparent 0); }
+body:not(.touch-ui) .abilities .ability.cooling, body:not(.touch-ui) .abilities .ability.blocked { border-color: #5d5141; }
+body:not(.touch-ui) .abilities .ability.cooling em, body:not(.touch-ui) .abilities .ability.blocked em { background: linear-gradient(180deg, #3a322b, #221d19); border-top-color: rgba(201, 156, 82, .3); color: #b9a982; }
+body:not(.touch-ui) .abilities .ability.cooling .ability-icon svg { opacity: .55; }
+body:not(.touch-ui) .abilities .ability.blocked .ability-icon { color: #8d826b; }
+body:not(.touch-ui) .abilities .ability.blocked b { filter: grayscale(.7) brightness(.75); }
+/* ready again: one gleam across it */
+body:not(.touch-ui) .abilities .ability.ready:not(.blocked)::before { content: ""; position: absolute; z-index: 2; inset: 0 0 25px; padding: 0; border-radius: 0; box-shadow: none; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgba(255, 240, 200, .55) 50%, transparent 65%) 220% 0 / 220% 100% no-repeat; animation: tile-gleam .6s ease-out; }
+@keyframes tile-gleam { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+/* in use */
+body:not(.touch-ui) .abilities .ability.active { border-color: #ffd98a; box-shadow: 0 0 0 1px #17120e, 0 0 16px rgba(255, 190, 90, .55), inset 0 0 14px rgba(255, 190, 90, .22); }
+body:not(.touch-ui) .abilities .ability.active em { background: linear-gradient(180deg, #c99c52, #8a6428); color: #2a1a0c; text-shadow: none; }
+/* a leap being wound up fills from below */
+body:not(.touch-ui) .abilities .siege-control-ability .ability-icon { background: linear-gradient(0deg, rgba(255, 166, 48, .5) calc(var(--charge, 0) * 100%), transparent 0), radial-gradient(circle at 50% 54%, color-mix(in srgb, currentColor 26%, transparent), transparent 62%); }
+/* the yard's mark: it works anyway. In the free corner, clear of every number */
+body:not(.touch-ui) .abilities .ability.practice::before, body:not(.touch-ui) .abilities .ability.ultimate.practice-meter::before {
+  content: "\221E"; position: absolute; z-index: 4; inset: 4px 4px auto auto; padding: 2px 5px 3px; font: 900 13px/.8 system-ui, sans-serif; letter-spacing: 0;
+  color: #f7e2ac; background: rgba(12, 9, 7, .7); border: 1px solid #c99c52; border-radius: 9px; animation: none;
+}
+/* whose is whose */
+body:not(.touch-ui) .abilities #technique-ability .ability-icon { color: #e6ddc8; }
+body:not(.touch-ui) .abilities #dash-ability .ability-icon { color: #7fdcf2; }
+body:not(.touch-ui) .abilities .ability[data-spell="frostfire"]:not(.fist) .ability-icon { color: #8fdcff; }
+body:not(.touch-ui) .abilities .ability[data-spell="gale"]:not(.fist) .ability-icon { color: #bfe8c4; }
+body:not(.touch-ui) .abilities .ability[data-spell="steel"]:not(.fist) .ability-icon { color: #dfe8f1; }
+body:not(.touch-ui) .abilities .siege-skill-ability .ability-icon { color: #f1cb82; }
+body:not(.touch-ui) .abilities .ability.fist .ability-icon svg { opacity: 1; }
+body:not(.touch-ui) .abilities .ability.fist em { color: #f0dfb4; }
+body:not(.touch-ui) .abilities .ability-badge { top: 4px; right: 4px; bottom: auto; width: 20px; height: 20px; z-index: 3; }
+body:not(.touch-ui) .abilities .ability-badge svg { width: 13px; height: 13px; }
+body:not(.touch-ui) .abilities .ability.shield-low { border-color: #e0664a; }
+body:not(.touch-ui) .abilities .ability.shield-low em { background: linear-gradient(180deg, #b43a24, #6e1c10); }
+body:not(.touch-ui) .abilities .ability.broken-off { width: 0; margin-inline-end: calc(-1 * var(--tile-gap)); }
+/* the Ultimate and a machine's Skill stand a head above the rest: the big one, on a brass band */
+body:not(.touch-ui) .abilities :is(.ability.ultimate, .siege-machine-skill) { width: calc(var(--tile) + 12px); height: calc(var(--tile) + 32px); }
+body:not(.touch-ui) .abilities :is(.ability.ultimate, .siege-machine-skill) em { font-size: 11px; }
+body:not(.touch-ui) .abilities .ability.ultimate { border-color: #a8803f; background: linear-gradient(0deg, rgba(232, 116, 34, .62), rgba(255, 178, 74, .34)) 0 100% / 100% var(--prowess, 0%) no-repeat, var(--plate); }
+body:not(.touch-ui) .abilities .ability.ultimate::after { background: none; }
+body:not(.touch-ui) .abilities .ability.ultimate:is(.ready, .active) em { background: linear-gradient(180deg, #f2d692, #b98a3e); color: #2a1a0c; text-shadow: none; }
+body:not(.touch-ui) .abilities .ability.ultimate.active::before { inset: 0; border: 0; padding: 3px; border-radius: 4px; z-index: 5; }
+body:not(.touch-ui) .abilities .siege-machine-skill:is(.ready, .active):not(.blocked) em { background: linear-gradient(180deg, #f2d692, #b98a3e); color: #2a1a0c; text-shadow: none; }
+body:not(.touch-ui) .abilities .siege-machine-skill { order: 5; margin-left: 4px; }
+body:not(.touch-ui) .abilities .siege-sweep-ability { order: 3; }
+@media (prefers-reduced-motion: reduce) { body:not(.touch-ui) .abilities .ability.ready::before { animation: none; } }
+
+/* --- the knight's own plate: his health on a shield at the left, its bar running out from it ------------------- */
+body:not(.touch-ui) .health-block { position: relative; box-sizing: border-box; width: clamp(270px, 23cqw, 336px); min-height: 62px; padding: 24px 20px 14px 68px; }
+body:not(.touch-ui) .health-block::before {
+  content: ""; position: absolute; inset: 8px 0 2px 26px; z-index: -1; border-radius: 3px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(68, 58, 48, .94), rgba(29, 24, 20, .94)); border: 1px solid #8a6c3c; box-shadow: 0 0 0 1px #17120e, 0 4px 12px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(236, 201, 127, .3);
+}
+body:not(.touch-ui) .health-label, body:not(.touch-ui) .health-block:has(.health-armour.sheathed) .health-label {
+  position: absolute; left: 0; top: 0; width: 58px; height: 66px; margin: 0; display: grid; place-content: center; justify-items: center; gap: 1px; padding-bottom: 7px; box-sizing: border-box; z-index: 4;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 58 66'%3E%3Cdefs%3E%3ClinearGradient id='c' x2='0' y2='1'%3E%3Cstop stop-color='%23a5352b'/%3E%3Cstop offset='1' stop-color='%235b1a16'/%3E%3C/linearGradient%3E%3ClinearGradient id='b' x2='0' y2='1'%3E%3Cstop stop-color='%23f2d692'/%3E%3Cstop offset='1' stop-color='%238a6428'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M3 5C20 9 38 9 55 5C57 34 49 52 29 63C9 52 1 34 3 5Z' fill='url(%23c)' stroke='%2317120e' stroke-width='6'/%3E%3Cpath d='M3 5C20 9 38 9 55 5C57 34 49 52 29 63C9 52 1 34 3 5Z' fill='none' stroke='url(%23b)' stroke-width='3'/%3E%3Cpath d='M8 11C21 14 37 14 50 11C51 34 44 48 29 57C14 48 7 34 8 11Z' fill='none' stroke='%23eadcb6' stroke-opacity='.35'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+body:not(.touch-ui) .health-label span { font: 900 23px/1 var(--font-script); font-variant-numeric: lining-nums tabular-nums; color: #fff0cb; text-shadow: 0 2px 2px rgba(0, 0, 0, .7); }
+body:not(.touch-ui) .health-label small { font: 800 9px/1 var(--font-script); letter-spacing: .16em; color: #ecc97f; }
+body:not(.touch-ui) .health-track { height: 18px; }
+body:not(.touch-ui) .health-fill { background: linear-gradient(180deg, #f07c66 0, #cf4030 38%, #8a211a 100%); }
+body:not(.touch-ui) .armour-tag { top: -19px; font: 800 10px/1 var(--font-script); }
+
+/* --- guard and stamina: on foot low in the middle, by the crosshair; mounted, under his health -------------------- */
+body:not(.touch-ui) .guard-block { width: clamp(210px, 18cqw, 260px); padding: 6px 12px 9px; box-sizing: border-box; border-radius: 3px; text-align: center; background: linear-gradient(90deg, transparent, rgba(24, 19, 15, .62) 18%, rgba(24, 19, 15, .62) 82%, transparent); }
+body:not(.touch-ui) .guard-block.faded { opacity: .8; }
+body:not(.touch-ui) .guard-block > span { font: 800 11.5px/1 var(--font-script); letter-spacing: .16em; }
+body:not(.touch-ui) .guard-track { height: 10px; box-shadow: 0 0 0 2px #45433c, 0 0 0 3px #8a6c3c, 0 0 0 4px #14130e, inset 0 1px 2px rgba(0, 0, 0, .8); }
+body:not(.touch-ui) .stagger-track { height: 5px; margin-top: 6px; }
+
+/* --- at a machine: he keeps his place at the bottom left whichever one it is, the machine's own store on top ------ */
+body:not(.touch-ui) .hud:is(.ballista-mounted, .ram-mounted, .flight-mounted) .bottom-hud { position: absolute; inset: auto 22px 20px 22px; width: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: end; align-items: end; row-gap: 2px; column-gap: 20px; }
+body:not(.touch-ui) .hud:is(.ballista-mounted, .ram-mounted, .flight-mounted) .health-block { grid-area: 1 / 1; justify-self: start; width: clamp(270px, 23cqw, 336px); }
+body:not(.touch-ui) .hud:is(.ballista-mounted, .ram-mounted, .flight-mounted) .abilities { grid-area: 1 / 2 / 3 / 3; display: flex; gap: var(--tile-gap); align-items: flex-end; }
+body:not(.touch-ui) .hud.ballista-mounted .abilities .ability:not(.siege-skill-ability, .ultimate, #dash-ability, #spell-ability) { display: none !important; }
+body:not(.touch-ui) .hud.flight-mounted .abilities :is(#spell-ability, #technique-ability) { display: none !important; }
+body:not(.touch-ui) .hud.flight-mounted .abilities #dash-ability { order: 3; } body:not(.touch-ui) .hud.flight-mounted .abilities .ultimate { order: 4; }
+body:not(.touch-ui) .hud:is(.ram-mounted, .flight-mounted) .guard-block { grid-area: 2 / 1; justify-self: start; position: static; transform: none; display: block !important; width: clamp(270px, 23cqw, 336px); margin: 0; padding: 2px 21px 4px 69px; background: none; opacity: 1 !important; }
+body:not(.touch-ui) .hud:is(.ram-mounted, .flight-mounted) .guard-block > span { display: none; }
+body:not(.touch-ui) .hud:is(.ram-mounted, .flight-mounted) .guard-track { height: 6px; margin: 0; }
+body:not(.touch-ui) .hud.flight-mounted .flight-charge-rail, body:not(.touch-ui) .drive-housing { position: absolute; left: 22px; width: clamp(270px, 23cqw, 336px); box-sizing: border-box; padding: 7px 12px 9px; border: 1px solid #8a6c3c; outline: 0; border-radius: 3px; background: linear-gradient(180deg, rgba(68, 58, 48, .94), rgba(29, 24, 20, .94)); box-shadow: 0 0 0 1px #17120e, 0 4px 12px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(236, 201, 127, .3); }
+body:not(.touch-ui) .hud.flight-mounted .flight-charge-rail { left: 0; bottom: 96px; }
+body:not(.touch-ui) .drive-housing { top: auto; bottom: 118px; }
+body:not(.touch-ui) .flight-charge-rail::before, body:not(.touch-ui) .flight-charge-rail::after { display: none; }
+body:not(.touch-ui) :is(.flight-charge-heading, .drive-housing-head) { font: 800 11px/1.1 var(--font-script); letter-spacing: .12em; color: #ecc97f; }
+body:not(.touch-ui) :is(.flight-charge-heading output, .drive-housing output) { font: 900 14px/1 var(--font-script); color: #fff0cb; }
+body:not(.touch-ui) :is(.flight-charge-track, .drive-housing-track) { height: 11px; margin-top: 5px; border: 1px solid #0a0907; border-radius: 2px; box-shadow: 0 0 0 1px #6f5a35; }
+body:not(.touch-ui) .flight-mini-telemetry { font: 700 11px/1.2 var(--font-script); margin-top: 4px; }
+body:not(.touch-ui) .flight-mini-telemetry .flight-desktop-ammo { display: none; }
+body:not(.touch-ui) .flight-inline-warning { font: 800 11px/1.2 var(--font-script); }
+
+/* the machine's own gauge, low in the middle, in the same iron and brass */
+body:not(.touch-ui) .machine-gauge { bottom: 20px; }
+body:not(.touch-ui) .machine-health-main, body:not(.touch-ui) .machine-component, body:not(.touch-ui) .flight-brace-widget, body:not(.touch-ui) .machine-gauge[data-kind="ballista"] .bibye-parts:not([hidden]) { border: 1px solid #8a6c3c; outline: 1px solid #17120e; background: linear-gradient(180deg, rgba(68, 58, 48, .95), rgba(29, 24, 20, .95)); }
+body:not(.touch-ui) .machine-health-main { padding: 8px 10px 9px; }
+body:not(.touch-ui) .machine-health-head b { font: 400 16px/1 var(--font-inscription); letter-spacing: .05em; color: #f1dfae; }
+body:not(.touch-ui) .machine-health-head output { font: 900 14px/1 var(--font-script); color: #fff0cb; }
+body:not(.touch-ui) .machine-component .machine-health-head b { font: 800 11px/1 var(--font-script); }
+body:not(.touch-ui) .machine-component .machine-health-head output { font: 800 11px/1 var(--font-script); }
+body:not(.touch-ui) .machine-health-track { height: 14px; margin-top: 6px; }
+body:not(.touch-ui) .machine-component .machine-health-track { height: 11px; margin-top: 8px; }
+body:not(.touch-ui) :is(.machine-piston, .machine-gauge-context, .machine-gauge[data-kind="medescision"] .machine-gauge-context) { font: 800 11px/1 var(--font-script); letter-spacing: .06em; padding: 4px 7px; color: #f2d797; background: rgba(24, 19, 15, .78); border-bottom: 1px solid #8a6c3c; }
+body:not(.touch-ui) :is(.flight-rotor-mini, .machine-reserves) { font: 800 11px/1 var(--font-script); letter-spacing: .04em; }
+body:not(.touch-ui) .flight-brace-reading { font: 800 10px/1 var(--font-script); }
+
+/* the DRAG-OON's: its crew and its three stores, at a size to be read */
+body:not(.touch-ui) .machine-gauge[data-kind="dragoon"] { width: auto; max-width: none; }
+body:not(.touch-ui) .dragoon-deck { grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 9px 12px; border: 1px solid #8a6c3c; outline: 1px solid #17120e; border-radius: 3px; background: linear-gradient(180deg, rgba(68, 58, 48, .95), rgba(29, 24, 20, .95)); }
+body:not(.touch-ui) .dragoon-crew-grid { grid-template-columns: repeat(3, 24px); grid-template-rows: 24px 24px; gap: 2px; }
+body:not(.touch-ui) .dragoon-seat { width: 23px; height: 23px; } body:not(.touch-ui) .dragoon-seat[data-seat="OP"] { width: 28px; height: 28px; }
+body:not(.touch-ui) .dragoon-seat i { width: 14px; height: 14px; } body:not(.touch-ui) .dragoon-seat b { font-size: 9px; }
+body:not(.touch-ui) .dragoon-inf-pip { width: 16px; height: 16px; } body:not(.touch-ui) .dragoon-inf-pip svg { width: 11px; height: 11px; }
+body:not(.touch-ui) .dragoon-bars { gap: 5px; min-width: 190px; }
+body:not(.touch-ui) .dragoon-bar-head { font: 800 11px/1 var(--font-script); }
+body:not(.touch-ui) .dragoon-track { height: 9px; margin-top: 2px; }
+body:not(.touch-ui) .dragoon-comp-strip { font: 800 10px/1 var(--font-script); gap: 10px; margin-top: 2px; }
+body:not(.touch-ui) .dg-comp-bar { width: 18px; height: 6px; } body:not(.touch-ui) .dg-comp-dot { width: 7px; height: 6px; }
+body:not(.touch-ui) .machine-pitch output { font: 900 13px/1 var(--font-script); }
+body:not(.touch-ui) .hud :is(output, b, em, span, small) { font-variant-numeric: lining-nums tabular-nums; }
+/* (mounted, his stamina is a second bar on the same plate) */
+body:not(.touch-ui) .hud:is(.ram-mounted, .flight-mounted) .health-block::before { bottom: -14px; }
+body:not(.touch-ui) .hud:is(.ram-mounted, .flight-mounted) .bottom-hud { bottom: 22px; }
+body:not(.touch-ui) .hud:is(.ram-mounted, .flight-mounted) .guard-block { margin-top: -7px; }
+body:not(.touch-ui) .hud:is(.ram-mounted, .flight-mounted) .stagger-track { height: 3px; margin-top: 4px; }
+
+/* --- the plate at the top: what the battle is about, at a size to be read in passing ----------------------------- */
+body:not(.touch-ui) .hud-status-stack { top: 14px; width: min(460px, calc(100% - 24px)); gap: 6px; font-family: var(--font-script); font-variant-numeric: lining-nums tabular-nums; }
+body:not(.touch-ui) :is(.breakthrough-hud, .siege-blades-hud) { box-sizing: border-box; padding: 9px 14px 10px; gap: 5px; border: 1px solid #8a6c3c; border-top-width: 3px; border-radius: 3px; background: linear-gradient(180deg, rgba(68, 58, 48, .94), rgba(29, 24, 20, .94)); box-shadow: 0 0 0 1px #17120e, 0 5px 16px rgba(0, 0, 0, .45); }
+body:not(.touch-ui) .breakthrough-hud { width: min(440px, 100%); }
+body:not(.touch-ui) .siege-blades-hud { width: min(420px, 100%); border-top-color: #e8c579; }
+body:not(.touch-ui) .breakthrough-hud[data-team="ATTACKERS"] { border-top: 3px solid #5294ff; }
+body:not(.touch-ui) .breakthrough-hud[data-team="DEFENDERS"] { border-top: 3px solid #de4840; }
+body:not(.touch-ui) .breakthrough-hud[data-state="overtime"] { border-top: 3px solid #ffbe4a; }
+body:not(.touch-ui) :is(.bt-header, .sb-header) { font: 800 11px/1.1 var(--font-script); letter-spacing: .06em; color: #e6d5ab; }
+body:not(.touch-ui) .breakthrough-hud .bt-phase { font: inherit; letter-spacing: .06em; }
+body:not(.touch-ui) .bt-team-badge { padding: 3px 7px; border-radius: 2px; letter-spacing: .08em; }
+body:not(.touch-ui) :is(.bt-clock, .sb-clock) { font: 900 17px/1 var(--font-script); color: #fff0cb; }
+body:not(.touch-ui) .breakthrough-hud .bt-obj-name { font: 400 19px/1.05 var(--font-inscription); letter-spacing: .03em; color: #fbe9bf; }
+body:not(.touch-ui) .bt-state-pill { font: 800 12.5px/1.1 var(--font-script); }
+body:not(.touch-ui) .breakthrough-hud .bt-bar-track { height: 7px; border-color: #0a0907; box-shadow: 0 0 0 1px #6f5a35; border-radius: 2px; }
+body:not(.touch-ui) .breakthrough-hud .bt-footer { font: 600 12.5px/1.25 var(--font-script); letter-spacing: 0; color: #e2d2a9; gap: 14px; }
+body:not(.touch-ui) .bt-footer small { font-size: inherit; } body:not(.touch-ui) .bt-footer small:last-child { text-align: right; }
+body:not(.touch-ui) .sb-team-score b { font: 900 24px/1 var(--font-script); }
+body:not(.touch-ui) .sb-team-tag { font: 800 11px/1 var(--font-script); padding: 3px 6px; }
+body:not(.touch-ui) .sb-vs { font: 400 13px/1 var(--font-inscription); }
+body:not(.touch-ui) .sb-banner { font: 800 12px/1.15 var(--font-script); padding: 5px 8px; }
+body:not(.touch-ui) .sb-ot-title { font: 800 11px/1.1 var(--font-script); } body:not(.touch-ui) .sb-ot-track { height: 7px; } body:not(.touch-ui) .sb-ot-hint { font: 700 11px/1.1 var(--font-script); }
+body:not(.touch-ui) .hud-status-stack > .match-info { padding: 6px 14px 5px; font: 800 12px/1.15 var(--font-script); letter-spacing: .1em; color: #f0dfb4; border: 1px solid #8a6c3c; border-radius: 3px; background: linear-gradient(180deg, rgba(68, 58, 48, .9), rgba(29, 24, 20, .9)); box-shadow: 0 0 0 1px #17120e, 0 3px 10px rgba(0, 0, 0, .35); }
+body:not(.touch-ui) .hud-status-stack > .duel-score { padding: 5px 14px; gap: 14px; border: 1px solid #8a6c3c; border-radius: 3px; background: linear-gradient(90deg, rgba(34, 62, 104, .9), rgba(29, 24, 20, .92) 42% 58%, rgba(112, 31, 25, .9)); }
+body:not(.touch-ui) .duel-score b { font: 900 27px/1 var(--font-script); color: #fff0cb; text-shadow: 0 2px 2px rgba(0, 0, 0, .6); }
+body:not(.touch-ui) .duel-score span { font: 800 11.5px/1 var(--font-script); letter-spacing: .08em; }
+body:not(.touch-ui) .breakthrough-hud[data-mode="high-grounds"] { width: min(440px, 100%); border-color: #8a6c3c; }
+body:not(.touch-ui) .high-grounds-foundry { border: 1px solid #8a6c3c; border-radius: 3px; background: linear-gradient(180deg, rgba(68, 58, 48, .95), rgba(29, 24, 20, .95)); box-shadow: 0 0 0 1px #17120e, 0 4px 12px rgba(0, 0, 0, .4); }
+body:not(.touch-ui) .high-grounds-foundry summary { font: 400 14px/1.1 var(--font-inscription); }
+body:not(.touch-ui) .high-grounds-foundry summary small { font: 700 11.5px/1.15 var(--font-script); }
+body:not(.touch-ui) .renown-trial-hud { font-family: var(--font-script); font-variant-numeric: lining-nums tabular-nums; border-color: #8a6c3c; background: linear-gradient(180deg, rgba(68, 58, 48, .95), rgba(29, 24, 20, .95)); }
+body:not(.touch-ui) .renown-trial-hud[data-cue="COMBAT"] { padding: 8px 16px; gap: 4px 16px; border-top: 3px solid #b48bd0; }
+body:not(.touch-ui) .renown-trial-hud[data-cue="COMBAT"] :is(.trial-header, .trial-title, .trial-details, .trial-clock) { font: 800 14px/1.1 var(--font-script); letter-spacing: .05em; }
+body:not(.touch-ui) .renown-trial-hud[data-cue="COMBAT"] .trial-clock { font-size: 18px; color: #fff0cb; }
+body:not(.touch-ui) .renown-trial-hud .trial-title { font: 400 22px/1.15 var(--font-inscription); }
+body:not(.touch-ui) .renown-trial-hud .trial-line { font: 400 18px/1.35 var(--font-inscription); }

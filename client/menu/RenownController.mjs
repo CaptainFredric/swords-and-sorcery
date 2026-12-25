@@ -271,6 +271,8 @@ export class RenownController {
     const text = trial ? '' : showError ? this.error : rewardText(this.profile, this.snapshot, this.socket.playingLocally, this.socket.playerId);
     const node = this.doc.querySelector('#renown-reward');
     if (node.textContent !== text) node.textContent = text;
+    // (deeds alone are already in the figures over it: battle.css)
+    node.toggleAttribute?.('data-only-deeds', /\b(felled|parry|parries)\b/.test(text) && !/renown/i.test(text));
   }
   render() {
     const view = renownView(this.profile, this.preview, this.online());
