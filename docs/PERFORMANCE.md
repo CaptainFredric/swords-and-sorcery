@@ -69,9 +69,26 @@ slowest thing a phone does, and Smooth halves the draw calls, but only a real de
 
 ## Online
 
-The snapshot is plain JSON at 30 a second: about 2.6 KB a tick for a duel (some 80 KB/s), more with more knights; a
-Vortex adds about sixteen events a second. That is modest; if the Vortex feels late only online, it is latency
-(the host's word arriving), not bandwidth or the host's simulation (0.3 ms a tick). Not changed here.
+The server sends a snapshot 30 times a second. Until December 24 it went as plain JSON; now browsers that offer the
+standard WebSocket compression (all current ones) get it compressed against the snapshot before it
+(`server/src/websocket.mjs`, `SnapshotStream`), made once a tick for the whole room. The client is unchanged.
+
+Measured on a real local server, December 24, per person playing:
+
+| Match | Plain | Compressed | Less by |
+| --- | --- | --- | --- |
+| Duel, two people | 160 KB/s | 6 KB/s | 96% |
+| Siege Blades 1v1 | 373 KB/s | 12 KB/s | 97% |
+| High Grounds, one person and five bots | 498 KB/s | 17 KB/s | 97% |
+| Siege Blades 3v3, one person and five bots | 1,205 KB/s | 104 KB/s | 91% |
+
+A Siege Blades 3v3 snapshot is about 40 KB, and deflate looks back only 32, so it shrinks by less than the others.
+Under 32 KB it would shrink like them. A duel's server work rises by about a fifth (5.6% to 6.8% of one core here).
+
+`/health` shows what the snapshots would have cost and what they did (`traffic`), and how many connections agreed to
+compression. `WS_COMPRESSION=off` in the server's environment turns it off.
+
+A Vortex adds about sixteen events a second; if it feels late only online, it is latency (the host's word arriving).
 
 ## Measuring it again
 

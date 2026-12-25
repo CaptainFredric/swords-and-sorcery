@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import { acceptWebSocket, encodeJsonFrame } from './websocket.mjs';
+import { acceptWebSocket, encodeJsonFrame, SnapshotStream } from './websocket.mjs';
 import { RoomManager } from '../../shared/sim/RoomManager.mjs';
 import { Matchmaker } from './rooms/Matchmaker.mjs';
 import { stepRoom } from '../../shared/sim/combat.mjs';
@@ -122,6 +122,10 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
   let nextSiegeArenaIndex = 0;
   const sessions = new Set();
   const sessionsById = new Map();
+  // each room's snapshots (or, where every player is sent a copy of their own, each player's)
+  const snapshotStreams = new WeakMap();
+  const departed = { rawBytes: 0, sentBytes: 0 };
+  const sum = (read) => [...sessions].reduce((total, session) => total + read(session), 0);
   const pendingRewards = new Map();
   const pendingTrialRewards = new Map();
   const pendingPrestige = new Map();
@@ -137,6 +141,11 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       res.end(JSON.stringify({ ok: true, rooms: roomManager.rooms.size, simulation: {
         ...scheduler.stats(), skippedSnapshots: [...sessions].reduce((sum, session) => sum + (session.peer.skippedSnapshots ?? 0), 0),
         unacknowledgedSnapshotsHeld: [...sessions].reduce((sum, session) => sum + (session.snapshotsHeld ?? 0), 0),
+      }, traffic: {
+        // (since the server started: what the snapshots would have cost as plain text, and what they did)
+        snapshotRawBytes: sum(session => session.peer.snapshotRawBytes) + departed.rawBytes,
+        snapshotSentBytes: sum(session => session.peer.snapshotSentBytes) + departed.sentBytes,
+        connections: sessions.size, compressedConnections: sum(session => session.peer.deflate ? 1 : 0),
       } }));
       return;
     }
@@ -189,13 +198,19 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
   function broadcastRoom(room, message) {
     // The old path JSON-serialized this entire combat snapshot once per client.
     // Serialize and frame once; slow peers discard stale snapshots, not events.
-    const packet = encodeJsonFrame(message);
     const isSnapshot = message?.type === 'snapshot';
+    const packet = isSnapshot ? prepareSnapshot(room, message) : encodeJsonFrame(message);
     for (const session of sessions) {
       if (session.roomCode !== room.code || session.peer.closed) continue;
       if (isSnapshot) sendSnapshot(session, room, packet, message.tick);
       else session.peer.sendPrepared(packet, false);
     }
+  }
+
+  function prepareSnapshot(owner, snapshot) {
+    let stream = snapshotStreams.get(owner);
+    if (!stream) snapshotStreams.set(owner, stream = new SnapshotStream());
+    return stream.prepare(snapshot);
   }
 
   // The peer only sees its own write queue, not the TCP buffers between the
@@ -213,7 +228,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       session.snapshotsHeld = (session.snapshotsHeld ?? 0) + 1;
       return false;
     }
-    if (!session.peer.sendPrepared(packet, true)) return false;
+    if (!session.peer.sendSnapshot(packet)) return false;
     session.snapshotSent = { roomCode: room.code, tick };
     return true;
   }
@@ -660,6 +675,8 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     sessionsById.set(session.id, session);
     peer.onMessage = (message) => handleMessage(session, message);
     peer.onClose = () => {
+      departed.rawBytes += peer.snapshotRawBytes;
+      departed.sentBytes += peer.snapshotSentBytes;
       sessions.delete(session);
       sessionsById.delete(session.id);
       cancelAllSeeking(session.id);
@@ -754,7 +771,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
         for (const session of sessions) {
           if (session.roomCode === room.code && !session.peer.closed) {
             const snapshot = serializeSnapshot(room, time, session.playerId);
-            sendSnapshot(session, room, encodeJsonFrame(snapshot), snapshot.tick);
+            sendSnapshot(session, room, prepareSnapshot(session, snapshot), snapshot.tick);
           }
         }
       } else {
