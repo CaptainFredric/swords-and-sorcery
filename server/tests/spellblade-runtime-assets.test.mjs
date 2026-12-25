@@ -12,14 +12,20 @@ async function read(path) {
 }
 
 test('browser import map pins Spellblade GLTF addons to the exact Three.js runtime version', async () => {
+  // Every file the browser is given is byte for byte the one in the installed release, so the library and its addons
+  // cannot drift apart from each other or from what these tests load.
   const html = await read('client/index.html');
-  const version = '0.169.0';
-
-  assert.match(html, new RegExp(`three@${version.replaceAll('.', '\\.')}/build/three\\.module\\.js`));
-  assert.match(html, new RegExp(`three@${version.replaceAll('.', '\\.')}/examples/jsm/loaders/GLTFLoader\\.js`));
-  assert.match(html, new RegExp(`three@${version.replaceAll('.', '\\.')}/examples/jsm/utils/SkeletonUtils\\.js`));
-  assert.match(html, /"three\/addons\/loaders\/GLTFLoader\.js"/);
-  assert.match(html, /"three\/addons\/utils\/SkeletonUtils\.js"/);
+  const { imports } = JSON.parse(html.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(JSON.parse(await read('node_modules/three/package.json')).version, '0.169.0');
+  assert.equal(imports.three, './client/vendor/three/build/three.module.min.js');
+  assert.equal(imports['three/addons/loaders/GLTFLoader.js'], './client/vendor/three/examples/jsm/loaders/GLTFLoader.js');
+  assert.equal(imports['three/addons/utils/SkeletonUtils.js'], './client/vendor/three/examples/jsm/utils/SkeletonUtils.js');
+  const shipped = [...Object.values(imports), './client/vendor/three/examples/jsm/utils/BufferGeometryUtils.js'];
+  for (const file of shipped) {
+    const served = await read(file);
+    assert.ok(served, `${file} is missing`);
+    assert.equal(served, await read(file.replace('./client/vendor/', 'node_modules/')), file);
+  }
 });
 
 test('runtime asset layer uses cached GLTF loading, skinned cloning, isolated mutable materials, and explicit disposal', async () => {
