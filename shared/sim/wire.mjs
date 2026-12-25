@@ -291,6 +291,21 @@ export function serializeMachine(m, nowSec = 0) {
   return null;
 }
 
+// What only some knights have at a time: gathered here, not spread one by one into serializeSnapshot. V8 builds an object
+// literal quickly only up to some number of `...(x ? {} : {})` parts; past it, each knight took a hundred times as long
+// (December 24: nearly half of the server's work in a six-person match). wireCost.test.mjs notices if it happens again.
+const carriedView = (p) => {
+  const view = {};
+  // the shield in the spell's place, wherever it is (shared/src/shield.mjs), and riding it
+  if (p.shield) { view.shield = shieldView(p.shield); view.shieldSteelReadyAt = p.shieldSteelReadyAt ?? 0; }
+  if (p.looseSword) view.looseSword = looseSwordView(p.looseSword);
+  if (p.weatheredBlade && p.weatheredBlade.spent < 5) view.weatheredBlade = { until: p.weatheredBlade.until, spent: p.weatheredBlade.spent };
+  if (p.slide) view.slide = { ...p.slide };
+  if (p.plunge) view.plunge = { ...p.plunge };
+  if (p.plungeDown) view.plungeDown = { ...p.plungeDown };
+  return view;
+};
+
 export function serializeSnapshot(room, nowSec, recipientId = null) {
   const disasterWaves=new Map((room.oneHitWaves??[]).map(w=>[w.ownerId,w.id]));
   return {
@@ -478,13 +493,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       dashUntil: p.dashUntil,
       ...(p.dashFlip ? { dashFlip: true } : {}),
       ...(p.dashBash ? { dashBash: true, dashCarry: p.dashCarry ?? 1 } : {}),
-      // the shield in the spell's place, wherever it is (shared/src/shield.mjs), and riding it
-      ...(p.shield ? { shield: shieldView(p.shield), shieldSteelReadyAt: p.shieldSteelReadyAt ?? 0 } : {}),
-      ...(p.looseSword ? { looseSword: looseSwordView(p.looseSword) } : {}),
-      ...(p.weatheredBlade && p.weatheredBlade.spent < 5 ? { weatheredBlade: { until: p.weatheredBlade.until, spent: p.weatheredBlade.spent } } : {}),
-      ...(p.slide ? { slide: { ...p.slide } } : {}),
-      ...(p.plunge ? { plunge: { ...p.plunge } } : {}),
-      ...(p.plungeDown ? { plungeDown: { ...p.plungeDown } } : {}),
+      ...carriedView(p),
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
       practiceGate: p.practiceGate ?? null,
       staggerUntil: p.staggerUntil,
