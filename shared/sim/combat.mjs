@@ -31,6 +31,7 @@ import {
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
+import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
 import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
@@ -67,6 +68,8 @@ import { recastReady, recordUse } from '../src/practiceRecast.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { renownTrialCombatOpen } from './renownTrials.mjs';
 import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './edgeOfVictory.mjs';
+import { dropFinds } from './edgeFinds.mjs';
+import { leftStanding } from './edgeOldMachines.mjs';
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
 import { BALLET, balletElement, tornadoPower } from '../src/ballet.mjs';
@@ -74,7 +77,7 @@ import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './ba
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { elementalSlash } from '../src/chivalryElements.mjs';
-import { blastDamage, blastDistance, burnFrom, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeShove, galeWindOnBody } from '../src/gale.mjs';
@@ -283,6 +286,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.chill = null;
   player.tailwind = null;
   player.steel = null;
+  player.prowessTheft = null;
   // a new life, a new shield, and his sword again
   player.looseSword = null;
   player.weatheredBlade = null;
@@ -686,6 +690,8 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil) return false;
   if (flashFrozen(player, nowSec)) return false;
+  // (Edge of Victory: a hand with no spell yet found has none to cast)
+  if (player.spell === null) return false;
   const practice = practising(room, player);
   const spell = spellFor(player.spell);
   if (spell.kind === 'shield') return shieldKey(room, player, castDirection(direction), nowSec, nowSec);
@@ -705,6 +711,7 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   if (player.pendingSpell && nowSec >= player.castEndsAt && !ultimateStartup(player, nowSec)) spawnSpell(room, player, nowSec, room.world);
   if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
+  if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
   recordSpellUse(player, spell, nowSec, practice);
   player.castEndsAt = nowSec + spell.gatherSec;
   const policy = combatActionPolicy(player, nowSec);
@@ -771,6 +778,31 @@ export function castPreparedSpell(room, playerId, spellId, direction, nowSec) {
   return tryCastSpell(room, playerId, direction, nowSec);
 }
 
+// More Prowess to You: laid on the hands at once; the sword may be mid-chain and stays so
+function moreProwess(room, player, spell, nowSec) {
+  player.prowessTheft = infuseHands(nowSec);
+  recordSpellUse(player, spell, nowSec, practising(room, player));
+  player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
+  room.events.push({ type: 'prowessInfused', playerId: player.id, at: nowSec, until: player.prowessTheft.until, readyAt: player.spellReadyAt });
+  return true;
+}
+
+// ...and spent on the first blow to take health off an enemy who has any Prowess to give
+function takeProwess(room, attacker, victim, taken, had, nowSec) {
+  if (!attacker || attacker === victim || !(taken > 0) || !handsInfused(attacker, nowSec)) return;
+  // (the Practice Yard's knights have earned nothing, and are generous about it)
+  const amount = prowessTaken(taken, room.mode === GAME_MODES.PRACTICE ? Math.max(had, taken) : had);
+  if (!amount) {
+    if (!attacker.prowessTheft.refused) room.events.push({ type: 'prowessNone', playerId: attacker.id, victimId: victim.id, at: nowSec });
+    attacker.prowessTheft.refused = true;
+    return;
+  }
+  attacker.prowessTheft = null;
+  victim.prowess = Math.max(0, (victim.prowess ?? 0) - amount);
+  gainProwess(room, attacker, amount);
+  room.events.push({ type: 'prowessTaken', playerId: attacker.id, victimId: victim.id, amount, at: nowSec });
+}
+
 // Steel keeps its ordinary identity clock and mechanics.
 function sheatheInSteel(room, player, spell, nowSec) {
   if (player.pendingSpell) return false;
@@ -820,6 +852,8 @@ function stepSteelInfusion(room, player, nowSec) {
 export function tryCastOrGauntlet(room, playerId, direction, nowSec, pressedAt = nowSec) {
   const player = room.players.get(playerId);
   if (!player) return false;
+  // (and its key is the gauntlet's)
+  if (player.spell === null) return tryGauntletStrike(room, playerId, nowSec, pressedAt);
   if (spellFor(player.spell).kind === 'shield') return shieldKey(room, player, castDirection(direction), nowSec, pressedAt);
   // A cooling mounted Steel key never becomes a free gauntlet strike.
   if (player.operatingFightFlightId || player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId)
@@ -1205,7 +1239,7 @@ function openStrike(room, player, strike, nowSec) {
   room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
   // (for Seize Thy Slayer: whether a damaging spell was there to be thrown as this strike began, and what it would do)
   const spell = spellFor(player.spell);
-  const castable = spell.kind !== 'ward' && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
+  const castable = player.spell !== null && !calledAtOnce(spell) && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
   recordChallengeFact(room, { type: 'swordSwing', playerId: player.id, chainId: player.attackChainId, strikeIndex: strike,
     spellReady: castable, spellNominal: castable ? nominalSpellDamage(spell) : 0, at: nowSec });
   if (player.leftUnspeared && !player.swordTechnique) {
@@ -2039,8 +2073,10 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   victim.lastDamageAt = nowSec;
   if (creditAttackerId) victim.lastAttackerId = creditAttackerId;
   const valkyriePenalty=valkyrieFlames.hostile||source==='fight-flight-terminal';
+  const hadProwess = victim.prowess ?? 0;
   if (!ongoing && !internalHazard) prowessForDamage(room,room.players.get(creditAttackerId),victim,taken,
     {ultimate,victimGains:!valkyriePenalty});
+  if (!ongoing && !internalHazard) takeProwess(room, room.players.get(creditAttackerId), victim, taken, hadProwess, nowSec);
   if(valkyriePenalty&&taken>0){
     const before=victim.prowess??0;
     victim.prowess=Math.max(0,before-taken);
@@ -2088,6 +2124,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
 export function ceaseActions(room, victim, nowSec) {
   victim.guarding = false;
   victim.steel = null;
+  victim.prowessTheft = null;
   stopSustainedGale(room,victim,nowSec);
   victim.gust = null;
   victim.pendingSpell = null;
@@ -2210,6 +2247,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {
     // A defeated knight is eliminated, never placed on a respawn clock.
     victim.respawnAt = Infinity;
+    dropFinds(room, victim);
     eliminateEdgePlayer(room, victimId, nowSec);
   }
   // (decisive: the fall lost the match, which that kill has just won)
@@ -4069,6 +4107,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
+  // (Edge of Victory: none until one is found)
+  if (player.ultimate === null) return false;
   if (nowSec < player.staggerUntil || nowSec < (player.ultimateLockedUntil ?? -Infinity)) return false;
   if (flashFrozen(player, nowSec)) return false;
   if (player.ultimateState) return false;
@@ -4596,7 +4636,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     return room.events;
   }
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {
-    stepEdgeOfVictory(room, nowSec, world);
+    stepEdgeOfVictory(room, nowSec, world, 0);
     edgeHandleMountedOperators(room, nowSec);
   }
   if (room.state !== 'PLAYING') return room.events;
@@ -4797,7 +4837,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.ultimateState.phase==='active'&&player.ultimateState.oneHit?.form==='plunge';
     player.shakenNow=nowSec;
     const frozen=nowSec < (player.oneHitFrozenUntil??-Infinity);
-    const input = frozen ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
+    // (his head on a pillow, he is not going anywhere: stirring is what ends it, edgeFinds.mjs)
+    const input = frozen || player.resting ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
       : staggered
       ? { forward: 0, right: 0, jump: false, crouch: Boolean(player.input?.crouch), yaw: player.yaw, pitch: player.pitch }
       : plunging
@@ -5067,14 +5108,14 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if (op) recordTransform(op, nowSec);
     }
   }
-  for (const ram of fleet.filter(m => getMachineKind(m) === 'ram')) {
+  for (const ram of fleet.filter(m => getMachineKind(m) === 'ram' && !leftStanding(room, m))) {
     if (!isOthersFreeze || ram.operatorId === activeActorId) {
       stepSoFistication(room, ram, dt, nowSec, world);
       const op = room.players.get(ram.operatorId);
       if (op) recordTransform(op, nowSec);
     }
   }
-  for (const ballista of fleet.filter(m => getMachineKind(m) === 'ballista')) {
+  for (const ballista of fleet.filter(m => getMachineKind(m) === 'ballista' && !leftStanding(room, m))) {
     if (!isOthersFreeze || ballista.operatorId === activeActorId) {
       stepBiByeLlista(room, ballista, dt, nowSec);
     }
@@ -5141,7 +5182,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   stepFlightBurnZones(room,nowSec);
   if(!room.freezeProjectiles) stepDragOonFields(room, dt, nowSec, world);
   if (room.mode === GAME_MODES.EDGE_OF_VICTORY) {
-    stepEdgeOfVictory(room, nowSec, world);
+    stepEdgeOfVictory(room, nowSec, world, dt);
     edgeHandleMountedOperators(room, nowSec);
   }
   // Practice readiness is independent of the earned meter; do not overwrite it.

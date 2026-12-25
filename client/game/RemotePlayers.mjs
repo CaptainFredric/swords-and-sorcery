@@ -36,6 +36,7 @@ import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { VORTEX_BODY, unwound, vortexLean, vortexUnwind } from './vortexBody.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
+import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -961,6 +962,20 @@ export class RemotePlayers {
     (shell.root.userData.gestures ??= new GestureLayer()).emote(intent, at, id);
   }
 
+  /** A short rest, begun or cut short (edgeRestView.mjs has the pillow). */
+  rest(id, at, over = false) {
+    const shell = this.#shellOf(id);
+    if (!shell) return;
+    const gestures = shell.root.userData.gestures ??= new GestureLayer();
+    if (over) gestures.cease('emote:rest', at); else gestures.emote('rest', at, id);
+  }
+
+  /** One of a drawn knight's bones, by name, or null. */
+  boneOf(id, name) {
+    const root = this.#shellOf(id)?.root;
+    return root?.visible ? root.getObjectByName(name) ?? root.getObjectByName(name.replace('.', '')) ?? null : null;
+  }
+
   /**
    * One ballista bolt through a second knight (its impact events, which every observer has): now and then its knight
    * stops to admire his work, looking out toward `point` where it struck. key: the bolt's id.
@@ -1515,7 +1530,7 @@ export class RemotePlayers {
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
       const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
       // (and a Disaster of all five leaves the next of them on it: weatheredBlade.mjs)
-      const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) : null;
+      const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) ?? (handsInfused(pb, serverNow) ? 'prowess' : null) : null;
       if (chivalryAt !== null || weather || shell.chivalryBlade) {
         if (shell.chivalryBladeOf !== shell.visualInstance) {
           shell.chivalryBlade?.dispose();

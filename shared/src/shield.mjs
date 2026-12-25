@@ -98,17 +98,6 @@ export const SHIELD_PRACTICE_SEC = 4;
 
 export const isShield = (id) => Object.hasOwn(SHIELDS, id);
 
-/**
- * Whether a knight takes up a spell or a shield found lying about (Edge of Victory). A shield still in one piece is not
- * given up for a spell he happened to walk over; and a bot, which would set a pavise down and forget it, leaves those.
- */
-export function wantsFound(player, spell) {
-  const { shield } = player;
-  if (shield && shield.state !== 'broken' && shield.health > 0 && shield.kind !== spell) return false;
-  if (shield && shield.kind === spell) return shield.state === 'broken' || shield.health < SHIELDS[spell].health * 0.6;
-  return !(player.actorKind === 'bot' && spell === 'pavise');
-}
-
 /** A new shield on the arm. */
 export function freshShield(kind) {
   return { kind, health: SHIELDS[kind].health, state: 'held', readyAt: 0, steel: null, body: null };

@@ -1,14 +1,17 @@
 // Edge of Victory: an authoritative battle-royale rule, not a damaging storm.
 // All balance numbers below are provisional, intentionally confined to one place.
-import { wantsFound } from '../src/shield.mjs';
+import { dealEdgeFinds } from '../src/edgeFinds.mjs';
+import { stepEdgeFinds } from './edgeFinds.mjs';
+import { oldMachinesView, stepOldMachines } from './edgeOldMachines.mjs';
 import { resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
 import { fightFlightSolids } from './fightFlight.mjs';
 import { MOVEMENT } from '../src/movement.mjs';
-import { isSpell } from '../src/spells.mjs';
-import { normalizePreparedSpells } from '../src/preparedSpells.mjs';
-import { edgeCenterAt, edgeInside, edgeLimitPoint, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
+import { standingNear, wayToward } from './botNav.mjs';
+import { getFleetMachines } from './fleetGeometry.mjs';
+import { playerMovementWorld } from './playerMovementWorld.mjs';
+import { EDGE_LEFT, edgeCenterAt, edgeInside, edgeLimitPoint, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
 export { edgeCenterAt, edgeInside, edgeLimitPoint, edgeNextRing, edgeRadiusAt, edgeNextStage } from '../src/edgeBoundary.mjs';
 
 export const EDGE_CONFIG = Object.freeze({
@@ -133,15 +136,15 @@ export function edgeSafeFootPoint(room, actor, desired, world = room.world, { st
   return null;
 }
 
+// what lies at a small ground's spare places, in the order it names them
+const KEEP_KINDS = Object.freeze(['technique', 'spell', 'ultimate', 'spell', 'rest', 'technique', 'spell', 'technique']);
+
 export function createEdgeOfVictoryState(world, nowSec, rules = null, seed = 0) {
   let config = rules ?? edgeRulesFor(world);
   if (config.lastGrounds?.length && !config.stages[0].center)
     config = { ...config, stages: edgeStagesToward(config.stages, config.center, config.lastGrounds[seed % config.lastGrounds.length]) };
   // Use established, playable places: no random points inside rubble or an abyss.
-  const spots = config.pickups ?? [world?.spawnPoints?.[2], world?.spawnPoints?.[7], world?.spawnPoints?.[8], world?.spawnPoints?.[4]]
-    .filter(Boolean);
-  // (where there is room for more than the four, the shields are among them)
-  const spells = ['gale', 'frostfire', 'steel', 'fireball', ...(spots.length > 4 ? ['heater', 'pavise'] : [])];
+  const spots = config.finds ?? (world?.spawnPoints ?? []).slice(2).map((p, i) => ({ ...p, kind: KEEP_KINDS[i % KEEP_KINDS.length] }));
   return {
     phase: 'CONTRACTING',
     startedAt: nowSec,
@@ -151,10 +154,8 @@ export function createEdgeOfVictoryState(world, nowSec, rules = null, seed = 0) 
     eliminated: [],
     remaining: [],
     winnerId: null,
-    pickups: spots.map((p, i) => ({
-      id: 'edge-spell-' + i, kind: 'spell', spell: spells[(i + (config.pickups ? seed : 0)) % spells.length],
-      position: { x: p.x, y: p.y ?? 0, z: p.z }, available: true, collectedBy: null,
-    })),
+    pickups: dealEdgeFinds(spots, seed, { ultimates: config.ultimates ?? 1 }).map((found, i) => ({ id: `edge-find-${i}`, ...found, available: true, collectedBy: null })),
+    turn: seed, rumours: [],
     config,
   };
 }
@@ -202,36 +203,6 @@ export function eliminateEdgePlayer(room, playerId, nowSec, reason = 'defeated')
   updateEdgeSurvivors(room, nowSec);
 }
 
-export function edgeCollectSpells(room, nowSec) {
-  const state = room.edgeOfVictory;
-  if (!state || room.state !== 'PLAYING') return;
-  for (const pickup of state.pickups) {
-    if (!pickup.available || !isSpell(pickup.spell)) continue;
-    if(!edgeInside(pickup.position,state.center,state.radius,.4)){
-      pickup.available=false;
-      room.events.push({type:'edgePickupExpired',pickupId:pickup.id,at:nowSec});
-      continue;
-    }
-    for (const player of edgeAlive(room)) {
-      if (Math.hypot(player.position.x - pickup.position.x, player.position.z - pickup.position.z) > state.config.pickupRange
-        || Math.abs(player.position.y - pickup.position.y) > 1.4) continue;
-      if ((room.world?.solids??[]).some(box=>segmentAabbHit(
-        [player.position.x,player.position.y+.8,player.position.z],
-        [pickup.position.x,pickup.position.y+.8,pickup.position.z],box)))continue;
-      if (!wantsFound(player, pickup.spell)) continue;
-      pickup.available = false; pickup.collectedBy = player.id;
-      if (player.shield) player.shield = null; // (shields.mjs gives him the new one, whole)
-      player.spell = pickup.spell;
-      // The collected spell becomes the selected spell in the existing three-slot system.
-      player.preparedSpells = normalizePreparedSpells(pickup.spell, player.preparedSpells);
-      player.preparedSpellSelected = false;
-      room.events.push({ type: 'edgeSpellCollected', playerId: player.id,
-        pickupId: pickup.id, spell: pickup.spell, at: nowSec });
-      break; // one actor only, even if two clients try to collect in the same tick
-    }
-  }
-}
-
 export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = room.world, clearance = MOVEMENT.playerRadius) {
   const state = room.edgeOfVictory;
   if (!state || room.state !== 'PLAYING' || !actor?.alive || actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId) return false;
@@ -257,8 +228,10 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
     room.events.push({ type: 'edgeRefusal', playerId: actor.id,
       x: actor.position.x, y: actor.position.y, z: actor.position.z, at: nowSec });
   }
-  if (edgeInside(actor.position, center, radius, clearance)) return false;
+  if (edgeInside(actor.position, center, radius, clearance)) { actor.edgePinnedAt = actor.edgeLeft = null; return false; }
+  if (actor.edgeLeft) return false;
   const spot = edgeSafeFootPoint(room, actor, actor.position, world, {stepLimit: .38});
+  if (spot) actor.edgePinnedAt = null; else actor.edgePinnedAt ??= nowSec;
   if (!spot) {
     // Never choose an unverified fallback through architecture or an abyss.
     // Remain alive and try again on the next tick, including after contraction.
@@ -279,7 +252,31 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
   return true;
 }
 
-export function stepEdgeOfVictory(room, nowSec, world = room.world) {
+/** What stands near a knight that the map knows nothing of: the old machines, for whoever has to walk round them. */
+export const machinesAbout = (room, actor) => () => {
+  const near = getFleetMachines(room).filter((m) => Math.hypot(m.x - actor.position.x, m.z - actor.position.z) < 24);
+  return near.length ? playerMovementWorld({ solids: [] }, { machines: near }).solids : [];
+};
+
+/** A wall between a knight and the ring that has passed him: let go of, to find the door, and in the end walked out. */
+function stepLeftBehind(room, actor, nowSec, world) {
+  if (!actor.edgeLeft) {
+    if (!(nowSec - actor.edgePinnedAt > EDGE_LEFT.pinnedSec) || !Number.isFinite(actor.edgePinnedAt)) return;
+    // (where there are no waypoints there is no way round to lead him: the ring keeps hold, as it always has)
+    if (!world?.navigation?.nodes?.length) return;
+    const { center } = room.edgeOfVictory;
+    const far = Math.hypot(actor.position.x - center.x, actor.position.z - center.z);
+    actor.edgeLeft = { way: null, ledAt: nowSec + EDGE_LEFT.afterSec + far / EDGE_LEFT.runSpeed, ai: { steady: true } };
+  }
+  const left = actor.edgeLeft;
+  if (nowSec < left.ledAt) return;
+  const goal = standingNear(world, room.edgeOfVictory.center);
+  const to = wayToward(world, actor, { position: goal }, left.ai, nowSec, undefined, machinesAbout(room, actor)) ?? goal;
+  const x = to.x - actor.position.x, z = to.z - actor.position.z, length = Math.hypot(x, z);
+  left.way = length > .05 ? { x: x / length, z: z / length } : null;
+}
+
+export function stepEdgeOfVictory(room, nowSec, world = room.world, dt = 1 / 30) {
   const state = room.edgeOfVictory;
   if (!state || room.state !== 'PLAYING') return;
   const elapsed = nowSec - state.startedAt;
@@ -288,9 +285,12 @@ export function stepEdgeOfVictory(room, nowSec, world = room.world) {
   state.radius = newRadius;
   state.center = edgeCenterAt(elapsed, state.config.stages, state.center);
   state.nextStageAt = next === null ? null : state.startedAt + next;
-  for (const player of edgeAlive(room)) if (!player.operatingRamId && !player.operatingBallistaId && !player.operatingFightFlightId)
+  for (const player of edgeAlive(room)) if (!player.operatingRamId && !player.operatingBallistaId && !player.operatingFightFlightId) {
     edgeConstrainActor(room, player, player.position, nowSec, world);
-  edgeCollectSpells(room, nowSec);
+    stepLeftBehind(room, player, nowSec, world);
+  }
+  stepEdgeFinds(room, nowSec, dt);
+  if (dt > 0) stepOldMachines(room, nowSec, dt);
   updateEdgeSurvivors(room, nowSec);
   if (room.state === 'PLAYING') stepEdgeWatching(room, nowSec);
 }
@@ -307,7 +307,7 @@ function stepEdgeWatching(room, nowSec) {
   room.finish(null, nowSec, 'the-field-fights-on');
 }
 
-export function edgeSnapshot(room) {
+export function edgeSnapshot(room, playerId = null) {
   const state = room.edgeOfVictory;
   if (!state) return null;
   return {
@@ -315,7 +315,9 @@ export function edgeSnapshot(room) {
     startedAt: state.startedAt, stages: state.config.stages,
     nextStageAt: state.nextStageAt, remaining: [...state.remaining],
     playersRemaining: state.remaining.length, eliminated: state.eliminated.map((p) => ({ ...p })),
-    winnerId: state.winnerId,
-    pickups: state.pickups.map(({ id, kind, spell, position, available }) => ({ id, kind, spell, available, position: { ...position } })),
+    winnerId: state.winnerId, turn: state.turn ?? 0,
+    ...oldMachinesView(room, playerId),
+    // (only what is still there to be had)
+    pickups: state.pickups.filter((p) => p.available).map(({ id, kind, what, position }) => ({ id, kind, what, available: true, position: { ...position } })),
   };
 }

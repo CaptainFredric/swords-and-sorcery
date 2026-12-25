@@ -149,7 +149,7 @@ test('an Edge rival seeks the next useful spell or steps inward, never outward',
   assert.equal(inward?.purpose,'inward');
   assert.ok(Math.hypot(inward.x,inward.z)<Math.hypot(bot.position.x,bot.position.z));
   bot.position={x:0,y:0,z:0};
-  room.edgeOfVictory.pickups=[{id:'spell',kind:'spell',spell:'steel',
+  room.edgeOfVictory.pickups=[{id:'spell',kind:'spell',what:'steel',
     position:{x:3,y:0,z:0},available:true}];
   const wanted=edgeBotGoal(room,bot);
   assert.equal(wanted?.purpose,'pickup');

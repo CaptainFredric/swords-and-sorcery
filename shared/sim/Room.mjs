@@ -13,7 +13,7 @@ import { GAME_MODES, VOTE_OPTIONS, getModePolicy } from '../src/modes.mjs';
 import { beginRenownTrial, stepRenownTrial } from './renownTrials.mjs';
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
-import { DEFAULT_SPELL, SPELLS, isSpell } from '../src/spells.mjs';
+import { DEFAULT_SPELL, SPELLS, calledAtOnce, isSpell } from '../src/spells.mjs';
 import { recordChallengeFact, resetChallengeTracking } from './challenges.mjs';
 import { normalizePreparedSpells } from '../src/preparedSpells.mjs';
 import { normalizeBallet } from '../src/ballet.mjs';
@@ -31,6 +31,8 @@ import { createBiByeLlista, dismountBiByeLlista } from './biByeLlista.mjs';
 import { removeDragOonOccupant } from './dragOonCrew.mjs';
 import { getMachineKind } from './fleetGeometry.mjs';
 import { retireMedescision, leaveMedescisions } from './medescision.mjs';
+import { bareHands } from './edgeFinds.mjs';
+import { placeOldMachines } from './edgeOldMachines.mjs';
 import { createEdgeOfVictoryState, edgeCapacity, edgeSeed, edgeSpawnOrder, eliminateEdgePlayer, updateEdgeSurvivors } from './edgeOfVictory.mjs';
 import { EMOTE_RULE, emoteOf } from './emotes.mjs';
 
@@ -93,6 +95,7 @@ function freshCombatState(spawn, nowSec = 0) {
     burn: null,
     chill: null,
     steel: null,
+    prowessTheft: null,
     shield: null,
     slide: null,
     shieldSteelReadyAt: 0,
@@ -540,7 +543,7 @@ export class Room {
     const assigned = this.policy.teamMode ? assignTeam(this, team) : null;
     const spawn = this.initialSpawnFor({ team: assigned }, this.players.size, nowSec);
     // (a bot brings a spell it throws, never a ward)
-    const spells = Object.values(SPELLS).filter((s) => s.kind !== 'ward' && s.kind !== 'shield').map((s) => s.id);
+    const spells = Object.values(SPELLS).filter((s) => !calledAtOnce(s) && s.kind !== 'shield').map((s) => s.id);
     const ultimates = Object.keys(ULTIMATES);
     const actor = {
       id,
@@ -1301,6 +1304,7 @@ export class Room {
       player.preparedSpells = normalizePreparedSpells(player.spell, player.startingPreparedSpells ?? player.preparedSpells);
       player.ultimate = isUltimate(player.startingUltimate) ? player.startingUltimate : player.ultimate;
       Object.assign(player, freshCombatState(spawn, nowSec));
+      if (this.mode === GAME_MODES.EDGE_OF_VICTORY) bareHands(player); else player.edgeCarries = null;
       player.killfeedPreviousKiller=null;
       player.killfeedConsecutiveDeaths=0;
       player.killfeedPelting=null;
@@ -1318,7 +1322,10 @@ export class Room {
     this.ruptures = [];
     this.balletStorms = [];
     this.edgeOfVictory = this.mode === GAME_MODES.EDGE_OF_VICTORY ? createEdgeOfVictoryState(this.world, nowSec, null, edgeSeed(this.code, this.roundGeneration)) : null;
-    if (this.edgeOfVictory) updateEdgeSurvivors(this, nowSec);
+    if (this.edgeOfVictory) {
+      this.edgeOfVictory.rumours = placeOldMachines(this, this.edgeOfVictory.config.oldMachines, edgeSeed(this.code, this.roundGeneration));
+      updateEdgeSurvivors(this, nowSec);
+    }
     for (const player of this.players.values()) player.lobbyReady = false;
     // (a mode that asks for it opens in peace: its bots start nothing for a few seconds, or until a player does)
     beginPeace(this, nowSec, this.policy.openingPeaceSec ?? 0);

@@ -9,10 +9,9 @@
 // gestures: what he does with himself meanwhile (spellbladeGestures.mjs), or a pose written here
 // carriage: a Medescision: { x, z, heading, patient, operator (which rival), harpoon: { x, y, z } | null, slack, look }
 
-import { GESTURES, gesturePose } from '../game/spellbladeGestures.mjs';
 import { fireDanceTurns } from '../game/spellbladeAnimationPlan.mjs';
 import { SPELLS } from '../../shared/src/spells.mjs';
-import { RANGE_TURN, onLine, rival } from './kitSheets.mjs';
+import { RANGE_TURN, gesture, onLine, rival } from './kitSheets.mjs';
 import { WALK_PACE } from './siegeWorkshopPreviewPlan.mjs';
 import { keyed } from './tour/tourFights.mjs';
 
@@ -36,13 +35,6 @@ const trunk = (back, left = 0, roll = 0) => [
   { bone: 'spine', axis: [1, 0, 0], angle: back * 0.6 }, { bone: 'chest', axis: [1, 0, 0], angle: back * 0.4 },
   ...(left ? [{ bone: 'chest', axis: [0, 1, 0], angle: left }] : []), ...(roll ? [{ bone: 'spine', axis: [0, 0, 1], angle: roll }] : []),
 ];
-/** One of his own gestures, begun at `from` (and broken off at `until`). */
-function gesture(kind, t, from, { variant = 0.9, until = Infinity } = {}) {
-  const { seconds } = GESTURES[kind], age = t - from;
-  if (age < 0 || age > seconds || t > until + 0.2) return [];
-  const pose = gesturePose({ kind, age, seconds, variant });
-  return [{ ...pose, weight: pose.weight * (until < Infinity ? 1 - seg(t, until, until + 0.2) : 1) }];
-}
 const hero = (pose) => ({ gesture: null, crouch: 0, rotations: [], reactions: [], lift: 0, turn: 0, ...pose });
 const struck = (t, ...blows) => blows.filter((b) => t >= b && t < b + 1.2).map((b) => ({ kind: 'hit', at: b, push: { x: 0, z: 1 }, strength: 1 }));
 const SHOT = Object.freeze({ fov: 42 });

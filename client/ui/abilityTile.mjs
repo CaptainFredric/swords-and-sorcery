@@ -22,19 +22,19 @@ export function tileSays(tile, text) {
 }
 
 // what the sword's Technique is called on its tile, and drawn as
-const TECHNIQUE_NAMES = Object.freeze({ rigid_riposte: 'RIGID RIPOSTE', whirl_wind: 'CUTTING CORNERS', to_the_point: 'TO THE POINT' });
+export const SWORD_TECHNIQUE_NAMES = Object.freeze({ rigid_riposte: 'RIGID RIPOSTE', whirl_wind: 'CUTTING CORNERS', to_the_point: 'TO THE POINT' });
 
 /**
  * The Technique's tile. Its own binding is a side button of the mouse, which a laptop has not got; X does the same on
  * foot, so that is the key shown unless the player has chosen a key of their own.
  */
 export function techniqueTileView(local, now, bindings) {
-  if (!local) return null;
-  const id = TECHNIQUE_NAMES[local.technique] ? local.technique : 'rigid_riposte';
+  if (!local || local.technique === null) return null; // (Edge of Victory: nothing read yet)
+  const id = SWORD_TECHNIQUE_NAMES[local.technique] ? local.technique : 'rigid_riposte';
   const own = bindings?.technique?.[0], foot = bindings?.siegeWeapon?.[0];
   const key = own && !/^Mouse/.test(own) ? own : foot ?? own;
   const running = local.swordTechnique && local.swordTechnique.phase !== 'recovery' && local.swordTechnique.phase !== 'interrupted';
   const away = Boolean(local.looseSword), remaining = Math.max(0, (local.swordTechniqueReadyAt ?? 0) - now);
-  return { id, name: TECHNIQUE_NAMES[id], icon: id, key: keyLabel(key ?? 'KeyX'), remaining: running ? 0 : remaining,
+  return { id, name: SWORD_TECHNIQUE_NAMES[id], icon: id, key: keyLabel(key ?? 'KeyX'), remaining: running ? 0 : remaining,
     active: Boolean(running), blocked: away, state: away ? 'NO SWORD' : running ? 'IN USE' : null };
 }

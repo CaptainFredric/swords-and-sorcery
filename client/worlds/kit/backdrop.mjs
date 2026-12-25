@@ -24,6 +24,11 @@ export const BACKDROP_MOODS = Object.freeze({
     grass: [0x4a4436, 0x3d3a32, 0x55503f], earth: 0x3b332c, rock: [0x4c4540, 0x3a3532], far: 0x5a4a44,
     trees: Object.freeze(['pine', 'pine', 'dead']), treeCount: 90, rocks: 70, farms: false, chimneys: true, clouds: { cover: 30, warm: 0.12, dark: 0.62 },
   }),
+  // a high pass in winter: snow over everything, black pines, bare rock where it is too steep to lie
+  winter: Object.freeze({
+    grass: [0xc3ced9, 0xd2dce5, 0xb0bdcb], earth: 0x8d8b88, rock: [0x737a84, 0x5e6570], far: 0x8492a4, snow: 0xe2eaf1, snowline: 0.24,
+    trees: Object.freeze(['pine', 'pine', 'pine', 'dead']), treeCount: 190, rocks: 60, farms: false, clouds: { cover: 34, warm: 0.2 },
+  }),
 });
 
 const LIGHTS = THREE.ShaderChunk.lights_fragment_begin.replace('#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '#if 0');
@@ -64,14 +69,24 @@ export function skyDome({ zenith, horizon, below }, radius) {
   return mesh;
 }
 
-/** A dead tree: a bare trunk forking into a few angled limbs. */
-function deadTree(batch, rand, { x, y, z, scale = 1 }) {
-  const color = shadeColor(0x4a3c30, 0.8 + rand() * 0.3);
-  batch.wood.prism({ cx: x, cy: y - 0.1, cz: z, radiusBottom: 0.24 * scale, radiusTop: 0.12 * scale, height: 3.2 * scale, sides: 5, color, rand, rotY: rand() * 3 });
-  for (let i = 0; i < 3; i += 1) {
-    const a = rand() * Math.PI * 2;
-    const h = (1.6 + rand() * 1.2) * scale;
-    batch.wood.prism({ cx: x + Math.cos(a) * 0.5 * scale, cy: y + h, cz: z + Math.sin(a) * 0.5 * scale, radiusBottom: 0.08 * scale, radiusTop: 0.03 * scale, height: 1.5 * scale, sides: 4, color, rand, rotY: a });
+/** A dead tree: a bare trunk that leans a little, and forks, each limb growing out of the last. */
+export function deadTree(batch, rand, { x, y, z, scale = 1 }) {
+  const color = shadeColor(0x4a3c30, 0.8 + rand() * 0.3), sides = 5;
+  const limb = (from, to, r0, r1) => {
+    const d = [0, 1, 2].map((i) => to[i] - from[i]), l = Math.hypot(...d) || 1, [dx, dy, dz] = d.map((v) => v / l);
+    const flat = Math.hypot(dx, dz) || 1, u = flat < 0.05 ? [1, 0, 0] : [dz / flat, 0, -dx / flat], v = [dy * u[2] - dz * u[1], dz * u[0] - dx * u[2], dx * u[1] - dy * u[0]];
+    const ring = (c, r) => Array.from({ length: sides }, (_, i) => { const a = i / sides * Math.PI * 2, [p, q] = [Math.cos(a) * r, Math.sin(a) * r]; return [0, 1, 2].map((k) => c[k] + u[k] * p + v[k] * q); });
+    const [a, b] = [ring(from, r0), ring(to, r1)];
+    for (let i = 0; i < sides; i += 1) { const j = (i + 1) % sides, tone = color.clone().multiplyScalar(0.88 + rand() * 0.24); batch.wood.tri(a[i], a[j], b[j], tone); batch.wood.tri(a[i], b[j], b[i], tone); }
+  };
+  const lean = [(rand() - 0.5) * 0.5 * scale, (rand() - 0.5) * 0.5 * scale], fork = [x + lean[0], y + 1.9 * scale, z + lean[1]], head = [x + lean[0] * 1.3, y + 3.5 * scale, z + lean[1] * 1.9];
+  limb([x, y - 0.15, z], fork, 0.24 * scale, 0.16 * scale); limb(fork, head, 0.16 * scale, 0.04 * scale);
+  const turn = rand() * 6.3;
+  for (let i = 0; i < 4; i += 1) {
+    const a = turn + i * 2.2 + rand() * 0.5, up = 0.1 + i * 0.22, from = [0, 1, 2].map((k) => fork[k] + (head[k] - fork[k]) * up), long = (1.5 - i * 0.22) * scale;
+    const elbow = [from[0] + Math.cos(a) * long * 0.6, from[1] + long * 0.35, from[2] + Math.sin(a) * long * 0.6], tip = [elbow[0] + Math.cos(a + 0.4) * long * 0.4, elbow[1] + long * 0.6, elbow[2] + Math.sin(a + 0.4) * long * 0.4];
+    limb(from, elbow, 0.1 * scale, 0.06 * scale); limb(elbow, tip, 0.06 * scale, 0.02 * scale);
+    if (i < 3) limb(elbow, [elbow[0] + Math.cos(a - 0.8) * long * 0.45, elbow[1] + long * 0.2, elbow[2] + Math.sin(a - 0.8) * long * 0.45], 0.045 * scale, 0.015 * scale);
   }
 }
 
@@ -178,7 +193,7 @@ export function buildBackdrop(group, {
   mountainRange({
     cx, cz, radius: radius * 0.9, thickness: radius * 0.32, foot: valleyY - 12, height: 150 + 26 * hillScale + depth, seed: seed + 29,
     emit: ([p, q, w], share, grain) => {
-      const snowy = mood.snow && share > 0.56 + grain * 0.12;
+      const snowy = mood.snow && share > (mood.snowline ?? 0.56) + grain * 0.12;
       batch.stone.tri(p, q, w, shadeColor(snowy ? mood.snow : mood.far, 0.86 + grain * 0.2 + share * 0.15));
     },
   });

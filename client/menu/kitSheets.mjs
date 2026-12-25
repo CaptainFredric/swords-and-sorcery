@@ -16,6 +16,7 @@ import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { DISASTER_CLIPS, resolveSpellbladeAnimationPlan, swordTechniqueAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
 import { armoryPose } from './armoryPreview.mjs';
+import { GESTURES, gesturePose } from '../game/spellbladeGestures.mjs';
 import { knight } from './siegeWorkshopPreviewPlan.mjs';
 import { keyed } from './tour/tourFights.mjs';
 
@@ -30,6 +31,13 @@ const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); };
 const between = (t, a, b) => clamp01((t - a) / (b - a));
 const idle = (t) => ({ clip: 'Idle', time: t, loop: true });
+/** One of a knight's own gestures (spellbladeGestures.mjs), begun at `from` (and broken off at `until`). */
+export function gesture(kind, t, from, { variant = 0.9, until = Infinity } = {}) {
+  const { seconds } = GESTURES[kind], age = t - from;
+  if (age < 0 || age > seconds || t > until + 0.2) return [];
+  const pose = gesturePose({ kind, age, seconds, variant });
+  return [{ ...pose, weight: pose.weight * (until < Infinity ? 1 - smooth(between(t, until, until + 0.2)) : 1) }];
+}
 
 // a knight of the range, stood in the showcase's frame. behind: he comes from the other end of the line.
 export function rival(sheet, { behind = false } = {}) {
@@ -200,6 +208,39 @@ const steel = Object.freeze({
     { at: STEEL.ram, type: 'ram', rival: 0 },
   ],
   framing: framing(STEEL.seconds, [[0, 0.8], [5.3, 0.8]]),
+});
+
+// More Prowess to You: a rival walks up, very pleased with himself. One cut, and it is somebody else's turn to be.
+const PROW = Object.freeze({ call: 0.1, boast: 1.15, cut: 1.95, hit: 1.95 + SWORD_STRIKE_TIMES[0], turns: 3.75, leaves: 4.15, proud: 3.3, seconds: 6.6 });
+const prowess = Object.freeze({
+  id: 'more_prowess', keepsCue: true, duration: PROW.seconds, palmLight: { color: 0xffa02e, intensity: 1.1 }, level: 1.45, beats: PROW,
+  hero(t) {
+    const called = t < 1.05 ? armoryPose('more_prowess', t) : null;
+    if (called) {
+      const fade = 1 - between(t, 0.8, 1.05);
+      for (const arm of ['spell', 'sword']) if (called[arm]) called[arm] = { ...called[arm], weight: called[arm].weight * fade };
+      called.fist *= fade;
+    }
+    const cutting = t >= PROW.cut && t < PROW.cut + 1.05;
+    return hero({
+      plan: cutting ? { clip: 'Slash_1', time: t - PROW.cut, loop: false } : idle(t), gesture: called, infused: t >= PROW.call + 0.35 && t < PROW.hit,
+      // (what he held in his palm goes onto the blade, and comes back from the rival)
+      empty: t >= PROW.call + 0.45 && t < PROW.hit + 0.4,
+      turn: keyed([[0, 0], [0.75, 0], [1.1, RANGE_TURN], [PROW.seconds - 0.85, RANGE_TURN], [PROW.seconds - 0.1, 0]], t), gestures: gesture('emote:boast', t, PROW.proud),
+    });
+  },
+  rivals: [rival({
+    path: [[0.05, 0, 6.6], [PROW.boast, 0, 1.95], [PROW.leaves, 0, 1.95], [PROW.seconds, 0, 6.2]], blows: [PROW.hit],
+    clips: [[0, 'Idle', { loop: true }], [PROW.hit, 'Stagger'], [PROW.hit + 0.9, 'Idle', { loop: true }]],
+    heading: (t) => Math.PI * smooth(between(t, PROW.turns, PROW.leaves)),
+    gestures: (t) => (t < PROW.hit ? gesture('emote:boast', t, PROW.boast, { until: PROW.hit - 0.15 }) : gesture('palm', t, PROW.hit + 0.55, { until: PROW.turns - 0.1 })),
+  })],
+  cues: [
+    { at: PROW.cut + 0.2, type: 'swing' },
+    { at: PROW.hit, type: 'hit', rival: 0 },
+    { at: PROW.hit + 0.02, type: 'prowess', rival: 0 },
+  ],
+  framing: framing(PROW.seconds, [[0, 0.9], [4.0, 0.8]]),
 });
 
 // --- the Sword Techniques --------------------------------------------------------------------------------------------
@@ -472,5 +513,5 @@ const pavise = Object.freeze({
 
 export const KIT_SHEETS = Object.freeze({
   heater, pavise,
-  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
+  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, more_prowess: prowess, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
 });

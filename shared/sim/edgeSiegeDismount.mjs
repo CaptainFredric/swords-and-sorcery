@@ -1,6 +1,7 @@
 // Edge of Victory: authoritative VOLUNTARY machine abandonment.
 // Never invoke the destruction/ejection paths to solve a rule of chivalry.
 import { edgeInside, edgeFootprintInside, edgeRadiusAt } from '../src/edgeBoundary.mjs';
+import { getFleetMachines, getMachineKind } from './fleetGeometry.mjs';
 import { MOVEMENT } from '../src/movement.mjs';
 import { resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from '../src/collision.mjs';
 import { dismountSoFistication, soFistExit } from './soFistication.mjs';
@@ -67,8 +68,9 @@ export function edgeHandleMountedOperators(room,nowSec){
   const expectedAt=(seconds)=>edgeRadiusAt(Math.max(0,nowSec-edge.startedAt)+seconds,
     edge.config.stages);
   const nearRadius=expectedAt(1.2),flightRadius=expectedAt(3.0);
-  const ram=room.soFistication;
-  if(ram?.operatorId){
+  // (several may stand about: each with somebody at it answers for itself)
+  const fleet=getFleetMachines(room);
+  for(const ram of fleet.filter(m=>getMachineKind(m)==='ram')) if(ram.operatorId){
     const op=room.players.get(ram.operatorId);
     const conflict=Boolean(ram.edgeBlocked)||!edgeFootprintInside(soFistSolids(ram),center,nearRadius,.02);
     if(op?.alive && conflict){
@@ -85,8 +87,7 @@ export function edgeHandleMountedOperators(room,nowSec){
       }else ram.edgeRestricted=true;
     }else if(!conflict)ram.edgeRestricted=false;
   }
-  const ballista=room.biByeLlista;
-  if(ballista?.operatorId){
+  for(const ballista of fleet.filter(m=>getMachineKind(m)==='ballista')) if(ballista.operatorId){
     const op=room.players.get(ballista.operatorId);
     const conflict=Boolean(ballista.edgeBlocked)||!edgeFootprintInside(getBiByeSolids(ballista),center,nearRadius,.02);
     if(op?.alive && conflict){

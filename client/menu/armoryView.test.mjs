@@ -54,8 +54,8 @@ test('Chivalry\'s prepared spells in the Armory: a slot for each key, the starti
   // New spells enter the same carousel; exact neighbours can change as spells are added.
   for(const slot of [slots[0],slots[2]]) {
     assert.ok(slot.previous && slot.next && slot.previous!==slot.next);
-    assert.ok(['steel','coreflagration','line_of_conduct'].includes(slot.previous));
-    assert.ok(['steel','coreflagration','line_of_conduct'].includes(slot.next));
+    assert.ok(['steel','coreflagration','line_of_conduct','more_prowess'].includes(slot.previous));
+    assert.ok(['steel','coreflagration','line_of_conduct','more_prowess'].includes(slot.next));
   }
   for (const slot of slots) assert.ok(ICONS[slot.icon] && slot.name === SPELLS[slot.id].label.toUpperCase());
   // an outside starting spell takes the last slot, as the shared rule says

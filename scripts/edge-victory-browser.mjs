@@ -41,7 +41,7 @@ const probe=()=>evalPage("(() => {"
   +"player:p?.position,alive:p?.alive,health:p?.health,edge:e?.radius,"
   +"remaining:e?.playersRemaining,ring:visual?.active?.geometry?.drawRange?.count??0,"
   +"next:visual?.next?.geometry?.drawRange?.count??0,"
-  +"pickups:[...(visual?.pickups?.values()??[])].filter(x=>x.visible).length,"
+  +"pickups:[...(visual?.pickups?.values()??[])].filter(x=>x.group.visible).length,"
   +"visible:visual?.group?.visible??false,"
   +"mounted:!!(p?.operatingRamId||p?.operatingBallistaId||p?.operatingFightFlightId),"
   +"predictionError:r?.predictionError??null};})()");

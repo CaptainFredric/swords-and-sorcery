@@ -1,0 +1,45 @@
+# Edge of Victory: a sword, and whatever else turns up
+
+**What it is.** An interlude between everything else a Spellblade does: a knight on the way somewhere, `had been on the
+road to humility, when…`, runs into a good many others. It touches nothing outside itself: the Armory's loadout waits
+where it was.
+
+## The rules
+
+- Everybody arrives with a sword, Jump, Sprint, Dash and Guard. No spell, no Technique, no ultimate. With no spell the
+  spell key is the gauntlet.
+- **Finds** (`shared/src/edgeFinds.mjs` has all of them, words included):
+
+  | Kind | What it is | Notes |
+  | --- | --- | --- |
+  | Technique, spell | a book with a title | bound and moving after its own fashion |
+  | Shield | the shield | takes the spell's place, as in the Armory |
+  | Ultimate | an odd thing | three to a match; ready as it is picked up |
+  | Pillow | a pillow | 45 health over 3 s lying on it; moving or being struck ends it |
+
+- One of each kind is carried. Walking over a find takes it if there is nothing in its place. Otherwise Interact swaps,
+  and what was carried is left lying there. An ultimate that has been spent and put down is not ready again.
+- Whoever falls drops what they carried.
+- **The ring and a wall.** The ring lets nobody step outward. A knight it has pinned against a wall it lets go of: the
+  way out of a house may start by going away from it. The HUD says `FIND THE DOOR`. After six seconds, and the time the
+  run takes, the knight's own feet do it (`EDGE_LEFT`), so nobody sits a match out in a house.
+- **Old machines.** Ballistas are always on the map: anybody can see a ballista. The rest is hearsay, a question mark a
+  knight half remembers: a few are true (a SO-FIST-ICATION that still goes), the others are not, and each knight has
+  heard different ones. An old machine wears out by itself as it is used, and one being driven shows on everyone's map.
+  Bots do not drive them.
+
+## The countries
+
+`shared/worlds/countryKit.mjs` lays one out (roads, houses with rooms, terraces, fences); `edgeCountries.mjs` lists
+them for the map in the corner and the renderer; a renderer is `EdgeCountryRenderer` and what that country adds.
+
+- **The Standing Ground**: green, twelve roads, a barn, houses and a hut that can be gone into.
+- **The Cold Shoulder**: snow, ten roads, a frozen lake (not slippery), an inn, a shrine, an engine park.
+- **The Ruined Keep**: the first one, unchanged.
+
+## More Prowess to You
+
+An ordinary spell too (`shared/src/prowessTheft.mjs`). Called on the hands; the next blow to take health off an enemy
+takes that much Prowess with it, for the caster. A foe with less than 10 has nothing worth taking, and the spell is kept.
+Damage that goes on by itself (a burn) neither spends it nor carries it. The blade is lit gold for everybody while it
+waits. In Spells & Chivalry it may be one of the three prepared, and the elemental slash is Steel's with it in hand.

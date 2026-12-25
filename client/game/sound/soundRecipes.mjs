@@ -687,6 +687,30 @@ export function steelCallRecipe(rand = Math.random) {
   };
 }
 
+/** More Prowess to You, laid on the hands: a palm drawn down the flat of the blade, and it answers low and warm. */
+export function prowessCallRecipe(rand = Math.random) {
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 2100 * jitter(rand, 0.08), q: 2.2, attack: 0.05, decay: 0.16, gain: 0.09 },
+      { ...ring(rand, 392 * jitter(rand, 0.01), { decay: 0.5, gain: 0.1, partials: 4, bright: 0.7 }), at: 0.07 },
+      { ...ring(rand, 588 * jitter(rand, 0.01), { decay: 0.55, gain: 0.08, partials: 3, bright: 0.7 }), at: 0.13 },
+    ],
+    reverb: 0.16,
+  };
+}
+
+/** ...and what it takes. mine: into my own hands (three notes climbing); lost: out of them (the same three, going down). */
+export function prowessTakenRecipe(rand = Math.random, { lost = false } = {}) {
+  const notes = lost ? [588, 466, 349] : [392, 588, 784];
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: 1500 * jitter(rand, 0.1), q: 1.4, attack: 0.02, decay: 0.2, gain: 0.1 },
+      ...notes.map((note, i) => ({ ...ring(rand, note * jitter(rand, 0.008), { decay: 0.32 + i * 0.08, gain: 0.1, partials: 3, bright: lost ? 0.5 : 0.95 }), at: 0.04 + i * 0.075 })),
+    ],
+    reverb: 0.16,
+  };
+}
+
 /**
  * A blow landing on Sheathed in Steel, as hard as the plate still is (`strength` 0..1, sliding evenly between):
  * fresh, a bright ringing KLANG; half worn, a shorter TANG with the edge scraping off; nearly gone, a dull clunk, more
@@ -1066,6 +1090,23 @@ export function ultimateReadyRecipe(rand = Math.random) {
     ],
     reverb: 0.35,
   };
+}
+
+/** Something picked up off the ground: a book's pages run under a thumb, or a shield taken by its strap. */
+export function findTakenRecipe(rand = Math.random, { shield = false } = {}) {
+  if (shield) return { layers: [{ type: 'noise', filter: 'bandpass', freq: 700 * jitter(rand, 0.1), q: 1.2, sweepTo: 340, attack: 0.004, decay: 0.1, gain: 0.4 }, { type: 'tone', wave: 'sine', freq: 128, slideTo: 74, attack: 0.003, decay: 0.13, gain: 0.45 }, { ...ring(rand, 480 * jitter(rand, 0.05), { decay: 0.22, gain: 0.05, partials: 3, bright: 0.5 }), at: 0.05 }], reverb: 0.15 };
+  const layers = [];
+  let t = 0;
+  for (let i = 0; i < 11; i += 1) { layers.push({ type: 'noise', filter: 'bandpass', freq: (2300 + i * 130) * jitter(rand, 0.12), q: 1.1, at: t, attack: 0.002, decay: 0.018 + rand() * 0.012, gain: 0.13 + 0.09 * Math.sin(i / 10 * Math.PI) }); t += 0.021 + rand() * 0.012; }
+  layers.push({ type: 'noise', filter: 'lowpass', freq: 420, q: 0.7, at: t + 0.05, attack: 0.002, decay: 0.07, gain: 0.5 });
+  return { layers, reverb: 0.12 };
+}
+
+/** A helm let down on a pillow; `over`, the case shaken out at the end of it. */
+export function pillowRecipe(rand = Math.random, { over = false } = {}) {
+  const layers = [{ type: 'noise', filter: 'lowpass', freq: over ? 1300 : 620, q: 0.5, attack: 0.02, decay: over ? 0.12 : 0.24, gain: 0.42 }, { type: 'noise', filter: 'bandpass', freq: 1700 * jitter(rand, 0.1), q: 0.7, at: 0.05, attack: 0.03, decay: 0.16, gain: 0.08 }];
+  if (over) for (let i = 1; i < 4; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 900 * jitter(rand, 0.2), q: 0.7, at: i * 0.09, attack: 0.006, decay: 0.06, gain: 0.28 - i * 0.05 });
+  return { layers, reverb: 0.08 };
 }
 
 /** The brace broken before it took hold: the harness slackening, a dull clank. */

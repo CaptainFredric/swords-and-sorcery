@@ -44,15 +44,16 @@ test('a knight comes by another road in another match', () => {
   assert.ok(new Set(['A1', 'B2', 'C3', 'D4', 'E5', 'F6'].map(road)).size > 2);
 });
 
-test('nothing blocks a road, a spell or a place to arrive, no two things share a space, and every place can be walked to', () => {
-  const walls = W.solids.filter((s) => !['terrace', 'cheek'].includes(s.kind));
+test('nothing blocks a road, a find or a place to arrive, no two things share a space, and every place can be walked to', () => {
+  // (what is over a knight's head blocks nothing)
+  const walls = W.solids.filter((s) => !['terrace', 'cheek'].includes(s.kind) && s.center[1] - s.size[1] / 2 < 2.2);
   const gap = (s, x, z) => Math.hypot(Math.max(0, Math.abs(x - s.center[0]) - s.size[0] / 2), Math.max(0, Math.abs(z - s.center[2]) - s.size[2] / 2));
   for (const { name, points } of ROAD_LINES) points.slice(1).forEach(([x, z], i) => {
     const [a, b] = points[i], n = Math.ceil(Math.hypot(x - a, z - b));
     for (let k = 0; k <= n; k += 1) assert.deepEqual(walls.filter((s) => gap(s, a + (x - a) * k / n, b + (z - b) * k / n) < 1.4).map((s) => s.id), [], name);
   });
-  const places = [...W.edge.pickups, ...W.spawnPoints];
-  for (const p of places) assert.deepEqual(W.solids.filter((s) => gap(s, p.x, p.z) < 0.6 && above(s, p.y ?? 0)).map((s) => s.id), [], `${p.x},${p.z}`);
+  const places = [...W.edge.finds, ...W.spawnPoints];
+  for (const p of places) assert.deepEqual(W.solids.filter((s) => gap(s, p.x, p.z) < 0.6 && above(s, p.y ?? 0) && s.center[1] - s.size[1] / 2 < (p.y ?? 0) + 2).map((s) => s.id), [], `${p.x},${p.z}`);
   const share = (a, b) => [0, 1, 2].every((i) => Math.abs(a.center[i] - b.center[i]) < (a.size[i] + b.size[i]) / 2 - 0.05);
   walls.forEach((a, i) => walls.slice(i + 1).forEach((b) => assert.ok(!share(a, b), `${a.id} × ${b.id}`)));
   const graph = navGraph(W), seen = new Set([0]), queue = [0];

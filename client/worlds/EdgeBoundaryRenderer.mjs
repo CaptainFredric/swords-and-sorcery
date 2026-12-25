@@ -1,25 +1,18 @@
 // Edge of Victory, drawn: the boundary of resolve (ResolveWall.mjs), the brass line it stands on, the fainter line
-// where it will stand next, and the spells lying about. None of it does damage and none of it is solid.
+// where it will stand next, and what lies about to be found
+// (edgeFindModels.mjs). None of it does damage and none of it is solid.
 import * as THREE from 'three';
 import { surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { edgeNextRing, edgePresentedRing } from '../../shared/src/edgeBoundary.mjs';
 import { ResolveWall } from './ResolveWall.mjs';
-import { isShield } from '../../shared/src/shield.mjs';
-import { ShieldBody } from '../game/shieldView.mjs';
+import { FindKit, makeFind } from './edgeFindModels.mjs';
 
 const SEGMENTS = 160, TAU = Math.PI * 2;
 // a ribbon of two triangles per segment, and eight heraldic shields of six triangles each (plus their charge)
 const MAX_TRIS = SEGMENTS * 2 + 8 * 12;
 const BRASS = 0xbfa165;
-const STONE_PLINTH = 0x6e685c;
-const SPELL_COLOURS = Object.freeze({
-  fireball: 0xce7138,
-  frostfire: 0x8bcddf,
-  steel: 0xc8c9c4,
-  gale: 0x80c7ad,
-  heater: 0xb99a5b,
-  pavise: 0x9b7a4c,
-});
+// how far off a find is worth drawing: past this a book is a speck in the grass
+const FIND_SIGHT = 85;
 
 // The boundary is inlaid in the ground: a flat brass band that follows the floor (a hand's breadth wide, never
 // raised, never solid) with a heraldic shield at each of the eight compass points, its point toward the centre.
@@ -95,91 +88,6 @@ function drawGroundRing(object, world, center, radius, pattern) {
   object.geometry.setDrawRange(0, tris * 3);
 }
 
-function makePickup(spell) {
-  const group = new THREE.Group();
-  const tint = SPELL_COLOURS[spell] ?? BRASS;
-  const geometries = [], materials = [];
-
-  // Ground plinth: low floor ornament (total height 0.18m) so it never obstructs combat motion or spells
-  const plinth = new THREE.Group();
-  group.add(plinth);
-
-  const stoneMat = new THREE.MeshStandardMaterial({ color: STONE_PLINTH, roughness: 0.82, metalness: 0.1 });
-  materials.push(stoneMat);
-
-  const brassMat = new THREE.MeshStandardMaterial({ color: BRASS, metalness: 0.72, roughness: 0.35 });
-  materials.push(brassMat);
-
-  const baseGeo = new THREE.CylinderGeometry(0.52, 0.58, 0.10, 8);
-  geometries.push(baseGeo);
-  const baseMesh = new THREE.Mesh(baseGeo, stoneMat);
-  baseMesh.position.y = 0.05;
-  baseMesh.receiveShadow = true;
-  plinth.add(baseMesh);
-
-  const capitalGeo = new THREE.BoxGeometry(0.60, 0.04, 0.60);
-  geometries.push(capitalGeo);
-  const capitalMesh = new THREE.Mesh(capitalGeo, brassMat);
-  capitalMesh.position.y = 0.12;
-  capitalMesh.receiveShadow = true;
-  plinth.add(capitalMesh);
-
-  const runeMat = new THREE.MeshStandardMaterial({
-    color: tint, emissive: tint, emissiveIntensity: 0.45,
-    metalness: 0.2, roughness: 0.4,
-  });
-  materials.push(runeMat);
-
-  const runeDishGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.02, 12);
-  geometries.push(runeDishGeo);
-  const runeDish = new THREE.Mesh(runeDishGeo, runeMat);
-  runeDish.position.y = 0.15;
-  plinth.add(runeDish);
-
-  // Floating spell orb: consumed on collection
-  const orb = new THREE.Group();
-  group.add(orb);
-
-  const gemMat = new THREE.MeshStandardMaterial({
-    color: tint, emissive: tint, emissiveIntensity: 0.65,
-    metalness: 0.15, roughness: 0.25, transparent: true, opacity: 0.92,
-  });
-  materials.push(gemMat);
-
-  const ringGeo = new THREE.TorusGeometry(0.33, 0.026, 6, 28);
-  geometries.push(ringGeo);
-  const ring = new THREE.Mesh(ringGeo, brassMat);
-  ring.rotation.x = Math.PI / 2;
-  orb.add(ring);
-
-  const coreGeo = new THREE.OctahedronGeometry(0.22, 0);
-  geometries.push(coreGeo);
-  const core = new THREE.Mesh(coreGeo, gemMat);
-  if (isShield(spell)) {
-    // a shield is there itself, stood in the ring and turning with it
-    group.userData.shield = new ShieldBody(spell, orb);
-    group.userData.shield.group.scale.setScalar(spell === 'pavise' ? 0.62 : 0.8);
-    group.userData.shield.group.position.y = 0.12;
-  } else orb.add(core);
-
-  const tickGeo = new THREE.BoxGeometry(0.075, 0.025, 0.04);
-  geometries.push(tickGeo);
-  for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 3 / 2]) {
-    const tick = new THREE.Mesh(tickGeo, brassMat);
-    tick.position.set(Math.cos(a) * 0.48, 0, Math.sin(a) * 0.48);
-    tick.rotation.y = -a;
-    orb.add(tick);
-  }
-
-  group.userData.plinth = plinth;
-  group.userData.orb = orb;
-  group.userData.runeMat = runeMat;
-  group.userData.tint = tint;
-  group.userData.materials = materials;
-  group.userData.geometries = geometries;
-  return group;
-}
-
 export class EdgeBoundaryRenderer {
   constructor(scene) {
     this.scene=scene;
@@ -190,6 +98,7 @@ export class EdgeBoundaryRenderer {
     this.drawn=new Map();
     this.group.add(this.active,this.next);
     this.pickups=new Map();
+    this.kit=new FindKit();
     this.scene.add(this.group);
     this.group.visible=false;
   }
@@ -218,46 +127,33 @@ export class EdgeBoundaryRenderer {
       seen.add(pickup.id);
       let view = this.pickups.get(pickup.id);
       if (!view) {
-        view = makePickup(pickup.spell);
+        view = makeFind(this.kit, pickup.what);
+        view.group.position.set(pickup.position.x, pickup.position.y, pickup.position.z);
+        view.phase = (pickup.position.x * 7.3 + pickup.position.z * 3.1) % 6.28;
         this.pickups.set(pickup.id, view);
-        this.group.add(view);
+        this.group.add(view.group);
       }
-      view.visible = true;
-      const { plinth, orb, runeMat } = view.userData;
-      if (plinth) plinth.position.set(pickup.position.x, pickup.position.y, pickup.position.z);
-      const available = Boolean(pickup.available);
-      if (orb) {
-        orb.visible = available;
-        if (available) {
-          orb.position.set(
-            pickup.position.x,
-            pickup.position.y + 0.95 + Math.sin(serverNow * 2 + this.pickups.size) * 0.075,
-            pickup.position.z,
-          );
-          orb.rotation.y = serverNow * 0.55;
+      const near = !eye || Math.hypot(eye.x - pickup.position.x, eye.z - pickup.position.z) < FIND_SIGHT;
+      view.group.visible = near;
+      if (near) {
+        view.update(serverNow + view.phase);
+        if (eye) {
+          const way = Math.atan2(eye.x - pickup.position.x, eye.z - pickup.position.z);
+          // (a book turns with its reader; what stands on legs was simply put down facing the way they came)
+          if (view.face) view.face(way, view.faced === undefined ? 1 : Math.min(0.1, Math.max(0, serverNow - view.faced)));
+          else if (view.faced === undefined && view.legged) view.group.rotation.y = way;
+          view.faced = serverNow;
         }
       }
-      if (runeMat) {
-        runeMat.emissiveIntensity = available ? 0.45 : 0.05;
-      }
     }
-    for(const [id,obj] of this.pickups)if(!seen.has(id)){
-      this.group.remove(obj);
-      obj.userData.shield?.dispose();
-      for(const g of obj.userData.geometries??[])g.dispose();
-      for(const m of obj.userData.materials??[])m.dispose();
-      this.pickups.delete(id);
-    }
+    for (const [id, view] of this.pickups) if (!seen.has(id)) { this.group.remove(view.group); view.dispose(); this.pickups.delete(id); }
   }
   dispose(){
     this.scene.remove(this.group);
     this.wall.dispose();
     for(const object of [this.active,this.next]){object.geometry.dispose();object.material.dispose();}
-    for(const view of this.pickups.values()){
-      view.userData.shield?.dispose();
-      for(const g of view.userData.geometries??[])g.dispose();
-      for(const m of view.userData.materials??[])m.dispose();
-    }
+    for (const view of this.pickups.values()) view.dispose();
+    this.kit.dispose();
     this.pickups.clear();
   }
 }

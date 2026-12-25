@@ -1,4 +1,6 @@
 import { edgeInside, edgeLimitPoint, edgeNextRing } from '../src/edgeBoundary.mjs';
+import { takeFind } from './edgeFinds.mjs';
+import { machinesAbout } from './edgeOfVictory.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../src/collision.mjs';
 import { beginAttack, endAttack, setGuard, tryCastSpell, tryDash, tryUltimate } from './combat.mjs';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../src/combat.mjs';
@@ -6,7 +8,7 @@ import { boutHold, boutOf, distanceIn, lesson, nextContactAt, observe, readOf, s
 import { PROWESS } from '../src/prowess.mjs';
 import { ultimateStartup, vortexing } from '../src/ultimates.mjs';
 import { spellFor } from '../src/spells.mjs';
-import { SHIELD_THROW, wantsFound } from '../src/shield.mjs';
+import { SHIELD_THROW } from '../src/shield.mjs';
 import { postureOf } from '../src/body.mjs';
 import { steelStrength } from '../src/steel.mjs';
 import { botProfile, nextCycledSpell } from './botBehavior.mjs';
@@ -1179,6 +1181,8 @@ function selectTeamGoal(room, actor, ai, nowSec) {
 export function edgeBotGoal(room, actor, targetKinds = ['human','bot'], nowSec = 0) {
   const edge=room.edgeOfVictory;
   if(!edge||!actor?.alive)return null;
+  // (resting: he lies where he is until he is up)
+  if(actor.resting)return {...actor.position,purpose:'rest'};
   const {center,radius}=edge;
   const rivals=[...room.players.values()].filter(p=>p.id!==actor.id && p.alive &&
     targetKinds.includes(p.actorKind) && (p.actorKind!=='human'||p.connected));
@@ -1197,16 +1201,20 @@ export function edgeBotGoal(room, actor, targetKinds = ['human','bot'], nowSec =
       y:actor.position.y,z:center.z+(actor.position.z-center.z)/Math.max(.01,distance)*Math.max(0,radius-4),
       purpose:'inward'};
   }
-  const pickups=(edge.pickups??[]).filter(p=>p.available&&p.kind==='spell'&&
-    !actor.preparedSpells?.includes(p.spell) && wantsFound(actor, p.spell) &&
-    edgeInside(p.position,center,radius,1) &&
-    (rules.sight || Math.abs(p.position.y-actor.position.y)<1.2));
-  pickups.sort((a,b)=>Math.hypot(a.position.x-actor.position.x,a.position.z-actor.position.z)-
-    Math.hypot(b.position.x-actor.position.x,b.position.z-actor.position.z));
-  const pickup=pickups[0];
+  // what they would go out of their way for: a spell or an ultimate where they have none (a pavise they would set down
+  // and forget), and a pillow when they are hurt and nobody is about. A Technique's book means nothing to them.
   const near=rivals.reduce((least,p)=>Math.min(least,Math.hypot(p.position.x-actor.position.x,p.position.z-actor.position.z)),Infinity);
-  if(pickup && Math.hypot(pickup.position.x-actor.position.x,pickup.position.z-actor.position.z)<(rules.forage??12)
-    && !(rules.sight && near<18)) return {...pickup.position,purpose:'pickup'};
+  const wants=p=>p.kind==='rest'?(actor.health<55&&near>20):p.kind==='ultimate'?!actor.ultimate:p.kind==='spell'&&!actor.spell&&p.what!=='pavise';
+  let pickup=null,least=Infinity;
+  for(const p of edge.pickups??[]){
+    if(!p.available||!wants(p)||!edgeInside(p.position,center,radius,1)||!(rules.sight||Math.abs(p.position.y-actor.position.y)<1.2))continue;
+    const far=Math.hypot(p.position.x-actor.position.x,p.position.z-actor.position.z);
+    if(far<least){least=far;pickup=p;}
+  }
+  if(pickup && least<(rules.forage??12) && !(rules.sight && near<18)) {
+    if(pickup.kind==='rest'&&least<1.2)takeFind(room,actor,pickup,nowSec);
+    return {...pickup.position,purpose:'pickup'};
+  }
   // with a field full of rivals nobody goes looking for one: the fewer are left, the further off a fight is worth it
   if(!rules.sight||near<Math.max(rules.wary??0,rules.sight*(1-rivals.length/(rules.defaultCompetitors??12))))return null;
   // nobody in sight: on to the next place worth going to, inside the ring to come (each has its own way round them)
@@ -1250,9 +1258,10 @@ export function stepBotControllers(
     if (room.edgeOfVictory) {
       const goal=edgeBotGoal(room,actor,targetKinds,nowSec);
       if(goal){
-        const waypoint=wayToward(world,actor,{position:goal},ai,nowSec)??goal;
+        const waypoint=wayToward(world,actor,{position:goal},ai,nowSec,undefined,machinesAbout(room,actor))??goal;
         const edge=room.edgeOfVictory;
-        const legal=edgeLimitPoint(waypoint,edge.center,edge.radius,1.1);
+        // (held inside the ring only once he is in it: from outside, the way in goes by doors that are outside too)
+        const legal=edgeInside(actor.position,edge.center,edge.radius,1.1)?edgeLimitPoint(waypoint,edge.center,edge.radius,1.1):waypoint;
         const distance=Math.hypot(actor.position.x-goal.x,actor.position.z-goal.z);
         if(distance>.85){
           actor.input.yaw=yawToward(actor,{position:legal});

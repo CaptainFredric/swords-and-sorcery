@@ -57,6 +57,7 @@ import { observeCommandArt, startPracticeRange } from './menu/commandArt.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
 import { arenasForMode, EDGE_OF_VICTORY_ARENAS } from '../shared/src/modes.mjs';
+import { edgeKnights, edgeRivals } from './menu/edgeKnights.mjs';
 import { getWorld } from '../shared/worlds/registry.mjs';
 import { GAME } from '../shared/src/combat.mjs';
 import { seekView } from './menu/seekView.mjs';
@@ -1851,7 +1852,7 @@ renderSiegeHub();
 const breakthroughArena = $('#breakthrough-arena');
 const breakthroughSubtitle = $('#breakthrough-scenario-subtitle');
 const breakthroughCopy = $('#breakthrough-panel-copy');
-const edgeFor = (worldId) => (worldId === 'ruined-keep' ? 'Four' : 'Twelve');
+const edgeFor = edgeKnights;
 function currentMettleDraft() {
   const mode = selectedMettleMode();
   const worldId = mode === 'FFA' ? menuController.ffaArena()
@@ -1888,7 +1889,7 @@ function showBreakthroughArena() {
   launch.classList.toggle('primary-command', !ffa);
   launch.querySelector('span').textContent = renown ? 'BEGIN REWARDED TRIAL' : edge ? 'ENTER EDGE OF VICTORY' : 'PLAY WITH BOTS';
   launch.querySelector('small').textContent = renown ? 'Solo waves on the server with account Renown' : edge
-    ? `Solo · last knight standing against ${edgeFor(chosen) === 'Twelve' ? 'eleven' : 'three'} rivals` : 'Launch a team battle, with bots filling open slots';
+    ? `Solo · last knight standing against ${edgeRivals(chosen)} rivals` : 'Launch a team battle, with bots filling open slots';
 
   for (const button of $('#mettle-modes').querySelectorAll('[data-mettle-mode]')) {
     button.classList.toggle('selected', button.dataset.mettleMode === mode);
@@ -1899,7 +1900,7 @@ function showBreakthroughArena() {
     const a = chip.dataset.arena;
     if (ffa) chip.hidden = !ffaArenas.includes(a);
     else if (edge) chip.hidden = !EDGE_OF_VICTORY_ARENAS.includes(a);
-    else chip.hidden = mode === 'RESTLESS_DAY' ? a !== 'restless-day' : mode === 'HIGH_GROUNDS' ? a !== 'high-grounds' : (a === 'high-grounds' || a === 'restless-day' || a === 'castleward' || a === 'ruined-keep' || a === 'court-of-merit' || a === 'standing-ground');
+    else chip.hidden = mode === 'RESTLESS_DAY' ? a !== 'restless-day' : mode === 'HIGH_GROUNDS' ? a !== 'high-grounds' : (a === 'high-grounds' || a === 'restless-day' || a === 'castleward' || a === 'ruined-keep' || a === 'court-of-merit' || a === 'standing-ground' || a === 'cold-shoulder');
     const on = a === chosen;
     chip.classList.toggle('mine', on);
     chip.setAttribute('aria-checked', String(on));
@@ -1932,7 +1933,7 @@ function showBreakthroughArena() {
   if (breakthroughCopy) {
     breakthroughCopy.textContent = renown
       ? 'Survive escalating waves. Overtime puts you at risk of execution. The Renowner judges each wave before settling earned Renown.'
-      : edge ? `${edgeFor(chosen)} Spellblades, one life each, spells to find. Nothing outside the boundary will hurt you: it is how far your knight can bring himself to go from a fight, and it closes.`
+      : edge ? `${edgeFor(chosen)} Spellblades, one life each, and nothing but a sword: spells, Techniques, shields and the odd ultimate are lying about, waiting to be found. Nothing outside the boundary will hurt you: it is how far your knight can bring himself to go from a fight, and it closes.`
       : ffa ? 'Every Spellblade for themselves. First to ten across classic arenas.'
       : chosen === 'restless-day'
       ? 'Five attackers carry two heavy metal ladders across the field, breach both castle walls, and destroy the Rightful Renowner before sundown. Defend the institution—or make it to bed.'
@@ -2274,7 +2275,7 @@ function startTutorial() {
 const soloChoices = Object.freeze({
   'bot-duel': ['BOT DUEL','First to ten against your chosen rival.'],
   'renown-trials-mode': ['RAMPAGE TO RENOWN','Defeat escalating Spellblades before the clock expires. Overtime invites the Renowner’s judgment. Offline rehearsal awards no account Renown.'],
-  'edge-of-victory-mode': ['EDGE OF VICTORY','Twelve knights by twelve roads, spells to find, no retreat. Last one standing wins.'],
+  'edge-of-victory-mode': ['EDGE OF VICTORY','A road each, a sword each, and everything else to be found. Last one standing wins.'],
   'practice-mode': ['PRACTICE YARD','Untimed training with configurable dummies.'],
   'shared-practice-mode': ['SHARED PRACTICE YARD','Private training with friends; invite by room code.'],
   'tutorial-mode': ['TUTORIAL','Greener Pastures: learn movement, stamina and combat.'],

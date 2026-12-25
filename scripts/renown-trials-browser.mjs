@@ -66,6 +66,15 @@ function holdWave(index, label, tries) {
   held.catch(() => {}); // (awaited by the caller; a page failure first is reported as itself)
   return held;
 }
+// A ceremony is over in three or four seconds of the server's clock (its coins fall for less than one), and a page slow
+// enough draws no frame in it. Hold it `at` seconds in until it is let go: the page still has to draw it all itself.
+function holdCeremony(trial, at) {
+  const timer = setInterval(() => {
+    const c = trial.ceremony, late = c ? server.now() - c.startedAt - at : 0;
+    if (late > 0) { c.startedAt += late; c.endsAt += late; }
+  }, 20);
+  return () => clearInterval(timer);
+}
 async function swordDefeat(room, player, bot) {
   // Set up reproducible standing contact without replacing combat resolution:
   // the live browser's sword command must actually kill the server's bot.
@@ -205,12 +214,14 @@ try {
   })()`);
   await swordDefeat(room,player,enemy);
   await until(()=>room.renownTrial?.phase==='JUDGMENT','authoritative timely victory');
-  const secondWave=holdWave(2,'second wave after nonfatal ceremony',150);
+  const letCoinsFall=holdCeremony(room.renownTrial,2.6);
+  // (it follows the ceremony: as long again as that may be held)
+  const secondWave=holdWave(2,'second wave after nonfatal ceremony',550);
   await until(()=>room.renownTrial.ledger[0]?.status==='SETTLED','durable server wallet award');
   const balanceAfterWave1=profileStore.open(player.profileToken).profile.balance;
   assert.ok(balanceAfterWave1>0);
   assert.equal(room.renownTrial.ledger[0].reward,balanceAfterWave1);
-  await seen('Court podium, sword and animated reward coins');
+  try { await seen('Court podium, sword and animated reward coins'); } finally { letCoinsFall(); }
   await shot('02-timely-ceremony');
   await secondWave;
   room.renownTrial.maxWaves=2;
@@ -259,6 +270,7 @@ try {
     };
   }
   await watchFor('late ceremony on screen', "document.querySelector('#renown-trial-hud').classList.contains('ceremony')");
+  const letItEnd=holdCeremony(room.renownTrial,1);
   await swordDefeat(room,player,secondEnemy);
   await until(()=>room.renownTrial?.phase==='JUDGMENT','single late verdict after last kill');
   if(verdict) assert.equal(room.renownTrial.wave.variant,verdict);
@@ -268,7 +280,7 @@ try {
     'late judgment must not erase a previously settled reward');
   const ceremonyId=room.renownTrial.ceremony.id;
   assert.equal(room.events.filter(e=>e.type==='renownTrialCeremonyStarted'&&e.ceremonyId===ceremonyId).length<=1,true);
-  await seen('late ceremony on screen');
+  try { await seen('late ceremony on screen'); } finally { letItEnd(); }
   await shot('05-late-ceremony');
   if(verdict){
     const cue=verdict==='sword' ? 'SWORD_EXECUTION' : 'COIN_RETALIATION';

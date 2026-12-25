@@ -1,6 +1,7 @@
 // The spells a Spellblade can carry into a fight, one at a time (chosen in the Armory). Each is gathered in the palm
 // for a moment, then thrown; they differ in what they leave behind. The same slot can carry a ward instead (kind
-// 'ward': Sheathe in Steel, shared/src/steel.mjs), called at once on the same key rather than thrown.
+// 'ward': Sheathe in Steel, shared/src/steel.mjs) or a trick of the hands (kind 'infusion': More Prowess to You,
+// shared/src/prowessTheft.mjs), called at once on the same key rather than thrown.
 //
 //   Fireball: a wide blast, and whoever it catches near its heart keeps burning for a moment (in licks).
 //   Frostfire: a quicker, tighter bolt that leaves its victim heavy with cold: slowest at once, thawing back to full
@@ -17,6 +18,7 @@
 
 import { POSTURES } from './body.mjs';
 import { STEEL } from './steel.mjs';
+import { PROWESS_THEFT } from './prowessTheft.mjs';
 
 export const SPELLS = Object.freeze({
   fireball: Object.freeze({
@@ -127,6 +129,10 @@ export const SPELLS = Object.freeze({
     kind: 'line', cooldownSec: 6, gatherSec: 0.45,
     directDamage: 20, edgeDamage: 12, windResist: 99,
   }),
+  // More Prowess to You: the next blow to land takes Prowess with it (shared/src/prowessTheft.mjs)
+  more_prowess: Object.freeze({
+    id: 'more_prowess', label: 'More Prowess to You', short: 'Prowess', kind: 'infusion', cooldownSec: PROWESS_THEFT.cooldownSec, gatherSec: 0,
+  }),
   // The shields (shared/src/shield.mjs): no spell at all, but a thing carried in the spell's place. The spell's key
   // throws the one and sets down the other.
   heater: Object.freeze({ id: 'heater', label: 'Heater Shield', short: 'Shield', kind: 'shield', cooldownSec: 0, gatherSec: 0 }),
@@ -178,11 +184,14 @@ export function spellFor(id) {
   return SPELLS[id] ?? CONJURED[id] ?? SPELLS[DEFAULT_SPELL];
 }
 
-/** A spell's listed damage, as its Armory card states it: a direct hit's (and all of its burn), a gust's heart; a ward's 0. */
+/** A spell's listed damage, as its Armory card states it: a direct hit's (and all of its burn), a gust's heart; what is not thrown, 0. */
 export function nominalSpellDamage(spell) {
-  if (!spell || spell.kind === 'ward' || spell.kind === 'shield') return 0;
+  if (!spell || calledAtOnce(spell) || spell.kind === 'shield') return 0;
   return (spell.directDamage ?? spell.cone?.damage ?? 0) + (spell.core?.initialDamage ?? 0) + (spell.burn?.damage ?? 0);
 }
+
+/** Whether it is called on the caster at once, and nothing is thrown (Steel, More Prowess to You). */
+export const calledAtOnce = (spell) => spell?.kind === 'ward' || spell?.kind === 'infusion';
 
 export function isSpell(id) {
   return Object.hasOwn(SPELLS, id);

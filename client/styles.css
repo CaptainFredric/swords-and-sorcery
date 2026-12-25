@@ -1296,6 +1296,23 @@ body.inspection-ui-gameplay .inspection-restore-pill { display:block !important;
 }
 
 /* Edge of Victory's country in the corner: the ring that holds, the one to come, and you (ui/fieldMap.mjs) */
+/* Edge of Victory: a find's label, its nearest neighbours' names, and the notice of who has come */
+.find-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.find-label { position: absolute; left: 0; top: 0; display: grid; justify-items: center; text-align: center; color: #f4ead0; text-shadow: 0 1px 3px rgba(12, 9, 4, .9); will-change: transform; }
+.find-label[hidden], .find-label > [hidden] { display: none; }
+.find-label strong { font: 600 13px Georgia, 'Times New Roman', serif; white-space: nowrap; }
+.find-label.full { padding: 9px 15px 10px; background: rgba(24, 20, 14, .82); border-top: 2px solid var(--find, #e6c777); box-shadow: 0 3px 14px rgba(0, 0, 0, .35); }
+.find-label.full strong { font-size: 18px; }
+.find-label span { margin-top: 3px; color: var(--find, #e6c777); filter: brightness(1.25); font-size: 11px; font-weight: 800; letter-spacing: .05em; }
+.find-label em { margin-top: 2px; color: #cfc3a6; font: italic 12px Georgia, 'Times New Roman', serif; }
+.find-label small { margin-top: 7px; font-size: 11px; font-weight: 700; color: #d9d0ba; }
+.find-label.offered small { color: #fff3cf; }
+.arrival-notice { position: absolute; left: 50%; top: 15%; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; width: max-content; max-width: min(88vw, 620px); padding: 14px 30px 16px; background: linear-gradient(90deg, transparent, rgba(20, 16, 10, .78) 16%, rgba(20, 16, 10, .78) 84%, transparent); color: #f6ecd2; text-align: center; pointer-events: none; opacity: 0; }
+.arrival-notice[hidden] { display: none; }
+.arrival-notice strong { font: 600 25px Georgia, 'Times New Roman', serif; }
+.arrival-notice span { font: italic 17px Georgia, 'Times New Roman', serif; color: #dccfae; }
+.arrival-notice.show { animation: arrival-notice 6s ease both; }
+@keyframes arrival-notice { 0% { opacity: 0; } 9%, 84% { opacity: 1; } 100% { opacity: 0; } }
 .field-map { position: absolute; left: 22px; top: 22px; width: 148px; display: grid; gap: 5px; justify-items: center; pointer-events: none; }
 .field-map[hidden] { display: none; }
 .field-map canvas { width: 148px; height: 148px; border-radius: 50%; border: 2px solid rgba(214, 190, 130, .7); box-shadow: 0 2px 10px rgba(0, 0, 0, .45); }

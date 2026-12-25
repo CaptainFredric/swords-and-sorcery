@@ -74,6 +74,11 @@
       "file": "pavise",
       "seconds": 0.72,
       "channels": 1
+    },
+    "more_prowess": {
+      "file": "more_prowess",
+      "seconds": 0.78,
+      "channels": 2
     }
   }
 }

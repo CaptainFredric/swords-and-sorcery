@@ -29,6 +29,7 @@ export const EMOTE_GESTURES = Object.freeze({
   'emote:thanks': emote(3.4, ['armL', 'head', 'torso'], ['armR', 'legs']),
   'emote:laugh': emote(2.8, ['armL', 'head'], ['torso']),
   'emote:refuse': emote(2.7, ['armL', 'head'], ['torso']),
+  'emote:rest': emote(3.9, ['armL', 'head'], ['torso', 'legs']),
 });
 /** How often an emote ends in its idle gag. */
 export const GAG_SHARE = 0.34;
@@ -172,6 +173,16 @@ export function emotePose({ kind, age: t, seconds, variant = 0 }, gag) {
       trunk(-4 * DEG * out, -9 * DEG * out - 3 * DEG * s * shake);
       const press = hump(t, 0.36, 0.62);
       return { turns, hands: [{ side: 'L', at: [-0.2 - 0.02 * s * shake, -0.2, -0.36 - 0.27 * out - 0.05 * press], aim: [0.06, 1, -0.12], palm: [0.04, 0.05, -1], open: true }], weight };
+    }
+    case 'emote:rest': {
+      // (Edge of Victory's pillow, not something he can choose to say) Down on his haunches, the pillow up against the
+      // side of his helm, and his head laid over on it; he breathes. Then up, a shake of the head, and the case let go.
+      const down = seg(t, 0, 0.4) * (1 - seg(t, 3.0, 3.35)), breath = Math.sin(t * 2.6) * down, shake = hump(t, 3.1, 3.7), off = seg(t, 3.02, 3.3) * (1 - seg(t, 3.5, 3.85));
+      head(-9 * DEG * down + 2 * DEG * breath, 7 * DEG * down + 16 * DEG * shake * Math.sin((t - 3.1) * 21), 27 * DEG * down);
+      trunk(-13 * DEG * down + 2 * DEG * breath, 0);
+      turns.push({ bone: 'chest', axis: [0, 0, 1], angle: 8 * DEG * down });
+      const cheek = { at: [-0.22, 0.13, -0.1], aim: [0.12, 0.9, -0.3], palm: [1, 0, -0.1] }, away = { at: [-0.5, -0.24, -0.4], aim: [-0.5, -0.2, -0.8], palm: [0, -1, 0] };
+      return { turns, hands: [{ side: 'L', at: mix(cheek.at, away.at, off), aim: mix(cheek.aim, away.aim, off), palm: mix(cheek.palm, away.palm, off), open: true }], body: { crouch: 0.85 * down }, weight };
     }
     default: return { turns, weight: 0 };
   }

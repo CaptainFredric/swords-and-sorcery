@@ -1,3 +1,4 @@
+import { edgeKnights } from './edgeKnights.mjs';
 // Pure private-room draft contract. The same authoritative limits are used
 // by public rooms and the lobby; the banner is only a UI for these rules.
 import {roomSettings} from '../../shared/src/roomSettings.mjs';
@@ -36,7 +37,7 @@ export function privateRoomPreview(mode,form={}){
    ['ATTACKERS','DEFENDERS'].includes(form.team)?form.team:null;
  const siegeClashSuffix=(chosen==='SIEGE_BLADES'&&settings.teamSize===1&&settings.siegeBladesSettings?.format==='ENDLESS'&&typeof settings.siegeBladesSettings?.clashStarts==='boolean')
    ?(settings.siegeBladesSettings.clashStarts?' · CLASH ON':' · CLASH OFF'):'';
- const summary=chosen==='EDGE_OF_VICTORY' ? `EDGE OF VICTORY · ${settings.worldId==='ruined-keep'?'FOUR':'TWELVE'} KNIGHTS · LAST STANDING`
+ const summary=chosen==='EDGE_OF_VICTORY' ? `EDGE OF VICTORY · ${edgeKnights(settings.worldId).toUpperCase()} KNIGHTS · LAST STANDING`
     : chosen==='FFA'
    ?`FREE-FOR-ALL · FIRST TO ${settings.scoreToWin} · ${minutes} MIN`
    : chosen==='SIEGE_BLADES'

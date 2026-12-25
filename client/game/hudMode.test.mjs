@@ -18,3 +18,9 @@ test('timed modes keep the normal first-to-ten clock and sudden-death label', ()
     objective: { name: 'The Outer Gate', progress: 0.7, contested: true },
   }, 60), 'BREAKTHROUGH  ·  THE OUTER GATE [CONTESTED]  ·  4:00');
 });
+
+test('a knight the ring has passed is told where to go', () => {
+  const snapshot = { mode: 'EDGE_OF_VICTORY', edgeOfVictory: { playersRemaining: 3 } };
+  assert.equal(matchInfoText(snapshot, 5, { alive: true, edgeLeft: {} }), 'THE BOUNDARY HAS PASSED YOU · FIND THE DOOR');
+  assert.equal(matchInfoText(snapshot, 5, { alive: true }), '3 KNIGHTS STANDING · THE LAST GROUND');
+});

@@ -20,6 +20,8 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
      player.inspectionFrozen||nowSec<(player.staggerUntil??-Infinity)||
      nowSec<(player.oneHitFrozenUntil??-Infinity))return false;
   const contract=SWORD_TECHNIQUE_CONTRACTS[player.technique];
+  // (Edge of Victory: none until its book is found)
+  if(!contract)return false;
   // (none at all once Sunder has broken it off him: rust.mjs)
   if(brokenOff(player,'technique'))return false;
   // (no Technique without a sword to do it with)
