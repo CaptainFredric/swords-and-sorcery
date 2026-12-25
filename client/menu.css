@@ -2527,6 +2527,8 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 /* The March: what a battle is for on the countdown, and the next one waiting at the end of this one */
 .lobby-orders { margin: 0 0 12px; font: 600 14px/1.45 var(--font-script); color: var(--heraldry-cream); }
 .end-actions > #end-next { grid-column: 1 / -1; display: grid; gap: 5px; min-height: 58px; }
+.end-actions.his-own > #rematch { grid-column: 1 / -1; order: -1; min-height: 58px; }
+.end-actions.his-own:has(#end-setup:not(.hidden)) > #leave { grid-column: 1 / -1; }
 #end-next small { font: 800 10px/1.2 var(--font-script); letter-spacing: .12em; }
 .end-screen .end-follow { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; min-height: 44px; margin-top: 4px; padding: 0 16px; color: #e7c47c; font: 600 14px/1.3 var(--font-script); text-decoration: none; border-bottom: 1px solid transparent; }
 .end-follow:hover { border-color: #c99c52; }

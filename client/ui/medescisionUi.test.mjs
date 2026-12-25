@@ -61,7 +61,7 @@ test('Practice tells its story', () => {
   const copy = practiceSiegeCopy('medescision');
   assert.equal(copy?.name, 'MEDESCISION');
   assert.equal(copy.classification, 'FIELD RESCUE CARRIAGE');
-  assert.match(copy.line, /harpoon/);
+  assert.match(copy.line, /^Having patience for prospective patients[\s\S]*sorceringe[\s\S]*doesn't mean you shouldn't\.$/);
 });
 
 test('mounted: the shared gauge carries the harpoon, the bed, Supply and Charge; the Skill is a standard tile', async () => {

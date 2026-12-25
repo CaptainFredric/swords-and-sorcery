@@ -61,7 +61,7 @@ import { edgeKnights, edgeRivals } from './menu/edgeKnights.mjs';
 import { getWorld } from '../shared/worlds/registry.mjs';
 import { GAME } from '../shared/src/combat.mjs';
 import { seekView } from './menu/seekView.mjs';
-import { battleOrders, marchAfter, marchNote, nextBattle, readMarch, saveMarch } from './menu/march.mjs';
+import { battleOrders, marchAfter, marchNote, marchPast, nextBattle, readMarch, saveMarch } from './menu/march.mjs';
 import { MenuController, shouldRouteSocketError } from './menu/MenuController.mjs';
 import { MenuScene } from './menu/MenuScene.mjs';
 import { loadDragOonAsset, loadDragOonDebrisKit, warmDragOon } from './worlds/DragOonRenderer.mjs';
@@ -1066,9 +1066,13 @@ function showMarch(snapshot) {
   $('#march-note').textContent = offered ? marchStands : '';
   $('#march-note').classList.toggle('hidden', !offered || !marchStands);
   // (one gold button on the banner: the next battle where there is one, else this one again)
-  rematchButton.classList.toggle('primary-command', !offered);
+  // (and a battle he set up himself is one he meant to fight: that one again comes first, and the march waits under it)
+  const his = offered && !marching;
+  $('#end-next').classList.toggle('primary-command', !his);
+  rematchButton.classList.toggle('primary-command', !offered || his);
+  rematchButton.parentElement.classList.toggle('his-own', his);
   if (!offered) return;
-  ahead ??= nextBattle(readMarch(localStorage));
+  ahead ??= nextBattle(marching ? readMarch(localStorage) : marchPast(readMarch(localStorage), snapshot.mode));
   const mode = modeLabel(ahead.mode), world = worldLabel(ahead.worldId);
   $('#end-next-copy').textContent = world.endsWith(mode) ? mode : `${mode} · ${world}`;
 }

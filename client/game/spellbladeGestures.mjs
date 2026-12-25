@@ -754,8 +754,9 @@ export function gestureMachines(snapshot, now, memory = null) {
       moving: Math.hypot(flight.velocity?.x ?? 0, flight.velocity?.z ?? 0) > 1,
     });
   }
-  const ballista = snapshot.bibyeBallista;
-  if (ballista?.operatorId) {
+  // (a field may hold several: each has somebody at the wheel)
+  const ballistas = new Map([snapshot.bibyeBallista, ...(snapshot.machines ?? [])].filter((m) => m && (m === snapshot.bibyeBallista || m.kind === 'ballista')).map((m) => [m.id, m]));
+  for (const ballista of ballistas.values()) if (ballista.operatorId) {
     const yaw = ballista.mainYaw ?? ballista.yaw ?? 0;
     const last = memory?.get(ballista.id);
     const rate = last && now > last.at ? Math.abs(Math.atan2(Math.sin(yaw - last.yaw), Math.cos(yaw - last.yaw))) / (now - last.at) : 0;

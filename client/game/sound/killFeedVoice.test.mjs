@@ -22,6 +22,7 @@ test('pair ids exist, each uses its actual attacker or victim and never invents 
   ['remark.remembered','goodLuckForgettingMe','p','sword'],['lightning.insulate','armorHoldingBack','p','line_of_conduct'],
   ['sunder.staggering','staggerDisplay','r','rupture'],['fist.punch.offered','handshakePayoff','r','so-fist'],
   ['fist.punch.handshake','handshakePayoff','r','so-fist'],['dragoon.burnout.line','dismissed','r','dragoon-flame-dot'],['burn.stopped','choseNotSurvive','r','burn'],
+  ['abyss.credited.sent','underworld','p','abyss'],
  ]) {
   assert.ok(LINES_BY_ID.has(id),id);assert.ok(VOICE_LINES[line],line);
   const event={...death,source,steeled:true};

@@ -68,7 +68,7 @@ export const AFFLICTIONS = Object.freeze({
   }),
   // and the two he may be glad of: Medescision's bed, and its harpoon with an ally on the end of it
   underTreatment: Object.freeze({
-    name: 'Over Treatment', icon: 'afflictionUnderTreatment', steady: true,
+    name: 'Turning Over', icon: 'afflictionUnderTreatment', steady: true,
     description: 'You lie down in bed. This heals you. When the supplies stuffing the bed run out, the bed becomes less comfortable. Uncomfortable beds no longer heal. Taking damage is also Uncomfortable.',
   }),
   medicine: Object.freeze({

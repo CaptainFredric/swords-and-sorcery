@@ -3,6 +3,7 @@ import {biByeCombatView, biByeSweepCooldownView} from './biByeControlView.mjs';
 import { biByeCondition } from '../../shared/sim/biByeComponents.mjs';
 import { keyLabel, registry } from '../settings/settingsRegistry.mjs';
 import { BI_BYE_LLISTA_CONFIG } from '../../shared/sim/biByeLlista.mjs';
+import { nearestMachine } from './nearestMachine.mjs';
 import { BI_BYE_WEAPONS } from '../../shared/sim/biByeWeapons.mjs';
 
 export function biByeDesktopInstruments(b, now = 0, { bindings = registry.defaultBindings(), view = 'third' } = {}) {
@@ -58,11 +59,7 @@ export function biByeDesktopInstruments(b, now = 0, { bindings = registry.defaul
 }
 
 export function biByeHudView(local, snapshot, now, { bindings = registry.defaultBindings(), touch = false, view = 'third' } = {}) {
-  const b = local?.operatingBallistaId
-    ? (snapshot?.machines?.find(m => m?.id === local.operatingBallistaId) ?? snapshot?.bibyeBallista)
-    : (snapshot?.bibyeBallista && !snapshot.bibyeBallista.operatorId && snapshot.bibyeBallista.mode !== 'DESTROYED' && !snapshot.bibyeBallista.retired
-      ? snapshot.bibyeBallista
-      : (snapshot?.machines?.find(m => m && (m.kind === 'ballista' || m.weaponFocus !== undefined) && !m.operatorId && m.mode !== 'DESTROYED' && !m.retired) ?? snapshot?.bibyeBallista));
+  const b = nearestMachine(local, snapshot, 'ballista', local?.operatingBallistaId, snapshot?.bibyeBallista);
   if (!local?.alive || !b || b.mode === 'DESTROYED') return null;
   const key = action => bindings[action]?.[0] ? keyLabel(bindings[action][0]) : 'UNBOUND';
   if (!local.operatingBallistaId) {

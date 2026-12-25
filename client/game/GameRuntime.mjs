@@ -1,4 +1,6 @@
 import { SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
+import { IS_KIND } from '../ui/nearestMachine.mjs';
+import { oddsAgainst } from './killFeedOdds.mjs';
 import { galeProfile, galeModeId, galeThrow, sustainGaleRecoil } from '../../shared/src/galeModes.mjs';
 import { flyStep, inspectionSpawn, inspectionViews, levelCamera, focusOnSubject, createBookmark } from './inspectionCamera.mjs';
 import { InspectionCameraTools } from './InspectionCameraTools.mjs';
@@ -1968,7 +1970,7 @@ export class GameRuntime {
         this.hud.flashText(`SKILL · ${(SIEGE_SKILL_NAMES[event.skill] ?? event.skill).toUpperCase()}`, '', 900);
         this.onSiegeSkillChosen?.(event);
       }
-      this.siegeSound.event(event,this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());this.medescisionSound.event(event,this.#medescisionStates(),this.socket.serverNow());
+      this.siegeSound.event(event,this.#ballistaOf(event)??this.latestSnapshot?.bibyeBallista,this.socket.serverNow());this.ramSound.event(event,this.latestSnapshot?.soFistication,this.socket.serverNow());this.flightSound.event(event,this.latestSnapshot?.fightFlight,this.socket.serverNow());this.medescisionSound.event(event,this.#medescisionStates(),this.socket.serverNow());
       if(event.type?.startsWith('dragOon')){
         const dState = this.#siegeMachine(event.machineId);
         const componentPoint = !event.point && event.componentId && event.componentId !== 'hull'
@@ -2010,7 +2012,7 @@ export class GameRuntime {
       if(event.type === "bibyeDamaged" && event.point) {
         if(event.componentId?.startsWith("Stabilizer")) this.effects.wallClang(event.point);
         else this.effects.splinters?.(event.point);
-        const op = this.latestSnapshot?.bibyeBallista?.operatorId;
+        const op = (this.#ballistaOf(event) ?? this.latestSnapshot?.bibyeBallista)?.operatorId;
         if (op) this.#sayMoment(op, ['apparatusHit']);
       }
       if(event.type==='structureDamaged'){
@@ -2031,7 +2033,7 @@ export class GameRuntime {
           this.effects.wallClang?.(event.point);
           this.effects.sparks?.(event.point,0xf8b267,15);
         }
-        if(this.latestSnapshot?.bibyeBallista?.operatorId===this.playerId){
+        if((this.#ballistaOf(event)??this.latestSnapshot?.bibyeBallista)?.operatorId===this.playerId){
           this.cameraKick=Math.max(this.cameraKick??0,.36);
           this.hud.flashText('OUTRIGGERS UPROOTED','danger',1400);
         }
@@ -2893,8 +2895,9 @@ export class GameRuntime {
       }
       if (event.type === 'edgeRefusal') {
         this.edgeRenderer.refused(event, this.socket.serverNow());
-        this.#sayMoment(event.playerId, ['edgeRefusal'], { at: event.at });
+        if (!event.spoken) this.#sayMoment(event.playerId, ['edgeRefusal'], { at: event.at });
       }
+      if (event.type === 'edgeNears') this.#sayMoment(event.playerId, ['edgeRefusal'], { at: event.at });
       if (event.type === 'matchStarted') {
         this.arrivalDue = performance.now();
         this.vortexFeedStreaks?.clear();
@@ -2990,6 +2993,26 @@ export class GameRuntime {
     if (this.latestSnapshot?.soFistication?.id === machineId) return this.latestSnapshot.soFistication;
     if (this.latestSnapshot?.dragOon?.id === machineId) return this.latestSnapshot.dragOon;
     return null;
+  }
+
+  /** The ballista an event is about, when it names one. */
+  #ballistaOf(event) {
+    const machine = this.#siegeMachine(event?.ballistaId ?? event?.machineId);
+    return machine && IS_KIND.ballista(machine) ? machine : null;
+  }
+
+  /** The one ballista whose wheels and winch are heard: his own, or the nearest anybody is working. */
+  #ballistaHeard() {
+    const first = this.latestSnapshot?.bibyeBallista;
+    const mine = this.localAuth?.operatingBallistaId;
+    if (mine) return this.#siegeMachine(mine) ?? first;
+    const from = this.localState?.position ?? this.localAuth?.position;
+    let heard = null, nearest = Infinity;
+    for (const m of this.latestSnapshot?.machines ?? []) if (m?.operatorId && IS_KIND.ballista(m)) {
+      const away = from ? Math.hypot((m.x ?? m.position?.x) - from.x, (m.z ?? m.position?.z) - from.z) : 0;
+      if (away < nearest) { heard = m; nearest = away; }
+    }
+    return heard ?? first;
   }
 
   #siegeComponentPosition(machineId, componentId) {
@@ -4946,6 +4969,7 @@ export class GameRuntime {
         recentCircle:event.at>circleAt&&event.at-circleAt<=45,
         recentDoor:event.at>doorAt&&event.at-doorAt<=60,
         victimRun,victimSpell:victim?.spell??null,
+        against:oddsAgainst(event,this.latestSnapshot?.players,this.killRuns.get(event.killerId)),
         whiteFlag:Boolean(victim)&&whiteFlagDefeat(victim,event.at),
         mayRemember:!this.rememberedKnight,
         slippedAway:this.slipped.gone(event.victimId,event.at),
@@ -5967,7 +5991,7 @@ export class GameRuntime {
       ? this.latestSnapshot?.edgeOfVictory : null,this.activeWorld,this.socket.serverNow(),
       this.latestSnapshot?.serverTime??this.socket.serverNow(),
       {eye:this.localAuth?.alive===false?this.camera.position:this.localState?.position??this.localAuth?.position??this.camera.position,calm:this.view.cameraMotion<.05});
-    this.siegeSound.update(this.latestSnapshot?.bibyeBallista,{active:this.playing && this.input.enabled && !this.socket.inspectionFrozen,playerId:this.playerId,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
+    this.siegeSound.update(this.#ballistaHeard(),{active:this.playing && this.input.enabled && !this.socket.inspectionFrozen,playerId:this.playerId,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
     this.world?.setBiByeState?.(this.latestSnapshot, this.socket.serverNow(), {local:this.socket.playingLocally,frozen:this.socket.inspectionFrozen});
     this.ramSound.update(this.latestSnapshot?.soFistication,{active:this.playing&&this.input.enabled&&!this.socket.inspectionFrozen,listener:this.localState?.position??this.localAuth?.position,yaw:this.input.yaw,now:this.socket.serverNow()});
     const ramState = this.latestSnapshot?.soFistication;
@@ -6007,9 +6031,10 @@ export class GameRuntime {
     if(this.flightRenderer.model&&!this.flightRenderer.terminalWarmed)this.flightRenderer.warmTerminal(this.renderer,this.camera);
     this.structuresRenderer?.update(this.latestSnapshot?.structures,this.socket.serverNow());
     this.fleetRenderer?.update(this.socket.serverNow(), this.latestSnapshot, dt, {
+      // (the ones drawn elsewhere: the first ballista only on a map that keeps a renderer for it, or nobody draws it)
       primaryIds: [
         this.latestSnapshot?.soFistication?.id,
-        this.latestSnapshot?.bibyeBallista?.id,
+        this.world?.biByeLlista ? this.latestSnapshot?.bibyeBallista?.id : null,
         this.latestSnapshot?.fightFlight?.id,
       ].filter(Boolean),
       playingLocally: this.socket.playingLocally,

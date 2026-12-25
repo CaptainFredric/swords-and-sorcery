@@ -38,6 +38,9 @@ export function saveMarch(storage, march) {
 
 const pick = (list, random) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 
+/** The march as it looks from a battle chosen by hand: not that one again, nor the duel meant for a first visit. */
+export const marchPast = (march, mode) => ({ ...march, fought: Math.max(1, march.fought), recent: [...march.recent, ...(march.fought ? [] : ['BOT_DUEL']), mode] });
+
 /** The battle that comes next: { mode, worldId, botSkill }. */
 export function nextBattle(march, random = Math.random) {
   const modes = MARCH_BATTLES.filter((mode) => !march.recent.includes(mode));

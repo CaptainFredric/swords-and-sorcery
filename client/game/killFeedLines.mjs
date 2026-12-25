@@ -45,6 +45,7 @@ export const CONDITIONS = Object.freeze({
   flagged: { test: (e, c) => Boolean(c.whiteFlag), says: 'Their body is about to get up and wave a white flag.', context: { whiteFlag: true } },
   nobodyRemembered: { test: (e, c) => Boolean(c.mayRemember), says: 'One knight a match. The line stays longer than the others, and comes back each time they fall.', context: { mayRemember: true } },
   slippedAway: { test: (e, c) => Boolean(c.slippedAway) && diedByCircumstance(e), says: 'You fought them within the last minute, had not seen them for five seconds or more, and it was circumstance or something lingering that finished them.', context: { slippedAway: true }, facts: { source: 'burn' } },
+  againstOdds: { test: (e, c) => Boolean(c.against) && (c.against.felled >= 2 || c.against.hurt || c.against.outnumbered), says: 'The victor had felled at least two knights since his own last fall, or was badly hurt, or had more than one opponent beside him and nobody to help.', context: { against: { felled: 2 } } },
   crowd: { test: (e) => e.damageContributors?.length >= 3, says: 'At least three opponents hurt them within six seconds.', facts: { damageContributors: ['a', 'b', 'c'] } },
   notTheirPatient: { test: (e) => !e.medescision?.facts?.includes('harmed'), says: 'Never said of an ally.' },
   // Medescision: proven by the simulation (shared/sim/medescisionDeath.mjs) and sent with the death
@@ -154,6 +155,8 @@ export const ASIDES = Object.freeze([
     [['line', '{v} was shown a different kind of door.']]),
   rule('remarkable.crowd', { needs: 'crowd', odds: 0.35, sources: ['sword', '*'], shelf: 'remarkable/group', when: 'Outnumbered, and killed for it.', asks: 'It says how many there were.' },
     [['line', 'Why didn\'t you defeat all {n} of those people, {v}!?']]),
+  rule('remarkable.stabbornness', { needs: 'againstOdds', odds: 0.15, sources: HAND_WEAPONS, shelf: 'remarkable/streak', when: 'Felled by hand, by a knight with every reason to have lost.' },
+    [['line', '{k} fought as a true paragon of sheer stabbornness.']]),
   rule('frost.cooledOff', { needs: 'onARun', odds: 0.5, sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Frostfire ending a kill streak.' },
     [['line', '{v} finally cooled off.']]),
   rule('remarkable.goodGrief', { needs: 'onARun', odds: 0.3, sources: ['sword', '*'], shelf: 'remarkable/streak', when: 'Falling at the end of a kill streak.' },
@@ -187,7 +190,7 @@ export const RULES = Object.freeze([
   rule('abyss.alone', { sources: ['abyss'], credited: false, kind: 'abyss', shelf: 'misadventure/abyss', when: 'Falling into the abyss with nobody to blame.' },
     [['ticket', '{v} bought a one-way ticket.'], ['grounded', '{v} attained a grounded perspective on life'], ['dead', '{v} remembered to play dead']]),
   rule('self', { credited: false, example: { source: 'fireball' }, shelf: 'misadventure/self', when: 'Dying by your own hand, or with nobody to credit for it.' },
-    [['battle', '{v} fell in battle'], ['idea', '{v} thought that was a good idea']]),
+    [['battle', '{v} had a falling out with Battle'], ['idea', '{v} thought that was a good idea']]),
 
   // --- what is always said when it is true
   rule('chivalry', { sources: HAND_WEAPONS, context: ['chivalry'], shelf: 'sword/chivalry', when: 'Felled by the sword, gauntlet or an ordinary spell of a knight in Spells & Chivalry.' },
@@ -260,18 +263,18 @@ export const RULES = Object.freeze([
   rule('fist.punch', { sources: ['so-fist'], shelf: 'siege/fist', when: 'Punched by SO-FIST-ICATION’s piston fist.' }, [
     '@steel.convinced', ['offered', '{v} thought {k} was offering a handshake'], ['handshake', '{v} couldn\'t survive {k\'s} handshake'], ['jaw', '{k} broke {v\'s} jaw'], ['ahold', '{k} got ahold of {v}'], ['touched', '{v} was touched by {k}.']]),
   rule('fist.ram', { sources: ['knock-on-steel'], shelf: 'siege/fist', when: 'Run down by SO-FIST-ICATION’s charge.' }, [
-    ['ranThrough', '{k} ran through {v}'], ['inTheWay', '{v} stood in the way of {k\'s} battering ram'], ['taught', '{k} taught {v} not to stand in the way of a battering ram'],
+    ['inTheWay', '{v} stood in the way of {k\'s} battering ram'], ['taught', '{k} taught {v} not to stand in the way of a battering ram'],
     ['battery', '{k} assaulted {v} and no longer has battery'], ['charged', '{k} was charged with assault and battery against {v}']]),
   rule('steel', { sources: ['ram'], shelf: 'elements/steel', when: 'Rammed by a knight Dashing in Sheathe in Steel.' }, [
-    ['knocked', '{k} knocked {v} down'], ['convinced', '{k} convinced {v} to lie down first'], '@sword.misremembered']),
+    ['knocked', '{k} knocked {v} down'], ['out', '{k} knocked {v} out'], ['convinced', '{k} convinced {v} to lie down first'], '@sword.misremembered']),
   rule('core.final', { sources: ['coreflagration'], context: ['coreflagration-final'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by Coreflagration’s second explosion.' }, [
     ['twice', '{k} was so nice {v} exploded twice'], ['roastedTwice', '{k} roasted {v}, twice'], ['stay', '{v} decided to stay in {k\'s} explosion'], ['core', '{k} burned {v} to the core']]),
   rule('core', { sources: ['coreflagration'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by Coreflagration’s first explosion.' }, ['@core.final.core', '@fire.roasted']),
   rule('flight.flames', { sources: ['fight-flight-burning-ground'], kind: 'fire', shelf: 'siege/flight', when: 'Burned by the ground Flight to the Valkyrie set alight.' }, ['@core.final.stay', '@burn.down', '@dragoon.ruptured.oven']),
   rule('sunder', { test: (e) => e.source === 'rupture' || e.killContext === 'sunder', example: { source: 'rupture' }, shelf: 'sword/sunder', when: 'Killed by a Sundering blow, or the ground it tears open.' }, [
-    ['withstand', '{v} couldn\'t withstand {k} anymore'], ['stand', '{k} left {v} nothing to stand on'], ['ruptured', '{k} totally ruptured {v}'], ['staggering', '{v} witnessed a staggering display from {k}']]),
+    ['withstand', '{v} couldn\'t withstand {k\'s} sheer conviction and multiple-ton heavy sword.'], ['stand', '{k} left {v} nothing to stand on'], ['ruptured', '{k} totally ruptured {v}'], ['staggering', '{v} witnessed a staggering display from {k}']]),
   rule('vortex.blade', { sources: ['vortex'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Cut down by the turning blade of Blister Ballet.' }, [
-    ['close', '{v} thought standing close to {k} was a good idea'], ['spun', '{k} spun through {v}'], ['hotter', '{k} is hotter than {v}'], ['blender', '{v} fell for the classic blender!']]),
+    ['close', '{v} thought standing close to {k} was a good idea'], ['hotter', '{k} is hotter than {v}'], ['blender', '{v} fell for the classic blender!']]),
   rule('vortex.fire', { sources: ['vortexFire', 'ember', 'vortexBlaze'], kind: 'fire', streak: 'vortex', shelf: 'elements/vortex', when: 'Killed by the fire thrown off Blister Ballet.' }, [
     ['balls', '{k\'s} blazing balls from the blade battered {v}'], '@vortex.blade.hotter']),
   rule('vortex.frost', { sources: ['frostMote', 'sleet', 'hailstone'], kind: 'frost', shelf: 'elements/vortex', when: 'Killed by the ice thrown off Blister Ballet.' }, [
@@ -286,25 +289,26 @@ export const RULES = Object.freeze([
   rule('gale', { sources: ['gale'], kind: 'gale', shelf: 'elements/gale', when: 'Killed by a Gale.' }, [
     ['away', '{k} blew {v} away'], ['winded', '{v} became winded after {k\'s} antics'], ['proportion', '{k} blew that way out of proportion']]),
   rule('abyss.credited', { sources: ['abyss'], kind: 'abyss', shelf: 'misadventure/abyss', when: 'Knocked, blown or thrown into the abyss by somebody.' }, [
-    ['sent', '{k} sent {v} into the abyss'], ['courtesy', '{v} attained a grounded perspective, courtesy of {k}.'], ['grounded', '{k} grounded {v}.'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
+    ['sent', '{k} sent {v} on a very, very long journey'], ['courtesy', '{v} attained a grounded perspective, courtesy of {k}.'], ['grounded', '{k} grounded {v}.'], ['kingdom', 'And {v} ran off to King-don\'t-come-back']]),
   rule('sword.throw', { sources: ['sword_throw'], shelf: 'sword/blade', when: 'Struck by a thrown sword.' }, [
-    ['point', '{k} got to the point with {v}'], ['caught', '{v} caught {k\'s} sword'], ['back', '{k} will be needing that back, {v}'], ['far', '{v} thought that was far enough from {k}']]),
+    ['point', '{k} got to the point with {v}'], ['caught', '{v} caught {k\'s} sword'], ['back', 'Could you give that back to {k} when you\'re done, {v}?'], '@sword.close']),
   rule('sword.plunge', { sources: ['plunge'], shelf: 'sword/blade', when: 'Struck by a knight plunging from above.' }, [
-    ['dropped', '{k} dropped in on {v}'], ['came', '{k} came down on {v}'], ['up', '{v} did not look up at {k}']]),
+    ['dropped', '{k} just thought he would drop in on {v}'], ['came', '{v} forgot it was raining {k} today.'], ['up', '{v} did not look up at {k}']]),
   rule('shield.bash', { sources: ['shield_bash'], shelf: 'sword/shield', when: 'Bashed with a shield.' }, [
-    ['door', '{k} shut the door on {v}'], ['defended', '{k} defended themselves at {v}'], ['offence', '{v} learned that the best offence is a good shield']]),
+    ['door', '{k} shut the door on {v}'], ['offence', '{v} learned that the best offence is a good shield']]),
   rule('shield.throw', { sources: ['shield_throw'], shelf: 'sword/shield', when: 'Struck by a thrown shield.' }, [
-    ['caught', '{v} caught {k\'s} shield'], ['disarmed', '{k} disarmed themselves at {v}'], ['delivered', '{k} had a shield delivered to {v}']]),
+    ['caught', '{v} caught {k\'s} shield'], ['delivered', '{k} had a shield delivered to {v}']]),
   rule('shield.slide', { sources: ['shield_slide'], shelf: 'sword/shield', when: 'Run down by a knight riding a shield.' }, [
     ['sledge', '{k} went sledging through {v}'], ['way', '{v} did not get out of {k\'s} way']]),
-  rule('gauntlet', { sources: ['gauntlet'], shelf: 'sword/gauntlet', when: 'Killed with the gauntlet.' }, [['low', '{k} laid {v} low with a gauntlet']]),
+  rule('gauntlet', { sources: ['gauntlet'], shelf: 'sword/gauntlet', when: 'Killed with the gauntlet.' }, [
+    ['low', '{k} showed {v} his fist, it\'s a total knockout.'], ['thrown', '{k} threw down the gauntlet, but {v} picked it up with his face.']]),
   rule('lightning', { sources: ['line_of_conduct'], kind: 'fire', shelf: 'elements/lightning', when: 'Killed by Line of Conduct.' }, [
     ['conducted', '{k} conducted {v} out of the battle'], ['stunned', '{v} saw a stunning display.'], ['fork', '{v} stuck a fork in the wrong place.'], ['shocking', '{v} displayed shocking conduct'],
     ['insulate', '{v\'s} armor didn\'t insulate properly.', { if: 'steeled' }], ['enough', '{v} couldn\'t get enough of {k\'s} power']]),
   rule('sword', { sources: ['sword'], shelf: 'sword/blade', when: 'Killed by the sword: an ordinary cut, or a sword technique.' }, [
     ['slew', '{k} slew {v}', { often: 2 }], ['bowed', '{v} bowed down out of sudden respect for {k}', { often: 2 }], ['misremembered', '{v} misremembered how sharp {k\'s} blades were', { often: 2 }],
     ['close', '{v} thought that was close enough', { often: 2 }], ['weapon', '{v} was defeated by {k\'s} not-so-secret weapon', { often: 2 }], ['arms', '{k} caused {v} to lay down arms', { often: 2 }], ['renowned', '{k} ren-OWNED {v}'],
-    ['putDown', '{v} was put to the sword, then promptly put down.']]),
+    ['putDown', '{v} was put to the sword, then promptly put down.'], ['stopFighting', '{k} convinced {v} to stop fighting.']]),
 
   // --- Medescision's ordinary blows: lines already in the feed, chosen by what actually struck
   rule('med.harpoon', { sources: ['medescision-harpoon', 'medescision-exertion'], kind: 'siege', shelf: 'siege/medescision', when: 'Killed by Medescision’s harpoon.' }, ['@sword.slew', '@bibye.bolt.through']),
@@ -315,17 +319,17 @@ export const RULES = Object.freeze([
   rule('dragoon.ascension', { sources: ['dragoon-rite-exhaust', 'dragoon-rite-of-ascension'], kind: 'fire', shelf: 'siege/dragoon', when: 'Caught beneath DRAG-OON’s Rite of Ascension.' }, [
     ['ball', '{k} sent {v} up in a ball of flame.'], ['ashes', '{v} became ashes beneath {k\'s} ascension.']]),
   ...[
-    ['inferno', ['dragoon-flight-like-hell'], 'fire', [["line","{v} stood directly beneath {k's} inferno"],["showers","{v} received a lifetime supply of warm showers."],["umbrella","{v} forgot the umbrella."],["rocketScience","{v} didn't believe in rocket science."]], 'Standing directly under Flight Like Hell.'],
+    ['inferno', ['dragoon-flight-like-hell'], 'fire', [["line","{v} got cremated a little early."],["lookingUp","{v} got cremated for looking up."],["showers","{v} received a lifetime supply of warm showers."],["umbrella","{v} forgot the umbrella."],["rocketScience","{v} didn't believe in rocket science."]], 'Standing directly under Flight Like Hell.'],
     ['steamed', ['dragoon-steam', 'dragoon-steam-fire-dot'], 'steel', [["line","{k} steamed {v} clear off the field"],["dessert","{k} steamed {v} for dessert."],["mad","{v} is steaming mad!"]], 'Scalded by Steam the Team.'],
-    ['dropped', ['dragoon-leap-ignition', 'dragoon-leap-slam'], 'fire', [["line","{k} dropped DRAG-OON squarely onto {v}"],["spaceTours","{v} fainted after finding out {k} wasn't handing out free space tours."]], 'Caught in the ignition of DRAG-OON’s leap.'],
-    ['shockwave', ['dragoon-landing-slam'], 'siege', [["line","{k} felled {v} with DRAG-OON landing shockwave"],["warning","Sure, {v}, stand close to the landing tank."],["grace","{v} was hoping {k} would land with grace and dignity."]], 'Killed by the shockwave as DRAG-OON lands.'],
-    ['crushed', ['dragoon-landing-crush', 'dragoon-undercarriage-crush'], 'siege', [["line","{k} crushed {v} beneath DRAG-OON",{often:4}],["covered","{k's} got you covered, {v}."],["embrace","Don't fight it, {v}, embrace it."]], 'Crushed directly beneath DRAG-OON.'],
+    ['dropped', ['dragoon-leap-ignition', 'dragoon-leap-slam'], 'fire', [["line","{v} couldn't carry DRAG-OON for some reason..."],["spaceTours","{v} fainted after finding out {k} wasn't handing out free space tours."]], 'Caught in the ignition of DRAG-OON’s leap.'],
+    ['shockwave', ['dragoon-landing-slam'], 'siege', [["line","{k} made {v} feel unsteady."],["warning","Sure, {v}, stand close to the landing tank."],["grace","{v} was hoping {k} would land with grace and dignity."]], 'Killed by the shockwave as DRAG-OON lands.'],
+    ['crushed', ['dragoon-landing-crush', 'dragoon-undercarriage-crush'], 'siege', [["line","{k} squashed {v} like a squashed squash."],["sasquashed","{k} sasquashed {v}, making legendary press."],["pressedOn","And {k} pressed on... {v}."],["shed","{v} is no longer the sharpest tool in the shed, as the shed was recently flattened."],["covered","{k's} got you covered, {v}."],["embrace","Don't fight it, {v}, embrace it."]], 'Crushed directly beneath DRAG-OON.'],
     ['pasture', ['dragoon-raze-dot', 'dragoon-raze'], 'fire', 'The grass isn\'t greener here, it\'s roasted, {v}', 'Burned by Raze the Pasture.'],
     ['campfire', ['dragoon-camp-fire'], 'fire', '{v} wasn\'t invited to {k\'s} campfire', 'Burned by Camp Fire.'],
-    ['scorched', ['dragoon-flame', 'dragoon-desolation-spray', 'dragoon-flame-dot'], 'fire', '{k} cleaned {v} off with Desolation Spray.', 'Burned by Desolation Spray.'],
+    ['scorched', ['dragoon-flame', 'dragoon-desolation-spray', 'dragoon-flame-dot'], 'fire', [["line","{k} purged {v} with the all-new Desolation Spray."],["fresheners","{k's} smoking air fresheners caused {v} to sniff the ground."],["caught","{v} caught the flame-thrower."]], 'Burned by Desolation Spray.'],
   ].map(([id, sources, kind, text, when]) => rule(`dragoon.${id}`, { sources, kind, shelf: 'siege/dragoon', when }, typeof text === 'string' ? [['line', text]] : text)),
   rule('dragoon.ruptured', { sources: ['dragoon-all-abort'], kind: 'fire', shelf: 'siege/dragoon', when: 'Caught in the blast of All Abort!' }, [
-    ['gasLeak', '{v} stopped to smell the gas leak'], ['flak', '{v} caught {k\'s} flak'], ['oven', '{k} left the stove on...']]),
+    ['gasLeak', '{v} stopped to smell the gas leak'], ['flak', '{k} would\'ve caught flak, but {v} caught it instead!'], ['oven', '{k} left the stove on...']]),
   rule('dragoon.radiant', { sources: ['dragoon-radiant-heat'], kind: 'fire', shelf: 'siege/dragoon', when: 'Standing too near DRAG-OON’s hot hull.' }, ['@dragoon.ruptured.oven', '@dragoon.ruptured.gasLeak']),
   // (the pilot, as the machine comes apart round them)
   rule('flight.collapse', { sources: ['fight-flight-collapse'], shelf: 'siege/flight', when: 'Aboard Fight-and-Flight as it is wrecked.' }, ['@sword.slew', '@dragoon.ruptured.flak', '@dragoon.ruptured.gasLeak']),
