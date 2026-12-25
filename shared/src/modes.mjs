@@ -20,8 +20,9 @@ export const PRACTICE_ARENAS = Object.freeze([...ARENAS, 'high-grounds']);
 export const BREAKTHROUGH_ARENAS = Object.freeze(['bastion-breach', 'outerworks', 'blackbell-foundry']);
 export const HIGH_GROUNDS_ARENAS = Object.freeze(['high-grounds']);
 export const RESTLESS_DAY_ARENAS = Object.freeze(['restless-day']);
-// (the Standing Ground is the mode's own country, twelve knights wide; the Ruined Keep is the same rule for four)
-export const EDGE_OF_VICTORY_ARENAS = Object.freeze(['standing-ground', 'ruined-keep']);
+// (the Standing Ground is the mode's own country, twelve knights wide; the Cold Shoulder is its winter one, for ten;
+// the Ruined Keep is the same rule for four)
+export const EDGE_OF_VICTORY_ARENAS = Object.freeze(['standing-ground', 'cold-shoulder', 'ruined-keep']);
 export const RENOWN_ARENAS = Object.freeze(['court-of-merit', 'castleward']);
 export const SIEGE_BLADES_ARENAS = Object.freeze(['high-grounds', 'blackbell-foundry', 'outerworks']);
 

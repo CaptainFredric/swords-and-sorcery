@@ -49,6 +49,12 @@ export function hollowDwelling(batch, rand, d, { wall, doorway, offset }) {
     const spans = d.doors.includes(side > 0 ? '+z' : '-z') ? [[i0, at - half - 0.16, 0.02, h], [at + half + 0.16, i1, 0.02, h], [at - half - 0.16, at + half + 0.16, doorway.height + 0.18, h]] : [[i0, i1, 0.02, h]];
     for (const [a, b, lo, hi] of spans) if (side < 0) panel([a, lo, z], [a, hi, z], [b, hi, z], [b, lo, z]); else panel([b, lo, z], [b, hi, z], [a, hi, z], [a, lo, z]);
   }
+  // a post set across each corner (and no hair of sun down the crack, whichever way the sun stands)
+  for (const [x, u] of [[i0, 0.08], [i1, -0.08]]) for (const [z, v] of [[k0, 0.08], [k1, -0.08]]) {
+    const [a, b] = u * v > 0 ? [[x, z + v], [x + u, z]] : [[x + u, z], [x, z + v]];
+    batch.wood.quad([a[0], 0.02, a[1]], [a[0], h, a[1]], [b[0], h, b[1]], [b[0], 0.02, b[1]], shadeColor(P.timber, 1.3));
+    batch.wood.quad([b[0], 0.02, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], [a[0], 0.02, a[1]], shadeColor(P.timber, 1.3));
+  }
   const boards = Math.round((i1 - i0) / 0.55);
   for (let i = 0; i < boards; i += 1) { const [a, b] = [i0 + i / boards * (i1 - i0), i0 + (i + 1) / boards * (i1 - i0)]; spread(batch.wood, [a, 0.014, k0], [a, 0.014, k1], [b - 0.015, 0.014, k1], [b - 0.015, 0.014, k0], barn ? 0xa58f58 : 0x8a6847, 0.95 + rand() * 0.25); }
   batch.ground.quad([i0, 0.008, k0], [i0, 0.008, k1], [i1, 0.008, k1], [i1, 0.008, k0], shadeColor(P.earthDark, 0.7));

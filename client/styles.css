@@ -1307,7 +1307,7 @@ body.inspection-ui-gameplay .inspection-restore-pill { display:block !important;
 .find-label em { margin-top: 2px; color: #cfc3a6; font: italic 12px Georgia, 'Times New Roman', serif; }
 .find-label small { margin-top: 7px; font-size: 11px; font-weight: 700; color: #d9d0ba; }
 .find-label.offered small { color: #fff3cf; }
-.arrival-notice { position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; width: max-content; max-width: min(88vw, 620px); padding: 14px 30px 16px; background: linear-gradient(90deg, transparent, rgba(20, 16, 10, .78) 16%, rgba(20, 16, 10, .78) 84%, transparent); color: #f6ecd2; text-align: center; pointer-events: none; opacity: 0; }
+.arrival-notice { position: absolute; left: 50%; top: 15%; transform: translateX(-50%); display: grid; gap: 4px; justify-items: center; width: max-content; max-width: min(88vw, 620px); padding: 14px 30px 16px; background: linear-gradient(90deg, transparent, rgba(20, 16, 10, .78) 16%, rgba(20, 16, 10, .78) 84%, transparent); color: #f6ecd2; text-align: center; pointer-events: none; opacity: 0; }
 .arrival-notice[hidden] { display: none; }
 .arrival-notice strong { font: 600 25px Georgia, 'Times New Roman', serif; }
 .arrival-notice span { font: italic 17px Georgia, 'Times New Roman', serif; color: #dccfae; }

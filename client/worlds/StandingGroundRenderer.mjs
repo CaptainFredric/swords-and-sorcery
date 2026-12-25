@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { COURT_Y, DOORWAY, DWELLINGS, doorOffset, RING_ROAD, ROAD_LINES, STANDING_GROUND, STANDING_GROUND_HALF, WALL } from '../../shared/worlds/standingGround.mjs';
-import { BACKDROP_MOODS, backdropLighting, buildBackdrop } from './kit/backdrop.mjs';
+import { DOORWAY, WALL, doorOffset } from '../../shared/worlds/countryKit.mjs';
+import { edgeCountry } from '../../shared/worlds/edgeCountries.mjs';
+import { BACKDROP_MOODS, backdropLighting, buildBackdrop, deadTree } from './kit/backdrop.mjs';
 import { KIT_PALETTE as P, facetMesh, kitMaterials, seededRandom, shadeColor, valueNoise } from './kit/facetKit.mjs';
 import { FlameSet } from './kit/flames.mjs';
 import { createBatch, hedgerow, masonry, palisade, tree } from './kit/kitPieces.mjs';
@@ -12,7 +13,8 @@ import { drawWorldProps } from './kit/worldProps.mjs';
 
 // The Standing Ground, drawn: a wide country in late afternoon, its roads and ruins, with hills all round. Each thing
 // is drawn to fill the solid it stands as (shared/worlds/standingGround.mjs). The country is built in squares, so
-// what lies behind a knight, or far from his shadow, is never drawn.
+// what lies behind a knight, or far from his shadow, is never drawn. The Cold Shoulder is drawn by the same hand in
+// another season (ColdShoulderRenderer.mjs): a `look` is what differs.
 
 const RADIUS = 470;
 export const STANDING_GROUND_LIGHTING = Object.freeze({
@@ -31,12 +33,20 @@ const SQUARES = 4;
 const boundsOf = (s) => ({ x0: s.center[0] - s.size[0] / 2, x1: s.center[0] + s.size[0] / 2, y0: s.center[1] - s.size[1] / 2, y1: s.center[1] + s.size[1] / 2, z0: s.center[2] - s.size[2] / 2, z1: s.center[2] + s.size[2] / 2 });
 const solidBox = (x, y0, z, sx, sy, sz) => ({ center: [x, y0 + sy / 2, z], size: [sx, sy, sz] });
 
-export class StandingGroundRenderer {
-  constructor(scene) {
+const SUMMER = Object.freeze({
+  lighting: STANDING_GROUND_LIGHTING, seed: 1187, radius: RADIUS, paving: 0x9a9180, mood: BACKDROP_MOODS.dusk, backdropSeed: 91, hills: 1.15, ivy: true, ruts: 0x9a7d56, bank: 0x8d7a50, trodden: 22,
+  ground: { base: P.grass, light: P.grassLight, dark: P.grassDark, dry: 0x9a9654, dryness: 1.25 },
+  tufts: { count: 5200, base: P.grass, tip: P.grassLight, pale: 0xb0a45c, flowers: [0xe8dfc0, 0xd9c24f, 0xa98bb8, 0xb8483a] },
+});
+
+export class EdgeCountryRenderer {
+  constructor(scene, country, look) {
     this.scene = scene;
-    this.lighting = STANDING_GROUND_LIGHTING;
+    this.country = country;
+    this.look = look;
+    this.lighting = look.lighting;
     this.group = new THREE.Group();
-    this.group.name = 'The Standing Ground';
+    this.group.name = country.world.name;
     this.kit = kitMaterials();
     this.extra = [];
     this.#build();
@@ -44,14 +54,14 @@ export class StandingGroundRenderer {
   }
 
   #build() {
-    const W = STANDING_GROUND, rand = seededRandom(1187);
+    const W = this.country.world, half = this.country.half, look = this.look, rand = seededRandom(look.seed);
     const squares = Array.from({ length: SQUARES * SQUARES }, createBatch);
     const squareAt = (x, z) => {
-      const i = (v) => Math.max(0, Math.min(SQUARES - 1, Math.floor((v + STANDING_GROUND_HALF) / (STANDING_GROUND_HALF * 2) * SQUARES)));
+      const i = (v) => Math.max(0, Math.min(SQUARES - 1, Math.floor((v + half) / (half * 2) * SQUARES)));
       return squares[i(x) + i(z) * SQUARES];
     };
     this.#ground(squareAt);
-    const paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x9a9180, 71), roughness: 0.92, metalness: 0.02 });
+    const paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(look.paving, 71), roughness: 0.92, metalness: 0.02 });
     this.extra.push(paving);
     this.group.add(drawnFloors(W.floors.filter((f) => f.material === 'stone'), paving, { name: 'standing-court' }));
     for (const f of W.floors) if (f.material === 'grass' && f.id !== 'field') this.#turf(squareAt(f.center[0], f.center[2]), f);
@@ -59,12 +69,13 @@ export class StandingGroundRenderer {
     const chimneys = [];
     for (const s of W.solids) this.#solid(squareAt(s.center[0], s.center[2]), rand, s, chimneys);
     const flames = [], glows = [];
-    for (const d of DWELLINGS) {
+    for (const d of this.country.dwellings) {
       const drawn = hollowDwelling(squareAt(d.x, d.z), rand, d, { wall: WALL, doorway: DOORWAY, offset: doorOffset(d) });
       if (drawn.chimney) chimneys.push(drawn.chimney);
       flames.push(...drawn.flames);
     }
     for (const p of W.props) { const drawn = drawWorldProps(squareAt(p.x, p.z), rand, [p]); flames.push(...drawn.flames); glows.push(...drawn.glows); }
+    this.dress(squares, rand);
     this.#meadow(squareAt, rand);
     squares.forEach((batch, i) => {
       for (const [name, builder] of Object.entries(batch)) {
@@ -74,21 +85,23 @@ export class StandingGroundRenderer {
     });
     this.fire = new FlameSet(this.group, { flames, glows });
     this.smoke = chimneySmoke(this.group, chimneys.slice(0, 3));
-    const H = STANDING_GROUND_HALF;
-    this.backdrop = buildBackdrop(this.group, { footprint: [-H, H, -H, H], floorY: 0, sky: STANDING_GROUND_LIGHTING.sky, sun: STANDING_GROUND_LIGHTING.sun.position, mood: BACKDROP_MOODS.dusk,
-      seed: 91, radius: RADIUS, depth: 5, materials: this.kit, hills: 1.15 });
+    this.backdrop = buildBackdrop(this.group, { footprint: [-half, half, -half, half], floorY: 0, sky: look.lighting.sky, sun: look.lighting.sun.position, mood: look.mood,
+      seed: look.backdropSeed, radius: look.radius, depth: 5, materials: this.kit, hills: look.hills });
   }
+
+  /** What a season lays over the country once it stands (`squares`: every batch, not yet made into meshes). */
+  dress() {}
 
   // the field: broad dry and lush stretches, the roads worn through it, the court's foot trodden bare
   #ground(squareAt) {
-    const H = STANDING_GROUND_HALF, step = 2.5, n = Math.round(H * 2 / step);
-    const lines = [...ROAD_LINES.map((l) => l.points), RING_ROAD];
-    const grass = shadeColor(P.grass, 1), light = shadeColor(P.grassLight, 1), dark = shadeColor(P.grassDark, 1), dry = shadeColor(0x9a9654, 1), earth = shadeColor(0x9a7d56, 1);
-    const raised = STANDING_GROUND.floors.filter((f) => f.y > 0);
+    const H = this.country.half, look = this.look, step = 2.5, n = Math.round(H * 2 / step);
+    const lines = this.country.roads;
+    const [grass, light, dark, dry] = [look.ground.base, look.ground.light, look.ground.dark, look.ground.dry].map((c) => shadeColor(c, 1)), earth = shadeColor(look.ruts, 1), yard = look.trodden;
+    const raised = this.country.world.floors.filter((f) => f.y > 0);
     const colorAt = (x, z) => {
       const broad = valueNoise(x * 0.021 + 4, z * 0.021 - 2, 31), patch = valueNoise(x * 0.09, z * 0.09, 17), fine = valueNoise(x * 0.4, z * 0.4, 23);
-      const c = grass.clone().lerp(patch > 0.5 ? light : dark, Math.abs(patch - 0.5) * 1.5).lerp(dry, Math.max(0, broad - 0.42) * 1.25);
-      const trod = Math.max(0, 1 - Math.max(0, Math.hypot(Math.max(0, Math.abs(x) - 22), Math.max(0, Math.abs(z) - 22)) - 0.5) / 6) * 0.55;
+      const c = grass.clone().lerp(patch > 0.5 ? light : dark, Math.abs(patch - 0.5) * 1.5).lerp(dry, Math.max(0, broad - 0.42) * look.ground.dryness);
+      const trod = yard ? Math.max(0, 1 - Math.max(0, Math.hypot(Math.max(0, Math.abs(x) - yard), Math.max(0, Math.abs(z) - yard)) - 0.5) / 6) * 0.55 : 0;
       return c.lerp(earth, trod * (0.6 + fine * 0.5)).multiplyScalar(0.9 + fine * 0.18);
     };
     this.turfAt = colorAt;
@@ -128,7 +141,7 @@ export class StandingGroundRenderer {
 
   #turf(batch, f) {
     const b = { x0: f.center[0] - f.size[0] / 2, z0: f.center[2] - f.size[2] / 2 }, nx = Math.round(f.size[0] / 2), nz = Math.round(f.size[2] / 2);
-    const above = STANDING_GROUND.floors.filter((g) => g.y > f.y);
+    const above = this.country.world.floors.filter((g) => g.y > f.y);
     const color = this.turfAt;
     for (let i = 0; i < nx; i += 1) for (let j = 0; j < nz; j += 1) {
       const [xa, za, xb, zb] = [b.x0 + i * 2, b.z0 + j * 2, b.x0 + i * 2 + 2, b.z0 + j * 2 + 2];
@@ -139,10 +152,10 @@ export class StandingGroundRenderer {
   }
 
   #ramp(batch, rand, r) {
-    const stone = r.id.startsWith('court'), alongX = r.axis === 'x', length = alongX ? r.maxX - r.minX : r.maxZ - r.minZ, n = Math.round(length / (stone ? 0.7 : 1.2));
+    const stone = /^(court|shrine)/.test(r.id), alongX = r.axis === 'x', length = alongX ? r.maxX - r.minX : r.maxZ - r.minZ, n = Math.round(length / (stone ? 0.7 : 1.2));
     const at = (u, side) => { const v = alongX ? r.minX + u * length : r.minZ + u * length, y = r.startY + (r.endY - r.startY) * u; return alongX ? [v, y, side ? r.maxZ : r.minZ] : [side ? r.maxX : r.minX, y, v]; };
     for (let i = 0; i < n; i += 1) {
-      const c = shadeColor(stone ? P.paving : 0x8d7a50, 0.88 + rand() * 0.16), [a, b, d, e] = [at(i / n, 0), at((i + 1) / n, 0), at((i + 1) / n, 1), at(i / n, 1)];
+      const c = shadeColor(stone ? P.paving : this.look.bank, 0.88 + rand() * 0.16), [a, b, d, e] = [at(i / n, 0), at((i + 1) / n, 0), at((i + 1) / n, 1), at(i / n, 1)];
       if (alongX) batch.ground.quad(a, e, d, b, c); else batch.ground.quad(a, b, d, e, c);
     }
   }
@@ -182,10 +195,15 @@ export class StandingGroundRenderer {
       case 'fieldwall': return masonry(batch, rand, s, { style: 'drystone', color: STONE.mid });
       case 'hedge': return hedgerow(batch, rand, s);
       case 'palisade': return palisade(batch, rand, s);
-      case 'dwelling': case 'ceiling': return; // (drawn whole, from DWELLINGS)
+      case 'dwelling': case 'ceiling': return; // (drawn whole, from its `dwellings`)
       case 'furnishing': return furnishing(batch, rand, s);
-      case 'tree': return tree(batch, rand, { x, z, scale: s.scale * 1.25, kind: s.tree });
+      case 'tree': return (s.tree === 'dead' ? deadTree : tree)(batch, rand, { x, y: 0, z, scale: s.scale * 1.25, kind: s.tree });
       case 'boulder': batch.stone.lump({ cx: x, cy: sy * 0.42, cz: z, rx: sx * 0.56, ry: sy * 0.6, rz: sz * 0.56, color: shadeColor(0x86837a, 0.88 + rand() * 0.2), rand, squash: 0.14 }); return;
+      case 'ice': {
+        // a slab of the lake, heaved up on its edge
+        for (const [k, tone] of [[0, 0x86acc0], [1, 0x9fc3d2]]) batch.stone.block({ cx: x + (k ? sx * 0.12 : 0), cy: b.y0 - 0.05, cz: z + (k ? sz * 0.1 : 0), sx: sx * (k ? 0.7 : 0.98), sy: sy * (k ? 1 : 0.62), sz: sz * (k ? 0.62 : 0.96), rotY: k ? 0.12 : -0.05, chamfer: 0.16, jitter: 0.06, color: shadeColor(tone, 0.94 + rand() * 0.12), rand, shade: 0.12 });
+        return;
+      }
       case 'waystone': {
         batch.stone.block({ cx: x, cy: 0, cz: z, sx: 0.8, sy: 0.35, sz: 0.8, chamfer: 0.05, jitter: 0.01, color: STONE.dark, rand });
         batch.stone.block({ cx: x, cy: 0.35, cz: z, sx: 0.58, sy: 1.75, sz: 0.58, chamfer: 0.08, jitter: 0.02, color: STONE.mid, rand });
@@ -235,7 +253,7 @@ export class StandingGroundRenderer {
       }
     }
     // ivy where the wall is tallest, and a few of its stones at its foot
-    if (sy > 3.5) for (let i = 0; i < length / 2.4; i += 1) {
+    if (sy > 3.5 && this.look.ivy) for (let i = 0; i < length / 2.4; i += 1) {
       const u = (rand() - 0.5) * (length - 1), side = rand() < 0.5 ? -1 : 1, [x, z] = alongX ? [s.center[0] + u, s.center[2] + side * thick / 2] : [s.center[0] + side * thick / 2, s.center[2] + u];
       // (thickest at the ground, straggling up to one side: a creeper, not a clipped bush)
       const way = rand() < 0.5 ? -1 : 1, climbs = Math.min(sy - 1.2, 1.8 + rand() * 2);
@@ -256,21 +274,22 @@ export class StandingGroundRenderer {
 
   // grass in clumps and a few flowers, off the roads and out from under things
   #meadow(squareAt, rand) {
-    const solids = STANDING_GROUND.solids, raised = STANDING_GROUND.floors.filter((f) => f.y > 0);
+    const solids = this.country.world.solids, raised = this.country.world.floors.filter((f) => f.y > 0);
     const under = (x, z) => solids.some((s) => Math.abs(x - s.center[0]) < s.size[0] / 2 + 0.3 && Math.abs(z - s.center[2]) < s.size[2] / 2 + 0.3)
       || raised.some((f) => Math.abs(x - f.center[0]) < f.size[0] / 2 + 0.4 && Math.abs(z - f.center[2]) < f.size[2] / 2 + 0.4)
-      || STANDING_GROUND.ramps.some((r) => x > r.minX - 0.3 && x < r.maxX + 0.3 && z > r.minZ - 0.3 && z < r.maxZ + 0.3);
-    const flowers = [0xe8dfc0, 0xd9c24f, 0xa98bb8, 0xb8483a];
-    for (let i = 0; i < 5200; i += 1) {
-      const x = (rand() - 0.5) * 272, z = (rand() - 0.5) * 272;
+      || this.country.world.ramps.some((r) => x > r.minX - 0.3 && x < r.maxX + 0.3 && z > r.minZ - 0.3 && z < r.maxZ + 0.3);
+    const { count, base: stem, tip: head, pale, flowers } = this.look.tufts, wide = (this.country.half - 14) * 2, mere = this.country.mere;
+    for (let i = 0; i < count; i += 1) {
+      const x = (rand() - 0.5) * wide, z = (rand() - 0.5) * wide;
+      if (mere && Math.hypot(x - mere.x, z - mere.z) < mere.radius + 1) continue;
       if (valueNoise(x * 0.05, z * 0.05, 61) < 0.36 || under(x, z) || pathDistance(x, z, this.lines) < 2.6) continue;
-      const g = squareAt(x, z).ground, tall = 0.22 + rand() * 0.3, base = shadeColor(P.grass, 0.85 + rand() * 0.2), tip = shadeColor(rand() < 0.3 ? 0xb0a45c : P.grassLight, 1 + rand() * 0.15);
+      const g = squareAt(x, z).ground, tall = 0.22 + rand() * 0.3, base = shadeColor(stem, 0.85 + rand() * 0.2), tip = shadeColor(rand() < 0.3 ? pale : head, 1 + rand() * 0.15);
       for (let k = 0; k < 4; k += 1) {
         const a = rand() * Math.PI * 2, [dx, dz] = [Math.cos(a), Math.sin(a)], w = 0.05;
         const [p, q, t] = [[x - dz * w, 0, z + dx * w], [x + dz * w, 0, z - dx * w], [x + dx * tall * 0.5, tall, z + dz * tall * 0.5]];
         g.triBlend(p, q, t, base, base, tip); g.triBlend(q, p, t, base, base, tip);
       }
-      if (rand() < 0.09) g.lump({ cx: x, cy: tall, cz: z, rx: 0.06, ry: 0.05, rz: 0.06, color: flowers[i % 4], rand });
+      if (rand() < 0.09 && flowers.length) g.lump({ cx: x, cy: tall, cz: z, rx: 0.06, ry: 0.05, rz: 0.06, color: flowers[i % 4], rand });
     }
   }
 
@@ -288,4 +307,7 @@ export class StandingGroundRenderer {
     for (const m of materials) { m.map?.dispose?.(); m.dispose?.(); }
   }
 }
-export { COURT_Y };
+
+export class StandingGroundRenderer extends EdgeCountryRenderer {
+  constructor(scene) { super(scene, edgeCountry('standing-ground'), SUMMER); }
+}

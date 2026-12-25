@@ -1067,7 +1067,7 @@ body.touch-layout-editor-open #practice-overlay {
 .touch-ui .find-label.full strong { font-size: 14px; }
 .touch-ui .find-label strong { font-size: 11px; }
 .touch-ui .find-label em { display: none; }
-.touch-ui .arrival-notice { bottom: 14%; padding: 9px 26px 10px; }
+.touch-ui .arrival-notice { top: 13%; padding: 9px 26px 10px; }
 .touch-ui .arrival-notice strong { font-size: 18px; }
 .touch-ui .arrival-notice span { font-size: 13px; }
 .touch-ui .touch-button.not-carried { display: none; }

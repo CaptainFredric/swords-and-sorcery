@@ -75,7 +75,7 @@ export function marchNote(before, after) {
 
 const ORDERS = Object.freeze({
   BOT_DUEL: 'One rival. First to ten kills.',
-  EDGE_OF_VICTORY: 'Twelve knights, one life each. Be the last one standing.',
+  EDGE_OF_VICTORY: 'One life each, and only a sword to start with. Be the last one standing.',
   SIEGE_BLADES: 'Crew your machine and wreck theirs. A side with no crew left loses the round.',
   HIGH_GROUNDS: 'Stand in the marked rings to hold them. The side that holds more, longer, wins.',
   BREAKTHROUGH: Object.freeze({

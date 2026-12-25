@@ -7,7 +7,8 @@ import { structureDefinitions, structureWorld } from '../../shared/sim/structure
 import {withRestlessLadders,constrainRestlessCarry} from '../../shared/sim/restlessDayMode.mjs';
 import { StructureRenderer } from '../worlds/StructureRenderer.mjs';
 import { EdgeBoundaryRenderer } from '../worlds/EdgeBoundaryRenderer.mjs';
-import { STANDING_GROUND } from '../../shared/worlds/standingGround.mjs';
+import { edgeCountry } from '../../shared/worlds/edgeCountries.mjs';
+import { ColdShoulderRenderer } from '../worlds/ColdShoulderRenderer.mjs';
 import { StandingGroundRenderer } from '../worlds/StandingGroundRenderer.mjs';
 import { createArrival } from './arrivalView.mjs';
 import { MachineFleetRenderer } from '../worlds/MachineFleetRenderer.mjs';
@@ -200,6 +201,7 @@ const WORLD_RENDERERS = Object.freeze({
   'restless-day': RestlessDayRenderer,
   'court-of-merit': CourtOfMeritRenderer,
   'standing-ground': StandingGroundRenderer,
+  'cold-shoulder': ColdShoulderRenderer,
 });
 
 
@@ -5154,7 +5156,7 @@ export class GameRuntime {
     // (his road is another one every match: he comes along it looking where it goes)
     this.input.yaw = Math.atan2(me.position.x - edge.center.x, me.position.z - edge.center.z); this.input.pitch = 0;
     this.hud.setArrivalNotice?.(me.name || 'A Spellblade', journeyLine(me.position, edge.turn ?? 0, edge.center));
-    if (this.latestSnapshot.worldId !== STANDING_GROUND.id) return;
+    if (!edgeCountry(this.latestSnapshot.worldId)) return;
     if (this.view.cameraMotion < 0.05) return;
     this.standbyFlyover = createArrival({ spot: me.position, yaw: this.input.yaw, center: edge.center, radius: edge.radius,
       startMs: performance.now(), priorThirdPerson: Boolean(this.onFootThirdPerson) });

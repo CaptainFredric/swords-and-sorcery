@@ -9,6 +9,7 @@ import { HIGH_GROUNDS } from './highGrounds.mjs';
 import { RESTLESS_DAY_WORLD } from './restlessDay.mjs';
 import { COURT_OF_MERIT } from './courtOfMerit.mjs';
 import { STANDING_GROUND } from './standingGround.mjs';
+import { COLD_SHOULDER } from './coldShoulder.mjs';
 
 export const WORLD_IDS = Object.freeze({
   SHATTERED_KEEP: 'shattered-keep',
@@ -22,6 +23,7 @@ export const WORLD_IDS = Object.freeze({
   RESTLESS_DAY: 'restless-day',
   COURT_OF_MERIT: 'court-of-merit',
   STANDING_GROUND: 'standing-ground',
+  COLD_SHOULDER: 'cold-shoulder',
 });
 
 const WORLDS = new Map([
@@ -36,6 +38,7 @@ const WORLDS = new Map([
   [WORLD_IDS.RESTLESS_DAY, RESTLESS_DAY_WORLD],
   [WORLD_IDS.COURT_OF_MERIT, COURT_OF_MERIT],
   [WORLD_IDS.STANDING_GROUND, STANDING_GROUND],
+  [WORLD_IDS.COLD_SHOULDER, COLD_SHOULDER],
 ]);
 
 
