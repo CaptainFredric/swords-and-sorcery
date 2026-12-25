@@ -46,7 +46,7 @@ import { readyPracticeUltimate, configurePracticeOneHit, configurePracticeDragOo
 // a sword out of its knight's hand (shared/src/thrownSword.mjs)
 const looseSwordView = ({ state, backAt, body }) => ({ state, ...(backAt ? { backAt } : {}),
   ...(body ? { body: { id: body.id, mode: body.mode, position: { ...body.position }, way: { ...body.way }, ...(body.velocity ? { velocity: { ...body.velocity } } : {}),
-    ...(body.hostId ? { hostId: body.hostId, offset: { ...body.offset } } : {}), ...(body.earned ? { earned: true } : {}) } } : {}) });
+    ...(body.hostId ? { hostId: body.hostId, offset: { ...body.offset } } : {}), ...(body.earned ? { earned: true } : {}), ...(body.sunder ? { sunder: true } : {}) } } : {}) });
 const shieldView = ({ kind, health, state, readyAt, steel, body, brokenAt }) => ({ kind, health, state, readyAt,
   ...(steel ? { steel: { calledAt: steel.calledAt, fullUntil: steel.fullUntil, struck: Boolean(steel.struck) } } : {}),
   ...(brokenAt && state === 'broken' ? { brokenAt } : {}),
@@ -483,6 +483,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(p.looseSword ? { looseSword: looseSwordView(p.looseSword) } : {}),
       ...(p.weatheredBlade && p.weatheredBlade.spent < 5 ? { weatheredBlade: { until: p.weatheredBlade.until, spent: p.weatheredBlade.spent } } : {}),
       ...(p.slide ? { slide: { ...p.slide } } : {}),
+      ...(p.plunge ? { plunge: { ...p.plunge } } : {}),
+      ...(p.plungeDown ? { plungeDown: { ...p.plungeDown } } : {}),
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
       practiceGate: p.practiceGate ?? null,
       staggerUntil: p.staggerUntil,
@@ -562,7 +564,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       bornAt:w.bornAt, tiers:{...w.tiers},
     })),
     ...(room.balletStorms?.length ? { balletStorms: room.balletStorms.map((s) => ({ id: s.id, ownerId: s.ownerId, position: { ...s.position }, direction: { ...s.direction },
-      speed: s.speed, radius: s.radius, height: s.height, power: s.power, bornAt: s.bornAt })) } : {}),
+      speed: s.speed, radius: s.radius, height: s.height, power: s.power, bornAt: s.bornAt, held: Object.keys(s.held ?? {}) })) } : {}),
     oneHitBurnZones: (room.oneHitBurnZones ?? []).map(z => ({
       id:z.id, ownerId:z.ownerId, position:{...z.position}, radius:z.radius, yaw:z.yaw??null,
       air:Boolean(z.air),direction:z.direction?{...z.direction}:null,

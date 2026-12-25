@@ -1,4 +1,5 @@
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
+import { PLUNGE } from '../../shared/src/plunge.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { disasterOver } from './disasterShown.mjs';
 import { chainPresentation } from './swordChainPresentation.mjs';
@@ -14,11 +15,14 @@ export function resolveSpellbladeState(player, serverNow, castPoseUntil = 0, cas
   if (player.ultimateState?.id === 'one_hit_of_wonders' && !disasterOver(player, serverNow)) return 'one-hit';
   // bracing into Sunder: the sword going up overhead, from the moment its key is pressed
   if (player.ultimateState?.id === 'sunder' && player.ultimateState.phase === 'startup' && serverNow < (player.ultimateState.commitAt ?? -Infinity)) return 'brace';
+  // coming down on his sword (shared/src/plunge.mjs), and the blow itself, until he is about something else
+  if (player.plunge) return 'plunge';
   if (combatActionPolicy(player, serverNow).concurrent && player.attackActive) return 'attack';
   if ((player.dashUntil ?? 0) > serverNow) return 'dash';
   if (player.guarding) return 'guard';
   if (player.attackActive) return 'attack';
   if (serverNow >= castPoseStartAt && castPoseUntil > serverNow) return 'cast';
+  if (player.plungeDown && serverNow - player.plungeDown.at < PLUNGE.shownSec) return 'plunge';
   // a chain the server has finished (run out, or let go) still has its last swing to play out: the heavy strike's
   // follow-through, a let-go strike's way home
   if (!player.attackSlam && chainPresentation(player, serverNow)?.recovering) return 'attack';

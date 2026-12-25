@@ -679,6 +679,14 @@ export function slamPose(time) {
   return present(poseFrom(SLAM, t), t);
 }
 
+/** The slam alone, `since` seconds from its contact (before it, less than nothing): the Plunge's (plunge.mjs). */
+export const slamBlow = (since) => {
+  // (the blade is held where it struck, in plain view, before it goes the slam's own way home)
+  const IN = 0.045, HELD_FOR = 0.24, slow = 0.08;
+  const t = since <= IN ? Math.max(-0.3, since) : since <= HELD_FOR ? IN + (since - IN) * slow : IN + (HELD_FOR - IN) * slow + (since - HELD_FOR);
+  return t > SLAM_END - C3 ? null : slamPose(C3 + t);
+};
+
 /** A held Sunder's next chain `time` seconds in (SLAM_AGAIN): both hands kept on the grip from the last. */
 export function slamAgainPose(time) {
   if (!Number.isFinite(time)) return null;

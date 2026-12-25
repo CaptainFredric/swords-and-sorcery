@@ -5,6 +5,7 @@ import { MOVEMENT } from '../src/movement.mjs';
 import { recastReady, recordUse } from '../src/practiceRecast.mjs';
 import { whirlGoesOn } from '../src/swordTechniqueContracts.mjs';
 import { rustedCooldown } from '../src/rust.mjs';
+import { sundering } from '../src/ultimates.mjs';
 
 const MAX_SAMPLE_TRAVEL = .035;
 const difference = (a, b) => ({ x: a.x-b.x, y: a.y-b.y, z: a.z-b.z });
@@ -88,8 +89,10 @@ export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, worl
 // free: he may do everything at once (Spells & Chivalry): a cut under way, a raised Guard or a gathering spell does not
 // hold his Technique back (what it breaks off is the caller's: swordTechniqueLive.mjs)
 export function beginSwordTechnique(player, contract, nowSec, { practice = false, free = false } = {}) {
+  // (Sundering, his sword may be thrown out of whatever it was doing)
+  const hurled=contract?.kind==='throw'&&sundering(player,nowSec)&&!player.pendingSpell;
   if(!contract || !player.alive || player.swordTechnique || !recastReady(player,'technique',nowSec,practice) ||
-     nowSec<(player.staggerUntil??0) || (!free && (player.ultimateState || player.attackActive || player.attackSweep ||
+     nowSec<(player.staggerUntil??0) || (!free && !hurled && (player.ultimateState || player.attackActive || player.attackSweep ||
      player.pendingSpell || (player.guarding && contract.kind!=='throw'))) || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId) return null;
   if(!player.grounded){
     if(contract.kind==='riposte') {
@@ -127,7 +130,7 @@ export function interruptSwordTechnique(player, nowSec, reason='interrupted') {
     };
   }else player.swordTechniqueExit=null;
   if(action.practice)recordUse(player,'technique',nowSec,action.contract.cooldown,true);
-  else player.swordTechniqueReadyAt=Math.max(player.swordTechniqueReadyAt??0,nowSec+action.contract.cooldown*rustedCooldown(player));
+  else player.swordTechniqueReadyAt=Math.max(player.swordTechniqueReadyAt??0,nowSec+(action.cooldown??action.contract.cooldown)*rustedCooldown(player));
   return true;
 }
 

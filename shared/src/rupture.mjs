@@ -47,6 +47,18 @@ export const RUPTURE = Object.freeze({
   tornWidth: 0.45,      // feet this near a fissure's line are on it (a body's own breadth)
 });
 
+/**
+ * A rupture all the way round where the sword came down, rather than fanned ahead of it: a Sundering sword thrown into
+ * the ground, or plunged into it. Shorter arms than a slam's, at uneven angles and reaches, so it is a break and not a wheel.
+ */
+export const RUPTURE_ROUND = Object.freeze({
+  ...RUPTURE,
+  arms: Object.freeze([[-4, 6.4], [37, 4.9], [82, 5.8], [119, 4.6], [163, 6.1], [204, 5.1], [246, 5.9], [283, 4.7], [321, 5.5]]
+    .map(([angle, reach]) => Object.freeze({ angle, reach }))),
+  count: 9,
+  reach: 6.4,
+});
+
 // solid ground to split at (x, z), near `level`: the floor there, or null (nothing, or not near it)
 function groundAt(world, x, z, level, rules) {
   const ground = surfaceHeightAt(x, z, level + rules.rise, world);

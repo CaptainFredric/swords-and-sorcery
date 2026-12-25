@@ -29,7 +29,7 @@ import {
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
-import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, rust } from '../src/rust.mjs';
+import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, rust, rustedBlow } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
@@ -54,6 +54,8 @@ import { SWORD_THROW, fistHand, swordInHand } from '../src/thrownSword.mjs';
 import { stepRamEffect, stepRamStrength, stepRammed } from '../src/stepRam.mjs';
 import { carriesAllFive, weatherBlade, weatheredCut } from '../src/weatheredBlade.mjs';
 import { earnSword, pullSword, stepThrownSwords, takeSword } from './thrownSword.mjs';
+import { beginPlunge, landPlunge } from './plunge.mjs';
+import { mayPlunge } from '../src/plunge.mjs';
 import { platesUp, sheatheShield, shieldedWorld, stepShields, syncShield, useShield } from './shields.mjs';
 import { vortexBladeGuards } from '../src/vortexGuard.mjs';
 import { heldActions } from '../src/heldActions.mjs';
@@ -288,6 +290,8 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.shield = null;
   player.slide = null;
   player.slideFrom = null;
+  player.plunge = null;
+  player.plungeDown = null;
   syncShield(player);
   player.dashBash = false;
   player.dashRam = null;
@@ -381,7 +385,7 @@ function nextStrikeDue(player) {
 // keepSweep: the chain has simply run its course, and its last strike's blade is still going through its sweep.
 // letGo: it ended because the button was let go (not broken off), so a late word of a press made before its end can
 // still carry it on
-function stopSwordChain(player, { keepSweep = false, letGo = false, done = false } = {}, room = null, nowSec = 0) {
+export function stopSwordChain(player, { keepSweep = false, letGo = false, done = false } = {}, room = null, nowSec = 0) {
   if (!keepSweep && !letGo && (player.attackActive || player.attackSweep)) {
     recordChallengeFact(room, { type: 'swordChainInterrupted', playerId: player.id, chainId: player.attackChainId, at: nowSec });
   }
@@ -456,6 +460,8 @@ export function beginAttack(room, playerId, nowSec) {
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || player.swordTechnique) return false;
   if (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf) return false;
   if (flashFrozen(player, nowSec)) return false;
+  // (coming down on his sword: the press is kept for when he is up again)
+  if (player.plunge) { player.attackHeld = true; return false; }
   // a Vortex has both hands from the moment it is lit to the end of its recovery: a press then is nothing (and is
   // not kept: no swing comes of it later)
   if (ultimateFor(player.ultimateState?.id).spin && player.ultimateState || nowSec < (player.recoverUntil ?? -Infinity)) return false;
@@ -542,7 +548,9 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
     player.swordTechniqueHeld = false;
     room.events.push({ type: 'swordTechniqueEnded', playerId, id: 'to_the_point', cancelled: true, at: nowSec });
   }
-  if (guarding && player.slide) return false;
+  // (riding his shield off a held Jump, the Guard is how he gets up behind it)
+  if (guarding && player.slide?.own) { player.slide = null; player.crouched = false; }
+  if (guarding && (player.slide || player.plunge)) return false;
   player.guarding = Boolean(guarding);
   if (guarding) {
     player.guardStartedAt = nowSec;
@@ -596,7 +604,7 @@ function resumeHeldActions(room, player, nowSec, dt) {
 
 // both hands are the Vortex's while it spins, and for a moment after it ends (its recovery): no spell, no fist
 function handsTaken(player, nowSec) {
-  return Boolean(vortexing(player, nowSec)) ||
+  return Boolean(player.plunge) || Boolean(vortexing(player, nowSec)) ||
     (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState?.phase==='active') ||
     nowSec < (player.recoverUntil ?? -Infinity);
 }
@@ -1822,7 +1830,7 @@ function interruptOrdinaryActions(room, player, nowSec) {
 }
 
 /** Sunder's rust on `target` (rust.mjs), and word of it for those who see it. */
-function rustKnight(room, target, by, blow, nowSec) {
+export function rustKnight(room, target, by, blow, nowSec) {
   const lost = rust(target, blow, { guardWhole: guardProfile(target.knightClass).capacity });
   if (!lost) return;
   const cut = (value) => Math.round(value * 10) / 10;
@@ -1929,6 +1937,9 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   // allied last-HP protection and hostile Prowess loss apply to any incoming
   // damage while actually inside the flames.
   const valkyrieFlames=valkyrieFlameExposure(room,victim,nowSec);
+  // (what a knight does with his own hands is the feebler for whatever Sunder has rusted off him: rust.mjs)
+  const whole = attackerId ? rustedBlow(room.players.get(attackerId), source) : 1;
+  if (whole < 1 && amount > 0) { amount = Math.max(1, Math.round(amount * whole)); rawDamage *= whole; }
   let finalAmount = amount;
   let finalSteel = steel;
   let finalTurned = turned;
@@ -2084,6 +2095,7 @@ export function ceaseActions(room, victim, nowSec) {
   victim.dashUntil = Math.min(victim.dashUntil ?? nowSec, nowSec);
   victim.dashRam = null;
   victim.slide = null;
+  victim.plunge = null;
   victim.chivalryProjectileReadyAt = 0;
   stopSwordChain(victim, {}, room, nowSec);
   // an ultimate still bracing is interrupted (its charge kept); one active is over
@@ -2123,10 +2135,10 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   const special=killVariant||
     (source==='fight-flight-rotor'&&killerFlight?.operatorId===credited&&
      killerFlight?.offensiveRun?'rotorDash':null)||
-    (killer&&['sword','sword_throw','ram','gauntlet','fireball','burn','frostfire','gale',
+    (killer&&['sword','sword_throw','plunge','ram','gauntlet','fireball','burn','frostfire','gale',
        'coreflagration','line_of_conduct'].includes(source)&&
        combatActionPolicy(killer,nowSec).concurrent?'chivalry':null)||
-    (source==='sword'&&killer&&sundering(killer,nowSec)?'sunder':null);
+    (['sword','plunge','sword_throw'].includes(source)&&killer&&sundering(killer,nowSec)?'sunder':null);
   const medescision = medescisionDeathFacts(room, victim, credited, source, nowSec);
   victim.medescisionTrail = null;
   recordChallengeFact(room, { type: 'death', victimId, killerId: credited, source, at: nowSec,
@@ -4058,7 +4070,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   if (nowSec < (player.recoverUntil ?? -Infinity)) return false;
   // a fist in the air, or a spell gathering (Chivalry alone takes a gathering spell into itself), has the hand: the key
   // is kept a moment, and taken as soon as it is free (stepRoom), rather than lost
-  if (player.gauntlet || (player.pendingSpell && ultimateFor(player.ultimate).id !== 'chivalry')) {
+  if (player.gauntlet || player.plunge || (player.pendingSpell && ultimateFor(player.ultimate).id !== 'chivalry')) {
     const full = (player.prowess ?? 0) >= PROWESS.full || practising(room, player);
     if(full){
       player.ultimateWantedUntil=nowSec+ULTIMATE_PRESS_KEPT_SEC;
@@ -4457,7 +4469,7 @@ function throwVortexFire(room, player, spellId, nowSec) {
 // was going; the strike ends there (no recoil: the ground took it). `through`: the knight the slam's blade struck on
 // its way down (for the event: the rupture catches them as it would anyone)
 let ruptureCounter = 0;
-function groundStrike(room, player, strikeIndex, met, nowSec, world, { through = null, rules = RUPTURE, oneHit = null, rusts = false } = {}) {
+export function groundStrike(room, player, strikeIndex, met, nowSec, world, { through = null, rules = RUPTURE, oneHit = null, rusts = false } = {}) {
   const point = { x: met.point.x, y: met.floor.y, z: met.point.z };
   const f = forwardFromYaw(player.yaw);
   const fissures = planRupture(world, point, { x: f.x, z: f.z }, rules);
@@ -4902,6 +4914,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         ? playerMovementWorld(world, { machines: getFleetMachines(room), excludeMachineIds: excludedIds })
         : effectiveWorld;
       player.canSlide = shieldGait(player).canSlide;
+      player.canPlunge = mayPlunge(player, nowSec) && !room.balletStorms?.some((storm) => storm.held[player.id]);
       const moved = movePlayer(player, input, dt, nowSec, moveWorld);
       if (moved.slide && !player.slide) {
         player.guarding = false;
@@ -4909,6 +4922,10 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
       player.slide = moved.slide ?? null;
       player.slideReadyAt = moved.slideReadyAt;
+      player.hopRun = moved.hopRun;
+      player.crouchHeld = moved.crouchHeld;
+      if (moved.plunge && !player.plunge) beginPlunge(room, player, nowSec);
+      player.plunge = moved.plunge ?? null;
       player.position = moved.position;
       player.velocity = moved.velocity;
       player.grounded = moved.grounded;
@@ -4928,6 +4945,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       if(player.restlessCarrying&&constrainRestlessCarry(player,from,effectiveWorld,player.yaw)==='jammed')
         setDownRestlessLadder(room,player,nowSec);
       resolveWorldImpact(room,player,from,moved,nowSec);
+      if (moved.plungeLanded) landPlunge(room, player, moved.plungeLanded.drop, nowSec, world);
     }
     if (room.mode === GAME_MODES.EDGE_OF_VICTORY && !player.operatingRamId && !player.operatingFightFlightId && !player.operatingBallistaId && !player.operatingDragOonId && !player.aboardDragOonId)
       edgeConstrainActor(room, player, from, nowSec, effectiveWorld);

@@ -3,6 +3,7 @@ import { CROUCH, postureOf, roomToStand } from './body.mjs';
 import { edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
 import { SHIELD_SLIDE } from './shield.mjs';
+import { PLUNGE } from './plunge.mjs';
 
 export const MOVEMENT = Object.freeze({
   runSpeed: 7.5,
@@ -204,7 +205,15 @@ export function movePlayer(previous, input, dt, nowSec, world) {
 
   // the posture: down at once when asked (feet on the ground), up only when asked and there is room over the head
   const machinePinned = Boolean(previous.underMachinePin && nowSec <= previous.underMachinePin.until);
-  const wantsCrouch = Boolean(input.crouch) || machinePinned;
+  const crouchPressed = Boolean(input.crouch) && !state.crouchHeld;
+  state.crouchHeld = Boolean(input.crouch);
+  state.plungeLanded = null;
+  // (a ride begun off a held Jump goes on by itself: Crouch, Guard, or pulling back, steps off it)
+  if (state.slide?.own && (crouchPressed || input.guard || (input.forward ?? 0) < -0.3)) {
+    state.slide = null;
+    state.slideReadyAt = nowSec + SHIELD_SLIDE.again;
+  }
+  const wantsCrouch = Boolean(input.crouch) || machinePinned || Boolean(state.slide?.own);
   if (wantsCrouch && !state.crouched && (state.grounded || machinePinned)) {
     state.crouched = true;
     // out of a sprint with a shield on the arm (state.canSlide), he goes down onto it and rides it (shield.mjs)
@@ -221,6 +230,12 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   if (state.slide && (inDash || !state.crouched || !state.canSlide || state.slide.speed < SHIELD_SLIDE.ends)) {
     state.slide = null;
     state.slideReadyAt = nowSec + SHIELD_SLIDE.again;
+  }
+  // Crouch in the air, with enough of it under him: the Plunge (plunge.mjs). state.canPlunge: whether he is free to.
+  if (state.plunge && (inDash || state.grounded || !state.canPlunge)) state.plunge = null;
+  if (crouchPressed && state.canPlunge && !state.plunge && !state.grounded && !state.slide && !inDash) {
+    const under = surfaceHeightAt(state.position.x, state.position.z, state.position.y, world);
+    if (under === null || state.position.y - under >= PLUNGE.least) state.plunge = { at: nowSec, from: state.position.y };
   }
   // Tailwind (a Gale infusion from an ally's carriage): the next jump or dash carries further, then a slow fall
   const tw = previous.tailwind ? tailwindStep(previous.tailwind, {
@@ -276,7 +291,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const fz = -cos;
     const rx = cos;
     const rz = -sin;
-    const speed = locomotionSpeed(state) * (state.crouched ? CROUCH.speed : 1)
+    const speed = locomotionSpeed(state) * (state.crouched ? CROUCH.speed : 1) * (state.plunge ? PLUNGE.drift : 1)
       * (machinePinned ? (previous.underMachinePin.speedScale ?? 0.45) : 1);
     const extrude = machinePinned && previous.underMachinePin?.escapeDir
       ? previous.underMachinePin.extrudeSpeed ?? 2.4
@@ -312,8 +327,13 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   if (jumpPressed && state.grounded && (!state.crouched || state.slide)) {
     state.velocity.y = MOVEMENT.jumpImpulse * (tw?.jump ?? 1);
     state.grounded = false;
+    // (off a sprint with a shield on the arm: kept held, he comes down onto it and rides)
+    state.hopRun = Boolean(state.canSlide && !state.slide && state.sprinting && (state.sprintBlend ?? 0) >= SHIELD_SLIDE.minBlend);
   }
-  if (!state.grounded) {
+  if (state.plunge) {
+    const hung = (nowSec - state.plunge.at) / PLUNGE.hangSec;
+    state.velocity.y = hung < 1 ? 1.2 * (1 - hung) : -PLUNGE.fall;
+  } else if (!state.grounded) {
     // a spinning knight (state.whirl) falls slowly, and no faster than its `maxFall`; rising is as ever (it is no flight)
     const whirl = state.whirl ?? null;
     state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : 1) * dt;
@@ -407,6 +427,20 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     if (!caughtLadder && (ground === null || state.position.y > ground + 0.001)) {
       state.grounded = false;
     }
+  }
+
+  if (state.grounded && state.plunge) {
+    state.plungeLanded = { at: nowSec, drop: Math.max(0, state.plunge.from - state.position.y) };
+    state.plunge = null;
+  }
+  if (state.grounded && !previous.grounded) {
+    const pace = Math.hypot(state.velocity.x, state.velocity.z);
+    if (state.hopRun && input.jump && !input.guard && state.canSlide && !state.slide && !inDash && pace > SHIELD_SLIDE.ends && nowSec >= (state.slideReadyAt ?? -Infinity)) {
+      state.crouched = true;
+      state.sprinting = false;
+      state.slide = { at: nowSec, speed: SHIELD_SLIDE.speed, x: state.velocity.x / pace, z: state.velocity.z / pace, own: true };
+    }
+    state.hopRun = false;
   }
 
   if (state.slide) {

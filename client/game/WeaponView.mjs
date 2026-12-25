@@ -21,7 +21,7 @@ import { SORCERY_LIFT } from './SorceryVolume.mjs';
 import { resolveFirstPersonAnimationPlan, swordPresentationTime } from './spellbladeAnimationPlan.mjs';
 import { FIRST_PERSON_WEAPON_SCALE, resolveWeaponPose } from './weaponPose.mjs';
 import { FP_MOTION, FirstPersonMotion } from './firstPersonMotion.mjs';
-import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamPose, swordRecoveryDuration } from './fpSlash.mjs';
+import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamBlow, slamPose, swordRecoveryDuration } from './fpSlash.mjs';
 import { FIRST_PERSON_FREE_ARM, FIRST_PERSON_OFF_ARM, FIRST_PERSON_SWORD_ARM, solveArm, solveSwordArm } from './swordArmIK.mjs';
 import { guardTargets } from './fpGuardPose.mjs';
 import { riposteView, whirlView } from './techniqueMotion.mjs';
@@ -59,6 +59,7 @@ import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
+import { PLUNGE } from '../../shared/src/plunge.mjs';
 import { LocalSwordChain } from './localSwordChain.mjs';
 import { CHIVALRY_CHAIN, MELEE_CONTACT, SWORD_STRIKE_TIMES, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
 import { FISTS, fistBlow, GAUNTLET } from '../../shared/src/gauntlet.mjs';
@@ -526,6 +527,31 @@ export class WeaponView {
     this.bracing = { at: now, commitAt, startupSec, lead, from, committed: false, heldUntil: null, oneHit };
   }
 
+  /**
+   * The Plunge: both hands take the sword up overhead and hold it there all the way down, and it is driven into the
+   * ground as I meet it. due: how long until then, told each frame (plungeDue); landed: the blow, then the way home.
+   */
+  plunge() {
+    this.brace(Infinity, { startupSec: PLUNGE.hangSec });
+    this.bracing.plunge = true;
+    this.bracing.due = 1;
+  }
+
+  plungeDue(sec) { if (this.bracing?.plunge) this.bracing.due = Math.max(0, sec); }
+
+  plungeLanded() {
+    if (!this.bracing?.plunge || this.bracing.committed) return;
+    const at = this.now();
+    this.bracing = null;
+    this.comboSource = { home: true, slam: true, raisedGrip: false, endAt: at + 0.98, weight: 1, pose: (t) => slamBlow(t - at) };
+    this.comboHandover = this.comboLetGo = this.comboLast = null;
+    this.comboShown = { ...slamBlow(0), weight: 1 };
+    this.sunderBlade?.kick(1.5);
+  }
+
+  /** My blade met something while Sundering: the iron on it is knocked about (sunderBlade.mjs). */
+  sunderStruck(force = 1) { this.sunderBlade?.kick(force); }
+
   /** The brace is broken off (interrupted, or the host never took the key): the arms come back to rest. */
   braceCancel() {
     if (this.bracing) this.bracing = { ...this.bracing, committed: true, heldUntil: this.now() };
@@ -570,7 +596,8 @@ export class WeaponView {
     if (!brace) return null;
     const ease = (t) => { const s = Math.max(0, Math.min(1, t)); return s * s * (3 - 2 * s); };
     const share = Math.max(0, Math.min(1, 1 - (brace.commitAt - timeSec) / brace.startupSec));
-    let pose = slamPose(brace.lead * ease(brace.committed ? 1 : share));
+    let pose = brace.plunge ? slamBlow(-Math.min(0.3 - 0.16 * ease((timeSec - brace.at) / PLUNGE.hangSec), Math.max(0, brace.due)))
+      : slamPose(brace.lead * ease(brace.committed ? 1 : share));
     if(brace.oneHit){
       const spinShare=Math.min(1,share/.78);
       const spin=vortexStartupPose(spinShare,spinShare*Math.PI*2);

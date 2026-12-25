@@ -7,6 +7,7 @@ import { postureOf } from '../src/body.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
+import { sundering } from '../src/ultimates.mjs';
 
 // Shared by authoritative rooms and the local offline host. No separate player
 // health, terrain, combat, or network model is introduced here.
@@ -14,7 +15,7 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
   const player=room.players.get(playerId);
   if(!player)return false;
   if(!down){player.swordTechniqueHeld=false;return true;}
-  if(room.state!=='PLAYING'||room.localTutorial||player.swordTechnique||player.restlessCarrying||
+  if(room.state!=='PLAYING'||room.localTutorial||player.swordTechnique||player.plunge||player.restlessCarrying||
      player.inspectionFrozen||nowSec<(player.staggerUntil??-Infinity)||
      nowSec<(player.oneHitFrozenUntil??-Infinity))return false;
   const contract=SWORD_TECHNIQUE_CONTRACTS[player.technique];
@@ -30,7 +31,7 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
   const free=combatActionPolicy(player,nowSec).concurrent;
   const action=beginSwordTechnique(player,contract,nowSec,{practice:practiceWhirl(room,player),free});
   if(!action)return false;
-  if(free)options.cutIn?.(player);
+  if(free||(contract.kind==='throw'&&sundering(player,nowSec)))options.cutIn?.(player);
   action.lungeYaw=player.yaw;
   action.aerial=aerial;
   // (a throw is drawn back with the Guard let down: beginSwordTechnique has the rest of what stops one)

@@ -3,6 +3,7 @@ import { SWORD_THROW, throwDraw } from '../../shared/src/thrownSword.mjs';
 import { LOOSE_BONE } from './looseSword.mjs';
 import { fistPose } from './gauntletJab.mjs';
 import { starTexture } from './softTextures.mjs';
+import { createSunderPlates } from './sunderPlates.mjs';
 
 // To the Point as it is seen (the rules: shared/src/thrownSword.mjs): the arm that throws, the empty hands after it, and
 // the sword out in the world. Arms: first person from the eye, third about the knight (+x his right, +y up, -z ahead).
@@ -110,7 +111,7 @@ export function swordFrom(root) {
     geometry.translate(0, 0, shape.reach);
     parts.push({ geometry, material: mesh.material });
   });
-  return parts.length ? { parts, reach: shape.reach } : null;
+  return parts.length ? { parts, reach: shape.reach, blade: Math.max(0.4, shape.reach - (shape.book ?? 0.1) - 0.02) } : null;
 }
 
 /** Every sword that is out of its knight's hand. */
@@ -129,6 +130,8 @@ export class LooseSwords {
       let sword = this.swords.get(player.id);
       if (sword && sword.id !== body.id) { this.#gone(player.id, sword); sword = null; }
       if (!sword) this.swords.set(player.id, sword = this.#made(player.id, body, now));
+      if (sword.mode !== body.mode && (body.mode === 'standing' || body.mode === 'lodged')) sword.plates?.kick(1.6);
+      sword.plates?.update(true, now);
       if (sword.mode !== body.mode) Object.assign(sword, { mode: body.mode, since: now, held: null });
       this.#place(sword, body, Math.max(0, Math.min(0.2, now - serverTime)), now, dt, bodyOf);
       // (in me, seen from behind my own visor, it would only be in the way)
@@ -154,8 +157,11 @@ export class LooseSwords {
     // the air it leaves behind it
     const wake = new THREE.Mesh(this.streak ??= new THREE.CylinderGeometry(0.035, 0.002, 2.6, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1.6), new THREE.MeshBasicMaterial({ color: 0xe8f3ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     group.add(wake);
+    // (thrown while Sundering, the iron goes with it, and starts off it where it lands)
+    const plates = body.sunder ? createSunderPlates({ length: this.shape.blade }) : null;
+    if (plates) { group.add(plates.group); plates.update(true, now - 1); }
     this.scene.add(group);
-    return { id: body.id, owner, group, glint, wake, mode: body.mode, since: now, at: new THREE.Vector3(body.position.x, body.position.y, body.position.z), roll: 0, over: 0, way: new THREE.Vector3(body.way.x, body.way.y, body.way.z), held: null };
+    return { id: body.id, owner, plates, group, glint, wake, mode: body.mode, since: now, at: new THREE.Vector3(body.position.x, body.position.y, body.position.z), roll: 0, over: 0, way: new THREE.Vector3(body.way.x, body.way.y, body.way.z), held: null };
   }
 
   #place(sword, body, ahead, now, dt, bodyOf) {
@@ -207,6 +213,7 @@ export class LooseSwords {
   }
 
   #gone(id, sword) {
+    sword.plates?.dispose();
     sword.group.removeFromParent();
     sword.glint.material.dispose(); sword.wake.material.dispose();
     this.swords.delete(id);

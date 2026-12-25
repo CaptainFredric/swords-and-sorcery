@@ -21,14 +21,37 @@ export function rustTile(tile, cracks, broken = false) {
   if (cracks > was) shedFlakes(wear);
 }
 
-// the button itself gone: the tile falls off the HUD, and leaves the bare place it was fixed to
+// the button itself gone, for the rest of that life: it cracks through, and the pieces of it drop off the HUD one after
+// another. Nothing is left where it was (playability.css): the keyboard's row closes up over the gap; a touch screen's
+// buttons stay where the thumbs know them
+const CRACKS = [[0, 0], [41, 0], [100, 0], [100, 55], [100, 100], [58, 100], [0, 100], [0, 44]];
+const KNEES = [[21, 26], [47, 21], [70, 27], [75, 47], [68, 74], [50, 68], [24, 71], [26, 41]];
+const HEART = [48, 46];
+/** The pieces a tile cracks into, each an outline in percent of it; together they are the whole of it. */
+export const TILE_PIECES = Object.freeze(CRACKS.map((corner, i) => {
+  const n = (i + 1) % CRACKS.length;
+  return Object.freeze([HEART, KNEES[i], corner, CRACKS[n], KNEES[n]]);
+}));
+
 function breakTile(tile, broken) {
   if (tile.classList.contains('broken-off') === broken) return;
-  if (broken) {
-    const fallen = tile.cloneNode(true);
-    fallen.removeAttribute?.('id'); fallen.classList.add('fallen-tile'); fallen.setAttribute('aria-hidden', 'true');
-    const box = tile.getBoundingClientRect?.();
-    if (box) { Object.assign(fallen.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }); document.body?.append(fallen); setTimeout(() => fallen.remove(), 1500); }
+  const box = broken ? tile.getBoundingClientRect?.() : null;
+  if (box?.width) {
+    const pieces = TILE_PIECES.map((outline, i) => {
+      const piece = tile.cloneNode(true), way = outline.reduce((sum, [x]) => sum + x, 0) / outline.length - 50;
+      piece.removeAttribute?.('id'); piece.classList.add('fallen-tile'); piece.setAttribute('aria-hidden', 'true');
+      Object.assign(piece.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`,
+        clipPath: `polygon(${outline.map(([x, y]) => `${x}% ${y}%`).join(',')})`, transformOrigin: `${outline[1][0]}% ${outline[1][1]}%` });
+      const low = outline[2][1] + outline[3][1];
+      for (const [name, value] of [['--off', `${(way * 0.055).toFixed(1)}px`], ['--drop', `${(low / 100 - 1) * 2}px`], ['--way', `${(way * 1.5).toFixed(0)}px`],
+        ['--turn', `${(way < 0 ? -1 : 1) * (70 + (i * 53) % 130)}deg`], ['--late', `${Math.round(230 + (200 - low) * 1.1 + (i * 41) % 90)}ms`]]) piece.style.setProperty(name, value);
+      return piece;
+    });
+    // (hung where the tile hangs, so they are drawn as it is; and set back over it if that place is itself moved about)
+    (tile.parentElement ?? document.body).append(...pieces);
+    const at = pieces[0].getBoundingClientRect(), dx = box.left - at.left, dy = box.top - at.top;
+    if (Math.abs(dx) + Math.abs(dy) > 0.5) for (const piece of pieces) Object.assign(piece.style, { left: `${box.left + dx}px`, top: `${box.top + dy}px` });
+    setTimeout(() => { for (const piece of pieces) piece.remove(); }, 2100);
   }
   tile.classList.toggle('broken-off', broken);
 }

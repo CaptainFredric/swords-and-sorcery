@@ -35,6 +35,9 @@ export const SWORD_THROW = Object.freeze({
   bracers: 1.5,        // what a guard with no blade in it costs, times a sword's
   bruise: 0.25,        // and how much of a blow it stops still reaches him (never his last health; a parry lets none)
   chivalry: Object.freeze({ range: 26, hits: 5 }),
+  // thrown while Sunder All That Rusts is on him: it tears the ground open all round where it lands, stands in the middle
+  // of that a moment, and comes back; so soon it may be thrown again. over: this high in a wall, the ground still splits
+  sunder: Object.freeze({ standsSec: 0.7, again: 1.6, stagger: 2, over: 2.4 }),
 });
 
 // what he does with his own hands: a foe who falls to one of these leaves a sword that has been earned

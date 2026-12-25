@@ -108,6 +108,7 @@ import { trailHoldScale } from '../../shared/src/oneHitTrail.mjs';
 import { PRACTICE_RECAST, recordUse } from '../../shared/src/practiceRecast.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { RUPTURE } from '../../shared/src/rupture.mjs';
+import { PLUNGE, mayPlunge, plungeForce } from '../../shared/src/plunge.mjs';
 import { CHIVALRY_STRIKES, GAME, SPIN, STAB, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
 import { elementalSlash } from '../../shared/src/chivalryElements.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
@@ -341,7 +342,7 @@ export class GameRuntime {
     // (a crouched knight's steps are soft and light)
     this.remotePlayers.onFootstep = (id, position, heavy, crouched) => this.#footstep(id, position, crouched ? 0 : heavy, FOOTSTEPS.other * (crouched ? 0.55 : 1));
     // another knight coming down hard: the ground answers round his feet
-    this.remotePlayers.onLanding = (id, position, strength) => this.#groundLanding(position, strength);
+    this.remotePlayers.onLanding = (id, position, strength) => { this.plungesDue?.get(id)?.(); this.#groundLanding(position, strength); };
     // now and then a knight grunts as he jumps (an exertion: never over his other lines)
     this.remotePlayers.onJump = (id) => this.#sayMoment(id, ['jump']);
     // another knight's Blister Ballet: the star's ting as it is lit, and the beat of the blade, once a turn
@@ -1800,6 +1801,8 @@ export class GameRuntime {
       const sliding = this.localState.slide;
       if (auth.slide && !sliding && this.socket.serverNow() >= (this.localState.slideReadyAt ?? -Infinity)) this.localState.slide = { ...auth.slide };
       else if (!auth.slide && sliding && this.socket.serverNow() - sliding.at > 0.3) this.localState.slide = null;
+      // (and a plunge the host never took, or has already seen to the ground)
+      if (this.localState.plunge && !auth.plunge && this.socket.serverNow() - this.localState.plunge.at > 0.4) this.localState.plunge = null;
     }
     this.#applyWeaponRelease(localWeaponReleaseForSnapshot(auth, this.socket.serverNow()));
     // Guard follows authority, including its single automatic raise and later interruptions.
@@ -2309,6 +2312,7 @@ export class GameRuntime {
       if (event.type === 'stepRam') this.#stepRammed(event);
       if (event.type === 'bladeWeathered' && event.playerId === me) this.hud.flashText('FIVE ELEMENTS ON YOUR BLADE', 'metal', 1500);
       if (/^shield|^siegeChocked$/.test(event.type)) this.#shieldEvent(event);
+      if (/^plunge(Began|Landed|Struck)$/.test(event.type)) this.#plungeEvent(event);
       if (/^sword(Thrown|Struck|Rang|Stood|Shaken|Lost|Earned|Taken|Away)$/.test(event.type)) this.#swordEvent(event);
       // a blow or a blast that shoved me: my own steps carry the shove at once (the server's already do)
       if (event.type === 'damage' && event.victimId === me && event.push && this.localState) shoveBody(this.localState, event.push);
@@ -2471,6 +2475,7 @@ export class GameRuntime {
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
       if (event.type === 'groundStrike') this.scenes.groundSlam(event.playerId, event.at);
       if (event.type === 'groundStrike') {
+        if (event.playerId === me) this.weapon.sunderStruck(1.2); else this.remotePlayers.sunderStruck(event.playerId, 1.2);
         this.#play(groundSlamRecipe(), event.playerId === me ? null : event.point, 1);
         // Terminal Gale ruptures reuse groundStrike for real fissures, but
         // must not inherit the caster's heavy melee-slam camera jolt.
@@ -3413,6 +3418,46 @@ export class GameRuntime {
   #shieldShare(id) {
     const shield = this.latestSnapshot?.players.find((p) => p.id === id)?.shield;
     return shield ? shield.health / SHIELDS[shield.kind].health : 1;
+  }
+
+  // my own Plunge, foreseen: the arms and the wind of it as it begins, the blow as I meet the ground
+  #ownPlunge(was, serverNow) {
+    const { plunge, position, grounded } = this.localState;
+    if (plunge && !was) { this.weapon.plunge(); this.#play(swingRecipe(Math.random, { strike: 2 }), null, 0.8); }
+    if (plunge) {
+      const ground = surfaceHeightAt(position.x, position.z, position.y, this.activeWorld);
+      this.weapon.plungeDue(ground === null ? 1 : (position.y - ground) / PLUNGE.fall);
+    } else if (was) {
+      if (!grounded) return void this.weapon.braceCancel();
+      const force = plungeForce(was.from - position.y);
+      this.weapon.plungeLanded();
+      this.localState.plungeHandsUntil = serverNow + force.recoverSec;
+      this.plungeShownAt = serverNow;
+      this.#plungeBlow({ ...position }, force, true);
+    }
+  }
+
+  #plungeBlow(point, { power, radius }, mine) {
+    this.#play(groundSlamRecipe(Math.random, { weight: 0.45 + 0.55 * power }), mine ? null : point, 0.75 + 0.25 * power);
+    this.effects.groundShock(point, { radius });
+    this.effects.sparks({ ...point, y: point.y + 0.12 }, 0xffe2b0, Math.round(5 + 8 * power));
+    this.cameraKick = Math.max(this.cameraKick, (mine ? 0.1 + 0.1 * power : 0.05 * Math.max(0, 1 - Math.hypot(point.x - (this.localState?.position.x ?? 0), point.z - (this.localState?.position.z ?? 0)) / 6)));
+  }
+
+  // Plunges as the host has them (mine was shown as I foresaw it)
+  #plungeEvent(event) {
+    const mine = event.playerId === this.playerId;
+    if (event.type === 'plungeStruck') return this.#swordEvent({ ...event, type: 'swordStruck' });
+    if (event.type === 'plungeBegan') {
+      if (!mine) this.#play(swingRecipe(Math.random, { strike: 2 }), this.#bodyPosition(event.playerId), 0.7);
+      return;
+    }
+    this.#swingEffort(event.playerId, true, event.at);
+    if (mine) { if (Math.abs(event.at - (this.plungeShownAt ?? -Infinity)) > 0.8) this.#plungeBlow(event.point, event, true); return; }
+    // (another knight is drawn a moment behind the host: the ground answers as he is seen to meet it)
+    const meet = () => { if (this.plungesDue?.get(event.playerId) !== meet) return; this.plungesDue.delete(event.playerId); this.#plungeBlow(event.point, event, false); };
+    (this.plungesDue ??= new Map()).set(event.playerId, meet);
+    setTimeout(meet, 260);
   }
 
   // the thrown sword's own doings, seen and heard (shared/sim/thrownSword.mjs)
@@ -4554,7 +4599,7 @@ export class GameRuntime {
     if (body && !mine) this.effects.rustFlakes(body, Math.min(1, (event.health + event.guard) / 45));
     if (event.broke && body && !mine) this.effects.rustFlakes(body, 1);
     if (mine && event.broke) this.hud.flashText('DASH BROKE OFF', 'danger', 2200, 'YOU ARE LACKING INTEGRITY · A NEW LIFE RESTORES IT');
-    else if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('LACKING INTEGRITY', 'sunder', 1500, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS');
+    else if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('LACKING INTEGRITY', 'sunder', 1500, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS · WEAKER BLOWS');
   }
 
   #swordHit(event) {
@@ -5587,6 +5632,8 @@ export class GameRuntime {
       // (every pavise set down is a wall here too, as the host has it)
       if (this.activeWorld) this.activeWorld = standingShields(this, this.activeWorld, this.latestSnapshot?.players ?? []);
       this.localState.canSlide = shieldGait(this.localAuth).canSlide;
+      this.localState.canPlunge = !this.trialControlsLocked && mayPlunge(this.localAuth, serverNow) && !this.latestSnapshot?.balletStorms?.some((storm) => storm.held?.includes?.(this.playerId));
+      const wasPlunging = this.localState.plunge;
       const wasSliding = Boolean(this.localState.slide);
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) {
         this.localState.velocity = this.localAuth?.operatingRamId?{...this.localAuth.velocity}:{ x: 0, y: 0, z: 0 };
@@ -5626,6 +5673,7 @@ export class GameRuntime {
           constrainRestlessCarry(this.localState,beforeCarry,this.movementWorld,this.input.yaw);
       }
       if (this.localState.slide && !wasSliding) { this.weapon.setGuard(false); this.#play(shieldSlideRecipe(), null, 0.8); }
+      this.#ownPlunge(wasPlunging, serverNow);
       if (ramFrom) this.#foretellRam(ramFrom, serverNow);
       if (this.localRam?.armed && serverNow >= (this.localState.dashUntil ?? -Infinity)) this.localRam = null;
       // Separation uses the host's *current* bodies, not the deliberately delayed visual shells.
@@ -5645,7 +5693,7 @@ export class GameRuntime {
       if (!wasGrounded && this.localState.grounded) {
         this.weapon.land(fallSpeed);
         // a hard landing: the wildcard, now and then
-        if (fallSpeed > 11) this.#sayMoment(this.playerId, ['hardLanding']);
+        if (fallSpeed > 11 && !wasPlunging) this.#sayMoment(this.playerId, ['hardLanding']);
         // both feet down at once, heavier the further he fell
         if (fallSpeed > 2.5) this.#footstep(null, this.localState.position, Math.min(1, fallSpeed / 10), FOOTSTEPS.landing);
         this.#groundLanding(this.localState.position, landingStrength(fallSpeed));
