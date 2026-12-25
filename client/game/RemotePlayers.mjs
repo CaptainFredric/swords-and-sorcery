@@ -28,6 +28,7 @@ import { gaitFootfall, inSiegeMachine, plannedGait } from './sound/footsteps.mjs
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { KnightIntegrity } from './rustWear.mjs';
 import { RustedToDust } from './rustedToDust.mjs';
+import { AscendedToLight, ascentRise, ascentTurns } from './ascent.mjs';
 import { lackingIntegrity } from '../../shared/src/rust.mjs';
 import { joinPlates } from './knightDraws.mjs';
 import { PLUNGE } from '../../shared/src/plunge.mjs';
@@ -757,6 +758,7 @@ export class RemotePlayers {
     for (const [id, shell] of this.rigs) {
       if (!seen.has(id)) {
         this.scene.remove(shell.root);
+        shell.dust?.dispose(); shell.ascent?.dispose();
         shell.steelSheen?.dispose();
         shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
@@ -905,7 +907,7 @@ export class RemotePlayers {
         shell.whirlBlade?.reset();
         shell.chivalryBlade?.reset();
         shell.cutTrail?.reset();
-        shell.integrity?.tidy(); shell.dust?.clear();
+        shell.integrity?.tidy(); shell.dust?.clear(); shell.ascent?.clear();
       }
       shell.root.visible = false;
       return;
@@ -931,6 +933,8 @@ export class RemotePlayers {
 
   // rusted through and blown away (rustedToDust.mjs): the wind goes the way the blow that did it was going
   #dust(shell, age, pb) {
+    this.#ascend(shell, pb.deathByAscension && Number.isFinite(age) ? age : null, pb.deathByAscension);
+    if (pb.deathByAscension) age = null;
     if (shell.dustOf !== shell.visualInstance) { shell.dust?.dispose(); shell.dust = new RustedToDust(shell.visualInstance.root, shell.steelSheen.dust, shell.integrity.sword); shell.dustOf = shell.visualInstance; }
     if (age === null) { if (shell.integrity.shown > 0.004) { if (shell.dust.active) shell.dust.clear(); shell.dust.ready(); } else shell.dust.clear(); return; }
     let wind = null;
@@ -940,6 +944,18 @@ export class RemotePlayers {
       this.onDust?.(shell.root.position, wind);
     }
     shell.dust.set(age, { wind, scene: this.scene });
+  }
+
+  // taken up in light (ascent.mjs), off the ground and all
+  #ascend(shell, age, how) {
+    if (age === null) { shell.ascent?.clear(); return; }
+    if (shell.ascentOf !== shell.visualInstance || shell.ascent?.how !== how) {
+      shell.ascent?.dispose();
+      shell.ascent = new AscendedToLight(shell.visualInstance.root, shell.steelSheen.dust, shell.integrity.sword, how); shell.ascentOf = shell.visualInstance;
+    }
+    if (!shell.ascent.active) this.onAscent?.(shell.root.position, how);
+    shell.ascent.set(age, { scene: this.scene });
+    shell.root.position.y += ascentRise(how, age);
   }
 
   // a knight's shell by id (my own body under my id too)
@@ -1183,7 +1199,7 @@ export class RemotePlayers {
     let flagFoe = null;
     if (state === 'dead') {
       const deathAt = Number.isFinite(pb.deathAt) ? pb.deathAt : Number.isFinite(pb.respawnAt) ? pb.respawnAt - 3 : null;
-      if (deathAt !== null && !pb.deathByFire && !pb.deathByRust && whiteFlagDefeat(pb, deathAt)) {
+      if (deathAt !== null && !pb.deathByFire && !pb.deathByRust && !pb.deathByAscension && whiteFlagDefeat(pb, deathAt)) {
         flagFoe = whiteFlagFoe(pb, this.latestSnapshot?.players, serverNow);
         // (turned smoothly, from wherever he faced as he fell, along the shorter way round)
         // (on the server's clock, like the rest of his pose: a stepped or slowed yard turns him at the same rate)
@@ -1300,7 +1316,7 @@ export class RemotePlayers {
       crouch: crouch.flex,
       // the gauntlet's jab, if one is under way, and the crouch's lean
       // (burning on his feet: the flap, on its own clock)
-      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : state === 'dead' || state === 'restless-sleep' || (pb.restlessCarrying && !finalePose) || recovering ? [] : [...crouch.turns, ...guardTurns(d.guardAmount * d.guardArm * d.guardArm * (3 - 2 * d.guardArm)), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
+      extra: Number.isFinite(plan.fireDance) ? fireDanceTurns(plan.fireDance) : Number.isFinite(plan.ascent) ? ascentTurns(pb.deathByAscension, plan.ascent) : state === 'dead' || state === 'restless-sleep' || (pb.restlessCarrying && !finalePose) || recovering ? [] : [...crouch.turns, ...guardTurns(d.guardAmount * d.guardArm * d.guardArm * (3 - 2 * d.guardArm)), ...jabTurns(serverNow - (d.jabAt ?? -Infinity)),
         // a cut on the move brought round by the shoulders, the head kept on its man
         ...(plan.cutTurn ? [{ bone: 'spine', axis: [0, 1, 0], angle: plan.cutTurn }, { bone: 'head', axis: [0, 1, 0], angle: -plan.cutTurn * 0.8 }] : []),
         ...(plan.cutLean ? [{ bone: 'spine', axis: [1, 0, 0], angle: -plan.cutLean }, { bone: 'head', axis: [1, 0, 0], angle: plan.cutLean * 0.8 }] : []),
@@ -1472,7 +1488,7 @@ export class RemotePlayers {
       shell.steelSheen.set(steel, flashed ?? (pb.steel ? serverNow - pb.steel.calledAt : null));
       // rusted by Sunder: cracked and flaking, plate and blade
       shell.integrity.set(lackingIntegrity(pb), dt);
-      this.#dust(shell, state === 'dead' && pb.deathByRust ? serverNow - pb.deathAt : null, pb);
+      this.#dust(shell, state === 'dead' && (pb.deathByRust || pb.deathByAscension) ? serverNow - pb.deathAt : null, pb);
       // Sundering: the weight in that knight's sword (sunderBlade.mjs)
       const sunder = pb.ultimateState?.id === 'sunder' && pb.ultimateState.phase === 'active' && serverNow < (pb.ultimateState.until ?? 0);
       if (sunder || shell.sunderBlade) {

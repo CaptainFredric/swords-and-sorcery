@@ -32,7 +32,7 @@ export const EDGE_CONFIG = Object.freeze({
   // how far a rival with nothing better to do looks for a fight, and goes for a spell (null: anywhere; and 12 m)
   sight: null,
   forage: 12,
-  watchSec: 12,
+  watchSec: 45, watchLeast: 1.5,
 });
 
 /** What one battlefield asks of the mode: its own rings, how many knights, where the spells lie (a world's `edge`). */
@@ -153,7 +153,7 @@ export function createEdgeOfVictoryState(world, nowSec, rules = null, seed = 0) 
     center: { ...config.center },
     radius: config.stages[0].radius,
     nextStageAt: nowSec + (config.stages[1]?.second ?? 0),
-    eliminated: [],
+    eliminated: [], seen: [],
     remaining: [],
     winnerId: null,
     pickups: dealEdgeFinds(spots, seed, { ultimates: config.ultimates ?? 1 }).map((found, i) => ({ id: `edge-find-${i}`, ...found, available: true, collectedBy: null })),
@@ -310,16 +310,23 @@ export function stepEdgeOfVictory(room, nowSec, world = room.world, dt = 1 / 30)
   if (room.state === 'PLAYING') stepEdgeWatching(room, nowSec);
 }
 
-// Once every player is out there is nobody left to fight it for: a little of the fight to watch, and then the places
-// as they stand. The knights still on the field are not judged between.
+// Once every player is out there is nobody left to fight it for: as much of the fight as they care to watch (up to
+// watchSec), and then the places as they stand. The knights still on the field are not judged between.
 function stepEdgeWatching(room, nowSec) {
   const state = room.edgeOfVictory;
   const humans = [...room.players.values()].filter((p) => p.actorKind === 'human' && p.connected);
   if (!humans.length || humans.some((p) => p.alive)) { state.watchedFrom = null; return; }
   state.watchedFrom ??= nowSec;
-  if (nowSec - state.watchedFrom < state.config.watchSec) return;
+  const watched = nowSec - state.watchedFrom;
+  if (watched < state.config.watchSec && (watched < state.config.watchLeast || humans.some((p) => !state.seen.includes(p.id)))) return;
   state.phase = 'FINISHED';
   room.finish(null, nowSec, 'the-field-fights-on');
+}
+
+/** One who is out has seen enough of it. */
+export function edgeSeen(room, playerId) {
+  const player = room.players.get(playerId);
+  if (room.edgeOfVictory && room.state === 'PLAYING' && player && !player.alive && !room.edgeOfVictory.seen.includes(playerId)) room.edgeOfVictory.seen.push(playerId);
 }
 
 export function edgeSnapshot(room, playerId = null) {
@@ -331,6 +338,8 @@ export function edgeSnapshot(room, playerId = null) {
     nextStageAt: state.nextStageAt, remaining: [...state.remaining],
     playersRemaining: state.remaining.length, eliminated: state.eliminated.map((p) => ({ ...p })),
     winnerId: state.winnerId, turn: state.turn ?? 0,
+    // (every player is out: the match goes on only for as long as they care to watch it)
+    ...(Number.isFinite(state.watchedFrom) ? { watchedFrom: state.watchedFrom } : {}),
     ...oldMachinesView(room, playerId),
     // (only what is still there to be had)
     pickups: state.pickups.filter((p) => p.available).map(({ id, kind, what, position }) => ({ id, kind, what, available: true, position: { ...position } })),

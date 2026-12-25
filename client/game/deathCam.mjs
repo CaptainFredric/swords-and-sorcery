@@ -47,6 +47,14 @@ export function allyToWatch(players, me, watchingId = null) {
   return standing.find((p) => p.id === watchingId) ?? standing[0] ?? null;
 }
 
+/** Whoever comes after (step 1) or before (-1) the one being watched, among those I may watch (theirs: only my own side). */
+export function nextToWatch(players, me, watchingId, step = 1, theirs = false) {
+  const standing = (players ?? []).filter((p) => p.id !== me?.id && p.alive !== false && p.position && (!theirs || p.team === me?.team));
+  if (!standing.length) return null;
+  const at = standing.findIndex((p) => p.id === watchingId);
+  return standing[at < 0 ? 0 : (at + step + standing.length) % standing.length];
+}
+
 /** With no teammates, the knight to watch: the one being watched while they stand, else whoever felled me, else whoever is left. */
 export function knightToWatch(players, me, watchingId = null, killerId = null) {
   const standing = (players ?? []).filter((p) => p.id !== me?.id && p.alive !== false && p.position);
@@ -123,10 +131,11 @@ export function lookAt(from, to) {
  *   killer: [x, y, z] where they stand now (their feet), or null (the abyss, or nobody)
  *   policy: killerCamPolicy(mode); motion: the camera-motion comfort setting (0..1: how much the view may roll)
  *   seen: for a 'glimpse', where the killer stood when the glimpse ended (the caller keeps it)
+ *   rise: how high off the ground I have been taken (death.ascended: ascent.mjs)
  *   reach(from, to): the free fraction of a segment through the world, so the view never ends up inside a wall
  * Returns { position: [x, y, z], yaw, pitch, roll, arms } (arms: 0..1, how much of my own arms is still in view).
  */
-export function deathCamera(age, death, killer = null, { policy = { look: 'follow' }, motion = 1, seen = null, reach = null } = {}) {
+export function deathCamera(age, death, killer = null, { policy = { look: 'follow' }, motion = 1, seen = null, reach = null, rise = 0 } = {}) {
   const t = Math.max(0, age);
   const c = DEATH_CAM;
   const push = death.push && Math.hypot(death.push[0], death.push[1]) > 1e-6
@@ -137,7 +146,7 @@ export function deathCamera(age, death, killer = null, { policy = { look: 'follo
   const side = push[0] * right[0] + push[1] * right[1] >= 0 ? 1 : -1;
   const ground = Number.isFinite(death.ground) ? death.ground : death.eye[1] - c.eye;
 
-  if (death.rusted && death.feet) return seenOff(t, death, push, right, killer, reach);
+  if ((death.rusted || death.ascended) && death.feet) return seenOff(t, death, push, right, killer, reach, rise);
 
   // the jolt, then down: slow to start, quicker as it goes (falling), and a small bump at the bottom
   const jolt = Math.sin(Math.PI * clamp01(t / c.react)) * (t < c.react ? 1 : 0);
@@ -186,12 +195,23 @@ export function deathCamera(age, death, killer = null, { policy = { look: 'follo
 }
 
 // I am standing there, rusted through: the view steps back out of me, away from whoever did it, and stays while the wind
-// takes me. (With nobody to blame, back the way I came.)
-function seenOff(t, death, push, right, killer, reach) {
-  const c = DEATH_CAM, [x, y, z] = death.feet, chest = [x, y + 1.25, z];
+// takes me, or goes up with me as the light does. (With nobody to blame, back the way I came.)
+function seenOff(t, death, push, right, killer, reach, rise = 0) {
+  const c = death.ascended ? { ...DEATH_CAM, off: 4.6, over: 1.5 + rise * 0.35 } : DEATH_CAM, high = death.ascended ? 1 + rise * 0.8 : 0.8, [x, y, z] = death.feet, chest = [x, y + 1.25, z];
   const away = killer ? (() => { const d = [x - killer[0], z - killer[2]], n = Math.hypot(...d) || 1; return [d[0] / n, d[1] / n]; })() : push;
-  const spot = keepClear(reach, chest, [x + away[0] * c.off - away[1] * c.aside, y + c.over, z + away[1] * c.off + away[0] * c.aside]);
-  const out = smooth(t / c.out), aim = lookAt(spot, [x - away[0] * 0.5, y + 0.42, z - away[1] * 0.5]); // (low: he stands clear of the card)
+  // (round to the side, or in front of me, where there is a wall or a stall behind: the first way with room to see me;
+  // chosen once, and kept)
+  const spotAt = (turn) => {
+    const s = Math.sin(turn), k = Math.cos(turn), a = [away[0] * k - away[1] * s, away[0] * s + away[1] * k];
+    return keepClear(reach, chest, [x + a[0] * c.off - a[1] * c.aside, y + c.over, z + a[1] * c.off + a[0] * c.aside]);
+  };
+  const room = (at) => Math.hypot(at[0] - x, at[2] - z);
+  if (reach && !Number.isFinite(death.turn)) {
+    const ways = [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI];
+    death.turn = ways.find((turn) => room(spotAt(turn)) > 2.8) ?? ways.reduce((best, turn) => (room(spotAt(turn)) > room(spotAt(best)) ? turn : best));
+  }
+  const spot = spotAt(death.turn ?? 0);
+  const out = smooth(t / c.out), aim = lookAt(spot, [x - away[0] * 0.5, y + high, z - away[1] * 0.5]);
   return {
     position: [0, 1, 2].map((i) => lerp(death.eye[i], spot[i], out)),
     yaw: lerpAngle(death.yaw, aim.yaw, out), pitch: lerp(death.pitch, aim.pitch, out), roll: 0,
@@ -201,7 +221,7 @@ function seenOff(t, death, push, right, killer, reach) {
 
 const HOW = Object.freeze({ sword: 'Sword', fireball: 'Fireball', burn: 'Fireball’s burn', frostfire: 'Frostfire', gale: 'Gale Garner', gauntlet: 'Gauntlet', rupture: 'Sunder All That Rusts', vortex: 'Blister Ballet', ember: 'Blister Ballet', vortexFire: 'Blister Ballet', vortexBlaze: 'Blister Ballet', frostMote: 'Blister Ballet', sleet: 'Blister Ballet', hailstone: 'Blister Ballet', ballet_wind: 'Blister Ballet', ballet_tornado: 'Blister Ballet’s tornado', 'fight-flight-terminal': 'Flight to the Valkyrie', 'fight-flight-burning-ground': 'Valkyrie flames', 'dragoon-rite-of-ascension': 'Rite of Ascension blast', 'dragoon-rite-crew': 'Rite of Ascension', 'dragoon-rite-exhaust': 'DRAG-OON inferno exhaust', 'dragoon-all-abort-crew': 'Machine destruction', 'dragoon-all-abort': 'All Abort! blast', 'dragoon-abort': 'All Abort! blast', 'brimming-internal-heat': 'Brimming internal heat', overheat: 'Furnace overpressure', destroy: 'Machine destruction', abyss: 'The fall',
   sword_throw: 'To the Point', plunge: 'Plunging sword', shield_bash: 'Shield bash', shield_throw: 'Thrown shield', shield_slide: 'Shield slide', coreflagration: 'Coreflagration', line_of_conduct: 'Line of Conduct', electrical_backlash: 'Line of Conduct',
-  'wall-impact': 'The wall', 'dragoon-flight-like-hell': 'Flight Like Hell', 'dragoon-camp-fire': 'Camp Fire', 'medescision-infucision': 'Infucision', 'medescision-thrust': 'Spearer of Bad News', ram: 'SO-FIST-ICATION' });
+  'wall-impact': 'The wall', 'dragoon-flight-like-hell': 'Flight Like Hell', 'dragoon-rite-of-ascension': 'Rite of Ascension', 'dragoon-rite-exhaust': 'Rite of Ascension', 'fight-flight-terminal': 'Valkyrie Dive', 'dragoon-camp-fire': 'Camp Fire', 'medescision-infucision': 'Infucision', 'medescision-thrust': 'Spearer of Bad News', ram: 'SO-FIST-ICATION' });
 // (whatever else a machine or an ultimate does it with goes by the name of the thing itself)
 const OF = Object.freeze([[/^one_hit/, 'All-Natural Disaster'], [/^bibye/, 'BI-BYE-LLISTA'], [/^(so-fist|knock-on)/, 'SO-FIST-ICATION'], [/^hellping/, 'HELLping Hand'], [/^medescision/, 'Medescision'], [/^fight-flight/, 'FIGHT-AND-FLIGHT'], [/^dragoon/, 'DRAG-OON'], [/^ballet|^vortex/, 'Blister Ballet']]);
 
@@ -213,12 +233,13 @@ export function deathCardText({ killerName = null, source = null, killerHealth =
   const how = HOW[source] ?? OF.find(([kind]) => kind.test(source ?? ''))?.[1] ?? (source ? (source[0].toUpperCase() + source.slice(1)).replaceAll(/[_-]+/g, ' ') : '');
   if (!killerName) {
     if (source === 'siege-machine-lost') return { name: 'MACHINE DESTROYED', how: '', left: '' };
+    if (source === 'fight-flight-terminal') return { name: 'ASCENDED', how: 'Valkyrie Dive', left: '' };
     if (source === 'dragoon-rite-of-ascension' || source === 'dragoon-rite-crew') return { name: 'ASCENDED', how: 'Rite of Ascension', left: '' };
     if (source === 'brimming-internal-heat' || source === 'dragoon-overheat') return { name: 'OVERPRESSURE', how: how || 'Brimming internal heat', left: '' };
     if (source === 'dragoon-all-abort-crew' || source === 'dragoon-abort' || source === 'overheat' || source === 'destroy') return { name: 'ALL ABORT!', how: how || 'Machine destruction', left: '' };
     if (typeof source === 'string' && source.startsWith('dragoon')) return { name: 'DRAG-OON', how, left: '' };
     return { name: source === 'abyss' ? 'THE ABYSS' : 'THE FALL', how: HOW.abyss, left: '' };
   }
-  const left = source !== 'fight-flight-terminal' && Number.isFinite(killerHealth) && killerHealth > 0 ? `${Math.ceil(killerHealth)} HP REMAINING` : '';
+  const left = !['fight-flight-terminal', 'dragoon-rite-of-ascension'].includes(source) && Number.isFinite(killerHealth) && killerHealth > 0 ? `${Math.ceil(killerHealth)} HP REMAINING` : '';
   return { name: killerName, how, left };
 }

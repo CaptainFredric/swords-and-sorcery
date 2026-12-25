@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALLY_CAM, DEATH_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, lookAt } from './deathCam.mjs';
+import { ALLY_CAM, DEATH_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, lookAt, nextToWatch } from './deathCam.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { segmentAabbHit } from '../../shared/src/collision.mjs';
 
@@ -77,6 +77,8 @@ test('the death card: who, how, and how close it was', () => {
   assert.equal(deathCardText({ killerName: 'Astra', source: 'burn', killerHealth: 2.2 }).left, '3 HP REMAINING', 'never rounds a living knight down to 0');
   assert.deepEqual(deathCardText({ killerName: null, source: 'abyss' }), { name: 'THE ABYSS', how: 'The fall', left: '' });
   assert.deepEqual(deathCardText({ killerName: null, source: 'dragoon-rite-crew' }), { name: 'ASCENDED', how: 'Rite of Ascension', left: '' });
+  assert.deepEqual(deathCardText({ killerName: null, source: 'fight-flight-terminal' }), { name: 'ASCENDED', how: 'Valkyrie Dive', left: '' });
+  assert.deepEqual(deathCardText({ killerName: 'Astra', source: 'dragoon-rite-of-ascension', killerHealth: 40 }), { name: 'Astra', how: 'Rite of Ascension', left: '' });
   assert.deepEqual(deathCardText({ killerName: null, source: 'brimming-internal-heat' }), { name: 'OVERPRESSURE', how: 'Brimming internal heat', left: '' });
 });
 
@@ -117,4 +119,26 @@ test('the view over a teammate looks at him from behind my own aim, above his gr
 
 test('losing the machine is its own card, not a fall', () => {
   assert.deepEqual(deathCardText({ source: 'siege-machine-lost' }), { name: 'MACHINE DESTROYED', how: '', left: '' });
+});
+
+test('whom to watch next: round and round those still standing, either way; my own side only, where there are sides', () => {
+  const position = { x: 0, y: 0, z: 0 }, on = (id, team = null, alive = true) => ({ id, team, alive, position });
+  const players = [on('me', 'A', false), on('a', 'A'), on('x', 'B'), on('b', 'A'), on('gone', 'A', false)], me = players[0];
+  assert.deepEqual([1, 1, 1, -1].reduce((seen, step) => [...seen, nextToWatch(players, me, seen.at(-1), step).id], ['a']), ['a', 'x', 'b', 'a', 'b']);
+  assert.equal(nextToWatch(players, me, 'a', 1, true).id, 'b');
+  assert.equal(nextToWatch(players, me, 'gone').id, 'a', 'the one being watched has fallen');
+  assert.equal(nextToWatch([me], me, 'a'), null);
+});
+
+test('up in light: the view goes up with me, and finds a way round a wall behind me', () => {
+  const mine = () => ({ ...death, feet: [0, 0, 0], ascended: 'giver' });
+  const low = deathCamera(1, mine(), null, { rise: 0 }), high = deathCamera(1, mine(), null, { rise: 2.6 });
+  assert.ok(high.position[1] > low.position[1]);
+  const wall = { center: [0, 2, 1.2], size: [8, 4, 0.4] }, reach = (from, to) => segmentAabbHit(from, to, wall)?.t ?? 1, held = mine();
+  const seen = deathCamera(1, held, null, { reach });
+  assert.ok(Math.hypot(seen.position[0], seen.position[2]) > 2.8, 'far enough out to see me');
+  assert.ok(seen.position[2] < 1, 'on this side of it');
+  const to = Math.atan2(seen.position[0], seen.position[2]);
+  assert.ok(Math.cos(seen.yaw - to) > 0.9, 'and looking at me');
+  assert.deepEqual(deathCamera(1, held, null, { reach }), seen, 'the same way from one frame to the next');
 });

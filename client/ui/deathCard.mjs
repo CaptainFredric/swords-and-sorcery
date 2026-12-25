@@ -4,7 +4,7 @@
 import { killFeedAppearance } from '../game/killFeedColor.mjs';
 
 // how it was done, in the words over the name
-const DONE = Object.freeze({ fire: 'BURNED BY', frost: 'FROZEN BY', gale: 'BLOWN AWAY BY', lightning: 'STRUCK DOWN BY', siege: 'FLATTENED BY', ascension: 'SLAIN BY' });
+const DONE = Object.freeze({ fire: 'BURNED BY', frost: 'FROZEN BY', gale: 'BLOWN AWAY BY', lightning: 'STRUCK DOWN BY', siege: 'FLATTENED BY', ascension: 'ASCENDED BY' });
 const BY_SOURCE = Object.freeze({
   sword: 'CUT DOWN BY', plunge: 'STRUCK FROM ABOVE BY', sword_throw: 'RUN THROUGH BY', gauntlet: 'PUNCHED OUT BY', abyss: 'SENT OVER BY', rupture: 'BROKEN BY',
   shield_bash: 'KNOCKED FLAT BY', shield_throw: 'KNOCKED FLAT BY', shield_slide: 'RIDDEN DOWN BY', 'wall-impact': 'PUT INTO A WALL BY',

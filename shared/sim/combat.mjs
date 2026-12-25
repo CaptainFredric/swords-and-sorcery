@@ -329,6 +329,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.defeatedBy = null;
   player.deathByFire = false;
   player.deathByRust = false;
+  player.deathByAscension = null;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
   player.lastAttackerId = null;
@@ -2144,6 +2145,8 @@ export function ceaseActions(room, victim, nowSec) {
 
 // the killing blows that are fire: a Fireball and its burn, Coreflagration and embers, burning ground and fields, the
 // Fight-Flight's and the Drag-Oon's flames and heat (and nothing that only sounds like it: Frostfire is frost)
+// gone up with a Rite of Ascension or a Valkyrie Dive: those who gave themselves to it, and those it took along
+export const ASCENDED_DEATH = /^(dragoon-rite-(crew|of-ascension|exhaust)|fight-flight-terminal)$/;
 export const FIRE_DEATH = /^(?!.*frost).*(fire|burn|blaze|ember|flagration|raze|heat|ignition)/i;
 
 export function killPlayer(room, victimId, attackerId, source, nowSec, killVariant = null, killFacts = {}) {
@@ -2172,7 +2175,9 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   // (felled by fire: he burns on his feet, flapping, until his return; presentation only)
   victim.deathByFire = FIRE_DEATH.test(String(source ?? ''));
   // (felled lacking integrity, or by a blow that takes it: he rusts where he stands and goes to dust; presentation only)
-  victim.deathByRust = !victim.deathByFire && source !== 'abyss' && Boolean(lackingFor(victim) > 0 || source === 'rupture' ||
+  // (he goes up in light, and does not fall: 'giver', his own doing; 'taken', another's; presentation only)
+  victim.deathByAscension = !ASCENDED_DEATH.test(String(source ?? '')) ? null : source === 'dragoon-rite-crew' || !credited || credited === victimId ? 'giver' : 'taken';
+  victim.deathByRust = !victim.deathByFire && !victim.deathByAscension && source !== 'abyss' && Boolean(lackingFor(victim) > 0 || source === 'rupture' ||
     (['sword', 'plunge', 'sword_throw'].includes(source) && killer && sundering(killer, nowSec)));
   const killerFlight = killer?.operatingFightFlightId ? (room.machines?.get(killer.operatingFightFlightId) || room.fightFlight) : room.fightFlight;
   const special=killVariant||
@@ -2277,7 +2282,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
       .filter((id,i,ids)=>ids.indexOf(id)===i).length>=2
         ?{damageContributors:[...new Set(victim.killfeedDamageContributors
           .filter(entry=>nowSec-entry.at<=6&&room.players.has(entry.id)&&
-            !areAllies(room,entry.id,victimId)).map(entry=>entry.id))]}:{}), ...(decisive ? { decisive: true } : {}), ...(steeled ? { steeled: true } : {}), ...(victim.deathByRust ? { rusted: true } : {}), ...(spun ? { dizzy: true } : {}), respawnAt: victim.respawnAt, at: nowSec };
+            !areAllies(room,entry.id,victimId)).map(entry=>entry.id))]}:{}), ...(decisive ? { decisive: true } : {}), ...(steeled ? { steeled: true } : {}), ...(victim.deathByRust ? { rusted: true } : {}), ...(victim.deathByAscension ? { ascended: victim.deathByAscension } : {}), ...(spun ? { dizzy: true } : {}), respawnAt: victim.respawnAt, at: nowSec };
   const vortex = spun || Boolean(room.players.get(credited) && vortexing(room.players.get(credited), nowSec)) || ['ember','vortexFire','vortexBlaze','frostMote','sleet','hailstone','ballet_wind','ballet_tornado'].includes(source);
   const voicePending = playing && queueDefeatVoice(room, death, victim.position, {vortex});
   room.events.push({...death, ...(voicePending ? {voicePending:true} : {})});

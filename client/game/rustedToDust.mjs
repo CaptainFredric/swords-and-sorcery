@@ -43,31 +43,37 @@ export class RustedToDust {
   /** scene: what the dust blows about in; wind: { x, z }, the way it goes. */
   set(age, { wind = null, scene = null } = {}) {
     if (age === null || !(age >= 0)) { this.clear(); return; }
-    if (!this.parts) this.#begin(wind, scene);
-    const gone = dustAt(age);
+    if (!this.parts) this.begin(wind, scene);
+    const gone = this.goneAt(age);
     this.uniforms.uDust.value = gone; this.uniforms.uDustFrom.value = this.at.y;
     for (const { mesh, casts, shown, dusts } of this.parts) { mesh.castShadow = casts && gone < 1.5; mesh.visible = shown && gone < (dusts ? 2 : 1.02); }
-    this.#blow(age - DUST.stands);
+    this.blow(age);
   }
-  #begin(wind, scene) {
+  goneAt(age) { return dustAt(age); }
+  begin(wind, scene) {
     this.ready(); this.sword?.hold(true); this.sword?.set(0.005);
     this.parts = [];
     this.root.getWorldPosition(this.at);
     if (wind && Math.hypot(wind.x, wind.z) > 1e-4) this.wind.set(wind.x, 0, wind.z).normalize();
     this.root.traverse((mesh) => { if (mesh.isMesh) this.parts.push({ mesh, casts: mesh.castShadow, shown: mesh.visible, dusts: [mesh.material].flat().some((m) => m?.customProgramCacheKey?.().includes('|dust')) }); });
     let top = scene ?? this.root; while (top.parent) top = top.parent;
-    chip ??= new THREE.TetrahedronGeometry(1, 0).scale(1, 0.45, 1);
-    stuff ??= new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-    this.cloud = new THREE.InstancedMesh(chip, stuff, GRAINS);
-    this.cloud.name = 'RustDust'; this.cloud.frustumCulled = false;
-    const tone = new THREE.Color();
-    for (let i = 0; i < GRAINS; i += 1) this.cloud.setColorAt(i, tone.setHex([0x7a3d1c, 0x94552a, 0xb06a36, 0x5a2c15][i % 4]));
+    this.cloud = this.cloudOf();
     this.cloud.visible = false;
     top.add(this.cloud);
   }
+  // the dust he makes
+  cloudOf() {
+    chip ??= new THREE.TetrahedronGeometry(1, 0).scale(1, 0.45, 1);
+    stuff ??= new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+    const cloud = new THREE.InstancedMesh(chip, stuff, GRAINS);
+    cloud.name = 'RustDust'; cloud.frustumCulled = false;
+    const tone = new THREE.Color();
+    for (let i = 0; i < GRAINS; i += 1) cloud.setColorAt(i, tone.setHex([0x7a3d1c, 0x94552a, 0xb06a36, 0x5a2c15][i % 4]));
+    return cloud;
+  }
   // each grain leaves from its own place on him as the wind gets down to it, and is off along it, thinning
-  #blow(since) {
-    const { cloud, wind, at } = this;
+  blow(age) {
+    const { cloud, wind, at } = this, since = age - DUST.stands;
     cloud.visible = since > -DUST.stands && since < DUST.gone - DUST.stands + DUST.trails;
     if (!cloud.visible) return;
     for (let i = 0; i < GRAINS; i += 1) {
@@ -88,7 +94,7 @@ export class RustedToDust {
     if (this.parts) {
       for (const { mesh, casts, shown } of this.parts) { mesh.castShadow = casts; mesh.visible = shown; }
       this.cloud.removeFromParent(); this.cloud.dispose(); this.sword?.hold(false);
-      this.parts = null; this.cloud = null; this.uniforms.uDust.value = 0;
+      this.parts = null; this.cloud = null; this.uniforms.uDust.value = 0; if (this.uniforms.uDustLight) this.uniforms.uDustLight.value = 0;
     }
     // (only where it is still ours: he may have changed his colours)
     for (const { mesh, was, copy } of this.cloths ?? []) { if (mesh.material === copy) mesh.material = was; copy.dispose(); }

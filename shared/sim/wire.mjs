@@ -67,7 +67,7 @@ import {preparedSpellMember} from '../src/preparedSpells.mjs';
 import {operatedSiegeSteelMachine} from './siegeSteel.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { renownTrialCombatOpen, serializeRenownTrial } from './renownTrials.mjs';
-import { edgeSnapshot } from './edgeOfVictory.mjs';
+import { edgeSeen, edgeSnapshot } from './edgeOfVictory.mjs';
 import { askForFind } from './edgeFinds.mjs';
 import { requestSwordTechnique, techniqueView } from './swordTechniqueLive.mjs';
 import { modeCall, modeSnapshot } from './modeRuntime.mjs';
@@ -293,11 +293,37 @@ export function serializeMachine(m, nowSec = 0) {
   return null;
 }
 
+// What is told of one who is down: who did it, and how he goes.
+function fallenView(p) {
+  const view = {};
+  if (p.defeatedBy) view.defeatedBy = p.defeatedBy;
+  if (p.deathByFire) view.deathByFire = true;
+  if (p.deathByRust) view.deathByRust = true;
+  if (p.deathByAscension) view.deathByAscension = p.deathByAscension;
+  // (when he fell: the fall is timed from it. The wait to return differs by mode, and there may be none, so it cannot
+  // be counted back from respawnAt)
+  if (Number.isFinite(p.deathAt)) view.deathAt = p.deathAt;
+  if (Number.isFinite(p.flagStruckAt)) view.flagStruckAt = p.flagStruckAt;
+  return view;
+}
+
 // What only some knights have at a time: gathered here, not spread one by one into serializeSnapshot. V8 builds an object
 // literal quickly only up to some number of `...(x ? {} : {})` parts; past it, each knight took a hundred times as long
 // (December 24: nearly half of the server's work in a six-person match). wireCost.test.mjs notices if it happens again.
 const carriedView = (p) => {
-  const view = {};
+  const view = p.alive ? {} : fallenView(p);
+  if (p.dashFlip) view.dashFlip = true;
+  if (p.dashBash) { view.dashBash = true; view.dashCarry = p.dashCarry ?? 1; }
+  // Medescision: who rides it, and in what part
+  if (p.operatingMedescisionId) view.operatingMedescisionId = p.operatingMedescisionId;
+  if (p.medescisionPatientOf) view.medescisionPatientOf = p.medescisionPatientOf;
+  if (p.medescisionCrew) view.medescisionCrew = true;
+  if (p.medescisionInfusion) view.medescisionInfusion = true;
+  if (p.oneHitTrailHold) view.oneHitTrailHold = { ...p.oneHitTrailHold };
+  if (p.waveCarry) view.waveCarry = { ...p.waveCarry };
+  // (held in HELLping's hand: a captive, or an ally riding in its compartment)
+  if (p.hellpingCapturedBy) view.hellpingCapturedBy = p.hellpingCapturedBy;
+  if (p.hellpingCarriedBy) view.hellpingCarriedBy = p.hellpingCarriedBy;
   // the shield in the spell's place, wherever it is (shared/src/shield.mjs), and riding it
   if (p.shield) { view.shield = shieldView(p.shield); view.shieldSteelReadyAt = p.shieldSteelReadyAt ?? 0; }
   if (p.looseSword) view.looseSword = looseSwordView(p.looseSword);
@@ -498,8 +524,6 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(p.tailwind ? { tailwind: { at: p.tailwind.at, uses: p.tailwind.uses, active: p.tailwind.active ? { ...p.tailwind.active } : null } } : {}),
       dashReadyAt: p.dashReadyAt,
       dashUntil: p.dashUntil,
-      ...(p.dashFlip ? { dashFlip: true } : {}),
-      ...(p.dashBash ? { dashBash: true, dashCarry: p.dashCarry ?? 1 } : {}),
       ...carriedView(p),
       // the Practice Yard's recast gates (practiceRecast.mjs): the real cooldowns above are shown as they are
       practiceGate: p.practiceGate ?? null,
@@ -515,23 +539,17 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
       shaken: p.shaken ? { ...p.shaken } : null,
       electricalBacklash: p.electricalBacklash ? { ...p.electricalBacklash } : null,
-      // Medescision: who rides it, and Left Unspeared (a harpoon embedded, tethering them to it)
-      ...(p.operatingMedescisionId ? { operatingMedescisionId: p.operatingMedescisionId } : {}),
-      ...(p.medescisionPatientOf ? { medescisionPatientOf: p.medescisionPatientOf } : {}),
+      // Left Unspeared (a harpoon embedded, tethering them to it)
       ...(p.leftUnspeared ? { leftUnspeared: { machineId: p.leftUnspeared.machineId, since: p.leftUnspeared.since, entrenched: Boolean(p.leftUnspeared.entrenched), ally: Boolean(p.leftUnspeared.ally), ...(p.leftUnspeared.tautness != null ? { tautness: p.leftUnspeared.tautness } : {}) } } : {}),
       ...(nowSec < (p.medescisionDeclinedUntil ?? -Infinity) ? { medescisionDeclined: true } : {}),
-      ...(p.medescisionCrew ? { medescisionCrew: true } : {}),
-      ...(p.medescisionInfusion ? { medescisionInfusion: true } : {}),
       blustered: p.blustered ? { ...p.blustered } : null,
       oneHitField: p.oneHitField ? { ...p.oneHitField } : null,
       practiceOneHit: p.id === recipientId || !recipientId ? (p.practiceOneHit ? { enabled: Boolean(p.practiceOneHit.enabled), stages: { ...p.practiceOneHit.stages } } : null) : null,
       ultimateKnight: p.ultimateKnight ? {selection:p.ultimateKnight.selection,
         behavior:p.ultimateKnight.behavior,dance:p.ultimateKnight.dance??'each',stages:{...p.ultimateKnight.stages}}:null,
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
-      ...(p.oneHitTrailHold ? { oneHitTrailHold: { ...p.oneHitTrailHold } } : {}),
       // (in a tornado's grip: how much of it is left to fight off, 0 to 1)
       ...(p.tornadoGrip && nowSec < p.tornadoGrip.until ? { tornadoGrip: p.tornadoGrip.share } : {}),
-      ...(p.waveCarry ? { waveCarry: { ...p.waveCarry } } : {}),
       oneHitFrozenUntil: p.oneHitFrozenUntil ?? -Infinity,
       ultimate: p.ultimate ?? null,
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),
@@ -559,19 +577,9 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateLockedUntil: p.ultimateLockedUntil ?? -Infinity,
       spawnProtectionUntil: p.spawnProtectionUntil,
       respawnAt: p.respawnAt,
-      ...(!p.alive && p.defeatedBy ? { defeatedBy: p.defeatedBy } : {}),
-      ...(!p.alive && p.deathByFire ? { deathByFire: true } : {}),
-      ...(!p.alive && p.deathByRust ? { deathByRust: true } : {}),
-      // (when he fell: the fall is timed from it. The wait to return differs by mode, and there may be none, so it cannot
-      // be counted back from respawnAt)
-      ...(!p.alive && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),
-      ...(!p.alive && Number.isFinite(p.flagStruckAt) ? { flagStruckAt: p.flagStruckAt } : {}),
       lastInputSeq: p.lastInputSeq,
       operatingBallistaId: p.operatingBallistaId ?? null,
       operatingRamId: p.operatingRamId ?? null,
-      // (held in HELLping's hand: a captive, or an ally riding in its compartment)
-      ...(p.hellpingCapturedBy ? { hellpingCapturedBy: p.hellpingCapturedBy } : {}),
-      ...(p.hellpingCarriedBy ? { hellpingCarriedBy: p.hellpingCarriedBy } : {}),
       operatingFightFlightId: p.operatingFightFlightId ?? null,
       operatingDragOonId: p.operatingDragOonId ?? null,
       aboardDragOonId: p.aboardDragOonId ?? null,
@@ -945,6 +953,7 @@ export function applyRoomCommand(room, player, message, time) {
     case 'rematch': room.requestRematch(player.id, time); return {};
     case 'switchTeam': return { lobby: room.switchTeam(player.id, message.team ?? null, time) };
     case 'markTarget': room.markTarget(player.id, { targetId: message.targetId ?? null }, time); return {};
+    case 'edgeSeen': edgeSeen(room, player.id); return {};
     case 'emote': room.emote(player.id, message.intent, time); return {};
     case 'practiceUiFocus': {
       // Explicit Practice-only interface state. It prevents a coincident

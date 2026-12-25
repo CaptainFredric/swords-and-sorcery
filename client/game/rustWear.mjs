@@ -43,17 +43,18 @@ export const RUST_ROUGH = 'roughnessFactor = mix(roughnessFactor, .95, rustPit);
 
 // Going to dust (deathByRust): rusted through from the feet up where he stands, and then blown away down the wind, from
 // the top and the windward side. `uDust`: 0 whole; to 1 rusted solid; to 2 gone. Every material of his has it.
-export const DUST_GLSL = 'uniform float uDust;\nuniform float uDustFrom;\nuniform float uDustTall;\nvarying vec3 vDustPos;\n';
+export const DUST_GLSL = 'uniform float uDust;\nuniform float uDustLight;\nuniform float uDustFrom;\nuniform float uDustTall;\nvarying vec3 vDustPos;\n';
 export const DUST_SURFACE = `
   if(uDust>.001){
+    // (uDustLight: he goes up in light instead (ascent.mjs): it fills him from the breast out, and he goes from the feet)
     float up=clamp((vDustPos.y-uDustFrom)/uDustTall,0.,1.), bit=fract(sin(dot(floor(vDustPos*85.),vec3(12.9,78.2,37.7)))*43758.5), lump=fract(sin(dot(floor(vDustPos*19.),vec3(39.3,11.1,83.1)))*24634.6);
-    float turned=smoothstep(up*.75,up*.75+.25,uDust+.12*(lump-.5));
-    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.05,.016,.007),vec3(.21,.072,.022),bit*.45+lump*.55),turned*.95);
+    float from=mix(up*.75,abs(up-.68)*1.05,uDustLight), turned=smoothstep(from,from+.25,uDust+.12*(lump-.5));
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(mix(vec3(.05,.016,.007),vec3(.21,.072,.022),bit*.45+lump*.55),vec3(1.55,1.02,.4)*(.42+1.9*sqrt(dot(diffuseColor.rgb,vec3(.3,.6,.1))))*(.94+.12*bit),uDustLight),turned*.95);
     float left=uDust-1.;
-    if(left>0.&&left*1.25>(1.-up)*.55+.3*lump+.22*bit) discard;
+    if(left>0.&&left*1.25>mix(1.-up,up,uDustLight)*.55+.3*lump+.22*bit) discard;
   }`;
-export const dustUniforms = () => ({ uDust: { value: 0 }, uDustFrom: { value: 0 }, uDustTall: { value: 1.95 } });
-/** Give `material` (a knight's own copy) the going to dust. uniforms: { uDust, uDustFrom, uDustTall }. */
+export const dustUniforms = () => ({ uDust: { value: 0 }, uDustFrom: { value: 0 }, uDustTall: { value: 1.95 }, uDustLight: { value: 0 } });
+/** Give `material` (a knight's own copy) the going to dust. uniforms: { uDust, uDustFrom, uDustTall, uDustLight }. */
 export function dustable(material, uniforms) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey?.();
   material.onBeforeCompile = function (shader, renderer) {
@@ -63,7 +64,7 @@ export function dustable(material, uniforms) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${DUST_GLSL}`)
       .replace(shader.fragmentShader.includes('#include <alphatest_fragment>') ? '#include <alphatest_fragment>' : '#include <opaque_fragment>', (chunk) => `${DUST_SURFACE}\n${chunk}`);
   };
-  material.customProgramCacheKey = () => `${key ?? ''}|dust-2`;
+  material.customProgramCacheKey = () => `${key ?? ''}|dust-3`;
   material.needsUpdate = true;
   return material;
 }
