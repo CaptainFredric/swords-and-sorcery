@@ -7,7 +7,7 @@
 //   Gale:  no missiles at all. A wind turns about the knight and goes where he goes:
 //            nothing held: wide. It draws whoever stands in it toward the blade, slows and Blusters them, wears at them,
 //                   and drags at what is shot in. A guard keeps out most of the harm, for stamina, and none of the pull;
-//            Guard: drawn in close and fast. Shots are thrown back out of it, and with Jump held too it bears him up for
+//            Guard: drawn in close and fast, and it strikes the faster for it. Shots are thrown back out of it, and with Jump held too it bears him up for
 //                   as long as it lasts. It winds up as it is held: let go, it springs open and throws them all back;
 //            attack: all of it let go at once, off the blade, as one great tornado the way he faces. What is left of the
 //                    ultimate is what it is made of: loosed at once it is huge, at the very end it is modest. It sets out
@@ -26,8 +26,8 @@ export const BALLET = Object.freeze({
     cut: 'sleet', // a cut leaves the cold of this ball, landed square
   }),
   gale: Object.freeze({
-    radius: 4.6, tight: 2.5, height: 3.2,          // metres about the knight: at ease, and drawn in by Guard
-    damagePerSec: 11, tightDamagePerSec: 12, tickSec: 0.25, edge: 0.55, // (this share of it at the rim)
+    radius: 5.8, tight: 2.5, height: 3.2,          // metres about the knight: at ease, and drawn in by Guard
+    damagePerSec: 11, tightDamagePerSec: 14, tickSec: 0.25, tightTickSec: 0.14, edge: 0.55, // (this share of it at the rim)
     linger: Object.freeze({ seconds: 3, damage: 1.7, bluster: 1.6, forgets: 1.5 }), // the longer he stays in it: up to this many times as much
     pace: 0.66, guardedPace: 0.85, holdSec: 0.15,  // how fast an enemy in it can move
     bluster: Object.freeze({ severity: 0.62, seconds: 1.4 }),
@@ -71,10 +71,10 @@ export function balletShot(element, kind, fallback) {
   return element === 'frost' ? BALLET.frost.shots[kind] : fallback;
 }
 
-/** The wind about a knight at an emphasis (1: Guard, drawn in; 0 or less: at ease): { radius, tight (0..1), damagePerSec, shots }. */
+/** The wind about a knight at an emphasis (1: Guard, drawn in; 0 or less: at ease): { radius, tight (0..1), damagePerSec, tickSec, shots }. */
 export function balletWind(emphasis = 0, rules = BALLET.gale) {
   const tight = clamp01(emphasis);
-  return { tight, radius: mix(rules.radius, rules.tight, tight), damagePerSec: mix(rules.damagePerSec, rules.tightDamagePerSec, tight), shots: rules.shots };
+  return { tight, radius: mix(rules.radius, rules.tight, tight), damagePerSec: mix(rules.damagePerSec, rules.tightDamagePerSec, tight), tickSec: mix(rules.tickSec, rules.tightTickSec, tight), shots: rules.shots };
 }
 
 /** Whether Guard and Jump are bearing him up now. */

@@ -43,7 +43,7 @@ const blows = (room, ownerId, projectile) => projectile.ownerId !== ownerId && !
 export function stepBalletWind(room, player, state, dt, nowSec, world) {
   const wind = balletWind(state.emphasis), at = player.position, from = { x: at.x, y: at.y + 1, z: at.z };
   const tick = nowSec >= (state.windTickAt ?? -Infinity);
-  if (tick) state.windTickAt = nowSec + G.tickSec;
+  if (tick) state.windTickAt = nowSec + wind.tickSec;
   // (how long each of them has been in it: it is the worse for them the longer they stay)
   const stood = (state.stood ??= {});
   // (drawn in, it winds up; let go of, it springs open. What the attack lets go of is the tornado's)
@@ -62,13 +62,13 @@ export function stepBalletWind(room, player, state, dt, nowSec, world) {
     const D = G.draws; if (wind.tight < 0.3 && far > D.eye && plate < 0.35) { dragged(target, at.x - c.x, at.z - c.z, D.accel, D.most * (1 - wind.tight), dt); blownBy(target, player.id, 'ballet_wind', nowSec); }
     if (guarded) {
       if (!shieldMet(target, target, from, c, nowSec)) spends(target, G.guarded.costPerSec * dt, nowSec);
-      if (tick) applyDamage(room, player.id, target.id, wind.damagePerSec * G.guarded.damage * G.tickSec * depth * (1 - 0.8 * plate), 'ballet_wind', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
+      if (tick) applyDamage(room, player.id, target.id, wind.damagePerSec * G.guarded.damage * wind.tickSec * depth * (1 - 0.8 * plate), 'ballet_wind', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
       continue;
     }
     stood[target.id] = Math.min(G.linger.seconds, (stood[target.id] ?? 0) + dt * (1 + G.linger.forgets));
     const long = stood[target.id];
     target.blustered = gustBluster(target.blustered, { ...G.bluster, severity: Math.min(1, G.bluster.severity * lingering(long, G.linger, 'bluster')) }, 0.75 + 0.25 * depth, player.id, nowSec);
-    if (tick) applyDamage(room, player.id, target.id, wind.damagePerSec * lingering(long, G.linger) * G.tickSec * depth * (1 - 0.8 * plate), 'ballet_wind', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
+    if (tick) applyDamage(room, player.id, target.id, wind.damagePerSec * lingering(long, G.linger) * wind.tickSec * depth * (1 - 0.8 * plate), 'ballet_wind', nowSec, null, { ultimate: true, ongoing: true, skipSteel: true });
   }
   // drawn in, it throws shots back where they came from, and tears apart what still gets close
   if (wind.tight > 0.4) for (const projectile of [...room.projectiles.values()]) {
