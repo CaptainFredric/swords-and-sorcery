@@ -13,6 +13,12 @@ test('a first march goes through every kind of battle once, the duel first and t
   assert.deepEqual(seen, [...MARCH_BATTLES]);
 });
 
+test('the machines come second, and a march begun when they came third still reaches them next', () => {
+  assert.deepEqual(MARCH_BATTLES.slice(0, 2), ['BOT_DUEL', 'SIEGE_BLADES']);
+  const begun = { ...readMarch(null), fought: 2, recent: ['BOT_DUEL', 'BREAKTHROUGH'] };
+  assert.equal(nextBattle(begun).mode, 'SIEGE_BLADES');
+});
+
 test('no kind of battle comes round again within three, and every battlefield is one its mode is fought on', () => {
   let march = readMarch(store());
   const seen = [];
