@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
 import { PATIENT_RECLINE } from '../DragOonOccupantPose.mjs';
 import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
+import { infusionCard, infusionDelivered } from '../../ui/infusionCard.mjs';
 import { segmentAabbHit } from '../../../shared/src/collision.mjs';
 
 const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at the boots)
@@ -67,6 +68,7 @@ export class MedescisionView {
     this.#camera();
     this.#shotMark(this.operating ? this.mine : null);
     this.#prompt();
+    this.#infusions();
   }
 
   // --- riders ------------------------------------------------------------------------------------------------------
@@ -288,9 +290,11 @@ export class MedescisionView {
     }
     const show = Boolean(s && s.harpoon.state === 'ready' && !s.spearer.active && !s.launcher.downFor && s.mode !== 'DESTROYED');
     this.mark.visible = this.markArc.visible = show;
+    this.aimed = null;
     if (!show) return;
     const players = (this.snapshot?.players ?? []).filter((p) => p.alive !== false);
     const shot = medescisionPredictShot(s, this.rt.activeWorld, players, { skip: [this.me?.id, s.patient?.id].filter(Boolean) });
+    this.aimed = shot.kind === 'player' ? (this.#allied(shot.id) ? 'ally' : 'enemy') : null;
     const arrestHint = Boolean(shot.kind === 'world' && s.grounded === false && shot.point.y < (s.y ?? 0) + 1.2);
     const color = shot.kind === 'player' ? 0xffaa2b : arrestHint ? 0xf7d16c : shot.kind === 'world' ? 0x86ff70 : 0x9a9a9a;
     for (const o of [this.markRing, this.markDot]) { o.material.color.setHex(color); o.material.opacity = shot.kind === 'none' ? 0.5 : 0.95; }
@@ -337,6 +341,35 @@ export class MedescisionView {
     if (this.hint.textContent !== text) this.hint.textContent = text;
   }
 
+  // whether the harpoon would treat them (the room decides; this is what its operator can already see of it)
+  #allied(id) {
+    const me = this.me, them = this.snapshot?.players?.find((p) => p.id === id);
+    return Boolean(them && ((me?.team && them.team === me.team) || them.practiceAlly || this.healedBefore?.has(id)));
+  }
+  // --- what is on the harpoon --------------------------------------------------------------------------------------
+  // the operator's card: what the loads aboard do to an enemy and to an ally (the one under the crosshair lit), and what
+  // the next press of Skill adds (infusionCard.mjs)
+  #infusions() {
+    const card = this.operating ? infusionCard(this.mine, { aimed: this.aimed }) : null;
+    if (!this.card) {
+      if (!card) return;
+      this.card = document.createElement('div'); this.card.className = 'infusion-card'; this.card.setAttribute('role', 'status');
+      document.body.append(this.card);
+    }
+    this.card.hidden = !card;
+    if (!card) return;
+    const key = JSON.stringify(card);
+    if (key === this.cardKey) return;
+    this.cardKey = key;
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const chips = el('span', 'infusion-chips');
+    for (const c of card.chips) { const chip = el('i', 'infusion-chip', c.name + (c.count > 1 ? ' ×' + c.count : '')); chip.dataset.element = c.id; chips.append(chip); }
+    const head = el('header', '', card.title); head.append(chips);
+    const rows = card.rows.map((r) => { const row = el('p', r.who + (card.aimed === r.who ? ' aimed' : '')); row.append(el('b', '', r.label), el('span', '', r.text)); return row; });
+    this.card.classList.toggle('empty', card.empty); this.card.classList.toggle('aiming', Boolean(card.aimed));
+    this.card.replaceChildren(head, ...rows, ...(card.foot ? [el('small', '', card.foot)] : []));
+  }
+
   #events(events) {
     const me = this.me?.id;
     for (const e of events) {
@@ -347,6 +380,13 @@ export class MedescisionView {
       const say = (text) => this.alerts.push({ text, at: performance.now() });
       if (e.kind === 'rescueDeclined' && mine) say(`${name(e.targetId)} cut the line`);
       if (e.kind === 'infucisionGained' && mine) say(`${INFUSION_WORD[e.infusion] ?? 'An element'} ${GAINED_HOW[e.how] ?? 'taken aboard'}`);
+      // (delivered: its operator, and whoever it struck, are told just what it did)
+      if (e.kind === 'infucisionDelivered' && (mine || e.targetId === me)) {
+        if (e.ally) (this.healedBefore ??= new Set()).add(e.targetId);
+        const said = infusionDelivered(e, { to: e.targetId === me ? 'struck' : 'operator', name: name(e.targetId) });
+        this.rt.hud?.flashText?.(said.title, e.targetId === me && !e.ally ? 'danger' : e.ally ? 'steel' : 'metal', 1700, said.text);
+      }
+      if (e.kind === 'infucisionBurst' && mine && e.on !== 'player') say(e.on === 'machine' ? 'Fire went off against the machine' : 'Fire went off beside them');
       if (e.kind === 'arrestStart' && mine) this.jolt(0.06);
       if (e.kind === 'arrestCaught' && mine) this.jolt(0.14);
       if (e.kind === 'treatmentEnded') globalThis.__medescisionLastEnd = e.reason;
@@ -362,6 +402,7 @@ export class MedescisionView {
     for (const r of this.renderers.values()) r.dispose();
     this.renderers.clear();
     this.hint?.remove();
+    this.card?.remove();
     if (this.mark) {
       this.rt.scene.remove(this.mark, this.markArc);
       for (const o of [this.markRim, this.markRing, this.markDot, this.markArc]) {

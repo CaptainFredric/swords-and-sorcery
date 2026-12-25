@@ -163,7 +163,7 @@ import { aimVector, chaseAim, chaseCamera, chaseLimit, chaseWanted, reticleDista
 import { disasterCameraWanted, disasterHolding, disasterTeleportAiming, stepDisasterReveal } from './oneHitCamera.mjs';
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
-import { vortexHint } from '../ui/ultimateView.mjs';
+import { caughtHint, vortexHint } from '../ui/ultimateView.mjs';
 import { BalletWinds } from './balletWinds.mjs';
 import { balletElement } from '../../shared/src/ballet.mjs';
 
@@ -433,6 +433,8 @@ export class GameRuntime {
       this.#sayWatched(this.watch.begin({ playerId: me, strikeIndex: strike, at: this.socket.serverNow() }, knights));
     };
     this.effects = new Effects(this.scene, this.camera);
+    // (where a core lies armed, the ground cracks under it: that ground's height)
+    this.effects.groundBelow = (at) => (this.activeWorld ? surfaceHeightAt(at.x, at.z, at.y + 0.2, this.activeWorld) : null);
     // the shields thrown, lying, set down and broken (the ones on an arm are their knight's: RemotePlayers, WeaponView)
     this.looseShields = new LooseShields(this.scene);
     this.looseSwords = new LooseSwords(this.scene);
@@ -2416,7 +2418,13 @@ export class GameRuntime {
         this.#play(galeReleaseRecipe(), event.playerId === me ? null : event.position, 0.9);
         if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.06 + 0.06 * event.power);
       }
-      if (event.type === 'balletCaught' && event.targetId === me) this.hud.flashText('CAUGHT IN THE TORNADO', 'danger', 1500, this.touch ? 'HOLD JUMP TO BREAK FREE · COSTS STAMINA' : `HOLD ${keyLabel(this.input.bindings?.jump?.[0] ?? 'Space').toUpperCase()} TO BREAK FREE · COSTS STAMINA`);
+      if (event.type === 'balletCaught' && event.targetId === me) this.hud.flashText('CAUGHT IN THE TORNADO', 'danger', 2200, caughtHint({ touch: this.touch, bindings: this.input.bindings }));
+      // (what Guard wound up, let go of: the wide wind back again all at once)
+      if (event.type === 'balletSpring') {
+        this.balletWinds.spring(event);
+        this.#play(galeReleaseRecipe(), event.playerId === me ? null : event.position, 0.5 + 0.35 * event.power);
+        if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.03 + 0.04 * event.power);
+      }
       if (event.type === 'balletFreed' && event.playerId === me) this.hud.flashText('BROKE FREE', 'steel', 800);
       if (event.type === 'balletBurst') {
         this.balletWinds.burst(event);
@@ -2430,7 +2438,7 @@ export class GameRuntime {
         const mine = event.projectile.ownerId === me;
         const size = spellFor(event.projectile.spell).size ?? 0.5;
         this.#play(emberRecipe(Math.random, { size }), mine ? null : event.projectile.position, (mine ? 0.5 : 0.45) + 0.4 * size);
-        this.effects.fireLaunch(event.projectile.position, event.projectile.velocity, size, { frost: Boolean(spellFor(event.projectile.spell).chill) });
+        this.effects.fireLaunch(event.projectile.position, event.projectile.velocity, size, { frost: Boolean(spellFor(event.projectile.spell).cold) });
       }
       // what a Vortex's blade clips of the world: it rings and sparks, and the spin goes on
       if (event.type === 'vortexWorldContact') this.#vortexWorld(event);
@@ -2616,7 +2624,7 @@ export class GameRuntime {
         const ground = this.activeWorld ? surfaceHeightAt(event.point.x, event.point.z, event.point.y, this.activeWorld) : null;
         if (spell.id === 'coreflagration' && event.stage === 'final') this.effects.coreEruption(event.point, event.radius ?? spell.radius, ground);
         else this.effects.impact(event.point, { spell: spell.id, radius: event.radius ?? spell.radius, ground });
-        const recipe = spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size })
+        const recipe = spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size })
           : spell.id === 'coreflagration' ? null // phase-two magma blast in DisasterSoundscape
           : spell.chill ? frostImpactRecipe()
           : fireballImpactRecipe();
@@ -2630,7 +2638,9 @@ export class GameRuntime {
       if (event.type === 'medescision' && event.kind === 'infucisionBurst' && event.point) {
         const ground = this.activeWorld ? surfaceHeightAt(event.point.x, event.point.z, event.point.y + 0.5, this.activeWorld) : null;
         this.effects.physicBurst(event.point, { radius: event.radius ?? 3, ground });
-        this.#play(fireballImpactRecipe(), event.point, 0.8 + 0.15 * Math.min(3, event.loads ?? 1));
+        this.#play(fireballImpactRecipe(), event.point, 1.15 + 0.15 * Math.min(3, event.loads ?? 1));
+        this.#play(emberImpactRecipe(Math.random, { size: 1.5 }), event.point, 0.9);
+        const mineToFeel = this.#bodyPosition(me); if (mineToFeel) this.cameraKick = Math.max(this.cameraKick, 0.11 * Math.max(0, 1 - Math.hypot(mineToFeel.x - event.point.x, mineToFeel.z - event.point.z) / 16));
       }
       if (event.type === 'medescision' && event.kind === 'infucisionDelivered') {
         this.effects.infusionDelivered(this.#bodyPosition(event.targetId), event.loads ?? [], { ally: event.ally });
@@ -5812,7 +5822,7 @@ export class GameRuntime {
     this.#showAfflictions(dt);
     // (the sword's ribbon follows the blade; the Gale's funnel, the menu's own, stands round whoever spins in it)
     this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id));
-    this.balletWinds.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.latestSnapshot?.balletStorms, { at: this.latestSnapshot?.serverTime ?? 0, now: this.socket.serverNow() });
+    this.balletWinds.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.latestSnapshot?.balletStorms, { at: this.latestSnapshot?.serverTime ?? 0, now: this.socket.serverNow(), camera: this.camera });
     // (each is heard going round, wherever it is)
     this.stormBeat = (this.stormBeat ?? 0) + dt;
     if (this.stormBeat > 0.38) { this.stormBeat = 0; for (const at of this.balletWinds.heard()) this.#play(whirlSpinRecipe(Math.random, { revolution: 2, gale: true }), at, 0.9); }

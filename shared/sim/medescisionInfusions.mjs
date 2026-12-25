@@ -23,9 +23,10 @@ export const INFUSION = Object.freeze({
   treatment: 70,        // the healing an ally receives, once per harpoon however many loads
   deliverSec: 3,        // over this long
   fireDeliverSec: 1.5,  // with Fire aboard: the healing lands faster
-  burstRadius: 3,       // Fire on an enemy: the harpoon's head bursts (one load; burstOf: more for each further one)
-  burstDamage: 8,
-  burstGrow: 0.3,       // the burst's reach, for each further load's worth: a fifth load's burst reaches ~5 m
+  burstRadius: 4.2,     // Fire on an enemy: the harpoon's head bursts (one load; burstOf: more for each further one)
+  burstDamage: 16,      // to whoever it struck and all near them; less toward the edge of it (burstAt)
+  burstGrow: 0.25,      // the burst's reach, for each further load's worth: a third load's burst reaches ~5.5 m
+  burstShove: 5,        // whoever is near is thrown back from it (m/s, at its heart); the one on the hook is held by it
   catchRadius: 0.7,     // a spell in flight this near the harpoon's head is caught on it
   galeShove: 8,         // Gale on an enemy: shoved away from the carriage (m/s), more for each further load
   galeLift: 3,             // (Gale on an ally: Tailwind, shared/src/tailwind.mjs)
@@ -33,6 +34,23 @@ export const INFUSION = Object.freeze({
 
 /** Fire's burst for n loads of it: its reach and its damage (both grow with each further load, as the Burn does). */
 export const burstOf = (n) => { const w = infusionWorth(Math.max(1, n)); return { radius: INFUSION.burstRadius * (1 + INFUSION.burstGrow * (w - 1)), damage: Math.round(INFUSION.burstDamage * w) }; };
+
+/** What of the burst reaches this far from its heart: all of it to halfway out, half at the edge. */
+export const burstAt = (burst, away) => 1 - 0.5 * Math.max(0, Math.min(1, (away / burst.radius - 0.5) / 0.5));
+/** Fire going off at `point` (n loads of it): everyone in `near` is hurt, thrown back, and set alight if close. held: the one on the hook. */
+export function burstFire(room, m, point, near, n, nowSec, applyDamage, held = null) {
+  const burst = burstOf(n);
+  for (const o of near) {
+    const dx = o.position.x - point.x, dz = o.position.z - point.z, flat = Math.hypot(dx, dz), away = o === held ? 0 : Math.hypot(flat, o.position.y + 0.9 - point.y), share = burstAt(burst, away);
+    const throwBack = INFUSION.burstShove * share, push = o === held || flat < 0.05 ? null : { x: dx / flat * throwBack, y: 2.4 * share, z: dz / flat * throwBack };
+    applyDamage?.(room, m.operatorId, o.id, Math.round(burst.damage * share), 'medescision-infucision', nowSec, push, {});
+    // (caught close: it catches, a Fireball's Burn, as long as the loads make it)
+    if (o !== held && (o.alive === false || away > burst.radius * 0.6)) continue;
+    const burn = burnFrom(spellFor('fireball'), 1, m.operatorId, nowSec);
+    if (burn) { burn.licksLeft = Math.round(burn.licksLeft * infusionWorth(n)); burn.until = nowSec + burn.interval * burn.licksLeft; o.burn = burn; }
+  }
+  return burst;
+}
 
 // What the world gives the hook (Infucision only; one load of each element a flight, free: the world paid for it).
 /** The element a spell in flight carries (a Gale is no projectile: its gust is caught as it blows, galeOn). */
@@ -52,7 +70,7 @@ export function elementsOn(p, nowSec) {
 
 /** What each element does (the Armory's infusion panel). `stack`: what a further load of the same element adds. */
 export const MEDESCISION_INFUSION_TEXT = Object.freeze({
-  fire: { enemy: 'Explodes on impact, damaging enemies nearby, and inflicts Burn. Also explodes when it lands near an enemy or strikes an enemy siege machine.', ally: 'Removes Chill and doubles the treatment rate.',
+  fire: { enemy: 'Explodes on impact: heavy damage to them and everyone near them, who are thrown back and catch Burn. Also explodes when it lands near an enemy or strikes an enemy siege machine.', ally: 'Removes Chill and doubles the treatment rate.',
     stack: 'A longer Burn and a bigger, harder explosion. No added effect on allies.' },
   frost: { enemy: 'Inflicts Chill.', ally: 'Extinguishes Burn.',
     stack: 'A longer Chill. No added effect on allies.' },
@@ -62,6 +80,15 @@ export const MEDESCISION_INFUSION_TEXT = Object.freeze({
     stack: 'Refreshed Steel stays fully hardened longer; granted Steel decays more slowly. No added effect on enemies.' },
   spark: { enemy: 'Inflicts Shocking Conduct.', ally: 'Grants Jolt: spell and Dash cooldowns are refreshed.',
     stack: 'A longer Shocking Conduct. No added effect on allies.' },
+});
+
+/** The same in a few words, for the HUD of whoever is loading, aiming or struck. */
+export const MEDESCISION_INFUSION_SHORT = Object.freeze({
+  fire: Object.freeze({ enemy: 'Explosion and Burn', ally: 'Heals twice as fast, cures Chill' }),
+  frost: Object.freeze({ enemy: 'Chill', ally: 'Puts out Burn' }),
+  gale: Object.freeze({ enemy: 'Knocked away', ally: 'Tailwind' }),
+  steel: Object.freeze({ enemy: 'Steel stripped', ally: 'Steel' }),
+  spark: Object.freeze({ enemy: 'Shocking Conduct', ally: 'Spell and Dash ready' }),
 });
 
 /** Supply for a load of `kind` with these already aboard: there is no set number of loads, only what they cost. */
@@ -81,12 +108,9 @@ export function deliverInfusions(room, m, target, ally, payload, nowSec, deps = 
   const n = counts(payload.loads ?? []), delivered = [];
   if (!ally) {
     if (n.fire) {
-      const burst = burstOf(n.fire);
-      for (const other of deps.enemiesNear?.(target.position, burst.radius) ?? [target])
-        deps.applyDamage?.(room, m.operatorId, other.id, burst.damage, 'medescision-infucision', nowSec, null, {});
+      const at = { x: target.position.x, y: target.position.y + 0.9, z: target.position.z };
+      const near = deps.enemiesNear?.(at, burstOf(n.fire).radius) ?? [], burst = burstFire(room, m, at, near.includes(target) ? near : [target, ...near], n.fire, nowSec, deps.applyDamage, target);
       room.events?.push({ type: 'medescision', kind: 'infucisionBurst', machineId: m.id, at: nowSec, point: { x: target.position.x, y: target.position.y + 1, z: target.position.z }, radius: Math.round(burst.radius * 100) / 100, loads: n.fire, on: 'player' });
-      const burn = burnFrom(spellFor('fireball'), 1, m.operatorId, nowSec);
-      if (burn) { burn.licksLeft = Math.round(burn.licksLeft * infusionWorth(n.fire)); burn.until = nowSec + burn.interval * burn.licksLeft; target.burn = burn; }
       delivered.push('fire');
     }
     if (n.frost) {

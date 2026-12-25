@@ -1316,7 +1316,7 @@ function sweepStrike(room, player, nowSec, world) {
     }
     if (met?.kind === 'ground') {
       player.attackSweep = null;
-      groundStrike(room, player, live.strike, met, nowSec, world, { through: live.struck });
+      groundStrike(room, player, live.strike, met, nowSec, world, { through: live.struck, rusts: true });
       return;
     }
   }
@@ -4457,7 +4457,7 @@ function throwVortexFire(room, player, spellId, nowSec) {
 // was going; the strike ends there (no recoil: the ground took it). `through`: the knight the slam's blade struck on
 // its way down (for the event: the rupture catches them as it would anyone)
 let ruptureCounter = 0;
-function groundStrike(room, player, strikeIndex, met, nowSec, world, { through = null, rules = RUPTURE, oneHit = null } = {}) {
+function groundStrike(room, player, strikeIndex, met, nowSec, world, { through = null, rules = RUPTURE, oneHit = null, rusts = false } = {}) {
   const point = { x: met.point.x, y: met.floor.y, z: met.point.z };
   const f = forwardFromYaw(player.yaw);
   const fissures = planRupture(world, point, { x: f.x, z: f.z }, rules);
@@ -4466,7 +4466,7 @@ function groundStrike(room, player, strikeIndex, met, nowSec, world, { through =
   // (Full Steel holds the ground open exactly as long as it holds the field it broke)
   const running = Math.max(...fissures.map((fissure) => fissure.length)) / RUPTURE.speed;
   const lastsSec = oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
-  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}) };
+  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
   (room.ruptures ??= []).push(rupture);
   room.events.push({
     type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed: RUPTURE.speed,
@@ -4503,8 +4503,8 @@ function stepRuptures(room, nowSec) {
         { x: 0, y: core ? RUPTURE.jolt : RUPTURE.trailJolt, z: 0 },
         { ultimate: true, infusionTiers:rupture.oneHit?.tiers??null });
       staggerBy(room, target, core ? RUPTURE.stagger : RUPTURE.trailStagger, nowSec, rupture.ownerId);
-      // (Sunder's own torn ground rusts whom it catches; a Disaster's does not, and hardened plate keeps it off)
-      if (!rupture.oneHit && steelStrength(target.steel, nowSec) <= 0.005) rustKnight(room, target, rupture.ownerId, { taken: healthWas - target.health, part: core ? 'core' : 'trail' }, nowSec);
+      // (Sunder's own torn ground rusts whom it catches; no other does, and hardened plate keeps it off)
+      if (rupture.rusts && steelStrength(target.steel, nowSec) <= 0.005) rustKnight(room, target, rupture.ownerId, { taken: healthWas - target.health, part: core ? 'core' : 'trail' }, nowSec);
       // (a Steel-infused Disaster's radial fracture: whoever an arm catches is Shaken; the rupture's own small hurt
       // above is all the HP it takes, never the decisive hit again)
       if (rupture.oneHit?.steel && target.alive) {

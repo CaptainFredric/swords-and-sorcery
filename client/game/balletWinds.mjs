@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { LAID_OVER, raw } from '../worlds/fireKit.mjs';
 import { BALLET, balletWind } from '../../shared/src/ballet.mjs';
+import { Blast, Motes } from './elementKit.mjs';
 
 
 // (noise that comes round to itself across x, so a wall of it has no seam)
@@ -72,6 +73,23 @@ function windRound(scene) {
   };
 }
 
+const STREAKS = 34, _streak = new THREE.Vector3(), _run = new THREE.Vector3();
+/** The air itself, in streaks: at ease they wind in toward the knight from the rim, the way it draws whoever stands
+ *  there; drawn in, they whip round him, faster and brighter the longer it has been wound (0..1). */
+function streaks(motes, f, time, eye) {
+  const tight = f.drawnIn, wound = f.wound / BALLET.gale.spring.windSec;
+  for (let i = 0; i < STREAKS; i += 1) {
+    const own = (i * 0.618) % 1, pace = 0.42 + 0.3 * ((i * 0.377) % 1), turns = f.turned * pace + own, u = turns % 1, seat = i * 2.39996 + Math.floor(turns) * 1.7;
+    const r = f.radius * (tight > 0.5 ? 0.55 + 0.42 * ((i * 0.27) % 1) : 1.02 - 0.8 * u), a = seat + f.turned * (tight > 0.5 ? 5 + 5 * wound : 1.1) + (1 - r / f.radius) * 2.2;
+    const y = 0.15 + (0.9 + 1.3 * tight) * ((i * 0.733) % 1) + 0.25 * Math.sin(time * 2 + i);
+    _streak.set(f.at.x + Math.sin(a) * r, f.at.y + y, f.at.z + Math.cos(a) * r);
+    const long = (0.55 + 0.35 * tight + 0.3 * wound) * (0.7 + 0.6 * own), inward = tight > 0.5 ? 0 : 0.55;
+    _run.set(Math.cos(a) - Math.sin(a) * inward, 0.06, -Math.sin(a) - Math.cos(a) * inward).normalize().multiplyScalar(long);
+    const near = Math.max(0, Math.min(1, (_streak.distanceTo(eye) - 1.1) / 1.6)), glow = f.fade * near * Math.sin(Math.PI * Math.min(1, u * 1.02)) * (0.4 + 0.3 * tight + 0.35 * wound);
+    if (glow > 0.01) motes.put(_streak, _run, 0.034 + 0.02 * wound, Math.min(1, glow * 1.5), 0.86, 0.97, 0.88);
+  }
+}
+
 const STILL = Object.freeze({ x: 0, z: 0 });
 const LEAVES = 60;
 function tornado(scene) {
@@ -99,24 +117,30 @@ function tornado(scene) {
 
 /** Every Ballet wind and tornado there is to be seen. */
 export class BalletWinds {
-  constructor(scene) { this.scene = scene; this.fields = new Map(); this.storms = new Map(); this.bursts = []; this.turned = 0; }
+  constructor(scene) { this.scene = scene; this.fields = new Map(); this.storms = new Map(); this.bursts = []; this.blasts = []; this.time = 0; this.eye = new THREE.Vector3(0, 1e4, 0); this.motes = new Motes(STREAKS * 5); this.motes.mesh.visible = false; scene.add(this.motes.mesh); }
   /** where(id): where a knight is drawn. storms: the room's, as of `at` (host seconds); now: host time. */
-  update(dt, players, where, storms, { at = 0, now = 0 } = {}) {
+  update(dt, players, where, storms, { at = 0, now = 0, camera = null } = {}) {
+    this.time += dt; camera?.getWorldPosition(this.eye); this.motes.begin();
     for (const f of this.fields.values()) f.want = 0;
     for (const p of players ?? []) {
       const s = p.ultimateState;
       if (!p.alive || s?.id !== 'vortex' || s.element !== 'gale' || s.phase !== 'active') continue;
       const spot = where(p.id); if (!spot) continue;
       let f = this.fields.get(p.id);
-      if (!f) this.fields.set(p.id, f = { air: windRound(this.scene), fade: 0, radius: 1, at: { ...spot } });
+      if (!f) this.fields.set(p.id, f = { air: windRound(this.scene), fade: 0, radius: 1, turned: 0, wound: 0, at: { ...spot } });
       f.want = 1; f.goal = balletWind(s.emphasis).radius; f.at = { x: spot.x, y: spot.y, z: spot.z };
     }
     for (const [id, f] of this.fields) {
       f.fade += (f.want - f.fade) * (1 - Math.exp(-dt * (f.want ? 7 : 5))); f.radius += (f.goal - f.radius) * (1 - Math.exp(-dt * 9));
       if (!f.want && f.fade < 0.02) { f.air.dispose(); this.fields.delete(id); continue; }
       const drawnIn = 1 - (f.radius - BALLET.gale.tight) / (BALLET.gale.radius - BALLET.gale.tight);
-      f.air.set({ ...f.at, radius: f.radius, height: 1.5 + 1.1 * drawnIn, fade: f.fade, level: 0.75 + 0.5 * drawnIn, dt: dt * (1 + drawnIn) });
+      f.drawnIn = drawnIn; f.wound = drawnIn > 0.9 ? Math.min(BALLET.gale.spring.windSec, f.wound + dt) : drawnIn < 0.6 ? 0 : f.wound; f.turned += dt * (1 + drawnIn);
+      const wound = f.wound / BALLET.gale.spring.windSec;
+      f.air.set({ ...f.at, radius: f.radius, height: 1.5 + 1.1 * drawnIn + 0.5 * wound, fade: f.fade, level: 0.85 + 0.45 * drawnIn + 0.5 * wound, dt: dt * (1 + drawnIn + 0.8 * wound) });
+      streaks(this.motes, f, this.time, this.eye);
     }
+    this.motes.end(); this.motes.mesh.visible = this.motes.count > 0;
+    for (let i = this.blasts.length - 1; i >= 0; i -= 1) if (!this.blasts[i].update(dt)) this.blasts.splice(i, 1)[0].dispose();
     const ahead = Math.max(0, Math.min(0.25, now - at)), seen = new Set();
     for (const s of storms ?? []) {
       seen.add(s.id);
@@ -141,6 +165,13 @@ export class BalletWinds {
       b.air.set({ ...b.at, radius: b.core + (b.radius - b.core) * out, height: b.height * (1 + 0.1 * out), way: STILL, fade: Math.min(1, 1.5 * (1 - t)), stood: 1, dt: dt * 2.4 });
     }
   }
+  /** Wound up by Guard and let go: the air about him thrown out to `reach`, over the ground and round him. */
+  spring({ position, reach, power }) {
+    for (const [ground, life, strength, r] of [[true, 0.42, 0.9 + 0.8 * power, reach], [false, 0.3, 0.45 + 0.4 * power, reach * 0.72]]) {
+      const blast = new Blast('gale', { radius: r, ground, life, strength, height: ground ? 1.6 + power : 1.9 });
+      blast.mesh.position.set(position.x, position.y + (ground ? 0.05 : 1), position.z); this.scene.add(blast.mesh); this.blasts.push(blast);
+    }
+  }
   /** One going out: a second funnel, as tall as it was, thrown outward to where the burst reaches. */
   burst({ id = null, point, radius, core = radius * 0.5, height }) {
     const e = this.storms.get(id); if (e) e.burst = true;
@@ -149,5 +180,5 @@ export class BalletWinds {
   }
   /** Where each of them is, for what is heard of it. */
   heard() { return [...this.storms.values()].filter((e) => !e.gone).map((e) => e.at); }
-  dispose() { for (const e of [...this.fields.values(), ...this.storms.values(), ...this.bursts]) e.air.dispose(); this.fields.clear(); this.storms.clear(); this.bursts.length = 0; }
+  dispose() { for (const e of [...this.fields.values(), ...this.storms.values(), ...this.bursts]) e.air.dispose(); for (const b of this.blasts) b.dispose(); this.blasts.length = 0; this.motes.dispose(); this.fields.clear(); this.storms.clear(); this.bursts.length = 0; }
 }

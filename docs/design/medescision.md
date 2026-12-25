@@ -76,6 +76,8 @@ right. Values are tuned, not final.
 | Repeats | each further load of an element adds 0.7 of what the one before did (1, 1.7, 2.2, 2.5): Burn, Chill, Shocking Conduct and Steel last longer, Gale shoves harder. Tailwind: one more use each, three at most. Jolt does not stack |
 | Gale on the rope | an enemy is blown out on the line for 0.7 s, then wound in |
 | Delivery | every load together, on the next Spellblade struck; a miss or a hit on terrain or a machine brings them home |
+| Fire's burst | 16 damage in 4.2 m of the one struck (24 December; it was 8 in 3 m): full to halfway out, half at the edge. Those near are thrown back 5 m/s and catch Burn if close; the one on the hook is held. Two loads: 27 in 4.9 m; three: 35 in 5.5 m |
+| Told in play | the operator has a card beside the crosshair: what is aboard, what it does to an enemy and to an ally (the one aimed at lit), what the next press adds. Operator and struck are both told what was delivered |
 | Ally treatment | 70 health over 3 s, or 1.5 s with Fire aboard (separate from the cradle's) |
 
 ### Keys and HUD
@@ -266,7 +268,7 @@ rope: off, the shot flies faster and further (55 m/s, 30 m), treats an ally wher
 
 | Element | Enemy | Ally | A further load of it |
 |---|---|---|---|
-| Fire | burst (8 within 3 m) + Fireball Burn | removes Chill; treatment in 1.5 s, not 3 | longer Burn; nothing more on allies |
+| Fire | burst (16 within 4.2 m since 24 December; 8 in 3 m before) + Fireball Burn | removes Chill; treatment in 1.5 s, not 3 | longer Burn; nothing more on allies |
 | Frost | Frostfire Chill | puts out Burn | longer Chill; nothing more on allies |
 | Gale | shoved away from the carriage (8 m/s + lift) | Tailwind: next jump ×1.2 or Dash ×1.5, then a slow fall to the ground | +50% shove; one more Tailwind use |
 | Steel | strips Sheathed in Steel | refreshes Steel; without it, Steel granted already decaying (10 s) | refreshed: full 5 s longer; granted: decays over 10 s more; nothing more on enemies |
@@ -440,7 +442,7 @@ in the real Castleward world, or headless Chrome through the game's input); none
 | Aim and slope | The carriage pitches and rolls with the ground, and the launcher's yaw and pitch limits are in the carriage's tilted frame (as drawn). The turntable converts the operator's world aim into that frame | main |
 | Crosshair mark | While the harpoon is ready, a dark-rimmed ring on the world shows where the shot will land, with a dotted trail of its flight: the same flight the sim flies (launch speed plus the carriage's velocity, gravity, first contact). Green on terrain or a machine, amber on a Spellblade, grey when it would fall short | lab |
 | Infucision | Up to three infusions chosen in the Armory (Fire, Frost, Gale, Steel, Spark), in order. Each press of U loads the next: one every 6 s, 25 Supply each, up to 3 aboard. All go off on the next Spellblade struck; a shot into terrain, a machine, or a miss comes home still loaded (a cut rope or a broken harpoon loses it). A further load of an element already aboard extends it (a longer Burn, Chill or Conduct; Gale shoves harder or adds a Tailwind use; Steel refreshes longer or decays slower). Loads on a returning harpoon count toward the three. The choices live in Infucision's information panel only. Release, with a loaded harpoon home, chooses rope on or off. Loose: 55 m/s, 30 m, delivers and is replaced in 1.75 s. The cradle still takes conditions off patients but no longer loads them | main |
-| Infusions | Enemy: Fire bursts (8 in 3 m) and burns (a Fireball's burn); Frost chills (a Frostfire's); Gale shoves them away from the carriage; Steel strips their Steel; Spark leaves Shocking Conduct (their next sword blow is stopped and shocks them). Ally: the treatment (70 over 3 s) and Fire: clears a Chill, the treatment over 1.5 s; Frost: puts out a Burn; Gale: Tailwind, the next jump (×1.2 speed) or dash (×1.5) carries further, then a slow fall until they land; Steel: refreshed if they have it, otherwise granted already wearing off over Steel's whole length (10 s); Spark: Jolt, spells and Dash ready again (provisional: the user is still deciding Spark's ally effect) | `medescisionInfusions.mjs`, `tailwind.mjs` |
+| Infusions | Enemy: Fire bursts (16 in 4.2 m since 24 December) and burns (a Fireball's burn); Frost chills (a Frostfire's); Gale shoves them away from the carriage; Steel strips their Steel; Spark leaves Shocking Conduct (their next sword blow is stopped and shocks them). Ally: the treatment (70 over 3 s) and Fire: clears a Chill, the treatment over 1.5 s; Frost: puts out a Burn; Gale: Tailwind, the next jump (×1.2 speed) or dash (×1.5) carries further, then a slow fall until they land; Steel: refreshed if they have it, otherwise granted already wearing off over Steel's whole length (10 s); Spark: Jolt, spells and Dash ready again (provisional: the user is still deciding Spark's ally effect) | `medescisionInfusions.mjs`, `tailwind.mjs` |
 
 ### Measured (scripted)
 
