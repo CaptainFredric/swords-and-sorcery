@@ -22,6 +22,14 @@ async function until(fn, label, tries=160) {
   }
   throw new Error('Timed out: '+label+(last?' ('+last.message+')':''));
 }
+// What a ceremony shows is up for a few seconds, and on a slow machine one look at the page can take that long. So the
+// page itself watches, frame by frame, and remembers having seen it: `seen` is still only ever true of what was there.
+const watchFor = (name, condition) => evaluate(`(() => {
+  const seen = window.__seen ??= {}; seen[${JSON.stringify(name)}] = false;
+  const look = () => { try { if (${condition}) { seen[${JSON.stringify(name)}] = true; return; } } catch {} requestAnimationFrame(look); };
+  look(); return true;
+})()`);
+const seen = (name) => until(() => evaluate(`window.__seen[${JSON.stringify(name)}]`), name, 400);
 const alternate = process.argv.includes('--castleward');
 const touch = process.argv.includes('--touch');
 const verdict = process.env.RENOWNER_VERDICT;
@@ -189,6 +197,12 @@ try {
   }
   await shot('01-live-wave');
   const enemy=room.players.get(room.renownTrial.wave.enemyIds[0]);
+  await watchFor('Court podium, sword and animated reward coins', `(() => {
+    const r=window.__ssRuntime;
+    const court=${alternate} ? r.trialCutawayWorld : r.world;
+    return r.trialJudgmentCamera && court?.renowner?.model?.visible && court.renowner.sword?.visible
+      && court.handledCues.has('REWARD_COIN') && court.coinVisuals.length > 0;
+  })()`);
   await swordDefeat(room,player,enemy);
   await until(()=>room.renownTrial?.phase==='JUDGMENT','authoritative timely victory');
   const secondWave=holdWave(2,'second wave after nonfatal ceremony',150);
@@ -196,12 +210,7 @@ try {
   const balanceAfterWave1=profileStore.open(player.profileToken).profile.balance;
   assert.ok(balanceAfterWave1>0);
   assert.equal(room.renownTrial.ledger[0].reward,balanceAfterWave1);
-  await until(() => evaluate(`(() => {
-    const r=window.__ssRuntime;
-    const court=${alternate} ? r.trialCutawayWorld : r.world;
-    return r.trialJudgmentCamera && court?.renowner?.model?.visible && court.renowner.sword?.visible
-      && court.handledCues.has('REWARD_COIN') && court.coinVisuals.length > 0;
-  })()`), 'Court podium, sword and animated reward coins');
+  await seen('Court podium, sword and animated reward coins');
   await shot('02-timely-ceremony');
   await secondWave;
   room.renownTrial.maxWaves=2;
@@ -249,6 +258,7 @@ try {
       return result;
     };
   }
+  await watchFor('late ceremony on screen', "document.querySelector('#renown-trial-hud').classList.contains('ceremony')");
   await swordDefeat(room,player,secondEnemy);
   await until(()=>room.renownTrial?.phase==='JUDGMENT','single late verdict after last kill');
   if(verdict) assert.equal(room.renownTrial.wave.variant,verdict);
@@ -258,7 +268,7 @@ try {
     'late judgment must not erase a previously settled reward');
   const ceremonyId=room.renownTrial.ceremony.id;
   assert.equal(room.events.filter(e=>e.type==='renownTrialCeremonyStarted'&&e.ceremonyId===ceremonyId).length<=1,true);
-  await until(() => evaluate("document.querySelector('#renown-trial-hud').classList.contains('ceremony')"), 'late ceremony on screen');
+  await seen('late ceremony on screen');
   await shot('05-late-ceremony');
   if(verdict){
     const cue=verdict==='sword' ? 'SWORD_EXECUTION' : 'COIN_RETALIATION';
