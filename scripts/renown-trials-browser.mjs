@@ -66,6 +66,15 @@ function holdWave(index, label, tries) {
   held.catch(() => {}); // (awaited by the caller; a page failure first is reported as itself)
   return held;
 }
+// The coins fall for less than a second on the server's clock, and a page slow enough draws no frame in them. Hold the
+// ceremony there until `stop` is called: the page still has to draw the podium, the sword and the coins itself.
+function holdCoins(trial) {
+  const timer = setInterval(() => {
+    const c = trial.ceremony, late = c ? server.now() - c.startedAt - 2.6 : 0;
+    if (c?.kind === 'timely' && late > 0) { c.startedAt += late; c.endsAt += late; }
+  }, 20);
+  return () => clearInterval(timer);
+}
 async function swordDefeat(room, player, bot) {
   // Set up reproducible standing contact without replacing combat resolution:
   // the live browser's sword command must actually kill the server's bot.
@@ -205,12 +214,14 @@ try {
   })()`);
   await swordDefeat(room,player,enemy);
   await until(()=>room.renownTrial?.phase==='JUDGMENT','authoritative timely victory');
-  const secondWave=holdWave(2,'second wave after nonfatal ceremony',150);
+  const letCoinsFall=holdCoins(room.renownTrial);
+  // (it follows the ceremony: as long again as that may be held)
+  const secondWave=holdWave(2,'second wave after nonfatal ceremony',550);
   await until(()=>room.renownTrial.ledger[0]?.status==='SETTLED','durable server wallet award');
   const balanceAfterWave1=profileStore.open(player.profileToken).profile.balance;
   assert.ok(balanceAfterWave1>0);
   assert.equal(room.renownTrial.ledger[0].reward,balanceAfterWave1);
-  await seen('Court podium, sword and animated reward coins');
+  try { await seen('Court podium, sword and animated reward coins'); } finally { letCoinsFall(); }
   await shot('02-timely-ceremony');
   await secondWave;
   room.renownTrial.maxWaves=2;
