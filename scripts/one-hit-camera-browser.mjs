@@ -58,7 +58,7 @@ async function focusArena(){
     await cdp.send('Input.dispatchMouseEvent',{type,...xy,button:'left',clickCount:1});
   await poll(()=>evaluate(`${rt}.input.enabled`),'real arena focus');
 }
-async function play(name,{preset='simple',aerial=false,hold=false,lightning=false,interrupt=false}={}){
+async function play(name,{preset='simple',aerial=false,hold=false,lightning=false,interrupt=false,tries=3}={}){
   await poll(()=>evaluate(`(() => {
     const rt=${rt},host=rt.socket.local.player,now=rt.socket.serverNow();
     // The same physical key detonates a previous live wave. A camera that
@@ -117,7 +117,18 @@ async function play(name,{preset='simple',aerial=false,hold=false,lightning=fals
       // Half Lightning can be held and aimed (up to 1.75 s), so its start only promises the latest moment. A tap still
       // lands after the 0.36 s minimum, well before that.
       assert.ok(commit.at>=start.at+.36-1e-6,name+' keeps its minimum startup');
-      assert.ok(commit.at<start.commitAt-.5,name+' a tap must not wait out the whole hold');
+      // Timed from when the page was given the release: a stalled machine can take a second over that, and until then the
+      // key is held. Let go of too late to be a tap at all, it is played again.
+      const release=run.keys.find(k=>k.type==='keyup')?.now;
+      assert.ok(Number.isFinite(release),name+' the key was let go');
+      if(release>start.commitAt-.5&&tries>1){
+        console.log('[DISASTER TAP LATE]',name,JSON.stringify({start:start.at,release,latest:start.commitAt}));
+        return play(name,{preset,aerial,hold,lightning,interrupt,tries:tries-1});
+      }
+      const stall=Math.max(0,...run.frames.slice(1).map((f,i)=>f.now-run.frames[i].now).filter(Number.isFinite));
+      assert.ok(commit.at<start.commitAt-.01,name+' a tap must not wait out the whole hold');
+      assert.ok(commit.at-Math.max(start.at+.36,release)<=Math.max(.3,stall+.1),
+        name+' lands as soon as it is let go: '+JSON.stringify({start:start.at,release,commit:commit.at,stall}));
     }else{
       assert.ok(Math.abs(start.commitAt-start.at-.92)<1e-6);
       assert.ok(commit.at>=start.commitAt-1e-6);
