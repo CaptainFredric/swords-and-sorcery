@@ -172,7 +172,7 @@ export class GameLink {
     this.#sendSoloReports();
     // every connection carries what the player brings (the Armory's spell): heard like a reconnect
     if (this.hosting === 'remote') this.#emit('connection', { connected: true });
-    else this.remote.loadout(this.local.spell, this.local.ultimateId, this.local.preparedSpells, this.local.siegeLoadout, this.local.techniqueId);
+    else this.remote.loadout(this.local.spell, this.local.ultimateId, this.local.preparedSpells, this.local.siegeLoadout, this.local.techniqueId, this.local.ballet);
   }
 
   /** Try the server again now (the Retry button). */
@@ -349,9 +349,9 @@ export class GameLink {
     }
   }
 
-  loadout(spell, ultimate, preparedSpells, siegeLoadout, technique) {
-    this.local.loadout(spell, ultimate, preparedSpells, siegeLoadout, technique);
-    this.remote.loadout(spell, ultimate, preparedSpells, siegeLoadout, technique);
+  loadout(spell, ultimate, preparedSpells, siegeLoadout, technique, ballet) {
+    this.local.loadout(spell, ultimate, preparedSpells, siegeLoadout, technique, ballet);
+    this.remote.loadout(spell, ultimate, preparedSpells, siegeLoadout, technique, ballet);
   }
 
   serverNow() {

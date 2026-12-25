@@ -228,6 +228,11 @@ registry
     options: [{ value: 'sunder', label: 'Sunder All That Rusts' }, { value: 'vortex', label: 'Blister Ballet' }, { value: 'chivalry', label: 'Spells & Chivalry' }, { value: 'one_hit_of_wonders', label: 'All-Natural Disaster' }],
   })
   .defineSetting({
+    // (the Blister Ballet's element: shared/src/ballet.mjs)
+    id: 'loadout.ballet', section: 'loadout', label: 'Blister Ballet', type: 'choice', default: 'spell',
+    options: [{ value: 'spell', label: 'By the spell in hand' }, { value: 'fire', label: 'Always fire' }],
+  })
+  .defineSetting({
     id: 'loadout.preparedSpells', section: 'loadout', label: 'Prepared spells', type: 'array', default: DEFAULT_PREPARED_SPELLS,
     validate: (ids) => normalizePreparedSpells(Array.isArray(ids) ? ids.find(isSpell) : 'fireball', ids),
   })

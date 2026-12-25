@@ -9,9 +9,10 @@
 //                   and drags at what is shot in. A guard keeps out most of the harm, for stamina, and none of the pull;
 //            Guard: drawn in close and fast, and it strikes the faster for it. Shots are thrown back out of it, and with Jump held too it bears him up for
 //                   as long as it lasts. It winds up as it is held: let go, it springs open and throws them all back;
-//            attack: all of it let go at once, off the blade, as one great tornado the way he faces. What is left of the
-//                    ultimate is what it is made of: loosed at once it is huge, at the very end it is modest. It sets out
-//                    small and grows with every metre it goes, takes up whoever it meets, and bursts where it ends. Let
+//            attack: all of it let go at once, off the blade, as one great tornado the way he faces. The wind gathers as
+//                    he dances: loosed at once it is a middling one, and it grows to its greatest over the first two
+//                    seconds. From then on what is left of the ultimate is what it is made of, down to a modest one at the
+//                    very end. It sets out small and grows with every metre it goes, takes up whoever it meets, and bursts where it ends. Let
 //                    go in the air, it reaches from the ground to him and over, and is the thinner for it. No guard
 //                    stands against it: the answer to it is not to be there. Taken up, Guard held spends stamina to be
 //                    hurt less, and Jump held spends it to be out sooner; only hardened Steel keeps its feet.
@@ -42,6 +43,7 @@ export const BALLET = Object.freeze({
   }),
   // the tornado, from the least it can be to the most
   tornado: Object.freeze({
+    gathers: Object.freeze({ from: 0.45, over: 2 }), // its power loosed at once, and the seconds of dancing to all of it
     radius: Object.freeze([1.5, 3.2]), height: Object.freeze([4.4, 9.5]), speed: Object.freeze([9, 12]), reach: Object.freeze([13, 36]),
     damagePerSec: Object.freeze([11, 18]), tickSec: 0.25,
     grows: Object.freeze({ from: 0.66, to: 1.4, over: 36 }),   // its size as it sets out, and after this many metres
@@ -60,8 +62,13 @@ export const BALLET = Object.freeze({
   }),
 });
 
-/** The element a Ballet takes from the spell in hand. */
-export function balletElement(spellId) {
+/** What a Ballet may be danced in: the element of the spell in hand, or fire whatever that is (an Armory choice). */
+export const BALLET_CHOICES = Object.freeze(['spell', 'fire']);
+export const normalizeBallet = (choice) => (choice === 'fire' ? 'fire' : 'spell');
+
+/** The element a Ballet takes from the spell in hand, unless its dancer keeps to fire. */
+export function balletElement(spellId, choice = 'spell') {
+  if (choice === 'fire') return 'fire';
   return spellId === 'frostfire' ? 'frost' : spellId === 'gale' ? 'gale' : 'fire';
 }
 
@@ -94,7 +101,13 @@ export function tornadoHold(radius, rules = BALLET.tornado) {
   return mix(rules.holdSec[0], rules.holdSec[1], clamp01((radius - 1) / 2.4));
 }
 
-/** The tornado a Ballet with `share` (0..1) of itself left lets go. */
+/** How much of a tornado there is to let go of, `danced` seconds into a wind Ballet of `active`: it gathers, and then it goes. */
+export function tornadoPower(danced, active, rules = BALLET.tornado.gathers) {
+  const t = Math.max(0, danced);
+  return t < rules.over ? mix(rules.from, 1, t / rules.over) : clamp01((active - t) / (active - rules.over));
+}
+
+/** The tornado a Ballet of this power (0..1: tornadoPower) lets go. */
 export function balletTornado(share, rules = BALLET.tornado) {
   const p = clamp01(share), at = ([least, most]) => mix(least, most, p);
   return { power: p, radius: at(rules.radius), height: at(rules.height), speed: at(rules.speed), reach: at(rules.reach), damagePerSec: at(rules.damagePerSec),

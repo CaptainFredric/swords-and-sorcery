@@ -69,7 +69,7 @@ import { renownTrialCombatOpen } from './renownTrials.mjs';
 import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './edgeOfVictory.mjs';
 import { edgeHandleMountedOperators } from './edgeSiegeDismount.mjs';
 import { edgeInside, edgeLimitPoint } from '../src/edgeBoundary.mjs';
-import { BALLET, balletElement } from '../src/ballet.mjs';
+import { BALLET, balletElement, tornadoPower } from '../src/ballet.mjs';
 import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './balletGale.mjs';
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
@@ -4103,8 +4103,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   player.ultimateState = { id: ultimate.id, phase: 'startup', startedAt: nowSec, commitAt,
     until: null,
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
-    // (the Ballet is danced in the element of the spell in hand)
-    ...(ultimate.spin?{element:balletElement(player.spell)}:{}),
+    // (the Ballet is danced in the element of the spell in hand, or in fire by choice)
+    ...(ultimate.spin?{element:balletElement(player.spell,player.ballet)}:{}),
     ...(teleport?{teleportHoldAt:nowSec}:{}),
     ...(partialHeld?{
       partialLightningHoldAt:nowSec,
@@ -4290,7 +4290,7 @@ function stepVortex(room, player, dt, nowSec, world) {
   if (state.element === 'gale') {
     // the attack held all the way over: everything that is left of it goes off the blade as one tornado, and he is done
     if (state.emphasis <= -1 + 1e-6) {
-      loseTornado(room, player, (state.until - nowSec) / vortex.activeSec, nowSec, world);
+      loseTornado(room, player, tornadoPower(vortex.activeSec - (state.until - nowSec), vortex.activeSec), nowSec, world);
       state.until = nowSec;
       return;
     }

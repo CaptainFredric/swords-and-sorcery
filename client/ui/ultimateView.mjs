@@ -1,6 +1,6 @@
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { ultimateFor, vortexTune } from '../../shared/src/ultimates.mjs';
-import { balletElement } from '../../shared/src/ballet.mjs';
+import { BALLET, balletElement } from '../../shared/src/ballet.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 
 // What the ultimate's tile and button show, from a knight's snapshot: its state, how full the meter is (0..1), and the
@@ -17,11 +17,11 @@ const EMPHASIS_WORDS = Object.freeze({
   gale: Object.freeze({ balanced: 'WIND', blade: 'DRAWN IN', fire: 'TORNADO' }),
 });
 
-/** (a Ballet not yet begun already shows the element it would be danced in: the spell in hand's) */
+/** (a Ballet not yet begun already shows the element it would be danced in: the spell in hand's, or fire by choice) */
 export function ultimateView(local, serverNow, options = {}) {
   const view = viewOf(local, serverNow, options);
   if (view.ultimate.id !== 'vortex') return view;
-  const element = view.element ?? (local?.ultimateState?.id === 'vortex' ? local.ultimateState.element : null) ?? balletElement(local?.spell);
+  const element = view.element ?? (local?.ultimateState?.id === 'vortex' ? local.ultimateState.element : null) ?? balletElement(local?.spell, local?.ballet);
   return { ...view, element, icon: element === 'fire' ? 'vortex' : `vortex_${element}` };
 }
 
@@ -54,9 +54,11 @@ function viewOf(local, serverNow, { practice = false } = {}) {
   if (state?.phase === 'active' && serverNow < state.until) {
     const left = state.until - serverNow;
     const emphasis = state.id === 'vortex' ? vortexTune(state.emphasis).kind : null;
+    // (a wind Ballet's tornado is still gathering, or all there: what loosing it now would give)
+    const gathering = state.element === 'gale' && emphasis === 'balanced' && ultimate.activeSec - left < BALLET.tornado.gathers.over;
     return {
       state: 'active', charge: Math.max(0, Math.min(1, left / ultimate.activeSec)), label: left.toFixed(1), left, ultimate,
-      ...(emphasis ? { emphasis, element: state.element ?? 'fire', word: (EMPHASIS_WORDS[state.element] ?? EMPHASIS_WORDS.fire)[emphasis] } : {}),
+      ...(emphasis ? { emphasis, element: state.element ?? 'fire', word: gathering ? 'GATHERING' : (EMPHASIS_WORDS[state.element] ?? EMPHASIS_WORDS.fire)[emphasis] } : {}),
     };
   }
   // (its startup: a Sunder is braced into; a Vortex has no brace, it is lit)
@@ -86,6 +88,6 @@ export function vortexHint({ touch = false, bindings = {}, element = 'fire' } = 
     const code = touch ? null : bindings[action]?.[0];
     return code ? HELD_WORDS[code] ?? keyLabel(code).toUpperCase() : fallback;
   };
-  if (element === 'gale') return `${word('attack', 'ATTACK')} - TORNADO   ·   ${word('guard', 'GUARD')} - WIND UP, LET GO TO BURST   ·   + ${word('jump', 'JUMP')} - RISE`;
+  if (element === 'gale') return `LET IT GATHER, THEN ${word('attack', 'ATTACK')} - TORNADO   ·   ${word('guard', 'GUARD')} - WIND UP, LET GO TO BURST   ·   + ${word('jump', 'JUMP')} - RISE`;
   return `${word('attack', 'ATTACK')} - ${element === 'frost' ? 'ICE' : 'FIRE'}   ·   ${word('guard', 'GUARD')} - BLADE`;
 }

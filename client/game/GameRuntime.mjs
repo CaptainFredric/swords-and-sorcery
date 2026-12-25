@@ -4494,7 +4494,7 @@ export class GameRuntime {
   // the element a knight's Ballet is in: as the host has it, or (as it is only now beginning) of the spell in hand
   #danced(id) {
     const p = id === this.playerId ? this.localAuth : this.latestSnapshot?.players?.find((one) => one.id === id);
-    return p?.ultimateState?.element ?? balletElement(p?.spell);
+    return p?.ultimateState?.element ?? balletElement(p?.spell, p?.ballet);
   }
 
   // my own Blister Ballet in my arms, each frame (fpVortex.mjs): the startup, then the blade going round as the host's
@@ -5906,7 +5906,7 @@ export class GameRuntime {
     this.ownWhirlTurn = ownTurn;
     this.#showAfflictions(dt);
     // (the sword's ribbon follows the blade; the Gale's funnel, the menu's own, stands round whoever spins in it)
-    this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id));
+    this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.socket.serverNow());
     this.balletWinds.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.latestSnapshot?.balletStorms, { at: this.latestSnapshot?.serverTime ?? 0, now: this.socket.serverNow(), camera: this.camera });
     // (each is heard going round, wherever it is)
     this.stormBeat = (this.stormBeat ?? 0) + dt;

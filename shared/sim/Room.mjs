@@ -16,6 +16,7 @@ import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
 import { DEFAULT_SPELL, SPELLS, isSpell } from '../src/spells.mjs';
 import { recordChallengeFact, resetChallengeTracking } from './challenges.mjs';
 import { normalizePreparedSpells } from '../src/preparedSpells.mjs';
+import { normalizeBallet } from '../src/ballet.mjs';
 import { freshStagger } from '../src/stagger.mjs';
 import { cleanRust } from '../src/rust.mjs';
 import { DEFAULT_ULTIMATE, ULTIMATES, isUltimate } from '../src/ultimates.mjs';
@@ -469,7 +470,7 @@ export class Room {
     return this.humanActorCount() < capacity ? null : 'Room is full.';
   }
 
-  addPlayer({ id, token, name, spell = DEFAULT_SPELL, ultimate = DEFAULT_ULTIMATE, technique = 'rigid_riposte', preparedSpells = [], siegeLoadout = null, team = null }, nowSec) {
+  addPlayer({ id, token, name, spell = DEFAULT_SPELL, ultimate = DEFAULT_ULTIMATE, technique = 'rigid_riposte', ballet = 'spell', preparedSpells = [], siegeLoadout = null, team = null }, nowSec) {
     const joinFailure = this.joinError();
     // Solo and duel creation have their own controlled actor counts and are never public joins.
     if (joinFailure && !([GAME_MODES.BOT_DUEL, GAME_MODES.DUEL, GAME_MODES.PRACTICE, GAME_MODES.RENOWN_TRIALS].includes(this.mode) && !this.sharedPractice)) throw new Error(joinFailure);
@@ -519,6 +520,7 @@ export class Room {
     player.startingSpell = player.spell;
     player.technique=normalizeSwordTechnique(technique);
     player.startingTechnique=player.technique;
+    player.ballet = player.startingBallet = normalizeBallet(ballet);
     player.preparedSpells = normalizePreparedSpells(player.startingSpell, preparedSpells);
     player.startingPreparedSpells = [...player.preparedSpells];
     player.startingUltimate = player.ultimate;
@@ -1295,6 +1297,7 @@ export class Room {
       const spawn = this.initialSpawnFor(player, i, nowSec);
       player.spell = isSpell(player.startingSpell) ? player.startingSpell : player.spell;
       player.technique = normalizeSwordTechnique(player.startingTechnique);
+      player.ballet = normalizeBallet(player.startingBallet);
       player.preparedSpells = normalizePreparedSpells(player.spell, player.startingPreparedSpells ?? player.preparedSpells);
       player.ultimate = isUltimate(player.startingUltimate) ? player.startingUltimate : player.ultimate;
       Object.assign(player, freshCombatState(spawn, nowSec));

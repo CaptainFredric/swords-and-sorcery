@@ -22,11 +22,11 @@ export const deathMark = (source, tone) => MARKS[source] ?? BY_KIND.find(([kind]
 /** The one line that says how it stands between us. facts: { left, whole (the killer's health), both (they are down too), inARow, streak (mine, just ended), mine, theirs (falls to each other), killer }. */
 export function deathNote({ left = null, whole = 100, both = false, inARow = 0, streak = 0, mine = 0, theirs = 0, killer = '' } = {}) {
   if (!killer) return '';
-  if (both) return 'YOU TOOK THEM WITH YOU';
+  if (both) return `${killer.toUpperCase()} WENT DOWN TOO`;
   if (left > 0 && left <= 12) return 'ONE MORE BLOW WOULD HAVE DONE IT';
   if (inARow >= 3) return `THAT IS ${inARow} IN A ROW`;
   if (streak >= 3) return `THAT ENDS YOUR RUN OF ${streak}`;
-  if (left >= whole && theirs <= 1) return 'NOT A SCRATCH ON THEM';
+  if (left >= whole && theirs <= 1) return `DON’T WORRY, YOU DIDN’T HURT ${killer.toUpperCase()}`;
   if (mine + theirs > 1) return `YOU ${mine} · ${killer.toUpperCase()} ${theirs}`;
   return '';
 }

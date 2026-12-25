@@ -112,9 +112,9 @@ export function balletShotPace(room, projectile, nowSec) {
   return pace;
 }
 
-/** All of it let go as a tornado, the way he faces. `share`: how much of the ultimate was left. */
-export function loseTornado(room, player, share, nowSec, world) {
-  const made = balletTornado(share), way = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
+/** All of it let go as a tornado, the way he faces. `power`: how much of one there is (tornadoPower). */
+export function loseTornado(room, player, power, nowSec, world) {
+  const made = balletTornado(power), way = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
   const at = { x: player.position.x + way.x * 1.2, z: player.position.z + way.z * 1.2 };
   // (from the air it stands on the ground under him, and reaches up to him and past him)
   const ground = world ? surfaceHeightAt(at.x, at.z, player.position.y + 0.6, world) ?? surfaceHeightAt(player.position.x, player.position.z, player.position.y + 0.6, world) : null;

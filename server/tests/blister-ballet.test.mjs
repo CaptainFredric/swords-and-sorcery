@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { BALLET, balletTornado, balletWind, tornadoSize } from '../../shared/src/ballet.mjs';
+import { BALLET, balletElement, balletTornado, balletWind, tornadoPower, tornadoSize } from '../../shared/src/ballet.mjs';
+import { applySavedLoadout } from '../src/savedLoadout.mjs';
 import { CONJURED, SPELLS, chillScale, moreCold } from '../../shared/src/spells.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -25,6 +26,9 @@ function dance(spell, at = [3.5, 0], held = {}) {
   room.events.length = 0;
   return { room, a, b, run: (from, to, each) => { for (let t = from; t <= to + 1e-9; t += 0.02) { stepRoom(room, 0.02, t, field); each?.(t); } } };
 }
+// (a wind let gather: the attack held so that the tornado goes just as all of it is there)
+const RIPE = commit + BALLET.tornado.gathers.over - V.emphasisSec;
+const ripen = (d) => { d.run(9, RIPE); d.a.input.attack = true; return d; };
 const shoot = (room, position, velocity, spell = 'fireball') => { const id = `shot${Math.random()}`; room.projectiles.set(id, { id, ownerId: 'b', spell, position, velocity, bornAt: commit }); return room.projectiles.get(id); };
 
 test('the spell in hand as it is begun is what it is danced in, and everyone is told', () => {
@@ -85,9 +89,9 @@ test('Guard and Jump together bear him up for as long as it lasts, with no heigh
   fire.run(9, commit + 4, () => { low = Math.max(low, fire.a.position.y); }); assert.ok(low < 3, `${low}`);
 });
 
-test('the attack lets all of it go as one tornado: as great as what was left of it, and he is done', () => {
-  const { room, a, b, run } = dance('gale', [0, -9], { attack: true }); let highest = 0;
-  run(9, commit + 4, () => { highest = Math.max(highest, b.position.y); });
+test('the attack lets all of it go as one tornado: as great as what had gathered and was left, and he is done', () => {
+  const { room, a, b, run } = ripen(dance('gale', [0, -9])); let highest = 0;
+  run(RIPE + 0.02, RIPE + 5, () => { highest = Math.max(highest, b.position.y); });
   const cast = room.events.find((e) => e.type === 'balletTornado'), out = room.events.find((e) => e.type === 'balletBurst');
   assert.ok(cast.power > 0.9 && cast.direction.z < -0.99 && out);
   assert.ok(out.point.z < -30 && out.point.z > -40, `${out.point.z}`);
@@ -140,9 +144,9 @@ test('a tornado sets out smaller than it was and ends greater, however strong; l
 });
 
 test('caught, he goes round and round; Jump held spends his stamina and gets him out, sooner and less hurt', () => {
-  const caught = (jump) => { const d = dance('gale', [0, -9], { attack: true }); let turned = 0, last = null, held = 0;
+  const caught = (jump) => { const d = ripen(dance('gale', [0, -9])); let turned = 0, last = null, held = 0;
     d.b.input.jump = jump;
-    d.run(9, commit + 4, () => { const s = d.room.balletStorms[0]; if (!s?.held.b || s.held.b.done) return; held += 0.02; const a = Math.atan2(d.b.position.x - s.position.x, d.b.position.z - s.position.z); if (last !== null) turned += Math.abs(Math.atan2(Math.sin(a - last), Math.cos(a - last))); last = a; });
+    d.run(RIPE + 0.02, RIPE + 5, () => { const s = d.room.balletStorms?.[0]; if (!s?.held.b || s.held.b.done) return; held += 0.02; const a = Math.atan2(d.b.position.x - s.position.x, d.b.position.z - s.position.z); if (last !== null) turned += Math.abs(Math.atan2(Math.sin(a - last), Math.cos(a - last))); last = a; });
     return { ...d, turned, held }; };
   const limp = caught(false), fought = caught(true);
   assert.ok(limp.turned > 4 * Math.PI, `${limp.turned}`);
@@ -151,8 +155,8 @@ test('caught, he goes round and round; Jump held spends his stamina and gets him
 });
 
 test('whoever is near a tornado is dragged in after it', () => {
-  const { room, b, run } = dance('gale', [4.6, -14], { attack: true }); let nearest = Infinity;
-  run(9, commit + 2.2, () => { nearest = Math.min(nearest, Math.abs(b.position.x)); });
+  const { room, b, run } = ripen(dance('gale', [4.6, -14])); let nearest = Infinity;
+  run(RIPE + 0.02, RIPE + 2.6, () => { nearest = Math.min(nearest, Math.abs(b.position.x)); });
   assert.ok(nearest < 3.6, `${nearest}`); assert.ok(room.events.some((e) => e.type === 'balletTornado'));
 });
 
@@ -169,4 +173,21 @@ test('Guard winds it up; let go, it springs open and throws them back, the harde
   const long = sprung(2), short = sprung(0.95), tap = sprung(0.35), loosed = sprung(2, { attack: true });
   assert.ok(long.event.power === 1 && long.event.reach > short.event.reach && long.hurt > short.hurt && long.out > 4.5, JSON.stringify([long, short]));
   assert.equal(tap.event, undefined); assert.equal(loosed.event, undefined);
+});
+
+test('a tornado gathers over the first two seconds of the dance, and only then begins to go', () => {
+  const at = (t) => tornadoPower(t, V.activeSec);
+  assert.equal(at(0), BALLET.tornado.gathers.from); assert.equal(at(BALLET.tornado.gathers.over), 1); assert.equal(at(V.activeSec), 0);
+  for (let t = 0; t < 1.9; t += 0.1) assert.ok(at(t + 0.1) > at(t)); for (let t = 2; t < 7.8; t += 0.1) assert.ok(at(t + 0.1) < at(t));
+  const loosed = (after) => { const d = dance('gale', [40, 0]); d.run(9, commit + after); d.a.input.attack = true; d.run(commit + after + 0.02, commit + after + 1); return d.room.events.find((e) => e.type === 'balletTornado').power; };
+  const early = loosed(0), ripe = loosed(1.8); assert.ok(early < 0.7 && ripe > 0.9, `${early} ${ripe}`);
+});
+
+test('fire is danced with any spell by choice; frost and wind only with theirs in hand', () => {
+  assert.deepEqual(['fireball', 'frostfire', 'gale', 'steel'].map((s) => balletElement(s)), ['fire', 'frost', 'gale', 'fire']);
+  assert.deepEqual(['frostfire', 'gale'].map((s) => balletElement(s, 'fire')), ['fire', 'fire']);
+  const room = new Room('CHOICE', { mode: 'FFA' }); const p = room.addPlayer({ id: 'a', token: 'a', name: 'a', spell: 'gale', ultimate: 'vortex', ballet: 'fire' }, 0);
+  assert.equal(p.ballet, 'fire');
+  applySavedLoadout({}, room, p, { type: 'loadout', spell: 'gale', ultimate: 'vortex', ballet: 'spell' }); assert.equal(p.ballet, 'spell');
+  applySavedLoadout({}, room, p, { type: 'loadout', spell: 'gale', ultimate: 'vortex', ballet: 'nonsense' }); assert.equal(p.ballet, 'spell');
 });

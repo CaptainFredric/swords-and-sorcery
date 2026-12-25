@@ -30,7 +30,7 @@ test('nobody to blame: no kicker, no health of theirs, and the abyss is itself',
 
 test('one line on how it stands between us, the most telling first', () => {
   assert.equal(deathNote({ killer: 'Astra', left: 4, inARow: 5 }), 'ONE MORE BLOW WOULD HAVE DONE IT');
-  assert.equal(deathNote({ killer: 'Astra', left: 0, both: true }), 'YOU TOOK THEM WITH YOU');
+  assert.equal(deathNote({ killer: 'Astra', left: 0, both: true }), 'ASTRA WENT DOWN TOO');
   assert.equal(deathNote({ killer: 'Astra', left: 50, inARow: 3 }), 'THAT IS 3 IN A ROW');
   assert.equal(deathNote({ killer: 'Astra', left: 50, streak: 4 }), 'THAT ENDS YOUR RUN OF 4');
   assert.equal(deathNote({ killer: 'Astra', left: 50, mine: 2, theirs: 3 }), 'YOU 2 · ASTRA 3');
