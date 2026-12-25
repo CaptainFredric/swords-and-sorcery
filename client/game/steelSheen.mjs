@@ -4,13 +4,13 @@
 // patch, keyed alike, serves every knight. The sword keeps its own material (the steel is the armour's).
 
 import * as THREE from 'three';
-import { RUST_GLSL, RUST_ROUGH, rustSurface } from './rustWear.mjs';
+import { RUST_GLSL, RUST_ROUGH, dustUniforms, dustable, rustSurface } from './rustWear.mjs';
 
-const PATCH_KEY = 'spellblade-steel-sheen-2';
+const PATCH_KEY = 'spellblade-steel-sheen-3';
 // how fast the glint runs over the plate (m/s) and how long until it has faded (s)
 export const STEEL_RIPPLE = Object.freeze({ speed: 3.4, seconds: 0.95, width: 0.08 });
 
-function patch(material, uniforms) {
+function patch(material, uniforms, wear) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -19,7 +19,7 @@ function patch(material, uniforms) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSteelPos;\nuniform float uSteel;\nuniform float uRipple;\nuniform vec3 uRippleFrom;\nuniform float uRust;' + RUST_GLSL)
       // (and what Sunder has rusted off him: rustWear.mjs)
-      .replace('#include <color_fragment>', `#include <color_fragment>${rustSurface(13)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>${rustSurface(11, wear)}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.22, uSteel * 0.8);\n' + RUST_ROUGH)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // hardened: a cool edge of polished steel, as strong as the armour is
@@ -32,7 +32,7 @@ function patch(material, uniforms) {
           totalEmissiveRadiance += vec3(0.85, 0.92, 1.0) * steelBand * (1.0 - smoothstep(0.5, ${STEEL_RIPPLE.seconds.toFixed(3)}, uRipple)) * 0.95;
         }`);
   };
-  material.customProgramCacheKey = () => PATCH_KEY;
+  material.customProgramCacheKey = () => `${PATCH_KEY}-${wear}`;
   return material;
 }
 
@@ -46,14 +46,20 @@ function patch(material, uniforms) {
 // and hands' steel); never the sword, and never cloth drawn with the body's material (its tabards)
 const PLATE = /^(KitMetal|GameBody|Native supplied forearm|Hand steel)/;
 
+// how each part of him wears (rustWear.mjs): what is worn over the undersuit can break right through to it; the helm, the
+// hands and the boots have nothing under them, and are only broken into; the undersuit itself is cloth
+const wearOf = (name, dressed) => (/^Undersuit/.test(name) ? 'cloth' : dressed && /^(Breastplate|Pauldron|Greave)/.test(name) ? 'holes' : 'plate');
+
 export function createSteelSheen(instance, { gauntlet = 'handL', ready = false } = {}) {
   const uniforms = { uSteel: { value: 0 }, uRipple: { value: -1 }, uRippleFrom: { value: new THREE.Vector3() }, uRust: { value: 0 } };
+  const dust = dustUniforms();
   let clones = null;
 
   function ensure() {
     if (clones) return;
     clones = new Map();
     let origin = null;
+    const dressed = Boolean(instance.root.getObjectByName('Undersuit'));
     instance.root.updateMatrixWorld(true);
     instance.root.traverse((object) => {
       if (!object.isMesh || /Sword|^Tabard/i.test(object.name)) return;
@@ -61,8 +67,9 @@ export function createSteelSheen(instance, { gauntlet = 'handL', ready = false }
       if (!list.some((material) => PLATE.test(material?.name ?? ''))) return;
       const next = list.map((material) => {
         if (!PLATE.test(material?.name ?? '')) return material;
-        if (!clones.has(material)) clones.set(material, patch(material.clone(), uniforms));
-        return clones.get(material);
+        const wear = wearOf(object.name, dressed), key = `${material.uuid}:${wear}`;
+        if (!clones.has(key)) clones.set(key, dustable(patch(material.clone(), uniforms, wear), dust));
+        return clones.get(key);
       });
       object.material = Array.isArray(object.material) ? next : next[0];
       // the gauntlet at rest, in the plate's own (rest) space: where the glint starts. The knight may be mid-motion
@@ -82,6 +89,8 @@ export function createSteelSheen(instance, { gauntlet = 'handL', ready = false }
   if (ready) ensure();
 
   return {
+    /** The plate's going to dust (rustedToDust.mjs), built into its shader with the rest, so it is ready when it is wanted. */
+    dust,
     set(strength = 0, rippleAge = null) {
       const rippling = Number.isFinite(rippleAge) && rippleAge >= 0 && rippleAge < STEEL_RIPPLE.seconds;
       if (!clones && !(strength > 0.001) && !rippling) return;

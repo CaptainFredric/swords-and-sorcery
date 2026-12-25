@@ -1,0 +1,125 @@
+/* Lacking integrity (Sunder All That Rusts), on the HUD of the one who is: tiles that chip, split and hang; glass that
+   cracks in from its edges; and all of it coming down with him. ui/rustView.mjs drives it. */
+:root {
+  --chip-1: polygon(0 0, 72% 0, 78% 7%, 87% 9%, 91% 19%, 100% 25%, 100% 100%, 0 100%);
+  --chip-2: polygon(0 0, 66% 0, 71% 9%, 81% 7%, 86% 21%, 94% 24%, 100% 36%, 100% 58%, 93% 63%, 100% 70%, 100% 100%, 19% 100%, 14% 92%, 6% 91%, 0 80%);
+  --chip-3: polygon(0 0, 52% 0, 56% 10%, 66% 12%, 70% 24%, 82% 21%, 88% 33%, 100% 40%, 100% 52%, 88% 55%, 84% 61%, 71% 57%, 84% 65%, 92% 62%, 100% 71%, 100% 88%, 92% 92%, 88% 100%, 30% 100%, 25% 90%, 13% 92%, 9% 81%, 0 74%, 0 47%, 9% 43%, 19% 47%, 9% 38%, 0 40%);
+  --chip-4: polygon(0 0, 44% 0, 47% 13%, 60% 17%, 63% 31%, 57% 43%, 63% 47%, 72% 31%, 86% 30%, 91% 40%, 100% 46%, 100% 54%, 87% 58%, 83% 66%, 67% 61%, 52% 66%, 66% 70%, 81% 73%, 91% 68%, 100% 78%, 96% 87%, 86% 90%, 80% 100%, 57% 100%, 52% 88%, 46% 100%, 33% 100%, 28% 87%, 15% 89%, 10% 78%, 0 70%, 0 47%, 12% 42%, 27% 49%, 41% 47%, 26% 42%, 11% 34%, 0 37%);
+}
+.rust-wear { position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none; overflow: visible; }
+.ability[data-rust] > :is(em, strong, b, .ability-icon) { position: relative; z-index: 4; }
+.touch-btn[data-rust] > .touch-face { z-index: 4; }
+.rust-wear::before, .rust-wear::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.rust-wear::before {
+  mix-blend-mode: hard-light; opacity: calc(.4 + .17 * var(--worn, 1));
+  background:
+    radial-gradient(ellipse 46% 60% at 100% 100%, #8a4318, rgba(122, 56, 20, .75) 45%, transparent 78%),
+    radial-gradient(ellipse 34% 48% at 0 0, #7c3a16, rgba(110, 52, 20, .6) 50%, transparent 80%),
+    radial-gradient(ellipse 30% 40% at 88% 0, rgba(150, 76, 28, .8), transparent 75%),
+    radial-gradient(circle at 24% 88%, rgba(140, 66, 24, .75), transparent 26%);
+}
+.rust-wear::after { background: center / 100% 100% no-repeat; }
+[data-rust="1"] { --worn: 0; clip-path: var(--chip-1); } [data-rust="2"] { --worn: 1; clip-path: var(--chip-2); }
+[data-rust="3"] { --worn: 2; clip-path: var(--chip-3); } [data-rust="4"] { --worn: 3; clip-path: var(--chip-4); }
+/* (bright where it tore, and the cracks from there on in) */
+[data-rust="1"] > .rust-wear::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke-linejoin='bevel'%3E%3Cpath stroke='%23f0b98a' stroke-width='3' d='M72 0L78 7L87 9L91 19L100 25'/%3E%3Cpath stroke='%23120804' stroke-width='2' d='M78 7L70 22L74 35L66 47M100 66L88 70L80 62L69 74'/%3E%3C/svg%3E"); }
+[data-rust="2"] > .rust-wear::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke-linejoin='bevel'%3E%3Cpath stroke='%23f0b98a' stroke-width='3' d='M66 0L71 9L81 7L86 21L94 24L100 36M100 58L93 63L100 70M19 100L14 92L6 91L0 80'/%3E%3Cpath stroke='%23120804' stroke-width='2.2' d='M71 9L63 24L68 38L57 50L60 66M93 63L80 60L70 70L57 66L45 78M14 92L22 74L16 60L28 48M57 50L42 44L28 48'/%3E%3C/svg%3E"); }
+[data-rust="3"] > .rust-wear::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke-linejoin='bevel'%3E%3Cpath stroke='%23f0b98a' stroke-width='3' d='M52 0L56 10L66 12L70 24L82 21L88 33L100 40M100 52L88 55L84 61L71 57L84 65L92 62L100 71M100 88L92 92L88 100M30 100L25 90L13 92L9 81L0 74M0 47L9 43L19 47L9 38L0 40'/%3E%3Cpath stroke='%23100603' stroke-width='2.6' d='M71 57L58 60L49 52L36 56L19 47M56 10L48 26L53 39L49 52L52 70L44 84L25 90M70 24L62 40L58 60L66 76L92 92M36 56L30 72L13 92M9 38L22 28L20 12L30 0'/%3E%3C/svg%3E"); }
+[data-rust="4"] > .rust-wear::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none' fill='none' stroke-linejoin='bevel'%3E%3Cpath stroke='%23f0b98a' stroke-width='3.4' d='M44 0L47 13L60 17L63 31L57 43L63 47L72 31L86 30L91 40L100 46M100 54L87 58L83 66L67 61L52 66L66 70L81 73L91 68L100 78L96 87L86 90L80 100M57 100L52 88L46 100M33 100L28 87L15 89L10 78L0 70M0 47L12 42L27 49L41 47L26 42L11 34L0 37'/%3E%3Cpath stroke='%23100603' stroke-width='3' d='M41 47L49 55L52 66L44 76L52 88M57 43L49 55M47 13L36 24L26 42M44 76L28 87M27 49L22 64L10 78M66 70L68 84L86 90'/%3E%3C/svg%3E"); }
+/* (and it no longer hangs straight) */
+.abilities .ability[data-rust="2"] { rotate: -1.4deg; translate: 0 1px; }
+.abilities .ability[data-rust="3"] { rotate: 3.2deg; translate: 0 5px; transform-origin: 8% 0; }
+.abilities .ability[data-rust="4"] { rotate: 7deg; translate: 0 9px; transform-origin: 8% 0; animation: tile-hangs 1.7s ease-in-out infinite; }
+@keyframes tile-hangs { 0%, 100% { rotate: 6deg; } 46% { rotate: 8.6deg; } 52% { rotate: 7.6deg; } }
+.rust-wear > u {
+  position: absolute; left: var(--x); top: var(--y); width: 6px; height: 4px; opacity: 0;
+  background: linear-gradient(135deg, #c8732e, #6d3312); clip-path: polygon(0 30%, 45% 0, 100% 25%, 80% 100%, 20% 85%);
+  animation: rust-flake .95s ease-in var(--late) 1 both;
+}
+@keyframes rust-flake { 0% { opacity: 0; transform: none; } 12% { opacity: 1; transform: translateY(-3px); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, 46px) rotate(var(--turn)); } }
+
+/* a button Sunder has broken clean off: it cracks through and falls away in pieces, and there is no button any more */
+.abilities .ability.broken-off { visibility: hidden; min-width: 0; width: 0; padding-inline: 0; border-width: 0; margin-inline-end: -9px; overflow: hidden; transition: width .32s cubic-bezier(.4, 0, .2, 1) .75s, padding .32s .75s, margin .32s .75s; }
+.touch-btn.broken-off { visibility: hidden; pointer-events: none; }
+.fallen-tile { position: fixed !important; z-index: 60; margin: 0 !important; visibility: visible !important; pointer-events: none; transition: none !important; rotate: none !important; translate: none !important; filter: drop-shadow(0 0 1px #ffb27a) drop-shadow(0 1px 1px #000); animation: tile-cracks .22s steps(3) var(--crack, 0ms) both, tile-falls .95s cubic-bezier(.45, 0, .9, .55) var(--late) forwards !important; }
+.fallen-tile.of-many { filter: none; }
+@keyframes tile-cracks { 0% { transform: none; } 40% { transform: translate(calc(var(--off) * -.4), 1px); } 100% { transform: translate(var(--off), var(--drop)); } }
+@keyframes tile-falls { from { transform: translate(var(--off), var(--drop)); opacity: 1; } 75% { opacity: 1; } to { transform: translate(var(--way), 62vh) rotate(var(--turn)); opacity: 0; } }
+
+/* the glass */
+.cracked-glass { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.cracked-glass svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cracked-glass g { visibility: hidden; }
+.cracked-glass g.on { visibility: visible; animation: glass-cracks .16s steps(2) both; }
+@keyframes glass-cracks { from { opacity: 0; } to { opacity: 1; } }
+.cracked-glass path { fill: none; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; }
+.cracked-glass .dark { stroke: rgba(14, 10, 8, .72); stroke-width: 2.2px; }
+.cracked-glass .lit { stroke: rgba(255, 246, 232, .55); stroke-width: 1px; translate: 1.2px 1.2px; }
+.cracked-glass .pane { fill: rgba(236, 240, 244, var(--light)); }
+.cracked-glass .gone { fill: rgba(16, 10, 7, .34); stroke: rgba(255, 240, 220, .4); stroke-width: 1.4px; }
+.cracked-glass canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cracked-glass.falling svg { display: none; }
+
+/* felled so: nothing of his is left on the screen until he is back, and then it is all there again */
+.hud-shattered :is(.bottom-hud, .match-info, .duel-score, .field-map, .blade-weather) { visibility: hidden; }
+.touch-controls.dead-navigation .fallen-tile.fallen-tile.fallen-tile.of-many { display: grid !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fallen-tile, .rust-wear > u, .cracked-glass.falling { display: none; }
+  .cracked-glass g.on, .abilities .ability[data-rust="4"] { animation: none; }
+}
+
+/* --- who felled me ----------------------------------------------------------------------------------------------------
+   An iron plaque low in the view, the one who did it in sight above it: their mark, the name, what they have left, and
+   the seconds until I am back. Its colour goes by what did it (ui/deathCard.mjs). */
+.death-card {
+  --tone: #e9dfc6; --glow: rgba(233, 223, 198, .3); --deep: #3a332b;
+  position: absolute; left: 50%; bottom: max(calc(20% + 4px), var(--death-caption-bottom, 0px)); transform: translateX(-50%); z-index: 5;
+  display: grid; grid-template: "mark who timer" auto "mark left timer" auto "note note note" auto / 60px minmax(130px, auto) 52px; column-gap: 14px; align-items: center;
+  min-width: 330px; max-width: calc(100% - 24px); box-sizing: border-box; padding: 11px 14px 11px 12px; color: #f4ead2; font-family: var(--font-script);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 20%, transparent), transparent 42%), linear-gradient(180deg, rgba(58, 49, 40, .95), rgba(24, 20, 16, .95));
+  border: 1px solid #8a6c3c; border-radius: 4px; box-shadow: 0 0 0 1px #17120e, 0 6px 22px rgba(0, 0, 0, .55), inset 3px 0 0 var(--tone), inset 0 1px 0 rgba(236, 201, 127, .3);
+}
+.death-card.hidden { display: none; }
+.death-card[data-tone="fire"] { --tone: #ff8a45; } .death-card[data-tone="frost"] { --tone: #8fd8ff; } .death-card[data-tone="gale"] { --tone: #a5e6b4; }
+.death-card[data-tone="lightning"] { --tone: #ffe066; } .death-card[data-tone="steel"] { --tone: #c7d5de; } .death-card[data-tone="siege"] { --tone: #d9b06a; }
+.death-card[data-tone="ascension"] { --tone: #ffc05c; } .death-card[data-tone="abyss"] { --tone: #8f8ab8; } .death-card[data-tone="rust"] { --tone: #d0793a; }
+.death-mark { grid-area: mark; width: 58px; height: 58px; display: grid; place-items: center; color: var(--tone); border-radius: 50%; border: 1px solid #8a6c3c; background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--tone) 34%, #241d17), #17120e 74%); box-shadow: inset 0 0 0 3px #17120e, inset 0 0 0 4px color-mix(in srgb, var(--tone) 55%, transparent); }
+.death-mark svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1px #000); }
+.death-who { grid-area: who; display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.death-card small { font: 800 10px/1 var(--font-script); letter-spacing: .17em; color: var(--tone); }
+.death-card strong { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 900 24px/1.08 var(--font-script); color: #fff3d6; text-shadow: 0 2px 3px rgba(0, 0, 0, .7); }
+.death-card em { font: 600 12.5px/1.1 var(--font-script); font-style: normal; color: #cdbf9f; }
+.death-left { grid-area: left; display: flex; align-items: center; gap: 8px; }
+.death-left i { flex: 1 1 60px; min-width: 60px; height: 7px; background: linear-gradient(180deg, #f07c66, #a32c20) 0 / calc(var(--share, 0) * 100%) 100% no-repeat, #15110d; box-shadow: 0 0 0 1px #6b5a3c; }
+.death-left i[hidden] { display: none; }
+.death-left:not(:has(b:not([hidden]))) { display: none; }
+.death-left:has(b:not([hidden])) { margin-top: 7px; }
+.death-left b { font: 800 10.5px/1 var(--font-script); letter-spacing: .07em; color: #f0c9a0; white-space: nowrap; }
+.death-timer { grid-area: timer; justify-self: end; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; font: 900 20px/1 var(--font-script); font-variant-numeric: lining-nums tabular-nums; color: #fff3d6; background: radial-gradient(circle, #211a14 0 57%, transparent 58%), conic-gradient(#e8c47a calc(var(--wait, 0) * 360deg), rgba(0, 0, 0, .45) 0); }
+.death-card.in-words { grid-template: "mark who" auto "mark left" auto "timer timer" auto "note note" auto / 60px minmax(160px, auto); }
+.death-card.in-words .death-timer { width: auto; height: auto; justify-self: stretch; margin-top: 9px; background: none; border-radius: 0; font: 800 12px/1.3 var(--font-script); letter-spacing: .06em; text-align: center; white-space: normal; color: #ecd9ae; }
+.death-note { grid-area: note; margin: 10px -14px -11px -12px; padding: 6px 12px 5px; text-align: center; font: 800 11px/1.1 var(--font-script); letter-spacing: .1em; color: #ecd9ae; background: rgba(0, 0, 0, .34); border-top: 1px solid rgba(201, 156, 82, .32); }
+.death-note[hidden] { display: none; }
+/* (one who goes to dust is seen to, first) */
+.death-card.struck.after { animation-delay: 1s !important; }
+.death-card.struck.after .death-mark { animation-delay: 1.2s; }
+/* how it comes in: cut open by a sword, flaring up, freezing over, blown in from the side, or dropped like a stone */
+.death-card.struck { animation: card-cut .34s cubic-bezier(.2, .8, .3, 1) .12s both; }
+.death-card.struck .death-mark { animation: card-mark .3s cubic-bezier(.2, 1.5, .5, 1) .32s both; }
+.death-card.struck[data-tone="fire"], .death-card.struck[data-tone="ascension"] { animation: card-flares .55s ease-out .1s both; }
+.death-card.struck[data-tone="frost"] { animation: card-freezes .6s ease-out .1s both; }
+.death-card.struck[data-tone="gale"] { animation: card-blown .42s cubic-bezier(.15, .8, .3, 1.15) .1s both; }
+.death-card.struck[data-tone="lightning"] { animation: card-flickers .4s steps(5) .1s both; }
+.death-card.struck:is([data-tone="siege"], [data-tone="steel"], [data-tone="rust"]) { animation: card-lands .36s cubic-bezier(.5, 0, .9, .6) .1s both; }
+.death-card.struck[data-tone="abyss"] { animation: card-sinks .6s ease-out .1s both; }
+@keyframes card-cut { from { opacity: 0; clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); } to { opacity: 1; clip-path: polygon(-5% -20%, 125% -20%, 105% 120%, -5% 120%); } }
+@keyframes card-mark { from { transform: scale(1.7); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes card-flares { from { opacity: 0; filter: brightness(3.4) saturate(1.5); transform: translateX(-50%) translateY(10px); } to { opacity: 1; filter: none; transform: translateX(-50%); } }
+@keyframes card-freezes { from { opacity: 0; filter: blur(5px) brightness(2); } to { opacity: 1; filter: none; } }
+@keyframes card-blown { from { opacity: 0; transform: translateX(calc(-50% - 170px)) skewX(16deg); } to { opacity: 1; transform: translateX(-50%); } }
+@keyframes card-flickers { 0% { opacity: 0; } 25% { opacity: 1; filter: brightness(2.4); } 45% { opacity: .1; } 70% { opacity: 1; filter: brightness(1.8); } 100% { opacity: 1; filter: none; } }
+@keyframes card-lands { from { opacity: 0; transform: translateX(-50%) translateY(-90px) rotate(-3deg); } 80% { opacity: 1; transform: translateX(-50%) translateY(0); } 90% { transform: translateX(-50%) translateY(-5px); } to { transform: translateX(-50%); } }
+@keyframes card-sinks { from { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(1.12); } to { opacity: 1; transform: translateX(-50%); } }
+@media (max-height: 480px) { .death-card { padding: 7px 11px 7px 9px; min-width: 290px; grid-template-columns: 44px minmax(120px, auto) 42px; column-gap: 10px; } .death-mark { width: 42px; height: 42px; } .death-mark svg { width: 23px; height: 23px; } .death-card strong { font-size: 18px; } .death-timer { width: 40px; height: 40px; font-size: 17px; } .death-note { margin: 7px -11px -7px -9px; padding: 4px 10px 3px; } }
+@media (prefers-reduced-motion: reduce) { .death-card.struck, .death-card.struck .death-mark { animation: none !important; } }

@@ -3,7 +3,7 @@ import { SWORD_THROW, throwDraw } from '../../shared/src/thrownSword.mjs';
 import { LOOSE_BONE } from './looseSword.mjs';
 import { fistPose } from './gauntletJab.mjs';
 import { starTexture } from './softTextures.mjs';
-import { createSunderPlates } from './sunderPlates.mjs';
+import { SHIVER, createSunderHeft, heavySteel } from './sunderHeft.mjs';
 
 // To the Point as it is seen (the rules: shared/src/thrownSword.mjs): the arm that throws, the empty hands after it, and
 // the sword out in the world. Arms: first person from the eye, third about the knight (+x his right, +y up, -z ahead).
@@ -130,8 +130,8 @@ export class LooseSwords {
       let sword = this.swords.get(player.id);
       if (sword && sword.id !== body.id) { this.#gone(player.id, sword); sword = null; }
       if (!sword) this.swords.set(player.id, sword = this.#made(player.id, body, now));
-      if (sword.mode !== body.mode && (body.mode === 'standing' || body.mode === 'lodged')) sword.plates?.kick(1.6);
-      sword.plates?.update(true, now);
+      if (sword.mode !== body.mode && (body.mode === 'standing' || body.mode === 'lodged')) sword.heft?.kick(1.6, now);
+      if (sword.heft) { sword.heft.update(true, now); sword.weight.uShiver.value = sword.heft.shiver; sword.weight.uShiverAt.value = (now * SHIVER.rate) % (Math.PI * 2); }
       if (sword.mode !== body.mode) Object.assign(sword, { mode: body.mode, since: now, held: null });
       this.#place(sword, body, Math.max(0, Math.min(0.2, now - serverTime)), now, dt, bodyOf);
       // (in me, seen from behind my own visor, it would only be in the way)
@@ -144,8 +144,12 @@ export class LooseSwords {
   #made(owner, body, now) {
     const group = new THREE.Group();
     group.name = 'LooseSword';
+    // (thrown while Sundering, it is as heavy out of the hand as in it)
+    const weight = body.sunder ? { uHeft: { value: 1 }, uShiver: { value: 0 }, uShiverAt: { value: 0 } } : null, steels = [];
+    const frame = weight && { matrix: new THREE.Matrix4().makeTranslation(0, 0, -this.shape.reach), aim: [0, 0, -1], wide: [1, 0, 0], reach: this.shape.reach, book: this.shape.reach - this.shape.blade };
     for (const { geometry, material } of this.shape.parts) {
-      const mesh = new THREE.Mesh(geometry, material);
+      if (weight) steels.push(heavySteel(material.clone(), frame, weight));
+      const mesh = new THREE.Mesh(geometry, weight ? steels.at(-1) : material);
       mesh.castShadow = true;
       group.add(mesh);
     }
@@ -157,11 +161,10 @@ export class LooseSwords {
     // the air it leaves behind it
     const wake = new THREE.Mesh(this.streak ??= new THREE.CylinderGeometry(0.035, 0.002, 2.6, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1.6), new THREE.MeshBasicMaterial({ color: 0xe8f3ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     group.add(wake);
-    // (thrown while Sundering, the iron goes with it, and starts off it where it lands)
-    const plates = body.sunder ? createSunderPlates({ length: this.shape.blade }) : null;
-    if (plates) { group.add(plates.group); plates.update(true, now - 1); }
+    const heft = weight ? createSunderHeft({ length: this.shape.blade }) : null;
+    if (heft) { group.add(heft.group); heft.update(true, now - 1); }
     this.scene.add(group);
-    return { id: body.id, owner, plates, group, glint, wake, mode: body.mode, since: now, at: new THREE.Vector3(body.position.x, body.position.y, body.position.z), roll: 0, over: 0, way: new THREE.Vector3(body.way.x, body.way.y, body.way.z), held: null };
+    return { id: body.id, owner, heft, weight, steels, group, glint, wake, mode: body.mode, since: now, at: new THREE.Vector3(body.position.x, body.position.y, body.position.z), roll: 0, over: 0, way: new THREE.Vector3(body.way.x, body.way.y, body.way.z), held: null };
   }
 
   #place(sword, body, ahead, now, dt, bodyOf) {
@@ -213,7 +216,8 @@ export class LooseSwords {
   }
 
   #gone(id, sword) {
-    sword.plates?.dispose();
+    sword.heft?.dispose();
+    for (const steel of sword.steels) steel.dispose();
     sword.group.removeFromParent();
     sword.glint.material.dispose(); sword.wake.material.dispose();
     this.swords.delete(id);

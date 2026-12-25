@@ -192,7 +192,7 @@ export function chainPresentation(player, serverNow) {
     while (slot + 1 < Math.min(committed, clips.length) && elapsed >= SWORD_CHAIN.starts[slot + 1]) slot += 1;
     const followed = committed > slot + 1 ? true : null;
     // (begun straight out of the Guard, the sword already up: the first strike picks up at the top of its raise)
-    const raised = slot === 0 && fromGuard(player, startedAt);
+    const raised = slot === 0 && fromGuard(player, player.attackKey ?? startedAt);
     const chop = slot === 2 && clips[2] === 'Slash_3' ? CHOP.after[clips[1]] : null;
     if (chop) return { clip: chop, time: Math.min(CHOP_SEC, elapsed - SWORD_CHAIN.starts[2]), slot, blend: LINK_BLEND_SEC, blendFrom: clips[1], fallback: clips[2], fallbackTime: strikeClipTime(clips[2], 2, elapsed, { followed: false }) };
     if (slot > 0) {

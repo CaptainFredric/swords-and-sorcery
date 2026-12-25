@@ -8,6 +8,7 @@ import { areAllies } from '../src/teams.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
 import { sundering } from '../src/ultimates.mjs';
+import { brokenOff } from '../src/rust.mjs';
 
 // Shared by authoritative rooms and the local offline host. No separate player
 // health, terrain, combat, or network model is introduced here.
@@ -19,6 +20,8 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
      player.inspectionFrozen||nowSec<(player.staggerUntil??-Infinity)||
      nowSec<(player.oneHitFrozenUntil??-Infinity))return false;
   const contract=SWORD_TECHNIQUE_CONTRACTS[player.technique];
+  // (none at all once Sunder has broken it off him: rust.mjs)
+  if(brokenOff(player,'technique'))return false;
   // (no Technique without a sword to do it with)
   if(!swordInHand(player)){
     room.events.push({type:'swordAway',playerId,at:nowSec});

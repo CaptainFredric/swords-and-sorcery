@@ -38,9 +38,9 @@ import { VALKYRIE_RITUAL_POINTS,VALKYRIE_RITUAL_PATH,
   advanceValkyrieRitual,ritualDistanceFraction }
   from './terminalDiveGesture.mjs';
 import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
-import { rustTile } from '../ui/rustView.mjs';
+import { cracksOn, rustTile, shatterThumbs } from '../ui/rustView.mjs';
 import { mayPlunge } from '../../shared/src/plunge.mjs';
-import { brokenOff, rustCracks } from '../../shared/src/rust.mjs';
+import { brokenOff } from '../../shared/src/rust.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
 // keyboard, so the server, prediction and animation see no difference between the two.
@@ -669,7 +669,10 @@ export class TouchControls {
   update(local, serverNow, { practice = false, snapshot = null, onFootThirdPerson = false } = {}) {
     // (Practice: a swipe across the siege Skill button steps through the machine's Skills; anywhere else it only aims)
     this.practice = Boolean(practice);
-    this.deadNavigationEnabled=Boolean(local&&!local.alive);
+    const down=Boolean(local&&!local.alive);
+    // (felled lacking integrity, they go to pieces with the rest of his screen: ui/rustView.mjs)
+    if(down&&!this.deadNavigationEnabled&&local.deathByRust)shatterThumbs(this.layer);
+    this.deadNavigationEnabled=down;
     this.layer.classList.toggle('dead-navigation',this.deadNavigationEnabled);
     this.layer.classList.toggle('active',this.active||this.deadNavigationEnabled);
     // The workshop is a real per-machine preview. Live snapshots must not
@@ -822,7 +825,7 @@ export class TouchControls {
       element.style.setProperty('--cooldown', String(Math.min(1, remaining / seconds)));
       timer.textContent = ready ? '' : remaining.toFixed(remaining < 1 ? 1 : 0);
     }
-    for (const { element } of this.cooldowns) rustTile(element, mounted ? 0 : rustCracks(local), !mounted && element === this.buttons.dash && brokenOff(local, 'dash'));
+    for (const { element } of this.cooldowns) { const ability = element === this.buttons.dash ? 'dash' : element === this.buttons.technique ? 'technique' : 'spell'; rustTile(element, mounted ? 0 : cracksOn(local, ability), !mounted && brokenOff(local, ability)); }
     this.buttons.sprint.classList.toggle('sprinting', Boolean(local.sprinting));
     this.buttons.crouch?.classList.toggle('crouched', !drag && Boolean(local.crouched));
     // its word says what it is doing: CROUCH to go down, DOWN while it holds the knight low

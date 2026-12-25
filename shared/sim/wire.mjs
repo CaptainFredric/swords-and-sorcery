@@ -407,6 +407,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(p.presentationRecovery ? { presentationRecovery: {...p.presentationRecovery} } : {}),
       attackActive: p.attackActive,
       attackStartedAt: p.attackStartedAt,
+      // (a knight lacking integrity swings more slowly: how many times as long this chain takes)
+      ...((p.attackPace ?? 1) > 1 ? { attackPace: p.attackPace } : {}),
       // (the chain's form: SWORD_CHAINS in shared/src/combat.mjs; kept after it ends, for its last swing played out)
       attackVariant: p.attackVariant ?? 0,
       attackNextStrike: p.attackNextStrike,
@@ -491,7 +493,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // balance lost (for the view's unsteadiness and the warning near its break), prowess earned, the ultimate
       stagger: p.stagger ? { level: p.stagger.level, recoverUntil: p.stagger.recoverUntil, ...(p.stagger.max ? { max: p.stagger.max } : {}) } : null,
       // what Sunder has rusted off them for this life (rust.mjs)
-      ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills, worn: p.rust.worn ?? p.rust.skills, broken: Boolean(p.rust.broken) } } : {}),
+      ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills, worn: p.rust.worn ?? p.rust.skills } } : {}),
       prowess: p.prowess ?? 0,
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
@@ -543,6 +545,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       respawnAt: p.respawnAt,
       ...(!p.alive && p.defeatedBy ? { defeatedBy: p.defeatedBy } : {}),
       ...(!p.alive && p.deathByFire ? { deathByFire: true } : {}),
+      ...(!p.alive && p.deathByRust ? { deathByRust: true } : {}),
       // (when he fell: the fall is timed from it. The wait to return differs by mode, and there may be none, so it cannot
       // be counted back from respawnAt)
       ...(!p.alive && Number.isFinite(p.deathAt) ? { deathAt: p.deathAt } : {}),

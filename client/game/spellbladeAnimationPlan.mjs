@@ -20,6 +20,7 @@ const WALK_REFERENCE_SPEED = 1.9;
 // Guard: frames 1-8 raise the guard, frames 8-56 are a breathing hold that loops (30 fps)
 export const GUARD_HOLD_START = 8 / 30;
 export const GUARD_HOLD_SECONDS = 48 / 30;
+const RUSTED_STILL = 0.2; // where in his fall a knight who rusts through stops
 const MAX_STAGGER_SEC = Math.max(GAME.parryStaggerMs, GAME.guardBreakStaggerMs) / 1000;
 
 function finite(value, fallback = 0) {
@@ -355,7 +356,7 @@ export function swordTechniqueAnimationPlan(action, serverNow, firstPerson=false
 // feet and all; on the move, in the air or dashing, the legs keep their own and the body above them strikes. A spell
 // gathering keeps the free hand.
 function chivalryChainPlan(player, serverNow, localTime, layers) {
-  const cut = { ...attackPlan(player, serverNow, { localTime }), actionKey: player.attackStartedAt };
+  const cut = { ...attackPlan(player, serverNow, { localTime }), actionKey: player.attackKey ?? player.attackStartedAt };
   const moving = locomotionState(player), standing = moving === 'idle' && !layers.dash;
   const locomotion = layers.dash
     ? fixed('Dash', serverNow - (finite(player.dashUntil, serverNow) - MOVEMENT.dashDuration))
@@ -391,7 +392,7 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     const own = player.attackVariant === CHIVALRY_CHAIN ? chainPresentation(player, serverNow) : null;
     if (own && !own.idle) return chivalryChainPlan(player, serverNow, localTime, layers);
     const guard = fixed('Guard', guardHoldTime(localTime));
-    const attack = { ...attackPlan(player, serverNow, { guarded: true }), actionKey: player.attackStartedAt };
+    const attack = { ...attackPlan(player, serverNow, { guarded: true }), actionKey: player.attackKey ?? player.attackStartedAt };
     const defensive = { ...attack, clip: attack.clip.replace('Slash_', 'GuardCut_'), fallback: attack.clip };
     const cut = layers.guard ? defensive : attack;
     const cast = castPlan(player, serverNow);
@@ -483,6 +484,8 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     // RESPAWN_SEC stood about until it caught up: only a host too old to say is read that way)
     const deathAt = finite(player.deathAt, Math.min(serverNow, finite(player.respawnAt, serverNow + RESPAWN_SEC) - RESPAWN_SEC));
     if (player.deathByFire && !player.restlessAsleep) return fireDancePlan(serverNow - deathAt);
+    // (rusting where he stands: the blow rocks him back, and there he sticks, and is blown away: rustedToDust.mjs)
+    if (player.deathByRust && !player.restlessAsleep) return fixed('Death', RUSTED_STILL * (1 - Math.exp(-(serverNow - deathAt) * 9)));
     if (whiteFlagDefeat(player, deathAt)) return whiteFlagPlan(player, deathAt, serverNow);
     return fixed('Death', serverNow - deathAt);
   }

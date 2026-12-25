@@ -30,7 +30,9 @@ import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContra
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
-import { showRust } from './rustView.mjs';
+import { CrackedGlass, showRust, shatterHud } from './rustView.mjs';
+
+const FALL_MARK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h7l1.5 4M22 5h-6l-1 3M12 9v9M8.5 14.5L12 18l3.5-3.5M5 21h14" /></svg>';
 import { biByeHudView } from './biByeHudView.mjs';
 import { AfflictionPanel } from './AfflictionPanel.mjs';
 import { SiegeMachinePicker } from './SiegeMachinePicker.mjs';
@@ -670,7 +672,7 @@ export class HUD {
     this.#technique(local, snapshot, serverNow, practice);
     this.#keys(inFlight);
     this.#ultimate(local, serverNow, practice);
-    showRust(local, { tiles: [this.technique, this.spell, inFlight ? null : this.dash], dash: this.dash, guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
+    showRust(local, { tiles: { technique: this.technique, spell: this.spell, dash: inFlight ? null : this.dash }, glass: this.glass ??= new CrackedGlass(this.root), guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
     this.#weather(local, serverNow);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow));
@@ -1022,10 +1024,16 @@ export class HUD {
     const trialJudgment = snapshot.mode === 'RENOWN_TRIALS'
       && snapshot.renownTrial?.phase === 'JUDGMENT';
     this.deathCard.classList.toggle('hidden', local.alive || trialJudgment);
-    if (!local.alive) this.deathTimer.textContent = snapshot.mode === 'RENOWN_TRIALS'
-      ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY'
-      ? edgeOutText(snapshot, local, this.watchingName) : snapshot?.mode === 'SIEGE_BLADES'
-      ? siegeBladesOutText(snapshot, this.watchingName) : Math.max(0, local.respawnAt - serverNow).toFixed(1);
+    if (!local.alive) {
+      const out = snapshot.mode === 'RENOWN_TRIALS' ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY' ? edgeOutText(snapshot, local, this.watchingName)
+        : snapshot?.mode === 'SIEGE_BLADES' ? siegeBladesOutText(snapshot, this.watchingName) : null;
+      const wait = Math.max(0, local.respawnAt - serverNow);
+      say(this.deathTimer, out ?? (wait > 1 ? String(Math.ceil(wait)) : wait.toFixed(1)));
+      // (a ring round the seconds, run down by the time he is back; words, where it is not a matter of seconds, have a line of their own)
+      this.deathCard.classList.toggle('in-words', out !== null);
+      this.deathWait = Math.max(this.deathWait ?? 0, wait);
+      this.deathCard.style.setProperty('--wait', out === null && this.deathWait > 0 && Number.isFinite(wait) ? (wait / this.deathWait).toFixed(3) : '0');
+    }
   }
 
   setPreparedSelector(view) {
@@ -1757,17 +1765,21 @@ export class HUD {
     }
   }
 
-  /** Who felled me, how, and how close it was (deathCam.deathCardText). */
-  setDeath({ name, how = '', left = '' } = {}) {
-    const kicker = document.getElementById('death-kicker');
-    const soloBanner = name === 'ASCENDED' || name === 'ALL ABORT!' || name === 'OVERPRESSURE' || name === 'MACHINE DESTROYED';
-    if (kicker) kicker.hidden = soloBanner;
+  /** The card while I am down (deathCard.deathCardView). rusted: I went to dust, and what I had on my screen goes with me. */
+  setDeath({ name, how = '', left = '', kicker = '', tone = 'sword', mark = 'attack', share = null, note = '' } = {}, { rusted = false } = {}) {
+    const put = (element, text) => { if (element) { element.textContent = text; element.hidden = !text; } };
+    const card = this.deathCard;
+    card.dataset.tone = tone;
+    put(document.getElementById('death-kicker'), kicker);
     this.deathKiller.textContent = name || 'THE ABYSS';
-    if (this.deathHow) this.deathHow.textContent = how;
-    if (this.deathLeft) {
-      this.deathLeft.textContent = left;
-      this.deathLeft.hidden = !left;
-    }
+    put(this.deathHow, how); put(this.deathLeft, left); put(document.getElementById('death-note'), note);
+    const icon = document.getElementById('death-mark'), bar = document.getElementById('death-share');
+    if (icon) icon.innerHTML = mark === 'fall' ? FALL_MARK : iconSvg(mark);
+    if (bar) { bar.hidden = share === null; bar.style.setProperty('--share', String(share ?? 0)); }
+    this.deathWait = 0;
+    // (each death its own entrance)
+    card.classList.remove('struck'); void card.offsetWidth; card.classList.toggle('after', rusted); card.classList.add('struck');
+    if (rusted) { shatterHud(this.root); this.glass?.fall(); }
   }
 
   /** The teammate whose fight I am watching while I am out of the round (null: nobody). */

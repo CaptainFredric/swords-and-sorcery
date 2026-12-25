@@ -16,6 +16,8 @@ export const DEATH_CAM = Object.freeze({
   low: 0.32,          // eye height lying on the ground
   slide: 0.55,        // how far the body carries along the blow as it falls
   roll: 0.42,         // how far the view rolls over as it goes down (radians)
+  // going to dust (death.rusted): out of the helm, and round to where I and the one who did it are both in sight
+  out: 0.5, off: 3.5, aside: 1.25, over: 1.95,
   above: 1.75,        // the watching place: this high over the body,
   behind: 0.7,        // and this far back from it, away from the killer
 });
@@ -135,6 +137,8 @@ export function deathCamera(age, death, killer = null, { policy = { look: 'follo
   const side = push[0] * right[0] + push[1] * right[1] >= 0 ? 1 : -1;
   const ground = Number.isFinite(death.ground) ? death.ground : death.eye[1] - c.eye;
 
+  if (death.rusted && death.feet) return seenOff(t, death, push, right, killer, reach);
+
   // the jolt, then down: slow to start, quicker as it goes (falling), and a small bump at the bottom
   const jolt = Math.sin(Math.PI * clamp01(t / c.react)) * (t < c.react ? 1 : 0);
   const f = clamp01((t - c.react * 0.5) / c.fall);
@@ -181,14 +185,32 @@ export function deathCamera(age, death, killer = null, { policy = { look: 'follo
   };
 }
 
-const HOW = Object.freeze({ sword: 'Sword', fireball: 'Fireball', burn: 'Fireball’s burn', frostfire: 'Frostfire', gale: 'Gale Garner', gauntlet: 'Gauntlet', rupture: 'Sunder All That Rusts', vortex: 'Blister Ballet', ember: 'Blister Ballet', vortexFire: 'Blister Ballet', vortexBlaze: 'Blister Ballet', frostMote: 'Blister Ballet', sleet: 'Blister Ballet', hailstone: 'Blister Ballet', ballet_wind: 'Blister Ballet', ballet_tornado: 'Blister Ballet’s tornado', 'fight-flight-terminal': 'Flight to the Valkyrie', 'fight-flight-burning-ground': 'Valkyrie flames', 'dragoon-rite-of-ascension': 'Rite of Ascension blast', 'dragoon-rite-crew': 'Rite of Ascension', 'dragoon-rite-exhaust': 'DRAG-OON inferno exhaust', 'dragoon-all-abort-crew': 'Machine destruction', 'dragoon-all-abort': 'All Abort! blast', 'dragoon-abort': 'All Abort! blast', 'brimming-internal-heat': 'Brimming internal heat', overheat: 'Furnace overpressure', destroy: 'Machine destruction', abyss: 'The fall' });
+// I am standing there, rusted through: the view steps back out of me, away from whoever did it, and stays while the wind
+// takes me. (With nobody to blame, back the way I came.)
+function seenOff(t, death, push, right, killer, reach) {
+  const c = DEATH_CAM, [x, y, z] = death.feet, chest = [x, y + 1.25, z];
+  const away = killer ? (() => { const d = [x - killer[0], z - killer[2]], n = Math.hypot(...d) || 1; return [d[0] / n, d[1] / n]; })() : push;
+  const spot = keepClear(reach, chest, [x + away[0] * c.off - away[1] * c.aside, y + c.over, z + away[1] * c.off + away[0] * c.aside]);
+  const out = smooth(t / c.out), aim = lookAt(spot, [x - away[0] * 0.5, y + 0.42, z - away[1] * 0.5]); // (low: he stands clear of the card)
+  return {
+    position: [0, 1, 2].map((i) => lerp(death.eye[i], spot[i], out)),
+    yaw: lerpAngle(death.yaw, aim.yaw, out), pitch: lerp(death.pitch, aim.pitch, out), roll: 0,
+    arms: 1 - smooth(t / 0.12),
+  };
+}
+
+const HOW = Object.freeze({ sword: 'Sword', fireball: 'Fireball', burn: 'Fireball’s burn', frostfire: 'Frostfire', gale: 'Gale Garner', gauntlet: 'Gauntlet', rupture: 'Sunder All That Rusts', vortex: 'Blister Ballet', ember: 'Blister Ballet', vortexFire: 'Blister Ballet', vortexBlaze: 'Blister Ballet', frostMote: 'Blister Ballet', sleet: 'Blister Ballet', hailstone: 'Blister Ballet', ballet_wind: 'Blister Ballet', ballet_tornado: 'Blister Ballet’s tornado', 'fight-flight-terminal': 'Flight to the Valkyrie', 'fight-flight-burning-ground': 'Valkyrie flames', 'dragoon-rite-of-ascension': 'Rite of Ascension blast', 'dragoon-rite-crew': 'Rite of Ascension', 'dragoon-rite-exhaust': 'DRAG-OON inferno exhaust', 'dragoon-all-abort-crew': 'Machine destruction', 'dragoon-all-abort': 'All Abort! blast', 'dragoon-abort': 'All Abort! blast', 'brimming-internal-heat': 'Brimming internal heat', overheat: 'Furnace overpressure', destroy: 'Machine destruction', abyss: 'The fall',
+  sword_throw: 'To the Point', plunge: 'Plunging sword', shield_bash: 'Shield bash', shield_throw: 'Thrown shield', shield_slide: 'Shield slide', coreflagration: 'Coreflagration', line_of_conduct: 'Line of Conduct', electrical_backlash: 'Line of Conduct',
+  'wall-impact': 'The wall', 'dragoon-flight-like-hell': 'Flight Like Hell', 'dragoon-camp-fire': 'Camp Fire', 'medescision-infucision': 'Infucision', 'medescision-thrust': 'Spearer of Bad News', ram: 'SO-FIST-ICATION' });
+// (whatever else a machine or an ultimate does it with goes by the name of the thing itself)
+const OF = Object.freeze([[/^one_hit/, 'All-Natural Disaster'], [/^bibye/, 'BI-BYE-LLISTA'], [/^(so-fist|knock-on)/, 'SO-FIST-ICATION'], [/^hellping/, 'HELLping Hand'], [/^medescision/, 'Medescision'], [/^fight-flight/, 'FIGHT-AND-FLIGHT'], [/^dragoon/, 'DRAG-OON'], [/^ballet|^vortex/, 'Blister Ballet']]);
 
 /**
  * What the death card says: who (and how), and how close it was: SLAIN BY ASTRA, 3 HP REMAINING.
  * { name, how, left } (left: '' when nobody felled you).
  */
 export function deathCardText({ killerName = null, source = null, killerHealth = null } = {}) {
-  const how = HOW[source] ?? (source ? source[0].toUpperCase() + source.slice(1) : '');
+  const how = HOW[source] ?? OF.find(([kind]) => kind.test(source ?? ''))?.[1] ?? (source ? (source[0].toUpperCase() + source.slice(1)).replaceAll(/[_-]+/g, ' ') : '');
   if (!killerName) {
     if (source === 'siege-machine-lost') return { name: 'MACHINE DESTROYED', how: '', left: '' };
     if (source === 'dragoon-rite-of-ascension' || source === 'dragoon-rite-crew') return { name: 'ASCENDED', how: 'Rite of Ascension', left: '' };

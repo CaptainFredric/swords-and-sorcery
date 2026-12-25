@@ -103,8 +103,9 @@ export function nextContactAt(foe, nowSec = Infinity) {
   if (!foe.attackActive || !Number.isFinite(foe.attackStartedAt)) return null;
   const strike = foe.attackNextStrike ?? 0;
   if (strike >= SWORD_STRIKE_TIMES.length) return null;
-  if (nowSec < foe.attackStartedAt + SWORD_CHAIN.starts[strike]) return null;
-  return foe.attackStartedAt + SWORD_STRIKE_TIMES[strike];
+  const pace = foe.attackPace ?? 1; // (slower, lacking integrity: rust.mjs)
+  if (nowSec < foe.attackStartedAt + pace * SWORD_CHAIN.starts[strike]) return null;
+  return foe.attackStartedAt + pace * SWORD_STRIKE_TIMES[strike];
 }
 
 /**

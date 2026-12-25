@@ -39,10 +39,10 @@ export class LocalBladeSweep {
     const others = bodies.map((other) => ({ id: other.id, base: { x: other.x, y: other.y, z: other.z }, top: other.crown ?? POSTURES.standing.crown }));
     while (live.sampledTo < until - 1e-9) {
       const next = Math.min(until, live.sampledTo + STEP);
-      const from = live.direction ?? bladeDirection(live.kind, live.sampledTo - live.contact, frame);
-      const to = bladeDirection(live.kind, next - live.contact, frame);
+      const from = live.direction ?? bladeDirection(live.kind, (live.sampledTo - live.contact) / live.pace, frame);
+      const to = bladeDirection(live.kind, (next - live.contact) / live.pace, frame);
       const driven = live.sampledTo < live.contact + MELEE_CONTACT.worldFollow - 1e-9;
-      const met = sweepBlade(eye, from, to, others, solids, { aim: frame.forward, world: driven, blade: strikeBlade(live.kind, next - live.contact) });
+      const met = sweepBlade(eye, from, to, others, solids, { aim: frame.forward, world: driven, blade: strikeBlade(live.kind, (next - live.contact) / live.pace) });
       live.sampledTo = next;
       live.direction = to;
       if (met) {
@@ -58,15 +58,15 @@ export class LocalBladeSweep {
   // the committed strike whose driven part `now` falls in, if it has not been swept already
   #strikeAt(chain, now) {
     for (let strike = 0; strike < Math.min(chain.committed, SWORD_STRIKE_TIMES.length); strike += 1) {
-      const contact = chain.startedAt + SWORD_STRIKE_TIMES[strike];
+      const pace = chain.pace ?? 1, contact = chain.startedAt + pace * SWORD_STRIKE_TIMES[strike];
       const kind = strikeKind(chain.variant ?? 0, strike);
       // (Spells & Chivalry's spin goes round past everything: no wall stops it, and nothing rings)
       if (kind === SPIN) continue;
-      const from = contact - strikeSpan(kind).early;
+      const from = contact - pace * strikeSpan(kind).early;
       const to = contact + MELEE_CONTACT.worldFollow + STEP;
       const key = `${chain.startedAt}:${strike}`;
       // (swept as the cut it is: the rising chain opens with the backhand)
-      if (now >= from && now < to + 0.25 && key !== this.done) return { key, strike, kind, contact, to, sampledTo: from, direction: null };
+      if (now >= from && now < to + 0.25 && key !== this.done) return { key, strike, kind, contact, pace, to, sampledTo: from, direction: null };
     }
     return null;
   }
