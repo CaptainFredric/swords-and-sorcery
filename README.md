@@ -113,10 +113,12 @@ The static HTML5 export contains the same client and shared rules, with a secure
 
 ## Deployment
 
-GitHub Pages serves the **playable client**, not merely a landing page. Render serves the multiplayer WebSocket endpoint and an alternate playable client:
+Play or share the game from either of these:
 
 1. [GitHub Pages](https://captainfredric.github.io/swords-and-sorcery/)
-2. [Render](https://swords-and-sorcery.onrender.com/)
+2. [itch.io](https://captainfredric.itch.io/swords-and-sorcery)
+
+Render runs the multiplayer server both of them connect to. Its own address opens the game too, but don't share it: every visit there downloads the game out of the server's free monthly traffic.
 
 The repository includes a Render Blueprint for a free web service with Docker, `/health`, and deployment after CI passes. [Deploy a copy to Render](https://render.com/deploy?repo=https://github.com/CaptainFredric/swords-and-sorcery). An idle free service can incur a cold start.
 

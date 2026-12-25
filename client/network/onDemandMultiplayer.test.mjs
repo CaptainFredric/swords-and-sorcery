@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { GameLink, linkStatusView } from './GameLink.mjs';
 import { GameSocket } from './GameSocket.mjs';
 import { LocalHost } from './LocalHost.mjs';
@@ -432,4 +433,23 @@ test('competing distinct room actions while connecting send exactly the latest i
   assert.equal(remote.calls.filter(c => c[0]==='quickPlay').length,0,'superseded quick join must not run');
   assert.deepEqual(remote.calls.filter(c => c[0]==='createPublicRoom'),
     [['createPublicRoom','Aden',{mode:'BREAKTHROUGH',worldId:'outerworks'}]]);
+});
+
+test('an invite to another room forgets the last online session, here and in storage', () => {
+  const storage = createMemoryStorage();
+  storage.setItem('ss-session-token', 'old-token');
+  storage.setItem('ss-room-code', 'OLD22');
+  const link = new GameLink({ remote: new GameSocket({ storage }) });
+  assert.equal(link.token, 'old-token');
+  link.forgetSession();
+  assert.equal(link.token, null);
+  assert.equal(storage.getItem('ss-session-token'), null);
+  assert.equal(storage.getItem('ss-room-code'), null);
+  link.close();
+});
+
+test('the page never writes to what the link only reads from its host', async () => {
+  // (assigning one throws, and an invited friend's page stopped halfway through loading: no JOIN button worked)
+  const main = await readFile(new URL('../main.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /\bsocket\.(playerId|token|roomCode|latestSnapshot|snapshotReceivedAt|pingMs)\s*=[^=]/);
 });

@@ -25,7 +25,8 @@ import { RenownController } from './menu/RenownController.mjs';
 import { GameLink, LINK_RESTORED, linkStatusView } from './network/GameLink.mjs';
 import { HUD } from './ui/HUD.mjs';
 import {preloadSiegePortraits} from './ui/SiegeMachinePicker.mjs';
-import {appUrl} from './appUrl.mjs';
+import {appUrl, inviteUrl} from './appUrl.mjs';
+import { gameServerUrl } from './network/GameSocket.mjs';
 import { AFFLICTIONS } from './ui/afflictionView.mjs';
 import {highGroundsFoundryView,HIGH_GROUNDS_MACHINE_KEYS} from './ui/highGroundsHudView.mjs';
 import { GameRuntime } from './game/GameRuntime.mjs';
@@ -471,9 +472,7 @@ for (const bar of identityBars) {
 syncIdentityBars({ collapseIfValid: true });
 if (invitedRoom) roomInput.value = invitedRoom.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5);
 if (invitedRoom && localStorage.getItem('ss-room-code') !== roomInput.value) {
-  socket.token = null;
-  localStorage.removeItem('ss-session-token');
-  localStorage.removeItem('ss-room-code');
+  socket.forgetSession();
 }
 
 function isMenuBackedScreen(screenId) {
@@ -2373,10 +2372,7 @@ copyLinkButton.addEventListener('click', async () => {
     runtime.requestPointerLock();
     return;
   }
-  const url = new URL(location.href);
-  url.search = '';
-  url.searchParams.set('room', socket.roomCode);
-  await copyText(url.toString(), 'Copy invite link');
+  await copyText(inviteUrl(socket.roomCode, { server: gameServerUrl() }), 'Copy invite link');
   copyLinkButton.dataset.flash = '1';
   copyLinkButton.textContent = 'INVITE LINK COPIED';
   setTimeout(() => { delete copyLinkButton.dataset.flash; renderLobby(); }, 1200);
