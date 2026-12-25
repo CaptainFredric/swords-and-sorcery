@@ -102,6 +102,7 @@ const endCaption = new MenuCaption($('#end-screen .end-standard'), { place: 'end
 // (only ever a way of showing the same front door: the Spellblade's round goes on exactly as it was either way)
 const nowSec = () => performance.now() / 1000;
 const yardWatch = $('[data-yard-watch]');
+const yardFollow = $('[data-yard-follow]');
 const yardObserve = $('[data-yard-observe]');
 const yardShow = $('[data-yard-show]');
 const yardInscription = $('[data-yard-inscription]');
@@ -128,6 +129,7 @@ function presentYard(state, previous, cause) {
   $('#armory-button').inert = observing;
   if (observing) heraldPanel?.close({ restore: false });
   yardWatch.hidden = observing;
+  yardFollow.hidden = observing;
   yardObserve.hidden = !observing;
   menuScene?.setPresentation(observing, { immediate: cause === 'reset' });
   // the pointer: out of the picture at once when the yard was yielded to; when asked for, once it has been still

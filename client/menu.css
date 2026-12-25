@@ -1448,17 +1448,18 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .book-asks { color: #c1b59b; font-style: italic; }
 .book-also { margin-top: 3px; color: #b9ac91; font-size: 12px; }
 .book-also b { color: #c99c52; font-weight: 700; }
-.credits-support { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; margin: 12px 0; padding: 10px 12px; border: 1px solid #655038; background: rgba(78, 28, 26, .18); }
+.credits-support { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: 14px; margin: 12px 0; padding: 10px 12px; border: 1px solid #655038; background: rgba(78, 28, 26, .18); }
 .credits-support h3 { grid-column: 1; margin: 0 0 4px; color: #e7c47c; font: 600 12px/1.3 var(--font-script); letter-spacing: .1em; }
-.credits-support p { grid-column: 1; margin: 0; color: #e6d7b2; font: 500 14px/1.4 var(--font-script); }
-.credits-support a { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid #8f7348; color: #f1dfae; text-decoration: none; font: 600 14px/1.3 var(--font-script); }
+.credits-support p { grid-column: 1; align-self: start; margin: 0; color: #e6d7b2; font: 500 14px/1.4 var(--font-script); }
+.credits-support-links { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: grid; gap: 8px; }
+.credits-support a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border: 1px solid #8f7348; color: #f1dfae; text-decoration: none; font: 600 14px/1.3 var(--font-script); }
 .credits-support a:hover { background: rgba(201, 156, 82, .12); border-color: #c99c52; }
 .credits-support a:focus-visible { outline: 2px solid #e7c47c; outline-offset: 3px; }
 .credits-support small { grid-column: 1 / -1; margin-top: 6px; color: #c1b59b; font: 500 12px/1.5 var(--font-script); }
 @container app (max-width: 480px) {
-  .credits-support { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .credits-support { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 6px; }
   .credits-support h3 { margin: 0; }
-  .credits-support a { grid-column: 1; grid-row: auto; justify-self: start; }
+  .credits-support-links { grid-column: 1; grid-row: auto; display: flex; flex-wrap: wrap; }
   .credits-support small { margin: 0; }
 }
 .voice-play:focus-visible, .credits-section summary:focus-visible, .herald-archive summary:focus-visible { outline: 2px solid #e7c47c; outline-offset: 2px; }
@@ -2447,6 +2448,17 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .yard-button .yard-eye {grid-column:1;grid-row:1 / span 2;width:19px;height:19px;fill:none;stroke:#d5b574;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
 .yard-button span {grid-column:2;grid-row:1;}
 .yard-button small {grid-column:2;grid-row:2;}
+/* (the follow plaque beside it is a link out, in the same iron and brass) */
+.yard-follow {text-decoration:none;}
+/* (a phone either way up: both plaques side by side, clear of the banner, so neither carries spare width) */
+@container app (max-width:760px) or (max-height:500px) {
+  .yard-button {grid-template-columns:19px auto;gap:0 6px;padding:6px 10px;}
+  .yard-button .yard-eye {grid-row:1;}
+  .yard-button span {letter-spacing:.08em;}
+}
+@container app (max-width:350px) {
+  .yard-follow {display:none;}
+}
 
 @container app (max-width:699px) {
   #siege-blades-menu {--banner-left:max(12px,calc(50cqw - 280px));--banner-width:min(560px,calc(100cqw - 24px));}
