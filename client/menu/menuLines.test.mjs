@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MENU_LINES, menuLine, restingCount } from './menuLines.mjs';
-import { PRACTICE_MACHINES, PRACTICE_SHOTS, nextPracticeShot } from './commandArt.mjs';
+import { PRACTICE_MACHINES, PRACTICE_SHOTS, SCENE_TURNS, nextPracticeShot, nextSceneTurn } from './commandArt.mjs';
 
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -71,7 +71,31 @@ test('the practice target: the rare throws rare, never the same twice running, e
   // each sprite drawn is a cut of the game's own model, and the plaque moves only behind the shared gate
   const css = source('../menu-commands.css');
   for (const machine of PRACTICE_MACHINES) assert.match(css, new RegExp(`\\[data-machine="${machine}"\\] \\.practice-shot \\{[^}]*thrown-${machine}\\.webp`));
-  assert.match(css, /\.practice-command\[data-art-visible\] \{\s*--art-motion: running;/);
+  assert.match(css, /\.scene-command\[data-art-visible\] \{ --art-motion: running; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*#menu \.practice-range :is\(\.practice-target, \.practice-shot, \.practice-burst, \.practice-scorch\) \{ animation: none; \}/);
-  assert.match(source('./commandArt.mjs'), /querySelectorAll\('\.thematic-command, \.practice-command'\)/);
+  assert.match(source('./commandArt.mjs'), /querySelectorAll\('\.thematic-command, \.scene-command'\)/);
+});
+
+test('the scenes on the commands take turns: one at a time, only those that are seen, and every one of them comes round', () => {
+  const html = source('../index.html'), css = source('../menu-commands.css');
+  for (const { id, lasts } of SCENE_TURNS) {
+    assert.ok(lasts >= 3 && lasts < 15);
+    assert.match(html, new RegExp(`id="${id}" class="menu-command[^"]*(scene|thematic)-command`), id);
+  }
+  let at = -1;
+  const seen = [];
+  for (let i = 0; i < SCENE_TURNS.length; i += 1) seen.push(SCENE_TURNS[at = nextSceneTurn(at, () => true)].id);
+  assert.deepEqual(seen, SCENE_TURNS.map((turn) => turn.id));
+  assert.equal(SCENE_TURNS[nextSceneTurn(0, (id) => id === 'settings-button')].id, 'settings-button');
+  assert.equal(nextSceneTurn(3, () => false), -1);
+  // (DUEL is focused as the menu opens: a scene that moved for the focus would have spent itself there and then)
+  assert.doesNotMatch(css, /:is\(\[data-art-turn\][^)]*focus/);
+});
+
+test('every picture the commands ask for is there, and the doors say what they are', () => {
+  const css = source('../menu-commands.css');
+  for (const [, name] of css.matchAll(/url\('\.\/assets\/menu-commands\/([^']+)'\)/g)) assert.ok(readFileSync(new URL(`../assets/menu-commands/${name}`, import.meta.url)).length > 200, name);
+  const html = source('../index.html');
+  assert.match(html, /open-command">[\s\S]*?<text[^>]*>OPEN<\/text>[\s\S]*?OPEN ROOMS/);
+  assert.match(html, /private-command">[\s\S]*?<text[^>]*>HARD TO<\/text><text[^>]*>OPEN<\/text>[\s\S]*?PRIVATE ROOMS/);
 });

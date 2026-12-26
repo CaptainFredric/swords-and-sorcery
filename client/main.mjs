@@ -53,7 +53,7 @@ import {siegeArmoryView,isExperimentalSiegeMachine,medescisionInfusionView,toggl
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
-import { observeCommandArt, startPracticeRange } from './menu/commandArt.mjs';
+import { observeCommandArt, startPracticeRange, takeSceneTurns } from './menu/commandArt.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
 import { arenasForMode, EDGE_OF_VICTORY_ARENAS } from '../shared/src/modes.mjs';
@@ -301,6 +301,7 @@ const armoryFeedback = createArmorySelection({
 const settings = new SettingsStore({ registry, device: isTouchPrimary() ? 'touch' : 'desktop' });
 const setCommandArtQuality = observeCommandArt(menu, $('#menu-options'), settings.get('display.quality'));
 startPracticeRange($('#solo-button .practice-range'));
+takeSceneTurns(menu);
 sound.setLevels(soundLevels(settings));
 // a phone app that holds its screen upright: the game can lie sideways on it (Settings › Display › Screen)
 screenTurn?.configure(turnOptions(settings));
