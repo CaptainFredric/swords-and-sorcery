@@ -1,7 +1,7 @@
 // The menu already owns the page renderer. These cards only animate their
 // cropped image layers, and only while the player can see the command.
 export function observeCommandArt(menu, scrollArea, quality) {
-  const commands = menu.querySelectorAll('.thematic-command, .practice-command');
+  const commands = menu.querySelectorAll('.thematic-command, .scene-command');
   const visibleFraction = 0.15;
   if (typeof IntersectionObserver === 'function') {
     const observer = new IntersectionObserver((entries) => {
@@ -20,6 +20,46 @@ export function observeCommandArt(menu, scrollArea, quality) {
   return setQuality;
 }
 
+// Whose turn it is to move. Every scene on the front door can, and all of them at once would be a fairground: so they
+// take turns, one at a time ([data-art-turn]; menu-commands.css says what each does with it), and only the Chronicles'
+// slow sea and the siege plate's gleam keep going by themselves. Whatever is pointed at moves too. Seconds.
+export const SCENE_TURNS = Object.freeze([
+  Object.freeze({ id: 'breakthrough-button', lasts: 11 }),
+  Object.freeze({ id: 'duel-button', lasts: 4 }),
+  Object.freeze({ id: 'solo-button', lasts: 7 }),
+  Object.freeze({ id: 'quick-play', lasts: 4.5 }),
+  Object.freeze({ id: 'breakthrough-button', lasts: 11 }),
+  Object.freeze({ id: 'private-button', lasts: 3.5 }),
+  Object.freeze({ id: 'settings-button', lasts: 6 }),
+]);
+
+/** The next turn after `at` that can be taken (its command is seen, and may move), or -1. */
+export function nextSceneTurn(at, canMove, turns = SCENE_TURNS) {
+  for (let step = 1; step <= turns.length; step += 1) {
+    const next = (at + step) % turns.length;
+    if (canMove(turns[next].id)) return next;
+  }
+  return -1;
+}
+
+export function takeSceneTurns(menu, { turns = SCENE_TURNS, rest = 0.7 } = {}) {
+  const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const command = (id) => menu.querySelector(`#${id}`);
+  const canMove = (id) => !still?.matches && !document.hidden && menu.dataset.artQuality !== 'low'
+    && !menu.matches('.hidden, .withdrawn, [inert]') && Boolean(command(id)?.hasAttribute('data-art-visible'));
+  let at = -1, timer = null;
+  const step = () => {
+    const next = nextSceneTurn(at, canMove, turns);
+    if (next < 0) { timer = setTimeout(step, 1000); return; }
+    at = next;
+    const one = command(turns[at].id);
+    one.toggleAttribute('data-art-turn', true);
+    timer = setTimeout(() => { one.removeAttribute('data-art-turn'); timer = setTimeout(step, rest * 1000); }, turns[at].lasts * 1000);
+  };
+  timer = setTimeout(step, 1200);
+  return () => clearTimeout(timer);
+}
+
 // The Practice & Tutorial plaque's range: a target on its easel, and now and then something sent at it. What is sent
 // is chosen here (CSS draws and moves it: menu-commands.css, [data-shot]); the rare ones are rare, and nothing comes
 // twice in a row. Only while the command art may move at all (--art-motion: running, the same gate as the other
@@ -32,8 +72,9 @@ export const PRACTICE_SHOTS = Object.freeze([
   Object.freeze({ shot: 'knight', weight: 1 }),
 ]);
 export const PRACTICE_MACHINES = Object.freeze(['medescision', 'drag-oon', 'fight-flight']);
-// seconds: the first throw soon after the plaque is seen, then one every so often (a shot itself lasts 1.6-2.1 s)
-export const PRACTICE_PACE = Object.freeze({ first: 1.8, min: 4.2, max: 7.8 });
+// seconds: the first throw soon after its turn comes (or it is pointed at), then one every so often (a shot itself lasts
+// 1.6-2.1 s, and always finishes)
+export const PRACTICE_PACE = Object.freeze({ first: 0.8, min: 3, max: 4.4 });
 
 /** The next thing at the target: { shot, machine? } — weighted, and never the same shot as `previous`. */
 export function nextPracticeShot(previous = null, random = Math.random) {
@@ -48,7 +89,8 @@ export function nextPracticeShot(previous = null, random = Math.random) {
 export function startPracticeRange(range, { random = Math.random, pace = PRACTICE_PACE } = {}) {
   if (!range) return () => {};
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const moving = () => !still?.matches && getComputedStyle(range).getPropertyValue('--art-motion').trim() === 'running';
+  const moving = () => !still?.matches && getComputedStyle(range).getPropertyValue('--art-motion').trim() === 'running'
+    && (range.parentElement?.matches('[data-art-turn], :hover') ?? true);
   let previous = null;
   let timer = null;
   let waiting = true;
@@ -58,7 +100,7 @@ export function startPracticeRange(range, { random = Math.random, pace = PRACTIC
       // (not seen, or not allowed to move: look again shortly, and throw soon once it is)
       delete range.dataset.shot;
       waiting = true;
-      wait(1);
+      wait(0.4);
       return;
     }
     if (waiting) {

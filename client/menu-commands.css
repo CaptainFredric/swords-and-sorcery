@@ -300,15 +300,22 @@
   #menu .siege-command:active .siege-face { transform: none; }
 }
 
-/* Practice & Tutorial: the plain iron plaque, and at its right a target on an easel. Now and then something is sent at
-   it (commandArt.mjs picks what: [data-shot]); each is a single run of transforms and opacity, from the clear corner
-   under the plaque's words, never across them. The things thrown that are not drawn here are the game's own models,
-   cut out (scripts/render-menu-cutouts.mjs). */
-#menu .practice-command { isolation: isolate; }
-#menu .practice-command .command-art {
-  --eh: 38px;
-  --ew: calc(var(--eh) * 40 / 46);
-  --er: 12px;
+/* The panoramas: a long low scene behind each of the other commands, built from the game's own stones and knights
+   (scripts/render-menu-panoramas.mjs). Each strip is 21.2 m of ground across the button's width with its foot on the
+   bottom edge, so whatever stands in it is placed in cqw: a metre is 4.717cqw. They take turns to move
+   (commandArt.mjs: [data-art-turn]), and whichever is pointed at moves as well.
+   (Not whichever has the focus: DUEL has it from the start, and would play once and never again.) */
+#menu .scene-command {
+  isolation: isolate;
+  overflow: hidden;
+  color: #fff4d9;
+  border-color: #ac9361;
+  text-shadow: 0 1px 2px #14100c, 0 0 5px #14100cb8;
+}
+#menu .scene-command:hover { transform: none; border-color: var(--heraldry-brass-light); }
+#menu .scene-command::before { content: none; }
+#menu .scene-command small { color: #fff1d2; font-weight: 700; text-shadow: 0 1px 2px #14100c, 0 0 6px #14100c; }
+#menu .scene-command .command-art {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -316,8 +323,178 @@
   max-width: none;
   pointer-events: none;
   border-radius: inherit;
-  /* a little warm light where the target stands */
-  background: radial-gradient(ellipse 52px 36px at calc(100% - var(--er) - var(--ew) / 2) 62%, #c99c521c, transparent 72%);
+  container-type: inline-size;
+}
+/* a shade behind the words, and a lit upper edge */
+#menu .scene-command .command-art::after {
+  --shade: #1b1410;
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 41% 78% at 50% 50%, color-mix(in srgb, var(--shade) 80%, transparent) 12%, color-mix(in srgb, var(--shade) 62%, transparent) 52%, transparent 96%);
+  box-shadow: inset 0 1px #ffe6b259, inset 0 -2px #14100c80;
+}
+.scene-command .command-art > i { position: absolute; background: left bottom / 100% auto no-repeat; }
+.scene-command .scene-strip { inset: 0; transition: transform .6s cubic-bezier(.22, .68, .22, 1); transform-origin: 50% 100%; }
+@media (hover: hover) { #menu:not([data-art-quality="low"]) .scene-command:hover .scene-strip { transform: scale(1.03); } }
+#menu:not(.hidden, .withdrawn, [inert], [data-art-page-hidden], [data-art-quality="low"]) .scene-command[data-art-visible] { --art-motion: running; }
+/* (the valley rests between its turns, exactly where it was) */
+#menu .mettle-command:not([data-art-turn], :hover, :focus-visible) { --art-motion: paused !important; }
+
+/* DUEL: the lists at sundown, a knight at either end. On their turn one shows the other a cut, and is shown one back. */
+#menu .duel-command { background: linear-gradient(#f2b06c, #d9b8a6 60%, #8c6f83); }
+.duel-command .command-art > .scene-strip { background-image: url('./assets/menu-commands/duel-ground.webp'); }
+.scene-command .command-art > .duel-knight { bottom: 0; width: 19.81cqw; height: 17.284cqw; background-size: 1600% 100%; background-position: 0 0; }
+.scene-command .command-art > .duel-left { left: 1cqw; background-image: url('./assets/menu-commands/duel-left.webp'); }
+.scene-command .command-art > .duel-right { right: 1cqw; background-image: url('./assets/menu-commands/duel-right.webp'); }
+.duel-command:is([data-art-turn], :hover) .duel-knight { animation: duel-cut 1.05s .35s steps(16, jump-none) both; animation-play-state: var(--art-motion, paused); }
+.duel-command:is([data-art-turn], :hover) .duel-right { animation-delay: 1.75s; }
+@keyframes duel-cut { from { background-position: 0 0; } to { background-position: 100% 0; } }
+
+/* PRACTICE: the yard. (The target and what is thrown at it: below.) The dummy takes a knock too. */
+#menu .practice-command { background: linear-gradient(#efe0c0, #dcd6cc 70%, #6b7a45); }
+.practice-command .command-art > .scene-strip { background-image: url('./assets/menu-commands/practice-yard.webp'); }
+.scene-command .command-art > .practice-dummy { left: 7.9cqw; bottom: 0; width: 10.377cqw; height: 17.284cqw; background-image: url('./assets/menu-commands/practice-dummy.webp'); background-size: 100% 100%; transform-origin: 50% 92%; }
+.practice-command:is([data-art-turn], :hover) .practice-dummy { animation: dummy-knock 1.7s 3.2s ease-out both; animation-play-state: var(--art-motion, paused); }
+@keyframes dummy-knock {
+  0%, 100% { transform: none; }
+  7% { transform: rotate(-19deg); }
+  22% { transform: rotate(13deg); }
+  38% { transform: rotate(-8deg); }
+  55% { transform: rotate(4.5deg); }
+  74% { transform: rotate(-1.8deg); }
+}
+
+/* OPEN ROOMS: a lit door standing open at the end of the passage. PRIVATE ROOMS: the same passage, another door. */
+#menu .open-command { background: #7c5c36; }
+#menu .private-command { background: #3a4353; }
+#menu .private-command .command-art::after { --shade: #12161f; }
+.open-command .command-art > .scene-strip { background-image: url('./assets/menu-commands/rooms-open.webp'); }
+.private-command .command-art > .scene-strip { background-image: url('./assets/menu-commands/rooms-private.webp'); }
+#menu .command-art .door-sign { position: absolute; z-index: 1; right: 17.5cqw; bottom: 3.1cqw; width: 13.4cqw; height: auto; max-width: none; overflow: visible; transform-origin: 50% 5%; filter: drop-shadow(0 1px 1px #0009); }
+.door-sign .sign-board { fill: #8a5f38; stroke: #3b2616; stroke-width: 1.3; }
+.door-sign .sign-grain { fill: none; stroke: #6d4727; stroke-width: .7; }
+.door-sign .sign-cord { fill: none; stroke: #d8c08a; stroke-width: 1; }
+.door-sign .sign-nail { fill: #d9b46a; }
+.door-sign text { fill: #ffeec4; stroke: #3b2616; stroke-width: .5; paint-order: stroke; font: 400 11.5px/1 var(--font-inscription); letter-spacing: .06em; text-anchor: middle; }
+#menu .private-command .door-sign { right: 14.4cqw; bottom: 3.3cqw; width: 12.6cqw; rotate: -2.5deg; }
+.private-command .door-sign .sign-board { fill: #6a5a4c; stroke: #211b17; }
+.private-command .door-sign .sign-grain { stroke: #51443a; }
+.private-command .door-sign text { font-size: 8.6px; letter-spacing: 0; }
+.open-command:is([data-art-turn], :hover) .door-sign { animation: sign-swing 3.8s ease-in-out both; animation-play-state: var(--art-motion, paused); }
+@keyframes sign-swing {
+  0%, 100% { transform: none; }
+  14% { transform: rotate(8deg); }
+  32% { transform: rotate(-6.5deg); }
+  50% { transform: rotate(4.5deg); }
+  68% { transform: rotate(-2.6deg); }
+  85% { transform: rotate(1.1deg); }
+}
+/* (whoever is in there walks about: the light over the step comes and goes) */
+.scene-command .command-art > .door-light { right: 0; bottom: 0; width: 26cqw; height: 100%; opacity: .25; background: radial-gradient(ellipse 48% 74% at 57% 66%, #ffbf63b8, #ff9c3a4d 48%, transparent 76%); mix-blend-mode: screen; }
+.open-command:is([data-art-turn], :hover) .door-light { animation: door-light 3.8s ease-in-out both; animation-play-state: var(--art-motion, paused); }
+@keyframes door-light { 0%, 100% { opacity: .25; } 18% { opacity: .95; } 30% { opacity: .5; } 46% { opacity: 1; } 60% { opacity: .45; } 78% { opacity: .8; } }
+.scene-command .command-art > .locked-door { left: 87.7cqw; bottom: 0; width: 10.377cqw; height: 17.284cqw; background-image: url('./assets/menu-commands/rooms-locked-door.webp'); background-size: 100% 100%; }
+/* (somebody tries it) */
+.private-command:is([data-art-turn], :hover) .locked-door { animation: door-tried 2.6s .3s linear both; animation-play-state: var(--art-motion, paused); }
+@keyframes door-tried {
+  0%, 7%, 14%, 21%, 40%, 47%, 54%, 61%, 68%, 100% { transform: none; }
+  3.5%, 43.5%, 57.5% { transform: translateX(.55cqw); }
+  10.5%, 50.5%, 64.5% { transform: translateX(-.5cqw); }
+  17.5% { transform: translateX(.25cqw); }
+}
+
+/* On a narrow banner (a phone on its side) the words stand to the left, and leave the end of the passage clear. */
+#menu .command-rail { container: rail / inline-size; }
+@container rail (max-width: 290px) {
+  #menu :is(.open-command, .private-command) { padding-inline: 13px 74px; text-align: left; }
+  #menu :is(.open-command, .private-command) .command-art::after { background: linear-gradient(90deg, var(--shade) -30%, color-mix(in srgb, var(--shade) 66%, transparent) 46%, transparent 72%); }
+  #menu .command-art .door-sign { right: 18cqw; bottom: 6cqw; width: 16cqw; }
+  #menu .private-command .door-sign { right: 14.5cqw; width: 16cqw; }
+  #menu .private-command span { white-space: nowrap; }
+}
+
+/* SETTINGS: the works behind the wall. Wheels turn a whole number of teeth, so they always come to rest in mesh. */
+#menu .settings-command {
+  background: radial-gradient(ellipse at 50% 40%, #54402c, #2a2019 74%);
+}
+#menu .settings-command .command-art::after { --shade: #1b1410; background: radial-gradient(ellipse 45% 90% at 50% 50%, #1b1410d9 20%, #1b14108c 58%, transparent 94%); }
+.scene-command .command-art > .gear { width: var(--size); height: var(--size); left: calc(var(--x) - var(--size) / 2); top: calc(50% + var(--y) - var(--size) / 2); background-size: 100% 100%; filter: drop-shadow(0 1px 1px #000a); }
+.scene-command .command-art > :is(.gear-a, .gear-c) { background-image: url('./assets/menu-commands/gear-brass.webp'); }
+.scene-command .command-art > :is(.gear-b, .gear-d) { background-image: url('./assets/menu-commands/gear-iron.webp'); }
+.gear-a { --size: 31cqw; --x: 8cqw; --y: 3cqw; --turn: 128.571deg; }
+.gear-b { --size: 21cqw; --x: 31cqw; --y: -6cqw; --turn: -180deg; rotate: 14deg; }
+.gear-c { --size: 33cqw; --x: 94cqw; --y: -4cqw; --turn: -128.571deg; }
+.gear-d { --size: 21cqw; --x: 71cqw; --y: 6cqw; --turn: 180deg; rotate: 5deg; }
+.settings-command:is([data-art-turn], :hover) .gear { animation: gear-turn 5.4s cubic-bezier(.45, .05, .35, 1) both; animation-play-state: var(--art-motion, paused); }
+@keyframes gear-turn { to { transform: rotate(var(--turn)); } }
+
+/* CASTLE CHRONICLES: everything the castle has a word for, as one sea. Fire, mending, frost, wind, lightning, steel, rust
+   and blood run into one another under it; two swells cross over them; a sheen goes across the whole. Always moving,
+   slowly, and only ever by transform. */
+#menu .chronicles-command { background: #35506e; border-color: #c9b07a; }
+#menu .chronicles-command .command-art::after { background: radial-gradient(ellipse 50% 88% at 50% 50%, #10131fb8 18%, #10131f80 56%, transparent 98%); }
+.scene-command .command-art > :is(.sea-tide, .sea-swell, .sea-foam) { inset: 0 auto 0 0; width: 400%; background-repeat: repeat-x; animation: sea-run var(--takes) linear infinite; animation-play-state: var(--art-motion, paused); }
+.scene-command .command-art > .sea-tide {
+  --takes: 34s;
+  background-image: linear-gradient(100deg, #e2562a, #f0a33c 9%, #63c46a 22%, #3fb6a0 32%, #6fd3f0 43%, #a8ecd2 53%, #8f7df0 65%, #cf6fd8 74%, #c2ccd6 84%, #b2382f 93%, #e2562a);
+  background-size: 50% 100%;
+}
+.scene-command .command-art > .sea-swell {
+  --takes: 21s;
+  opacity: .82;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 41' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='a'%3E%3Cstop stop-color='%2357c3ee'/%3E%3Cstop offset='.2' stop-color='%238c6cf0'/%3E%3Cstop offset='.4' stop-color='%23ef7b3a'/%3E%3Cstop offset='.6' stop-color='%23f4cf5a'/%3E%3Cstop offset='.8' stop-color='%2355c982'/%3E%3Cstop offset='1' stop-color='%2357c3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 26C20 12 34 12 53 24S88 38 107 26s34-15 53-3 35 16 53 3 34-16 54-3 36 14 53 3V41H0z' fill='url(%23a)'/%3E%3Cpath d='M0 26C20 12 34 12 53 24S88 38 107 26s34-15 53-3 35 16 53 3 34-16 54-3 36 14 53 3' fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='1.1'/%3E%3C/svg%3E");
+  background-size: 50% 100%;
+}
+.scene-command .command-art > .sea-foam {
+  --takes: 13s;
+  opacity: .74;
+  animation-direction: reverse;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 41' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='a'%3E%3Cstop stop-color='%23d84b3a'/%3E%3Cstop offset='.25' stop-color='%23bfe9f7'/%3E%3Cstop offset='.5' stop-color='%236a5be0'/%3E%3Cstop offset='.75' stop-color='%2374d99a'/%3E%3Cstop offset='1' stop-color='%23d84b3a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 34c14-7 27-8 40-1s27 6 40 0 27-9 40-1 26 6 40 1 27-8 40 0 27 6 40 1 26-9 40-1 27 7 40 1V41H0z' fill='url(%23a)'/%3E%3Cpath d='M0 34c14-7 27-8 40-1s27 6 40 0 27-9 40-1 26 6 40 1 27-8 40 0 27 6 40 1 26-9 40-1 27 7 40 1' fill='none' stroke='%23fff' stroke-opacity='.6' stroke-width='.9'/%3E%3C/svg%3E");
+  background-size: 50% 100%;
+}
+@keyframes sea-run { to { transform: translateX(-50%); } }
+.scene-command .command-art > .sea-sheen {
+  inset: -20% auto -20% 0;
+  width: 60%;
+  mix-blend-mode: screen;
+  background: linear-gradient(105deg, transparent 8%, #ff8fd05c 30%, #fff8c87a 45%, #8ff5ff66 60%, transparent 92%);
+  animation: sea-sheen 9s ease-in-out infinite;
+  animation-play-state: var(--art-motion, paused);
+}
+@keyframes sea-sheen { 0% { transform: translateX(-110%); } 78%, 100% { transform: translateX(190%); } }
+/* a mark for each of the chief of them, riding it */
+.chronicle-sea svg { position: absolute; top: 14%; left: -12%; width: 10cqw; height: 10cqw; fill: #fff8e4; opacity: .72; filter: drop-shadow(0 0 2px #1a1626); animation: sea-rider 25s linear infinite; animation-play-state: var(--art-motion, paused); }
+.chronicle-sea svg:is(:nth-of-type(2), :nth-of-type(5)) { fill: none; stroke: #fff8e4; stroke-width: 2.2; stroke-linecap: round; }
+.chronicle-sea svg:nth-of-type(2) { animation-delay: -5s; }
+.chronicle-sea svg:nth-of-type(3) { animation-delay: -10s; }
+.chronicle-sea svg:nth-of-type(4) { animation-delay: -15s; }
+.chronicle-sea svg:nth-of-type(5) { animation-delay: -20s; }
+@keyframes sea-rider {
+  0% { transform: translate(0, 40%) rotate(-10deg); }
+  12.5% { transform: translate(150%, -5%) rotate(8deg); }
+  25% { transform: translate(300%, 55%) rotate(-8deg); }
+  37.5% { transform: translate(450%, 5%) rotate(9deg); }
+  50% { transform: translate(600%, 60%) rotate(-9deg); }
+  62.5% { transform: translate(750%, 0) rotate(8deg); }
+  75% { transform: translate(900%, 55%) rotate(-8deg); }
+  87.5% { transform: translate(1050%, 5%) rotate(8deg); }
+  100% { transform: translate(1200%, 40%) rotate(-10deg); }
+}
+#menu[data-art-quality="low"] .scene-command .command-art :is(i, svg) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  #menu .scene-command .command-art :is(i, svg) { animation: none; }
+  #menu .scene-command:hover .scene-strip { transform: none; }
+}
+
+/* Practice & Tutorial: in the yard, at its right, a target on an easel. Now and then something is sent at
+   it (commandArt.mjs picks what: [data-shot]); each is a single run of transforms and opacity, from the clear corner
+   under the plaque's words, never across them. The things thrown that are not drawn here are the game's own models,
+   cut out (scripts/render-menu-cutouts.mjs). */
+#menu .practice-command .command-art {
+  --eh: 38px;
+  --ew: calc(var(--eh) * 40 / 46);
+  --er: 12px;
 }
 .practice-target {
   position: absolute;
