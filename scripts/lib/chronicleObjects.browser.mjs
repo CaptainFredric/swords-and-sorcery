@@ -29,7 +29,7 @@ export async function paint() {
     if (!exhibit) { missing.push(entry.id); continue; }
     seat(exhibit, holder);
     const [yaw, tip, roll] = POSED[entry.id] ?? [exhibit.turns ? 0 : 0.35, 0.12, 0];
-    holder.rotation.set(tip, exhibit.faces + yaw, 0, 'XYZ');
+    holder.rotation.set(exhibit.leans ?? tip, exhibit.faces + (entry.shows === 'mode' ? -0.15 : yaw), 0, 'XYZ');
     const tilt = new THREE.Group(); tilt.rotation.z = roll; scene.add(tilt); tilt.add(holder);
     camera.position.set(0, 0.25, 3.7); camera.lookAt(0, 0, 0);
     for (const wait of [0, 60]) { await new Promise((r) => { setTimeout(r, wait); }); renderer.render(scene, camera); }

@@ -18,9 +18,24 @@
   background: radial-gradient(circle at 50% 42%, #8a7660, #3b2c22 82%);
   transition: border-color .12s ease, filter .12s ease;
 }
-.chronicle-object i { display: block; width: 100%; height: 100%; background: url('./assets/menu-commands/chronicle-objects.webp') 0 0 / 600% 400% no-repeat; }
+.chronicle-object i { display: block; width: 100%; height: 100%; background: url('./assets/menu-commands/chronicle-objects.webp') 0 0 / 800% 600% no-repeat; }
 .chronicle-object:hover { border-color: #e9c884; filter: brightness(1.14); }
 .chronicle-object[aria-pressed="true"] { border-color: #f6dc9c; box-shadow: 0 0 0 1px #f6dc9c, 0 0 10px rgba(246, 206, 120, .45); }
+
+/* places and modes: each with its name beside its picture */
+.chronicle-row.named { grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); }
+.named .chronicle-object { width: auto; display: flex; align-items: center; gap: 8px; padding-right: 7px; color: #f1e4c2; text-align: left; background: linear-gradient(90deg, #6d5a48, rgba(42, 29, 22, .72) 62px); }
+.named .chronicle-object i { flex: none; width: 50px; height: 50px; }
+.named .chronicle-object b { font: 600 13px/1.15 var(--font-script); letter-spacing: .02em; }
+/* what goes with it */
+.chronicle-links { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.chronicle-links span { margin-right: 3px; font: 800 10px/1 var(--font-script); letter-spacing: .1em; opacity: .75; }
+.chronicle-links button { min-height: 28px; padding: 4px 9px; border: 1px solid rgba(124, 58, 28, .55); border-radius: 3px; background: rgba(124, 58, 28, .1); color: #6a3316; font: 700 12.5px/1.1 var(--font-script); cursor: pointer; touch-action: manipulation; }
+.chronicle-links button:hover { background: rgba(124, 58, 28, .24); }
+.chronicles-affliction-detail .chronicle-links { margin: 9px 0 0; }
+.chronicles-affliction-detail .chronicle-links button { border-color: rgba(201, 156, 82, .6); background: rgba(201, 156, 82, .12); color: #f3d797; }
+.chronicles-affliction-detail .chronicle-links button:hover { background: rgba(201, 156, 82, .26); }
+@media (pointer: coarse) { .chronicle-links { gap: 7px; } .chronicle-links button { min-height: 36px; padding: 6px 11px; } }
 
 .chronicle-placard {
   position: absolute; pointer-events: auto; box-sizing: border-box; display: flex; flex-direction: column;

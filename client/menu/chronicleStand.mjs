@@ -1,11 +1,14 @@
 // The stone the Chronicles' objects are shown on, out on the green beside the open page (ChroniclesPage.mjs), and the
-// object on it: a find, the sword, a machine as its own model a good deal smaller, or the Renowner. It is turned by hand
+// object on it: a find, the sword, a machine as its own model a good deal smaller, the Renowner, a whole battlefield
+// (placeModel.mjs) or a mode's standard (modeStandard.mjs). It is turned by hand
 // every way round, keeps a little of the swing it was let go with, and goes on by itself once it is left alone.
 import * as THREE from 'three';
 import { FacetBuilder, KIT_PALETTE as P, seededRandom } from '../worlds/kit/facetKit.mjs';
 import { FindKit, makeFind } from '../worlds/edgeFindModels.mjs';
 import { RenownerModel } from '../worlds/RenownerModel.mjs';
 import { swordFrom } from '../game/thrownSwordView.mjs';
+import { buildPlaceModel } from './placeModel.mjs';
+import { buildStandard } from './modeStandard.mjs';
 
 export const STAND_TOP = 0.74;
 /** The middle of whatever is being shown, over the foot of the stone. */
@@ -35,7 +38,8 @@ function pedestal() {
 }
 
 /**
- * What stands for an entry: { object, update(t)?, turns (it goes round by itself), dispose() }, or null if it could not
+ * What stands for an entry: { object, update(t)?, turns (it goes round by itself), leans (how far it is tipped to be looked
+ * at, left alone), dispose() }, or null if it could not
  * be had. machine(id): the machine's model; knight(): a knight's, whose sword it is.
  */
 export async function buildExhibit(entry, { kit, machine, knight }) {
@@ -67,6 +71,11 @@ export async function buildExhibit(entry, { kit, machine, knight }) {
     object.visible = true;
     return { object, turns: true, faces: -0.75, dispose() {} };
   }
+  if (entry.shows === 'place') {
+    const model = buildPlaceModel(entry.id.slice('place:'.length));
+    return { object: model.group, turns: true, faces: model.faces, leans: 0.62, wide: 1.6, dispose: model.dispose };
+  }
+  if (entry.shows === 'mode') return { ...await buildStandard(entry.id.slice('mode:'.length)), turns: false, faces: 0.3 };
   const object = new THREE.Group(), figure = new RenownerModel(object, [0, 0, 0], { scale: 0.3, carpet: false });
   if (!await figure.ready) { figure.dispose(); return null; }
   figure.restless(0, null);
@@ -84,7 +93,7 @@ export function seat(exhibit, holder) {
   if (_box.isEmpty()) return;
   _box.getSize(_size);
   _box.getCenter(_middle);
-  const scale = Math.min(FITS.high / _size.y, FITS.wide / Math.hypot(_size.x, _size.z), 1.9);
+  const scale = Math.min(FITS.high / _size.y, (exhibit.wide ?? FITS.wide) / Math.hypot(_size.x, _size.z), 1.9);
   holder.worldToLocal(_middle);
   object.scale.multiplyScalar(scale);
   object.position.sub(_middle).multiplyScalar(scale);
@@ -113,7 +122,7 @@ export class ChronicleStand {
 
   get active() { return Boolean(this.shown); }
 
-  reset() { Object.assign(this, { yaw: this.exhibit?.faces ?? 0, tip: 0, swing: 0, held: false, idle: 0 }); }
+  reset() { Object.assign(this, { yaw: this.exhibit?.faces ?? 0, tip: this.exhibit?.leans ?? 0, swing: 0, held: false, idle: 0 }); }
 
   /** Puts `entry` on the stone (null: takes the stone away). Resolves with whether it is there: false if it could not be had. */
   async show(entry) {
@@ -176,7 +185,7 @@ export class ChronicleStand {
     // (and what has a front goes back to showing it: a book is known by its title)
     else this.yaw += Math.atan2(Math.sin(this.exhibit.faces - this.yaw), Math.cos(this.exhibit.faces - this.yaw)) * (1 - Math.exp(-dt * 1.6 * own));
     this.time += dt * own;
-    if (this.idle > LEFT_ALONE) this.tip *= Math.exp(-dt * 0.9 * own);
+    if (this.idle > LEFT_ALONE) { const rest = this.exhibit.leans ?? 0; this.tip = rest + (this.tip - rest) * Math.exp(-dt * 0.9 * own); }
     this.exhibit.update?.(this.time);
     // (tipped toward whoever is looking, whichever way round it has been turned)
     const facing = Math.atan2(camera.position.x - this.group.getWorldPosition(_middle).x, camera.position.z - _middle.z) - this.#standing();
