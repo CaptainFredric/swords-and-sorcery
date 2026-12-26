@@ -4,6 +4,7 @@
 // than they do; only the places had none, and have theirs here. Pure; the page is
 // ChroniclesPage.mjs, and what stands on the stone beside it chronicleStand.mjs.
 import { EDGE_FINDS } from '../../shared/src/edgeFinds.mjs';
+import { PICTURED } from './chronicleSheet.mjs';
 import { armoryView } from './armoryView.mjs';
 import { siegeArmoryView } from './siegeArmoryView.mjs';
 import { battleOrders } from './march.mjs';
@@ -111,10 +112,11 @@ export function besideEntry(id, step) {
   return { entry: all[(at + step + all.length) % all.length], at: at + 1, of: all.length };
 }
 
-/** Where each entry's picture is on the sheet (client/assets/menu-commands/chronicle-objects.webp, scripts/render-chronicle-objects.mjs). */
+/** The sheet the entries' pictures are on (client/assets/menu-commands/chronicle-objects.webp, scripts/render-chronicle-objects.mjs). */
 export const CHRONICLE_SHEET = Object.freeze({ columns: 8, rows: 6, cell: 128 });
+/** Where its picture is, by the record of what was drawn there (chronicleSheet.mjs), or null where none has been drawn yet. */
 export function sheetPosition(id) {
-  const at = CHRONICLE_ENTRIES.findIndex((e) => e.id === id), { columns, rows } = CHRONICLE_SHEET;
+  const at = PICTURED.indexOf(id), { columns, rows } = CHRONICLE_SHEET;
   return at < 0 ? null : { x: (at % columns) / (columns - 1) * 100, y: Math.floor(at / columns) / (rows - 1) * 100 };
 }
 

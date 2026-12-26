@@ -42,5 +42,5 @@ export async function paint() {
     g.drawImage(from, cx - side / 2, cy - side / 2, side, side, (i % columns) * cell, Math.floor(i / columns) * cell, cell, cell);
     exhibit.dispose();
   }
-  return { picture: sheet.toDataURL('image/png').split(',')[1], missing };
+  return { picture: sheet.toDataURL('image/png').split(',')[1], missing, pictured: CHRONICLE_ENTRIES.map((e) => e.id) };
 }

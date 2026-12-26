@@ -55,7 +55,9 @@ export class ChroniclesPage {
         button.dataset.chronicle = entry.id;
         button.setAttribute('aria-label', entry.name);
         button.setAttribute('aria-pressed', 'false');
-        const picture = make('i'); picture.style.backgroundPosition = `${at.x}% ${at.y}%`;
+        const picture = make('i');
+        // (one not drawn yet has a blank, never another's picture)
+        if (at) picture.style.backgroundPosition = `${at.x}% ${at.y}%`; else picture.style.background = 'none';
         button.append(picture);
         if (chapter.named) button.append(make('b', '', entry.name));
         row.append(button);
