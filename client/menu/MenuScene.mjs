@@ -22,6 +22,7 @@ import { Effects } from '../game/Effects.mjs';
 import { isShield } from '../../shared/src/shield.mjs';
 import { balletElement } from '../../shared/src/ballet.mjs';
 import { ArmoryShowcase, armoryGestureMotion } from './ArmoryShowcase.mjs';
+import { ChronicleStand, SHOWN_AT, standShot } from './chronicleStand.mjs';
 import { ARMORY_SHOWCASES, hasShowcase } from './showcaseSheets.mjs';
 import { MenuCaption } from './menuCaption.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
@@ -363,6 +364,7 @@ export class MenuScene {
         event.currentTarget === this.renderer.domElement) return;
     const point = gamePoint(event);
     this.dragging = true;
+    if (this.stand?.active) this.stand.hold();
     this.dragStart = { ...point, initial: point, id: event.pointerId, type: event.pointerType, yaw: this.targetYaw, pitch: this.targetPitch };
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
@@ -370,6 +372,12 @@ export class MenuScene {
   #pointerMove = (event) => {
     if (!this.dragging || this.dragStart.id !== event.pointerId || this.touring) return;
     const point = gamePoint(event);
+    if (this.stand?.active) {
+      this.stand.turn((point.x - this.dragStart.x) * 0.011, (point.y - this.dragStart.y) * 0.009);
+      this.dragStart.x = point.x;
+      this.dragStart.y = point.y;
+      return;
+    }
     if (this.siegeActive) {
       const dx = point.x - this.dragStart.x;
       const dy = point.y - this.dragStart.y;
@@ -387,6 +395,7 @@ export class MenuScene {
   #pointerUp = event => {
     if (!this.dragging || event.pointerId !== this.dragStart.id) return;
     this.dragging = false;
+    this.stand?.letGo();
     if (event.type !== 'pointerup' || this.dragStart.type !== 'touch') return;
     const point = gamePoint(event), start = this.dragStart.initial;
     if (Math.hypot(point.x - start.x, point.y - start.y) > 8) {
@@ -403,6 +412,10 @@ export class MenuScene {
   #resetView = () => {
     if (this.siegeActive) {
       this.siegeWorkshop?.resetRotation();
+      return;
+    }
+    if (this.stand?.active) {
+      this.stand.reset();
       return;
     }
     this.resetHeroOrientation();
@@ -596,8 +609,9 @@ export class MenuScene {
       if (this.staged > 0 && this.stagedIn && !this.previewFrame) {
         view = lerpShot(view, standIn(view, this.#standingAt(), { ...this.stagedIn, aspect: this.camera.aspect }), easeShot(this.staged));
       }
+      view = this.#standView(view, dt);
       const previewView = this.#previewCamera(view, dt);
-      this.#placeCamera(previewView, this.previewFrame ? (shake ?? [0, 0, 0]) : drift);
+      this.#placeCamera(previewView, this.previewFrame ? (shake ?? [0, 0, 0]) : drift.map((d) => d * (1 - (this.standing ?? 0) * 0.8)));
     }
     // the menu's effects (the round's fights and the showcases alike: the round leaves them to the menu)
     this.effects?.update(dt);
@@ -692,7 +706,7 @@ export class MenuScene {
   // where he stands at his place, chest high, in the world
   /** Where he really stands: beside a battle's orders he waits a step off his mark. */
   #standingAt() {
-    const at = this.characterRoot?.getWorldPosition?.(this.standing ??= new THREE.Vector3());
+    const at = this.characterRoot?.getWorldPosition?.(this.standsAt ??= new THREE.Vector3());
     return at ? [at.x, at.y + 1.2, at.z] : this.#stagePoint();
   }
 
@@ -1087,6 +1101,52 @@ export class MenuScene {
   }
 
   /**
+   * Castle Chronicles: one of its objects (chronicles.mjs) on a stone out here, in the part of the screen the page leaves
+   * clear ({ from, to, top, bottom }), to be turned by hand; the knight stands aside for it, and looks at it. null: takes
+   * it away. Resolves with whether it could be shown.
+   */
+  showExhibit(entry, clear = null) {
+    if (!entry) {
+      if (this.stand?.active) {
+        this.stand.show(null);
+        this.targetPosition.set(0, 0, 0);
+        this.targetYaw = Math.PI - 0.22;
+      }
+      return Promise.resolve(true);
+    }
+    if (this.stand?.shown === entry && this.stand.exhibit) { this.standClear = clear ?? this.standClear; return Promise.resolve(true); }
+    this.showAffliction(null);
+    this.stand ??= new ChronicleStand(this.stage, {
+      machine: (id) => this.siegeWorkshop.loadAuthored(id),
+      knight: () => this.assetInstance?.root,
+    });
+    if (clear) this.standClear = clear;
+    this.reaction = null;
+    // (behind it and to one side: on the side there is room)
+    const [bx, bz] = this.#standBack(), aside = 1.95, behind = 2.3;
+    const world = this.stage.localToWorld(new THREE.Vector3(0, 0, 0));
+    world.x += bz * aside - bx * behind; world.z += -bx * aside - bz * behind;
+    this.targetPosition.copy(this.stage.worldToLocal(world)).setY(0);
+    this.targetYaw = Math.atan2(this.targetPosition.x, this.targetPosition.z);
+    this.targetPitch = 0;
+    return this.stand.show(entry);
+  }
+
+  // the way (level, of length one) from the stone to whoever is looking
+  #standBack() {
+    const { camera } = MENU_SHOTS.how, x = camera[0] - STAGE.x, z = camera[2] - STAGE.z, length = Math.hypot(x, z);
+    return [x / length, z / length];
+  }
+
+  #standView(view, dt) {
+    const on = Boolean(this.stand?.active && this.standClear);
+    this.standing = this.#reducedMotion() ? Number(on) : Math.max(0, Math.min(1, (this.standing ?? 0) + (on ? dt : -dt) / 0.8));
+    if (this.stand) this.stand.update(dt, this.camera, { still: this.#reducedMotion() });
+    if (!(this.standing > 0) || !this.standClear) return view;
+    return lerpShot(view, standShot([STAGE.x, SHOWN_AT, STAGE.z], this.#standBack(), this.standClear, this.camera.aspect), easeShot(this.standing));
+  }
+
+  /**
    * Whether choosing `id` now begins a showcase (on his own model, for anyone not asking for less motion,
    * and not the one already being performed). (Pressed again
    * while it plays, the card is heard as any card is, and the showcase goes on.)
@@ -1203,6 +1263,7 @@ export class MenuScene {
     this.previewBitGeometry?.dispose();
     this.previewBitMaterial?.dispose();
     this.armorySteel?.dispose();
+    this.stand?.dispose();
     this.siegeWorkshop?.dispose();
     this.backgroundGag?.dispose();
     this.armoryElemental?.removeFromParent();

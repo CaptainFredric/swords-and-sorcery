@@ -54,6 +54,7 @@ import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeSto
 import { createArmorySelection } from './menu/armorySelection.mjs';
 import { loadArmoryCues, playArmorySound } from './menu/armorySound.mjs';
 import { observeCommandArt, startPracticeRange, takeSceneTurns } from './menu/commandArt.mjs';
+import { ChroniclesPage } from './menu/ChroniclesPage.mjs';
 import { loadArmoryLocation, saveArmoryLocation } from './menu/armoryLocation.mjs';
 import { CLOTH } from '../shared/src/cosmetics.mjs';
 import { arenasForMode, EDGE_OF_VICTORY_ARENAS } from '../shared/src/modes.mjs';
@@ -93,6 +94,7 @@ const seekBanner = $('#seek-banner');
 const seekAnotherButton = $('#seek-another');
 const lobby = $('#lobby');
 const howPanel = $('#how-panel');
+let chronicles = null; // its chapters (ChroniclesPage.mjs), once the menu is wired
 const endScreen = $('#end-screen');
 // what he says of a lost match, written out on the defeat screen itself (the arena's HUD, and its subtitle, are put away
 // as the screen comes up): beat by beat as he says it, never a word before it is said (Settings: Subtitles)
@@ -506,6 +508,7 @@ function route(screenId) {
   const menuBacked = isMenuBackedScreen(screenId);
   menuWorld.classList.toggle('hidden', !menuBacked);
   menuScene?.setVisible(menuBacked);
+  if (screenId !== SCREEN_IDS.HOW_TO_PLAY) chronicles?.leave();
   // on the front door he is out on his round; every other screen finds him at his place
   menuScene?.setTouring(screenId === SCREEN_IDS.MAIN_MENU);
   const crossingArmory=previous===SCREEN_IDS.ARMORY||screenId===SCREEN_IDS.ARMORY;
@@ -1571,6 +1574,11 @@ function renderChroniclesAfflictions() {
   }
   updateChroniclesHoverName();
 }
+// the encyclopedia's other chapters: the finds, the sword and the machines, each to be turned round (ChroniclesPage.mjs)
+chronicles = new ChroniclesPage(howPanel, {
+  show: (entry, clear) => menuScene?.showExhibit(entry, clear) ?? Promise.resolve(false),
+  onChapter: (id) => { if (id !== 'afflictions') menuScene?.showAffliction(null); else renderChroniclesAfflictions(); },
+});
 const chroniclesList = $('#chronicles-affliction-list');
 chroniclesList?.addEventListener('click', event => {
   const button = event.target.closest('button[data-affliction]');
@@ -1588,8 +1596,8 @@ chroniclesList?.addEventListener('focusin', event => {
 });
 chroniclesList?.addEventListener('focusout', () => updateChroniclesHoverName());
 $('#how-button').addEventListener('click', () => {
-  renderChroniclesAfflictions();
   $('#chronicles-controls')?.removeAttribute('open');
+  chronicles.open('afflictions');
   route(SCREEN_IDS.HOW_TO_PLAY);
 });
 // the Spellblade answers a choice on the front door: a salute before going it alone, his blade raised high when

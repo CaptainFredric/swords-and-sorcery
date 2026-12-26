@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="client/tutorial.css" />
   <link rel="stylesheet" href="client/mobile.css" />
   <link rel="stylesheet" href="client/menu-commands.css" />
+  <link rel="stylesheet" href="client/chronicles.css" />
   <link rel="stylesheet" href="client/renown.css" />
 <link rel="stylesheet" href="client/renown-trials.css" />
   <link rel="stylesheet" href="client/ui/preparedSpells.css" />
@@ -932,7 +933,9 @@
         <button class="back-button" data-close-how>← BACK</button>
         <p class="eyebrow">STABBORN · FIELD REFERENCE</p>
         <h2>CASTLE CHRONICLES</h2>
+        <nav class="chronicles-tabs" role="tablist" aria-label="Chapters"><button type="button" role="tab" data-chronicle-tab="afflictions" aria-selected="true">AFFLICTIONS</button></nav>
         <div class="manual-scroll" tabindex="0" aria-label="Castle Chronicles field reference">
+          <div data-chronicle-chapter="afflictions">
           <section class="chronicles-chapter" aria-labelledby="chronicles-afflictions-heading">
             <div class="chronicles-chapter-head">
               <h3 id="chronicles-afflictions-heading" class="controls-group">AFFLICTIONS</h3>
@@ -977,8 +980,10 @@
             </div>
             <button class="wide-button how-settings" data-open-settings="controls">CUSTOMIZE CONTROLS</button>
           </details>
+          </div>
         </div>
       </div></div>
+      <article id="chronicle-placard" class="chronicle-placard" aria-live="polite" hidden></article>
     </section>
 
     <section id="lobby" class="lobby-screen hidden">
