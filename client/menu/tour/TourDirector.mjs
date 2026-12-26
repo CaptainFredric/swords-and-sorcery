@@ -11,6 +11,7 @@ import {
 import { SPELLS } from '../../../shared/src/spells.mjs';
 import { surfaceHeightAt } from '../../../shared/src/collision.mjs';
 import { yawFacing } from './tourPath.mjs';
+import { laneBehind, laneOnRoad } from '../gagLane.mjs';
 import { hearingFor, voicePlacement } from '../../game/sound/voiceRules.mjs';
 import { linesFor } from '../../game/sound/voiceLines.mjs';
 import { footstepRecipe, gaitFootfall, plannedGait, surfaceAt, variantPicker } from '../../game/sound/footsteps.mjs';
@@ -439,6 +440,36 @@ export class TourDirector {
     if (this.ownsEffects) this.effects.update(dt);
     this.lastMoment = moment;
     return this.#camera(moment, dt);
+  }
+
+  /**
+   * Where something could pass by behind all this just now, and be gone in time (MenuBackgroundGag.mjs): behind the
+   * fight that has the camera, or, between fights, along the road the other way. null: nowhere.
+   */
+  gagLane() {
+    if (!this.view || !this.lastMoment || this.travelFade > 0 || this.pause > 0 || this.flying || this.travellerAway) return null;
+    const { blockers, path } = this, footprint = this.map.footprint, times = this.lastMoment.fightTimes;
+    const on = this.fights.findIndex((fight, i) => times[i] > 0.9 && times[i] < fight.duration - 3);
+    if (on >= 0) {
+      const fight = this.fights[on], pair = fightPair(fight, this.frames[on].plan, times[on] + 1);
+      const { position, target, fov } = this.view, people = [0, 0.7, 1.4, 2.1, 2.8, 3.5].flatMap((ahead) => {
+        const then = fightPair(fight, this.frames[on].plan, Math.min(fight.duration, times[on] + ahead));
+        return [then.hero, then.rival];
+      });
+      const at = Math.hypot((pair.hero[0] + pair.rival[0]) / 2 - position.x, (pair.hero[1] + pair.rival[1]) / 2 - position.z);
+      const shot = { position: position.toArray(), target: target.toArray(), fov }, room = {
+        blockers, footprint, people, aspect: this.camera.aspect, clear: this.framing > 0.5 ? [0, 1] : [this.clear[0] - 0.06, 1],
+      };
+      return laneBehind(shot, at, room) ?? laneBehind(shot, at, { ...room, near: true });
+    }
+    // on the way from one to the next, with time enough before he stops
+    const next = times.filter((t) => t < 0).map((t) => -t), under = times.every((t, i) => t < -1.5 || t > this.fights[i].duration + 1.2);
+    if (!under || (next.length && Math.min(...next) < 1.9)) return null;
+    const room = {
+      blockers, footprint, people: this.rivals.filter((rival) => rival?.holder.visible).map((rival) => [rival.holder.position.x, rival.holder.position.z]),
+    };
+    const from = this.heroDistance ?? this.lastMoment.distance;
+    return laneOnRoad(path, from, { ...room, wide: true }) ?? laneOnRoad(path, from, room);
   }
 
   // ------------------------------------------------------------------------------------------------- the carousel
