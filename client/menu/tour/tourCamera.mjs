@@ -267,7 +267,7 @@ export function footprintFor(world, { level = 0, bounds = null } = {}) {
 }
 
 // does the segment from a to b pass through the box, grown by margin? (slabs)
-function crosses(a, b, box, margin) {
+export function crosses(a, b, box, margin) {
   let enter = 0;
   let leave = 1;
   for (let axis = 0; axis < 3; axis += 1) {

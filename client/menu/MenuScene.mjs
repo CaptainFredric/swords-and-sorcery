@@ -25,7 +25,10 @@ import { ArmoryShowcase, armoryGestureMotion } from './ArmoryShowcase.mjs';
 import { ARMORY_SHOWCASES, hasShowcase } from './showcaseSheets.mjs';
 import { MenuCaption } from './menuCaption.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
-import { SiegeWorkshopScene } from './SiegeWorkshopScene.mjs';
+import { straightLane } from './gagLane.mjs';
+import { hearingFor, voicePlacement } from '../game/sound/voiceRules.mjs';
+import { spatialize } from '../game/sound/soundRecipes.mjs';
+import { SiegeWorkshopScene, WORKSHOP_POSITION } from './SiegeWorkshopScene.mjs';
 import { MenuBackgroundGag } from './MenuBackgroundGag.mjs';
 
 // a drag in the game's own frame (the game may be lying sideways on a screen that stays upright)
@@ -53,6 +56,9 @@ const CAMERA_FROM = Object.freeze({ x: MENU_SHOTS.main.camera[0], z: MENU_SHOTS.
 // a showcase cut short (another card, another screen): how long the camera takes to come away from it
 // where the runner of the background's gag drops in the Armory's view: beyond the Spellblade, on his far side
 const ARMORY_FALL_X = -1.9;
+// and across the workshop's court, between the machine on its table and whoever is looking at it
+const YARD_LANE = straightLane({ x: WORKSHOP_POSITION[0] + 3.5, z: -1.6, yaw: -Math.PI / 2, from: 4.6, to: -5.4 });
+const YARD_GAGS = Object.freeze(['sprint', 'inverted']);
 const SHOWCASE_RELEASE_SEC = 0.95;
 // the share of a turn the menu knight's cloth feels (the game's is 0.3: there he turns to fight, here to be shown)
 export const MENU_CLOTH_INERTIA = Object.freeze({ turn: 0.8 });
@@ -163,7 +169,16 @@ export class MenuScene {
     this.sun = sun;
     // the worlds the round moves on to (tourMaps.mjs), Castleward's among them
     this.tourWorlds = new TourWorlds({ scene: this.scene, camera: this.camera, castleward: this.world, hemisphere: this.hemisphere, sun, renderer: this.renderer });
-    this.backgroundGag = new MenuBackgroundGag(this.scene);
+    this.backgroundGag = new MenuBackgroundGag(this.scene, {
+      effects: () => this.#effects(),
+      play: (recipe, point, gain) => {
+        if (!this.sound?.running) return;
+        const ear = this.#hearing(point);
+        this.sound.play(recipe, { pan: ear.pan, gain: gain * ear.gain });
+      },
+      say: (line, point) => this.#gagSays(line, point),
+      warm: (object) => this.tourWorlds?.warm?.(object),
+    });
 
     // the stage faces the camera's side of the forecourt, so the showcase yaw below reads as before: pi faces us
     this.stage = new THREE.Group();
@@ -588,12 +603,20 @@ export class MenuScene {
     this.effects?.update(dt);
     // the goings-on behind him: at the front door, and in the Armory while nothing there is being looked at (one already
     // under way when something is chosen runs on out of the picture; none begins)
-    const calm = !this.#reducedMotion() && !this.touring && !this.siegeActive && !this.heraldryActive;
+    // Out on the round they pass behind a fight, or meet him on the road; in the Siege Workshop, across the yard in
+    // front of the machine while it is not being shown at work.
+    const calm = !this.#reducedMotion() && !this.heraldryActive;
+    const out = calm && this.touring, yard = calm && this.siegeActive && Boolean(this.siegeWorkshop?.firstFrameRendered?.size);
     const inArmory = calm && this.armoryActive && this.shotTo === MENU_SHOTS.armoryCenter;
+    const atDoor = calm && !this.touring && !this.siegeActive && !this.armoryActive && !this.previewFrame && this.shotTo === MENU_SHOTS.main;
     this.backgroundGag?.update(dt, {
-      allowed: inArmory || (calm && !this.armoryActive && !this.previewFrame && this.shotTo === MENU_SHOTS.main),
-      begins: !inArmory || !(this.armoryChosen?.() || this.showcase?.active || this.armoryPreview),
+      allowed: inArmory || atDoor || out || yard,
+      begins: yard ? !this.siegeWorkshop.performance?.active : out || !(this.showcase?.active || this.armoryPreview),
       fallX: inArmory ? ARMORY_FALL_X : undefined,
+      lane: out ? () => this.tour.gagLane() : yard ? () => YARD_LANE : null,
+      only: yard ? YARD_GAGS : null,
+      place: out ? this.tour.map.id : yard ? 'yard' : 'castleward',
+      lively: out && this.framing > 0.5,
     });
 
     this.tourWorlds.update(t, this.camera, dt);
@@ -916,6 +939,22 @@ export class MenuScene {
     }
     // a phone on its side: the knights a little smaller, with room around them
     this.tour.compact = canvas.clientHeight < 520;
+  }
+
+  // how a thing at `point` is heard from the menu's camera
+  #hearing(point) {
+    const way = this.camera.getWorldDirection(new THREE.Vector3());
+    return spatialize(this.camera.position, Math.atan2(-way.x, -way.z), point);
+  }
+
+  // whoever is going by has something to say (unless somebody out there is already talking)
+  #gagSays(line, point) {
+    if (!this.voice || this.voice.speakingLine?.('tour-spellblade')) return;
+    const way = this.camera.getWorldDirection(new THREE.Vector3()), chest = new THREE.Vector3(point.x, 1.3, point.z);
+    const place = voicePlacement(this.camera.position, Math.atan2(-way.x, -way.z), chest, hearingFor(line));
+    const said = place && this.voice.say(line, { speaker: 'menu-gag', pan: place.pan, gain: 0.8 * place.gain, reverb: place.reverb });
+    const plan = said ? captionPlan(line, { beats: said.beats ?? null }) : null;
+    if (plan) this.caption.show({ text: plan.text, delay: (said.delay ?? 0) + plan.after, seconds: Math.max(0.5, (said.seconds ?? 2) - plan.after), cues: plan.cues });
   }
 
   // restart the render loop (after it was starved by a hidden page, for instance)

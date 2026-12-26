@@ -22,6 +22,7 @@ const MACHINE_ASSETS = Object.freeze({
   // the carriage the game draws (MedescisionRenderer's default, MEDESCISION_DEFAULT_MODEL)
   medescision: '/client/assets/props/medescision/medescision-v3.2-master.glb',
 });
+export const WORKSHOP_ASSETS = MACHINE_ASSETS;
 const WORKSHOP_MACHINES = Object.freeze(Object.keys(MACHINE_ASSETS));
 
 // Match gameplay's native transforms. The two metre-based GLBs use unit scale.
@@ -52,6 +53,7 @@ function graftWorkshopArgonHand(base,donor){
 }
 
 const AUTHORED_SCALE = { soFist: SO_FIST_SCALE, biBye: 1, fightFlight: 1, dragOon: 1, medescision: 1 };
+export const WORKSHOP_SCALE = AUTHORED_SCALE;
 const REST_YAW = { soFist: Math.PI - .28, biBye: Math.PI - .32, fightFlight: Math.PI - .35, dragOon: Math.PI - .34, medescision: Math.PI - .34 };
 const IDLE_CLIP = { biBye: '01_BiBye_LoadedIdle', fightFlight: 'Posture_01_Grounded_Idle' };
 
