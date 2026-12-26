@@ -1,0 +1,71 @@
+/* Castle Chronicles as an encyclopedia: its chapters' tabs, the shelves of objects, and the placard under whichever is
+   standing out on the green (client/menu/ChroniclesPage.mjs). */
+.chronicles-tabs { display: flex; gap: 2px; margin: 0 0 8px; border-bottom: 1px solid rgba(201, 156, 82, .55); }
+.chronicles-tabs button {
+  flex: 1 1 auto; min-height: 34px; padding: 6px 7px 5px; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0;
+  background: none; color: rgba(241, 228, 194, .78); font: 700 12px/1 var(--font-script); letter-spacing: .05em; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.chronicles-tabs button:hover { color: #fff0c9; }
+.chronicles-tabs button[aria-selected="true"] { border-color: rgba(201, 156, 82, .55); background: rgba(25, 18, 15, .5); color: #f3d797; box-shadow: 0 1px 0 #3c1512; }
+.chronicles-tabs button:focus-visible, .chronicle-object:focus-visible, .chronicle-placard :focus-visible { outline: 2px solid #f3d797; outline-offset: 1px; }
+[data-chronicle-chapter][hidden] { display: none; }
+
+.chronicle-shelf { margin: 0 0 7px; }
+#how-panel .chronicle-shelf .controls-group { margin: 0 0 4px; font-size: 11px; }
+.chronicle-row { display: grid; grid-template-columns: repeat(auto-fill, 54px); gap: 6px; }
+.chronicle-object {
+  width: 54px; height: 54px; padding: 1px; border: 1px solid rgba(201, 156, 82, .5); border-radius: 4px; cursor: pointer; touch-action: manipulation;
+  background: radial-gradient(circle at 50% 42%, #8a7660, #3b2c22 82%);
+  transition: border-color .12s ease, filter .12s ease;
+}
+.chronicle-object i { display: block; width: 100%; height: 100%; background: url('./assets/menu-commands/chronicle-objects.webp') 0 0 / 600% 400% no-repeat; }
+.chronicle-object:hover { border-color: #e9c884; filter: brightness(1.14); }
+.chronicle-object[aria-pressed="true"] { border-color: #f6dc9c; box-shadow: 0 0 0 1px #f6dc9c, 0 0 10px rgba(246, 206, 120, .45); }
+
+.chronicle-placard {
+  position: absolute; pointer-events: auto; box-sizing: border-box; display: flex; flex-direction: column;
+  --from: calc(var(--banner-left, 52px) + min(440px, 40cqw)); --room: calc(100cqw - var(--from));
+  width: min(560px, var(--room) - 48px); left: calc(var(--from) + (var(--room) - min(560px, var(--room) - 48px)) / 2); bottom: 22px; height: min(236px, 34%);
+  padding: 10px 14px 8px; border: 1px solid #6d4d25; border-radius: 4px; color: #33210f;
+  background: linear-gradient(170deg, #f1e4c3, #dcc798); box-shadow: 0 0 0 3px #caa15a, 0 0 0 4px #5b3f1c, 0 10px 26px rgba(0, 0, 0, .5);
+}
+.chronicle-placard[hidden] { display: none; }
+.chronicle-placard header { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(94, 62, 26, .35); }
+.placard-title { flex: 1; min-width: 0; text-align: center; }
+.placard-title small { display: block; color: #7c3a1c; font: 800 11px/1.2 var(--font-script); letter-spacing: .1em; }
+.placard-title h3 { margin: 2px 0 0; font: 400 23px/1.08 var(--font-inscription); color: #331d0c; text-wrap: balance; }
+.placard-step { flex: none; width: 44px; height: 44px; padding: 0 0 4px; border: 1px solid #7a5628; border-radius: 4px; background: linear-gradient(#5b4128, #3a2816); color: #f3d797; font: 400 28px/1 var(--font-inscription); cursor: pointer; touch-action: manipulation; }
+.placard-step:hover { filter: brightness(1.2); }
+.placard-words { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 7px 6px 4px 2px; scrollbar-width: thin; scrollbar-color: #9b7436 transparent; mask-image: linear-gradient(#000 calc(100% - 18px), transparent); }
+.placard-words::after { content: ''; display: block; height: 10px; }
+.placard-words p { margin: 0 0 7px; font: 500 14.5px/1.38 var(--font-script); }
+.placard-words .placard-note { font-weight: 700; color: #6a3316; }
+.placard-words .placard-lore { font-style: italic; color: #5a4024; }
+.chronicle-placard footer { display: flex; justify-content: space-between; padding-top: 5px; color: #6b5030; font: 700 11px/1.2 var(--font-script); letter-spacing: .05em; }
+.placard-hint::before { content: 'Drag it to turn it. Double-click to put it straight.'; }
+.chronicle-placard[data-state="fetching"] .placard-hint::before { content: 'Being brought out\2026'; }
+.chronicle-placard[data-state="missing"] .placard-hint::before { content: 'It could not be brought out. Choose it again to try again.'; }
+#game-shell:has(#how-panel.showing-object:not(.hidden)) #menu-world > .turn-hint { display: none; }
+@media (pointer: coarse) {
+  .chronicle-placard[data-state="here"] .placard-hint::before { content: 'Swipe it to turn it.'; }
+}
+
+@container app (max-width: 900px) {
+  .chronicle-placard { --from: calc(var(--banner-left, 40px) + min(420px, 52cqw)); }
+}
+/* a phone on its side */
+@container app (max-height: 480px) {
+  .chronicle-placard { --from: calc(var(--banner-left, 40px) + min(360px, 50cqw)); width: calc(var(--room) - 28px); left: calc(var(--from) + 14px); bottom: 10px; height: 41%; padding: 6px 10px 5px; }
+  .placard-title h3 { font-size: 18px; }
+  .placard-title small { font-size: 10px; }
+  .placard-words { padding-top: 4px; }
+  .placard-words p { margin-bottom: 5px; font-size: 13px; line-height: 1.3; }
+  .chronicle-placard header { padding-bottom: 3px; }
+  .placard-step { height: 40px; }
+  .chronicles-tabs { margin-bottom: 5px; }
+}
+/* no room beside the page: it draws up, and the object stands under it */
+@container app (max-width: 640px) {
+  .chronicle-placard { left: 12px; width: calc(100cqw - 24px); height: 27%; bottom: 12px; }
+  #how-panel.showing-object .manual-inner { height: 42%; max-height: 42%; }
+}
