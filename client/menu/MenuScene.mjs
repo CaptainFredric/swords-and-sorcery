@@ -706,7 +706,7 @@ export class MenuScene {
   // where he stands at his place, chest high, in the world
   /** Where he really stands: beside a battle's orders he waits a step off his mark. */
   #standingAt() {
-    const at = this.characterRoot?.getWorldPosition?.(this.standing ??= new THREE.Vector3());
+    const at = this.characterRoot?.getWorldPosition?.(this.standsAt ??= new THREE.Vector3());
     return at ? [at.x, at.y + 1.2, at.z] : this.#stagePoint();
   }
 
