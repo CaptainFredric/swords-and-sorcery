@@ -362,7 +362,9 @@
     "IWouldLikeToHitYouBut.mp3"
   ],
   "hurt": [
-    "hurt-1.mp3"
+    "hurt-1.mp3",
+    "hurt-2.mp3",
+    "hurt-3.mp3"
   ],
   "iNeedAMoment": [
     "i-need-a-moment-1.mp3"
