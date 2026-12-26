@@ -45,6 +45,16 @@ function connectedHumans(message) {
 }
 
 export function lobbyStateText(message, serverNow = 0) {
+  if (message.roomState === 'COUNTDOWN' && Number.isFinite(message.countdownEndsAt)) {
+    return `STARTING IN ${Math.max(0, Math.ceil(message.countdownEndsAt - serverNow))}…`;
+  }
+  if (message.roomState === 'WAITING' && message.minHumans && (message.mode === 'FFA' || message.mode === 'EDGE_OF_VICTORY' || message.teamSize)) {
+    const people = connectedHumans(message);
+    const count = people.filter(p => p.lobbyReady).length;
+    if (people.length < message.minHumans) return `${count}/${message.minHumans} READY · WAITING FOR ANOTHER SPELLBLADE`;
+    if (people.length === 1) return 'READY TO START · BOTS FILL OPEN SEATS';
+    return `${count}/${people.length} READY · WAITING FOR EVERYONE`;
+  }
   if (['BREAKTHROUGH', 'HIGH_GROUNDS', 'RESTLESS_DAY', 'SIEGE_BLADES'].includes(message.mode)) {
     if (message.roomState === 'COUNTDOWN') return 'SIEGE STARTING…';
     if (message.roomState === 'REMATCH_COUNTDOWN') return 'NEXT ROUND STARTING…';
@@ -121,12 +131,11 @@ export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}
   }));
 
   const ready = {
-    visible: ffa || edge || (breakthrough && waiting),
+    visible: !solo && waiting && (ffa || edge || breakthrough),
     pressed: Boolean(me?.lobbyReady),
-    label: edge ? (me?.lobbyReady ? 'READY · THE LAST STAND AWAITS' : 'READY FOR THE LAST STAND') : breakthrough
-      ? (me?.lobbyReady ? 'READY · WAITING FOR ALLIES' : 'START SIEGE · READY')
-      : (me?.lobbyReady ? 'READY · WAITING FOR OTHERS' : 'I AM READY'),
-    disabled: !waiting,
+    label: me?.lobbyReady ? 'READY · PRESS TO UNREADY'
+      : !ffa && message.minHumans === 1 && connectedHumans(message).length === 1 ? 'READY · START WITH BOTS' : 'I AM READY',
+    disabled: !waiting || !me?.connected,
   };
 
   let action = { visible: false, label: '', primary: false, disabled: false };
@@ -137,10 +146,7 @@ export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}
   }
 
   let footer = 'Solo session.';
-  if (ffa) footer = message.isPrivate === false
-    ? 'A public room: anyone can walk in, even mid-match.'
-    : 'Share the room code. The match starts when everyone is ready.';
-  if (edge) footer = 'No second lives. The battlefield contracts, and retreat is beneath your Spellblade.';
+  if (solo && edge) footer = 'No second lives. The battlefield contracts, and retreat is beneath your Spellblade.';
   if (botDuel) footer = message.roomState === 'COUNTDOWN'
     ? 'Get ready. The duel begins after the countdown.'
     : 'Press Start Bot Duel when ready. A short countdown follows.';
@@ -156,6 +162,10 @@ export function lobbyView(message, { localId = null, serverNow = 0, myVotes = {}
       ? `Your side: ${mySide}. Machine combat in SO-FIST-ICATION, Bi-Bye-llista, and Fight-and-Flight.`
       : `Your side: ${mySide}. ${solo ? 'Bots fill every other place.' : `Empty ${message.teamSize ?? 3}v${message.teamSize ?? 3} slots are filled by bots; friends joining by code replace bots.`}`;
   }
+  if (!solo && ffa) footer = message.isPrivate === false
+    ? 'Two players minimum. Everyone must ready up. Others can join during play.'
+    : 'Invite at least one other Spellblade. Everyone must ready up to start.';
+  if (!solo && edge) footer = 'Ready up together. Bots fill empty seats when the ring opens. Last survivor wins.';
   if (message.mode === 'DUEL') footer = 'A matchmade duel. First to five.';
 
   return {
@@ -188,6 +198,7 @@ export function roomRows(rooms = []) {
       matchSeconds: room.matchSeconds,
       teamSize: room.teamSize,
       botSkill: room.botSkill,
+      siegeRules: room.siegeRules,
       capacity: room.capacity ?? 8,
       secondsLeft: room.secondsLeft,
     };

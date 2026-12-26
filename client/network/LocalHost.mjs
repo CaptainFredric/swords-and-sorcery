@@ -212,7 +212,7 @@ export class LocalHost {
         if (cached) this.setProfile({ ...cached, ...(worn?.equipped && { equipped: worn.equipped }), ...(worn?.emblem && { emblem: worn.emblem }) });
       } catch {}
     }
-    const player = room.addPlayer({ id: randomId(), token: randomId(), name: String(name || 'Spellblade').slice(0, 18), spell: this.spell, ultimate: this.ultimateId, technique: this.techniqueId, ballet: this.ballet, preparedSpells: this.preparedSpells, siegeLoadout:this.siegeLoadout, team }, time);
+    const player = room.addPlayer({ id: randomId(), token: randomId(), name, spell: this.spell, ultimate: this.ultimateId, technique: this.techniqueId, ballet: this.ballet, preparedSpells: this.preparedSpells, siegeLoadout:this.siegeLoadout, team }, time);
     player.cloth = this.cloth;
     player.emblem = this.emblem || this.profile?.emblem || DEFAULT_EMBLEM;
     player.emblems = this.emblems?.length ? [...this.emblems] : (this.profile?.emblems ? [...this.profile.emblems] : []);

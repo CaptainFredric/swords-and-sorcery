@@ -453,3 +453,13 @@ test('the page never writes to what the link only reads from its host', async ()
   const main = await readFile(new URL('../main.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /\bsocket\.(playerId|token|roomCode|latestSnapshot|snapshotReceivedAt|pingMs)\s*=[^=]/);
 });
+
+test('polling open rooms during a cold connection does not swallow a join', async () => {
+  const remote = fakeRemote({ answers: 'hang' });
+  const link = new GameLink({ remote, timers: fakeTimers() });
+  const requests = [link.listRooms(), link.joinRoom('ABCD2', 'Stabborn'), link.listRooms()];
+  remote.pending.resolve();
+  await Promise.all(requests);
+  assert.deepEqual(remote.calls.filter(([name]) => name === 'joinRoom' || name === 'listRooms'),
+    [['joinRoom', 'ABCD2', 'Stabborn']]);
+});

@@ -75,11 +75,13 @@ import { interactRestlessLadder, ladderReach, throwableLadder } from './restless
 
 function siegeLobbyRules(room) {
   const rules = room.siegeBlades ?? room.siegeBladesSettings ?? {};
-  return { format: rules.format ?? 'MATCH', matchRounds: rules.matchRounds ?? 3, endlessRoundCap: rules.endlessRoundCap ?? 0 };
+  return { format: rules.format ?? 'MATCH', matchRounds: rules.matchRounds ?? 3, endlessRoundCap: rules.endlessRoundCap ?? 0,
+    ...(typeof room.siegeBladesSettings?.clashStarts === 'boolean' ? { clashStarts: room.siegeBladesSettings.clashStarts } : {}) };
 }
 export function serializeLobby(room) {
   return {
     type: 'lobby',
+    minHumans: room.lobbyMinimum(),
     roomCode: room.code,
     hostId: room.hostId(),
     roomState: room.state,
@@ -109,6 +111,7 @@ export function serializeLobby(room) {
       connected: p.connected,
       arenaReady: Boolean(p.arenaReady),
       lobbyReady: Boolean(p.lobbyReady),
+      cloth: p.cloth, emblem: p.emblem,
       kills: p.kills,
       deaths: p.deaths,
     })),
@@ -951,7 +954,7 @@ export function applyRoomCommand(room, player, message, time) {
       return {};
     }
     case 'rematch': room.requestRematch(player.id, time); return {};
-    case 'switchTeam': return { lobby: room.switchTeam(player.id, message.team ?? null, time) };
+    case 'switchTeam': return room.switchTeam(player.id, message.team ?? null, time) ? { lobby: true } : { rejected: 'No open seat on that side. Ask the host to swap positions.' };
     case 'markTarget': room.markTarget(player.id, { targetId: message.targetId ?? null }, time); return {};
     case 'edgeSeen': edgeSeen(room, player.id); return {};
     case 'emote': room.emote(player.id, message.intent, time); return {};

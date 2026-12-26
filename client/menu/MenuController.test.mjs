@@ -55,11 +55,11 @@ test('menu actions normalize names once and persist the accepted identity', () =
   assert.equal(store.get('ss-player-name'), 'The Long Spellblad');
 });
 
-test('blank names get a persistent numbered Spellblade identity; malformed room codes still fail', () => {
+test('blank names get the persistent default name; malformed room codes still fail', () => {
   const { controller, calls, store } = harness();
   const result=controller.quickPlay('   ');
   assert.equal(result.ok,true);
-  assert.match(result.name,/^Spellblade [0-9]{4}$/);
+  assert.equal(result.name,'Stabborn');
   assert.equal(store.get('ss-player-name'),result.name);
   assert.equal(controller.practice('').name,result.name);
   const count=calls.length;
@@ -84,10 +84,10 @@ test('socket errors during active play stay in the arena instead of routing to a
 });
 
 
-test('inspection uses the numbered fallback and respects the chosen solo arena', () => {
+test('inspection uses the default name and respects the chosen solo arena', () => {
   const { controller, calls } = harness();
   const guest=controller.inspectionPractice('  ');
-  assert.match(guest.name,/^Spellblade [0-9]{4}$/);
+  assert.equal(guest.name,'Stabborn');
   assert.equal(calls[0][1],guest.name);
   calls.length=0;
   controller.chooseSoloArena('ruined-keep');

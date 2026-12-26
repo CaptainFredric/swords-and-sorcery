@@ -105,3 +105,17 @@ test('leaving on purpose discards a snapshot still waiting to be handled', async
     assert.ok(!seen.includes('snapshot 9'));
   } finally { restore(); }
 });
+
+test('a stale socket cannot replace a new lobby or signal a false disconnect after rejoining', async () => {
+  const {socket, ws, seen, restore} = await connected();
+  try {
+    socket.close({clearSession: true});
+    await socket.connect({resume: false});
+    QueuedWebSocket.last.receive({type:'joined', roomCode:'ABCD2', playerId:'new'});
+    seen.length = 0;
+    ws.receive({type:'joined', roomCode:'WXYZ7', playerId:'old'});
+    ws.fire('close', {});
+    assert.equal(socket.roomCode, 'ABCD2');
+    assert.deepEqual(seen, []);
+  } finally { socket.close(); restore(); }
+});

@@ -30,6 +30,7 @@ import { straightLane } from './gagLane.mjs';
 import { hearingFor, voicePlacement } from '../game/sound/voiceRules.mjs';
 import { spatialize } from '../game/sound/soundRecipes.mjs';
 import { SiegeWorkshopScene, WORKSHOP_POSITION } from './SiegeWorkshopScene.mjs';
+import { LobbyCompany } from './LobbyCompany.mjs';
 import { MenuBackgroundGag } from './MenuBackgroundGag.mjs';
 
 // a drag in the game's own frame (the game may be lying sideways on a screen that stays upright)
@@ -191,6 +192,7 @@ export class MenuScene {
     this.characterRoot.name = 'menu-spellblade-root';
     this.characterRoot.rotation.y = this.targetYaw;
     this.stage.add(this.characterRoot);
+    this.company = new LobbyCompany(this.stage, this.characterRoot, container);
 
     // The procedural fallback only appears if the production GLB fails to load; during a normal load the forecourt
     // stays empty for a moment rather than advertising the obsolete model.
@@ -633,6 +635,7 @@ export class MenuScene {
       lively: out && this.framing > 0.5,
     });
 
+    this.company.update(this.camera, t, dt, this.#reducedMotion());
     this.tourWorlds.update(t, this.camera, dt);
     this.renderer.render(this.scene, this.camera);
     if (this.siegeActive) this.siegeWorkshop?.markFrameRendered();
@@ -694,6 +697,16 @@ export class MenuScene {
   }
 
   #placeCamera(shot, drift = [0, 0, 0]) {
+    // Raise the lens to keep the names of the back ranks above the nearer helmets.
+    if (this.company.members.size && this.shotTo === MENU_SHOTS.lobby) {
+      const rows = Math.ceil(this.company.members.size / 3);
+      const rise = [0, 0, 2.5, 4, 5.4][rows] ?? 5.4;
+      const crowded = rows > 1;
+      const offset = Math.min(1.75, this.camera.aspect) * 1.25;
+      shot = { camera: [0.6, 2.4 + rise, -2.4],
+        target: [STAGE.x + offset, crowded ? 2.1 : 1.82, STAGE.z],
+        fov: crowded ? 49 : 41 };
+    }
     this.presentedShot = { camera:[...shot.camera],target:[...shot.target],fov:shot.fov };
     this.camera.position.set(shot.camera[0] + drift[0], shot.camera[1] + drift[1], shot.camera[2] + drift[2]);
     this.camera.lookAt(shot.target[0], shot.target[1], shot.target[2]);
@@ -1251,11 +1264,16 @@ export class MenuScene {
     }
   }
 
+  setLobbyPlayers(players, self) {
+    this.company.sync(players, self);
+  }
+
   setVisible(visible) {
     this.visible = Boolean(visible);
   }
 
   dispose() {
+    this.company.sync([]);
     this.caption.dispose();
     this.showcase?.dispose();
     this.armoryHand?.dispose();

@@ -68,6 +68,7 @@ export class RoomManager {
     if (settings.error) throw new Error(settings.error);
     const room = this.#createRoom({ isPrivate: Boolean(isPrivate), mode, worldId: settings.worldId, teamSize: settings.teamSize,
       ...(settings.siegeBladesSettings ? { siegeBladesSettings: settings.siegeBladesSettings } : {}) }, nowSec);
+    room.customLobby = true;
     room.scoreToWin = settings.scoreToWin;
     room.policy.matchSeconds = settings.matchSeconds;
     if (room.policy.teamMode || mode === GAME_MODES.EDGE_OF_VICTORY) room.setBotSkill(settings.botSkill);
@@ -126,7 +127,8 @@ export class RoomManager {
       list.push({ code: room.code, mode: room.mode, worldId: room.worldId, state: room.state,
         players: humans, capacity, teamSize: room.policy.teamSize ?? null,
         scoreToWin: room.scoreToWin, matchSeconds: room.policy.matchSeconds,
-        botSkill: room.botSkill, secondsLeft: left });
+        botSkill: room.botSkill, secondsLeft: left,
+        ...(room.mode === GAME_MODES.SIEGE_BLADES ? { siegeRules: room.siegeBladesSettings } : {}) });
     }
     const order = { WAITING: 0, COUNTDOWN: 1, PLAYING: 2 };
     return list.sort((a,b) => (order[a.state] ?? 9) - (order[b.state] ?? 9) || b.players - a.players);

@@ -236,7 +236,7 @@ export class MenuController {
   }
 
   nameForMatch(rawName) {
-    return normalizeName(rawName)||this.savedName()||`Spellblade ${Math.floor(1000+Math.random()*9000)}`;
+    return normalizeName(rawName)||this.savedName()||'Stabborn';
   }
 
   #withName(rawName, action) {

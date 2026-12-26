@@ -101,7 +101,7 @@ export class GameSocket {
           return;
         }
         ws.addEventListener('message', (event) => this.#message(event, ws, unpacker));
-        ws.addEventListener('close', () => this.#closed());
+        ws.addEventListener('close', () => { if (ws === this.ws) this.#closed(); });
         this.profileReady = false;
         let guestToken = null;
         try { guestToken = this.storage?.getItem?.('ss-guest-token'); } catch {}
@@ -124,6 +124,7 @@ export class GameSocket {
   // (a packed one is unpacked at once all the same, as the next is told as its
   // difference from it: about a hundredth of the work of handling it)
   #message(event, ws, unpacker) {
+    if (ws !== this.ws || this.intentionalClose) return;
     const receivedAt = performance.now();
     let data = event.data;
     const packed = typeof data !== 'string';
@@ -327,8 +328,8 @@ export class GameSocket {
       this.latestSnapshot = null;
       this.serverClock.reset();
       try {
-        localStorage.removeItem('ss-session-token');
-        localStorage.removeItem('ss-room-code');
+        this.storage?.removeItem?.('ss-session-token');
+        this.storage?.removeItem?.('ss-room-code');
       } catch {}
     }
   }

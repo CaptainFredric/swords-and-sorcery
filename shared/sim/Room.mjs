@@ -9,7 +9,7 @@ import { dismountFightFlight } from './fightFlight.mjs';
 import { createSoFistication, dismountSoFistication, soFistTerrainPose, soFistClear } from './soFistication.mjs';
 import { createMovementState } from '../src/movement.mjs';
 import { guardProfile } from '../src/combat.mjs';
-import { GAME_MODES, VOTE_OPTIONS, getModePolicy } from '../src/modes.mjs';
+import { GAME_MODES, VOTE_OPTIONS, getModePolicy, publicRoomMode } from '../src/modes.mjs';
 import { beginRenownTrial, stepRenownTrial } from './renownTrials.mjs';
 import { WORLD_IDS, getWorld } from '../worlds/registry.mjs';
 import { bastionBreachForObjective } from '../worlds/bastionBreach.mjs';
@@ -458,6 +458,8 @@ export class Room {
 
   /** Whether a new human may enter, independent of bot-filled team seats. */
   joinError() {
+    if (this.customLobby && this.state === 'PLAYING' && publicRoomMode(this.mode)?.joinMidMatch === false)
+      return 'A battle in progress cannot accept new competitors.';
     if (this.mode === GAME_MODES.EDGE_OF_VICTORY) {
       if (!['WAITING', 'COUNTDOWN'].includes(this.state)) return 'A battle in progress cannot accept new competitors.';
       return this.players.size < edgeCapacity(this.world) ? null : 'Room is full.';
@@ -502,7 +504,7 @@ export class Room {
     const player = {
       id,
       token,
-      name: String(name || 'Spellblade').slice(0, 18),
+      name: String(name ?? '').trim().slice(0, 18) || 'Stabborn',
       // the spell carried from the Armory
       spell: isSpell(spell) ? spell : DEFAULT_SPELL,
       // and the ultimate chosen there
@@ -529,6 +531,7 @@ export class Room {
     player.startingUltimate = player.ultimate;
     player.siegeLoadout=normalizeSiegeLoadout(siegeLoadout);
     this.players.set(id, player);
+    this.#reopenLobby();
     if (!this.hostOwnerId) this.hostOwnerId = id;
     if(this.sharedPractice&&!this.sharedPracticeHostId)this.sharedPracticeHostId=id;
     this.emptySince = null;
@@ -719,10 +722,27 @@ export class Room {
     return this.hostOwnerId;
   }
 
+  // A changing roster must not sweep a new arrival into someone else's countdown.
+  #reopenLobby() {
+    if (!this.customLobby || !['COUNTDOWN', 'WAITING'].includes(this.state)) return;
+    // The last unready player can leave. Require a fresh confirmation
+    // instead of stranding everyone else with an already-pressed button.
+    if (this.state === 'WAITING' && [...this.players.values()].some(p =>
+      p.actorKind === 'human' && p.connected && !p.lobbyReady)) return;
+    this.state = 'WAITING';
+    this.countdownEndsAt = null;
+    for (const p of this.players.values()) p.lobbyReady = false;
+  }
+
   #beginCountdown(nowSec) {
     this.state = 'COUNTDOWN';
     this.countdownEndsAt = nowSec + (this.policy.countdownSec ?? COUNTDOWN_SEC);
     this.autoStartAt = null;
+  }
+
+  // Like team modes, Edge fills open seats at the start. FFA needs a real rival.
+  lobbyMinimum() {
+    return this.customLobby && this.mode === GAME_MODES.EDGE_OF_VICTORY ? 1 : this.policy.minHumansToStart;
   }
 
   /** Ready check: when every connected Spellblade is ready, the countdown begins. */
@@ -732,7 +752,7 @@ export class Room {
     if (!player || player.actorKind !== 'human' || !player.connected) return false;
     player.lobbyReady = Boolean(ready);
     const humans = [...this.players.values()].filter((p) => p.actorKind === 'human' && p.connected);
-    if (humans.length >= this.policy.minHumansToStart && humans.every((p) => p.lobbyReady)) {
+    if (humans.length >= this.lobbyMinimum() && humans.every((p) => p.lobbyReady)) {
       if (this.policy.teamMode) this.provisionModeActors(nowSec);
       this.#beginCountdown(nowSec);
     }
@@ -744,6 +764,7 @@ export class Room {
     if (this.state !== 'WAITING' || playerId !== this.hostId() || !this.players.get(playerId)?.connected) return 'Only the room host may change settings before the countdown.';
     const settings = roomSettings(this, patch);
     if (settings.error) return settings.error;
+    if (!this.isPrivate && !publicRoomMode(settings.mode)) return 'That mode requires a private room.';
     if (this.humanActorCount() > (['BREAKTHROUGH', 'HIGH_GROUNDS', 'RESTLESS_DAY', 'SIEGE_BLADES'].includes(settings.mode) ? settings.teamSize * 2 : settings.mode === GAME_MODES.EDGE_OF_VICTORY ? edgeCapacity(getWorld(settings.worldId)) : 8)) return 'Too many Spellblades for that team size.';
     const world = getWorld(settings.worldId);
     const previousMode=this.mode;
@@ -993,6 +1014,7 @@ export class Room {
     if (!player || player.actorKind !== 'human') return false;
     this.dismountPlayerFromMachines(player, nowSec, false);
     this.players.delete(id);
+    this.#reopenLobby();
     if (this.mode === GAME_MODES.EDGE_OF_VICTORY) eliminateEdgePlayer(this, id, nowSec, 'forfeit');
     if (this.hostOwnerId === id) this.hostOwnerId = null;
     if(this.sharedPractice&&this.sharedPracticeHostId===id)
@@ -1017,6 +1039,8 @@ export class Room {
     if(this.sharedPractice&&this.sharedPracticeHostId===id)
       this.sharedPracticeHostId=[...this.players.values()].find(p=>p.id!==id&&p.actorKind==='human'&&p.connected)?.id??null;
     player.arenaReady = false;
+    player.lobbyReady = false;
+    this.#reopenLobby();
     player.disconnectedAt = nowSec;
     player.disconnectExpiresAt = nowSec + RECONNECT_GRACE_SEC;
     player.input = {
@@ -1052,12 +1076,13 @@ export class Room {
       if (player.actorKind !== 'human' || player.token !== token) continue;
       if (player.disconnectExpiresAt !== null && nowSec <= player.disconnectExpiresAt) {
         player.connected = true;
+        this.#reopenLobby();
         player.disconnectedAt = null;
         player.disconnectExpiresAt = null;
         if(this.sharedPractice&&!this.sharedPracticeHostId)this.sharedPracticeHostId=player.id;
         if (this.mode === GAME_MODES.BOT_DUEL && this.state !== 'PLAYING') player.arenaReady = false;
         this.emptySince = null;
-        if (this.policy.autoStart && (!this.policy.teamMode || [...this.players.values()].filter(p=>p.actorKind==='human'&&p.connected).every(p=>p.lobbyReady))) this.armAutoStart(nowSec);
+        if (!this.customLobby && this.policy.autoStart && (!this.policy.teamMode || [...this.players.values()].filter(p=>p.actorKind==='human'&&p.connected).every(p=>p.lobbyReady))) this.armAutoStart(nowSec);
         return player;
       }
     }
@@ -1101,7 +1126,7 @@ export class Room {
     }
 
     // ready check rooms start on their own a little after a second Spellblade arrives
-    if (this.policy.readyCheck && this.state === 'WAITING') {
+    if (!this.customLobby && this.policy.readyCheck && this.state === 'WAITING') {
       if (this.humanCount() >= this.policy.minHumansToStart) {
         if (this.autoStartAt === null) this.autoStartAt = nowSec + this.autoStartAfterSec;
         else if (nowSec >= this.autoStartAt) this.#beginCountdown(nowSec);
@@ -1118,10 +1143,7 @@ export class Room {
 
     const countdownNeedsReadyHuman = this.mode === GAME_MODES.BOT_DUEL
       && this.readyHumanCount() < this.policy.minHumansToStart;
-    if (this.state === 'COUNTDOWN' && (this.humanCount() < this.policy.minHumansToStart || countdownNeedsReadyHuman)) {
-      this.state = 'WAITING';
-      this.countdownEndsAt = null;
-    } else if (this.state === 'COUNTDOWN' && this.policy.readyCheck && this.humanCount() < this.policy.minHumansToStart) {
+    if (this.state === 'COUNTDOWN' && (this.humanCount() < this.lobbyMinimum() || countdownNeedsReadyHuman)) {
       this.state = 'WAITING';
       this.countdownEndsAt = null;
     } else if (this.state === 'COUNTDOWN' && nowSec >= this.countdownEndsAt) {
@@ -1371,7 +1393,7 @@ export class Room {
     const connectedIds = [...this.players.values()]
       .filter((p) => p.actorKind === 'human' && p.connected)
       .map((p) => p.id);
-    const minForRematch = this.policy.teamMode || (this.mode === GAME_MODES.RENOWN_TRIALS || (this.mode === GAME_MODES.EDGE_OF_VICTORY && this.policy.minHumansToStart === 1)) ? 1 : 2;
+    const minForRematch = this.policy.teamMode || (this.mode === GAME_MODES.RENOWN_TRIALS || (this.mode === GAME_MODES.EDGE_OF_VICTORY && this.lobbyMinimum() === 1)) ? 1 : 2;
     const unanimous = connectedIds.length >= minForRematch && connectedIds.every((id) => this.rematchVotes.has(id));
     if (!unanimous) return false;
     for (const p of this.players.values()) Object.assign(p, scoreFields());

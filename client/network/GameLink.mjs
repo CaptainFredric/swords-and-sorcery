@@ -291,6 +291,8 @@ export class GameLink {
       return;
     }
 
+    // Background refresh must never replace a deliberate join/create on a cold connection.
+    if (method === 'listRooms' && this.pendingAction) return;
     // Deduplicate rapid identical calls while connection is in-flight
     if (this.pendingAction && this.pendingAction.method === method && JSON.stringify(this.pendingAction.args) === JSON.stringify(args)) {
       return;

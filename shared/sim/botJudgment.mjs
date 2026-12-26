@@ -17,7 +17,7 @@ const SWORD_NEAR = 4;
 // (m/s) counts too, except where a duel's rival is courteous to a newcomer finding their feet (showsFight)
 const SHOWN_FIGHT = Object.freeze({ sec: 7, pace: 2.5 });
 
-const NOTES = Object.freeze(['stopped', 'turned', 'whiffed', 'struck', 'traded', 'shot']);
+const NOTES = Object.freeze(['stopped', 'turned', 'whiffed', 'struck', 'traded', 'shot', 'withdrawal']);
 
 /** What `ai` remembers of the foe `foeId`, begun fresh the first time it meets them. */
 export function readOf(ai, foeId) {
@@ -48,6 +48,31 @@ export function observe(actor, foe, distance, ai, nowSec) {
     health: actor.health ?? 100, parries: actor.parries ?? 0, drainedAt: actor.lastGuardDrainAt ?? -Infinity, guarding: Boolean(actor.guarding),
     foeHealth: foe.health ?? 100, foeParries: foe.parries ?? 0, foeDrainedAt: foe.lastGuardDrainAt ?? -Infinity, foeGuarding: Boolean(foe.guarding),
   };
+  // One observation per approach, swing and withdrawal. Use the opponent's own
+  // movement, so our backstep (or a pass across our line) isn't a retreat.
+  const pace = distanceIn(actor, foe, distance, 1) - distance;
+  const elapsed = Math.max(0, Math.min(0.1, nowSec - (read.lastLook ?? nowSec)));
+  read.lastLook = nowSec;
+  if (ai.lastObservedId !== foe.id) {
+    ai.lastObservedId = foe.id;
+    read.prev = read.strike = read.probe = null;
+    read.approachAt = -Infinity;
+  }
+  if (pace < -1 && distance < 6) read.approachAt = nowSec;
+  if (foe.attackActive && distance < 4.6 && nowSec - read.approachAt < 1.2
+      && read.lastProbe !== foe.attackStartedAt) {
+    read.lastProbe = foe.attackStartedAt;
+    read.probe = { at: nowSec, retreat: 0 };
+  }
+  if (read.probe) {
+    read.probe.retreat = Math.max(0, read.probe.retreat + pace * elapsed);
+    if (nowSec - read.probe.at > 1.6) read.probe = null;
+    else if (pace > 1 && read.probe.retreat > 0.48) {
+      note(read, 'withdrawal', nowSec);
+      read.probe = null;
+      read.approachAt = -Infinity;
+    }
+  }
   const was = read.prev;
   read.prev = now;
 

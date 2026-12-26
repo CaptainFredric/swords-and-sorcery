@@ -467,7 +467,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     }
     if (message.type === 'seekDuel') {
       // wait in a practice yard while the server-wide queue finds a challenger
-      const name = String(message.name || 'Spellblade').trim().slice(0, 18) || 'Spellblade';
+      const name = String(message.name ?? '').trim().slice(0, 18) || 'Stabborn';
       siegeMatchmaker.cancel(session.id);
       const room = sessionRoom(session);
       if (!room || room.mode !== GAME_MODES.PRACTICE) {
@@ -480,7 +480,7 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
     }
     if (message.type === 'seekSiege') {
       // wait in a practice yard while the server-wide 1v1 Siege Blades queue pairs human operators
-      const name = String(message.name || 'Spellblade').trim().slice(0, 18) || 'Spellblade';
+      const name = String(message.name ?? '').trim().slice(0, 18) || 'Stabborn';
       matchmaker.cancel(session.id);
       const room = sessionRoom(session);
       if (!room || room.mode !== GAME_MODES.PRACTICE) {
@@ -697,7 +697,10 @@ export function createGameServer({ port = Number(process.env.PORT || 3001), host
       stepBotControllers(room, time, room.world, room.mode === GAME_MODES.EDGE_OF_VICTORY
         ? { targetKinds: ['human', 'bot'] } : {});
       stepPracticeActors(room, time, room.world);
+      const waitingHumans = room.state === 'WAITING' ? room.humanActorCount() : null;
       stepRoom(room, 1 / TICK_RATE, time, room.world);
+      // Expiry of a reconnect seat can transfer host controls without a command.
+      if (waitingHumans !== null && room.humanActorCount() !== waitingHumans) broadcastLobby(room);
       observeChallengeFacts(room);
       const events = room.events.splice(0);
       for (const event of events) {

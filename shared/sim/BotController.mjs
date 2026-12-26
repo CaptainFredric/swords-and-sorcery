@@ -419,8 +419,9 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
     return;
   }
 
+  const patient = circling(read, distance, nowSec) && !open && !countering;
   // a swordsman lunges in from just beyond reach, to close to the blade
-  if (!retreating && profile.lunge && distance >= profile.lunge[0] && distance <= profile.lunge[1] && random() < 0.45 * aggression) {
+  if (!patient && !retreating && profile.lunge && distance >= profile.lunge[0] && distance <= profile.lunge[1] && random() < 0.45 * aggression) {
     const direction = aimDirection(actor, target);
     if (tryDash(room, actor.id, { x: direction.x, z: direction.z }, nowSec)) return;
   }
@@ -439,7 +440,9 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
   // one on their way in (having swung at nothing lately makes it judge the better)
   const measure = Math.min(1, (skill.measure ?? 0) + lesson(read, 'whiffed', nowSec, skill, 2) * 0.4);
   const then = distanceIn(actor, target, distance, SWORD_STRIKE_TIMES[0], measure);
-  const inReach = then <= FOE_REACH && (distance <= reach || (measure >= 0.5 && distance <= MEET_RANGE && then <= MELEE_RANGE * 0.9));
+  // Meet their return with a single cut, or throw across the space they left.
+  const returning = distance - then > 0.45 && lesson(read, 'withdrawal', nowSec, skill, 1.8) > 0.35;
+  const inReach = (returning && distance < 4 && then <= FOE_REACH - 0.25) || then <= FOE_REACH && (distance <= reach || (measure >= 0.5 && distance <= MEET_RANGE && then <= MELEE_RANGE * 0.9));
   // (and one who will not trade does not begin a swing into a blow already on its way that lands first)
   const incoming = skill.yields && distance <= FOE_REACH ? nextContactAt(target, nowSec) : null;
   const wary = Number(skill.yields) + lesson(read, 'traded', nowSec, skill, 2);
@@ -459,12 +462,17 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
       // how long an exchange it means this to be (one blow where a guard has just given it the moment, or at a guard
       // it means to wear down; one, unhurried, at a foe who has not raised a hand), then a step off before the next
       if (skill.bout && ((duelCourtesy && courteous) || !reeling(target, nowSec))) {
-        const strikes = countering || target.guarding || courteous ? 1 : open ? 3 : boutOf(skill, random);
+        // On a crowded Edge field leave slightly more space between bot
+        // exchanges. No truce, damage modifiers or hesitation in the last duel.
+        const eased = room.edgeOfVictory && target.actorKind === 'bot'
+          && !edgeDuelOf(room.edgeOfVictory, actor.id)
+          && foesOf(room, actor, ['bot', 'human']).length > 1 && random() < 0.32;
+        const strikes = countering || target.guarding || courteous || returning || eased ? 1 : open ? 3 : boutOf(skill, random);
         ai.attackReleaseAt = Math.min(ai.attackReleaseAt, nowSec + boutHold(strikes));
         const [rest, more] = skill.breath ?? [0, 0];
         // (and a step off after it: in a duel a long one, time for a newcomer to find their guard)
         const held = fighting ? 0 : (duelCourtesy ? 3.5 : 1.3) * (skill.courtesy ?? 0);
-        ai.breathUntil = nowSec + boutHold(strikes) + rest + random() * more + held;
+        ai.breathUntil = nowSec + boutHold(strikes) + rest + random() * more + held + (eased ? 0.25 : 0);
         ai.courteousRest = duelCourtesy && courteous;
       }
     }
@@ -479,7 +487,7 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
   const courtesy = skill.courtesy ?? 0;
   const unfair = !showsFight(read, nowSec, { walking: !duelCourtesy })
     && ((duelCourtesy && courtesy >= 0.5) || random() >= 1 - courtesy * 0.8);
-  if (!retreating && profile.spells && galeWorth && !unfair && (answerGuard || waiting || castNow || random() < 0.42 * aggression)) {
+  if (!retreating && profile.spells && galeWorth && !unfair && (answerGuard || waiting || castNow || (patient && distance > 3.3 && !target.attackActive) || random() < 0.42 * aggression)) {
     // one that turns through its spells casts the next in turn that can reach (a Gale only from close by)
     const spell = profile.spellCycle ? nextCycledSpell(profile.spellCycle, ai.lastSpell, distance, (id) => castRange(spellFor(id))) : actor.spell;
     if (spell && distance <= castRange(spellFor(spell))) {
@@ -501,7 +509,7 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
   }
 
   // (a kind that keeps its distance dashes in only from well beyond it)
-  if (!retreating && distance > (profile.keepRange ? profile.keepRange[1] + 2 : 5) && random() < profile.dash * aggression) {
+  if (!patient && !retreating && distance > (profile.keepRange ? profile.keepRange[1] + 2 : 5) && random() < profile.dash * aggression) {
     const direction = aimDirection(actor, target);
     tryDash(room, actor.id, { x: direction.x, z: direction.z }, nowSec);
   }
@@ -776,7 +784,10 @@ function updateMovement(actor, target, distance, ai, aggression, world, nowSec, 
   const read = readOf(ai, target.id);
   const swordplay = !way && !profile.flee && !profile.keepRange && !spacing && !fleeing;
   if (swordplay && !opening(target, nowSec)) {
-    if (nowSec < (ai.breathUntil ?? -Infinity) && !actor.attackActive && distance < BREATH_RANGE[1] + 1) {
+    if (circling(read, distance, nowSec) && !actor.attackActive) {
+      forward = distance < 3.2 ? -0.6 : distance > 4.5 ? 0.35 : 0;
+      right = (ai.strafeDirection || 1) * 0.82;
+    } else if (nowSec < (ai.breathUntil ?? -Infinity) && !actor.attackActive && distance < BREATH_RANGE[1] + 1) {
       // between exchanges: off to a sword and a half, circling, its eyes on them
       forward = distance < BREATH_RANGE[0] ? -0.75 : distance > BREATH_RANGE[1] ? 0.4 : 0;
       right = (ai.strafeDirection || 1) * 0.55;
@@ -846,7 +857,7 @@ function updateMovement(actor, target, distance, ai, aggression, world, nowSec, 
   // reserve, it walks until it has its breath back: sprinting again the moment the bar edges over the reserve would
   // spend each tick of it and restart the wait before stamina returns, pinning the bot at the reserve
   // (a foe who keeps opening ground is run down, unless they are turning on it or it is too badly hurt to want to)
-  const fleeingFoe = !profile.flee && !profile.keepRange && distance > CHASE.from && !target.attackActive
+  const fleeingFoe = !way && !spacing && !fleeing && !circling(read, distance, nowSec) && !profile.flee && !profile.keepRange && distance > CHASE.from && !target.attackActive
     && distanceIn(actor, target, distance, 1) - distance > CHASE.opening && (actor.health ?? 100) > 30;
   if (fleeingFoe && !(nowSec < (ai.chaseUntil ?? -Infinity)) && !(nowSec < (ai.chaseAgainAt ?? -Infinity))) {
     ai.chaseAgainAt = nowSec + 0.8;
@@ -1235,11 +1246,66 @@ export function edgeBotGoal(room, actor, targetKinds = ['human','bot'], nowSec =
   return {...roam,purpose:'roam'};
 }
 
+// Reconsider a fight at intervals. Being human is neither a lure nor a
+// deterrent. Prefer an open fight to piling into someone else's melee.
+function edgeOpponent(room, actor, current, kinds, now, skill) {
+  const edge = room.edgeOfVictory;
+  const duel = edgeDuelOf(edge, actor.id);
+  const valid = p => p?.alive && kinds.includes(p.actorKind) && (p.actorKind !== 'human' || p.connected);
+  if (duel) {
+    const partner = room.players.get(duel.pair.find(id => id !== actor.id));
+    if (valid(partner)) return partner;
+  }
+  const ai = actor.ai;
+  if (valid(current) && (now < ai.reviewAt || actor.attackActive || actor.pendingSpell)) return current;
+  ai.reviewAt = now + 0.24 + skill.reaction[0];
+  const pressure = new Map();
+  for (const other of room.players.values()) {
+    const id = other.ai?.targetId;
+    const mark = id && room.players.get(id);
+    if (other !== actor && other.alive && mark && distance2d(other, mark) < 7)
+      pressure.set(id, (pressure.get(id) ?? 0) + 1);
+  }
+  let best = null, lowest = Infinity;
+  for (const foe of foesOf(room, actor, kinds)) {
+    const gap = distance2d(actor, foe);
+    const vertical = Math.abs(foe.position.y - actor.position.y);
+    const recent = now - (edge.blows?.get(`${foe.id}>${actor.id}`) ?? -Infinity);
+    const threat = gap < 3.8 && vertical < 1.8 && foe.attackActive;
+    const score = gap + Math.max(0, vertical - 1.2) * 2
+      + Math.min(3, pressure.get(foe.id) ?? 0) * (threat ? 0.4 : 2.5)
+      - (foe === current ? 1.25 : 0) - (threat ? 3 : 0)
+      - Math.max(0, 3 - recent) * 1.4;
+    if (score < lowest) { best = foe; lowest = score; }
+  }
+  return best;
+}
+
+// A short circling step instead of following a habitual hit-and-run attack.
+// Commit once per withdrawal, leaving a window to pursue a genuine retreat.
+function readFootwork(actor, foe, distance, ai, skill, profile, now, random) {
+  const read = observe(actor, foe, distance, ai, now);
+  const exit = read.notes.withdrawal;
+  if (!exit || !profile.sword || profile.keepRange || profile.flee) return;
+  if (exit.at !== read.consideredExit) {
+    read.consideredExit = exit.at;
+    const learned = lesson(read, 'withdrawal', now, skill, 1.8);
+    if (random() < Math.min(0.96, learned * 1.45)) {
+      read.circleFrom = now + reactionDelay(skill, random);
+      read.circleUntil = read.circleFrom + 0.55 + learned * 0.55;
+    }
+  }
+}
+
+function circling(read, distance, now) {
+  return distance < 6.2 && now >= read.circleFrom && now < read.circleUntil;
+}
+
 export function stepBotControllers(
   room,
   nowSec,
   world = room.world,
-  { random = Math.random, actorKinds = ['bot'], targetKinds = ['human'], aggression = 1 } = {},
+  { random = Math.random, actorKinds = ['bot'], targetKinds = room.edgeOfVictory ? ['human', 'bot'] : ['human'], aggression = 1 } = {},
 ) {
   if (room.state !== 'PLAYING') return;
   const allowedKinds = new Set(actorKinds);
@@ -1261,6 +1327,7 @@ export function stepBotControllers(
     if (room.edgeOfVictory) {
       const goal=edgeBotGoal(room,actor,targetKinds,nowSec);
       if(goal){
+        ai.targetId = null;
         const waypoint=wayToward(world,actor,{position:goal},ai,nowSec,undefined,machinesAbout(room,actor))??goal;
         const edge=room.edgeOfVictory;
         // (held inside the ring only once he is in it: from outside, the way in goes by doors that are outside too)
@@ -1334,7 +1401,14 @@ export function stepBotControllers(
         continue;
       }
     }
-    if (room.mode === 'RESTLESS_DAY' || room.mode === 'HIGH_GROUNDS') {
+    if (room.edgeOfVictory) {
+      target = edgeOpponent(room, actor, target, targetKinds, nowSec, skill);
+      if (target?.id !== ai.targetId) {
+        ai.parryAt = null;
+        ai.chaseUntil = ai.routeCheckAt = -Infinity;
+      }
+      ai.targetId = target?.id ?? null;
+    } else if (room.mode === 'RESTLESS_DAY' || room.mode === 'HIGH_GROUNDS') {
       target = teamGoal.target;
       ai.targetId = target?.id ?? null;
     } else if (room.policy?.teamMode && room.objectiveState && !room.objectiveState.completed) {
@@ -1449,7 +1523,7 @@ export function stepBotControllers(
     const pressed = profile.flee && distance < (profile.keepRange?.[0] ?? 0);
     const way = pressed ? null : wayToward(world, actor, target, ai, nowSec);
     ai.goingRound = Boolean(way);
-    observe(actor, target, distance, ai, nowSec);
+    readFootwork(actor, target, distance, ai, skill, profile, nowSec, random);
     considerRetreat(actor, target, distance, ai, nowSec, skill);
     updateMovement(actor, target, distance, ai, aggressionScale, world, nowSec, profile, way, skill);
     if (teamGoal.holdRing && room.objectiveState) {

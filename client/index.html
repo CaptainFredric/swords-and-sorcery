@@ -79,7 +79,7 @@
       <aside class="command-rail">
         <div class="name-block">
           <label class="field-label" for="player-name">SPELLBLADE NAME</label>
-          <input id="player-name" class="game-input" maxlength="18" autocomplete="nickname" placeholder="Optional · assigned on entry" />
+          <input id="player-name" class="game-input" maxlength="18" autocomplete="nickname" placeholder="Stabborn" />
         </div>
         <button id="play-button" class="menu-command primary-command" type="button"><span>PLAY</span><small>One battle after another, chosen for you</small></button>
         <button id="duel-button" class="menu-command scene-command duel-command" type="button">
@@ -836,6 +836,7 @@
           <button type="button" data-mode="HIGH_GROUNDS">HIGH GROUNDS</button>
            <button type="button" data-mode="EDGE_OF_VICTORY">EDGE OF VICTORY</button>
         </div>
+        <button id="rooms-options" class="mode-choice primary-command" type="button"><span>QUICK JOIN OR CREATE ROOM</span></button>
         <div id="room-list" class="room-list" aria-live="polite"><p class="room-empty">Looking for open rooms…</p></div>
       </div></div>
       <div class="banner-panel companion-banner rooms-companion"><div class="banner-scroll">
@@ -848,7 +849,7 @@
         <div class="private-divider"><span>OR</span></div>
         <button id="quick-join" class="mode-choice" type="button"><span>QUICK JOIN</span><small>Find a populated room in the selected mode</small></button>
         <button id="raise-room" class="mode-choice" type="button"><span>CREATE PUBLIC ROOM</span><small>Choose its rules before opening the doors</small></button>
-        <form id="room-create-form" class="lobby-config" hidden>
+        <form novalidate id="room-create-form" class="lobby-config" hidden>
           <label>MODE<select name="mode" class="game-input">
             <option value="FFA">FREE-FOR-ALL</option><option value="BREAKTHROUGH">BREAKTHROUGH</option><option value="SIEGE_BLADES">SIEGE BLADES</option><option value="HIGH_GROUNDS">HIGH GROUNDS</option><option value="EDGE_OF_VICTORY">EDGE OF VICTORY</option>
           </select></label>
@@ -992,17 +993,17 @@
         <p class="eyebrow" id="lobby-eyebrow">LOBBY</p>
         <h2 id="lobby-solo-title" class="hidden"></h2>
         <h2 id="lobby-room-title">ROOM <button id="copy-code" class="code-button"><span id="lobby-code">----</span></button></h2>
-        <div id="lobby-state" class="lobby-state">WAITING FOR ANOTHER PLAYER</div>
+        <div role="status" id="lobby-state" class="lobby-state">WAITING FOR ANOTHER PLAYER</div>
         <p id="lobby-orders" class="lobby-orders hidden"></p>
-        <div id="lobby-players" class="player-list"></div>
         <div id="lobby-votes" class="lobby-votes"></div>
-        <div id="lobby-settings"></div>
         <p id="lobby-error" class="error-copy" role="status"></p>
         <button id="start-match" class="wide-button primary-command hidden">START MATCH</button>
         <button id="switch-team" class="wide-button hidden">SWITCH ALLEGIANCE</button>
         <button id="copy-link" class="wide-button">COPY INVITE LINK</button>
-        <button id="lobby-leave" class="wide-button">RETURN TO MENU</button>
-        <p id="lobby-copy" class="small-copy">Two players are enough. New players can join an active match.</p>
+        <div id="lobby-players" class="player-list"></div>
+        <details id="lobby-rules"><summary>ROOM RULES</summary><div id="lobby-settings"></div></details>
+        <p id="lobby-copy" class="small-copy"></p>
+        <button id="lobby-leave" class="wide-button">LEAVE ROOM</button>
       </div></div>
     </section>
 

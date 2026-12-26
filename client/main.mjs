@@ -1,6 +1,6 @@
 import { endLook, wearHeraldry } from './menu/modeHeraldry.mjs';
 import { edgePlace, ordinal } from '../shared/src/edgePlaces.mjs';
-import { stableLobbyMarkup, lobbyControls, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
+import { stableLobbyMarkup, lobbyControls, siegeRulesText, arenaOptions, syncRuleForm, ruleFormSettings } from './menu/lobbyControls.mjs';
 import { isQuietRefusal } from './ui/quietRefusals.mjs';
 import { ONE_HIT_PRESETS } from '../shared/src/oneHitInfusions.mjs';
 import {SIEGE_SKILL_OPTIONS,SIEGE_SKILL_NAMES,SIEGE_SLOT_BY_MACHINE,canonicalSiegeSkillId} from '../shared/src/siegeLoadout.mjs';
@@ -439,7 +439,7 @@ function setIdentityEditing(bar, editing, { focus = false } = {}) {
 }
 function syncIdentityBars({ collapseIfValid = false } = {}) {
   const trimmed = nameInput.value.trim();
-  const display = trimmed || 'Assigned on entry';
+  const display = trimmed || 'Stabborn';
   for (const bar of identityBars) {
     const labelEl = bar.querySelector('[data-identity-name]');
     if (labelEl) labelEl.textContent = display;
@@ -449,7 +449,7 @@ function syncIdentityBars({ collapseIfValid = false } = {}) {
     }
   }
 }
-nameInput.value = menuController.savedName();
+nameInput.value = menuController.savedName() || 'Stabborn';
 for (const field of nameFields) {
   field.value = nameInput.value;
   field.addEventListener('input', () => {
@@ -500,6 +500,7 @@ function route(screenId) {
   armoryFeedback.cancel();
   renown?.route(screenId);
   const previous = router.current;
+  if (previous === SCREEN_IDS.LOBBY && screenId !== previous) menuScene?.setLobbyPlayers([]);
   // every screen change finds the front door with its banner up (back from a match too), the Herald folded away
   presentation.reset(nowSec());
   heraldPanel?.close({ restore: false });
@@ -799,7 +800,7 @@ function renderLobby() {
   $('#lobby-room-title').classList.toggle('hidden', Boolean(view.title));
   $('#lobby-solo-title').classList.toggle('hidden', !view.title);
   $('#lobby-solo-title').textContent = view.title ?? '';
-  $('#lobby-eyebrow').textContent = view.title ? 'SOLO' : 'LOBBY';
+  $('#lobby-eyebrow').textContent = view.title ? 'SOLO' : message.isPrivate ? 'PRIVATE ROOM' : 'PUBLIC ROOM';
   lobbyCode.textContent = message.roomCode ?? '----';
   lobbyWorld.textContent = view.world;
   lobbyMode.textContent = view.mode;
@@ -811,13 +812,18 @@ function renderLobby() {
   startMatchButton.classList.toggle('hidden', !view.ready.visible);
   startMatchButton.classList.toggle('pressed', view.ready.pressed);
   startMatchButton.textContent = view.ready.label;
-  startMatchButton.disabled = view.ready.disabled;
+  const reconnecting = !socket.playingLocally && socket.status === 'offline';
+  if (reconnecting) lobbyState.textContent = 'RECONNECTING…';
+  startMatchButton.disabled = view.ready.disabled || reconnecting;
+  startMatchButton.setAttribute('aria-pressed', String(view.ready.pressed));
   const switchTeamBtn = $('#switch-team');
   if (switchTeamBtn) {
-    const canSwitch = ['BREAKTHROUGH','HIGH_GROUNDS'].includes(message.mode) && message.roomState === 'WAITING';
-    switchTeamBtn.classList.toggle('hidden', !canSwitch);
     const meInLobby = (message.players ?? []).find((p) => p.id === socket.playerId);
-    switchTeamBtn.textContent = message.mode==='HIGH_GROUNDS'
+    const canSwitch = meInLobby?.team && !socket.playingLocally && message.roomState === 'WAITING'
+      && message.players.some(p => p.actorKind === 'bot' && p.team !== meInLobby.team);
+    switchTeamBtn.classList.toggle('hidden', !canSwitch);
+    switchTeamBtn.disabled = reconnecting;
+    switchTeamBtn.textContent = ['HIGH_GROUNDS','SIEGE_BLADES'].includes(message.mode)
       ? (meInLobby?.team === 'DEFENDERS' ? 'SWITCH TO AZURE' : 'SWITCH TO CRIMSON')
       : (meInLobby?.team === 'DEFENDERS' ? 'SWITCH TO ATTACKERS' : 'SWITCH TO DEFENDERS');
   }
@@ -826,7 +832,9 @@ function renderLobby() {
   copyLinkButton.disabled = view.action.disabled;
   if (!copyLinkButton.dataset.flash) copyLinkButton.textContent = view.action.label;
   stableLobbyMarkup(lobbyVotes, ''); // Creator-hosted rules replace majority voting.
-  stableLobbyMarkup($('#lobby-settings'), lobbyControls(message, socket.playerId));
+  const controls = socket.playingLocally ? '' : lobbyControls(message, socket.playerId);
+  $('#lobby-rules').hidden = !controls;
+  stableLobbyMarkup($('#lobby-settings'), controls);
   lobbyCopy.textContent = view.footer;
 }
 
@@ -847,6 +855,10 @@ function updateLobby(message) {
     if (latestLobby?.roomCode !== message.roomCode) myVotes = {};
     latestLobby = message;
   }
+  if (!socket.playingLocally && (message.teamSize || ['FFA','EDGE_OF_VICTORY'].includes(message.mode))
+      && ['WAITING', 'COUNTDOWN'].includes(message.roomState)) {
+    menuScene?.setLobbyPlayers(latestLobby.players ?? [], socket.playerId);
+  }
   renderLobby();
 }
 // the auto-start clock ticks without new messages
@@ -856,7 +868,7 @@ $('#lobby-settings').addEventListener('change', event => {
   const form=event.target.form;
   if (!form?.elements.mode) return;
   if (event.target.name === 'mode') form.elements.worldId.innerHTML=arenaOptions(event.target.value,null);
-  if (event.target.name === 'mode' || event.target.name === 'format')
+  if (event.target.name === 'mode' || event.target.name === 'format' || event.target.name === 'teamSize')
     syncRuleForm(form,form.elements.mode.value,{resetTime:event.target.name==='mode'});
 });
 $('#lobby-settings').addEventListener('submit', event => {
@@ -959,19 +971,23 @@ function renderPublicRooms() {
   const selected = visible.find(room => room.code === selectedPublicCode) ?? visible[0] ?? null;
   selectedPublicCode = selected?.code ?? null;
   const previousScroll = roomList.scrollTop;
-  roomList.innerHTML = visible.length
+  const rule = row => row.modeId === 'EDGE_OF_VICTORY' ? 'LAST STANDING'
+    : row.modeId === 'SIEGE_BLADES' ? siegeRulesText(row.siegeRules)
+    : row.modeId === 'FFA' ? 'FIRST TO ' + row.scoreToWin : row.teamSize + 'V' + row.teamSize;
+  stableLobbyMarkup(roomList, visible.length
     ? visible.map(row => `<button type="button" class="room-row${row.code===selectedPublicCode?' selected':''}" data-code="${escapeHtml(row.code)}"
         aria-pressed="${row.code===selectedPublicCode?'true':'false'}">
         <b>${escapeHtml(row.mode)}</b><span>${escapeHtml(row.players)}</span>
         <em>${escapeHtml(row.world)} · ${escapeHtml(row.status)}</em>
-        <i>${row.scoreToWin!==null&&row.scoreToWin!==undefined?'FIRST TO '+row.scoreToWin:row.teamSize+'V'+row.teamSize}</i>
+        <i>${escapeHtml(rule(row))}</i>
       </button>`).join('')
-    : '<p class="room-empty">No joinable rooms match this filter. Create one in the chosen mode.</p>';
+    : '<p class="room-empty">No joinable rooms match this filter. Create one in the chosen mode.</p>');
   roomList.scrollTop = previousScroll;
   const creating = !roomCreateForm.hidden;
   $('#room-right-title').textContent = creating ? 'CREATE PUBLIC ROOM' : selected ? 'SELECTED ROOM' : 'NO ROOM SELECTED';
   roomSelectedInfo.hidden = creating;
-  roomJoinButton.hidden = creating;
+  roomJoinButton.hidden = creating || !selected;
+  roomsMenu.querySelector('.private-divider').hidden = creating || !selected;
   $('#quick-join').hidden = creating;
   $('#raise-room').hidden = creating;
   roomSelectedInfo.innerHTML = selected
@@ -981,8 +997,10 @@ function renderPublicRooms() {
       <div><dt>ARENA</dt><dd>${escapeHtml(selected.world)}</dd></div>
       <div><dt>SPELLBLADES</dt><dd>${escapeHtml(selected.players)}</dd></div>
       <div><dt>STATUS</dt><dd>${escapeHtml(selected.status)}</dd></div>
-      <div><dt>TIME LIMIT</dt><dd>${Number.isFinite(selected.matchSeconds)?Math.round(selected.matchSeconds/60)+' MIN':'UNTIMED'}</dd></div>
-      ${selected.mode==='EDGE_OF_VICTORY'?'<div><dt>VICTORY</dt><dd>LAST KNIGHT STANDING</dd></div>':selected.scoreToWin!==null&&selected.scoreToWin!==undefined?`<div><dt>FIRST TO</dt><dd>${selected.scoreToWin} KILLS</dd></div>`:
+      ${selected.modeId==='SIEGE_BLADES'?`<div><dt>FORMAT</dt><dd>${escapeHtml(rule(selected))}</dd></div>`
+        :selected.modeId==='EDGE_OF_VICTORY'?'<div><dt>VICTORY</dt><dd>LAST KNIGHT STANDING</dd></div>'
+        :`<div><dt>TIME LIMIT</dt><dd>${selected.matchSeconds/60} MIN</dd></div>`}
+      ${selected.modeId==='EDGE_OF_VICTORY'?`<div><dt>BOT SKILL</dt><dd>${escapeHtml(selected.botSkill?.toUpperCase()??'KNIGHT')}</dd></div>`:selected.modeId==='FFA'?`<div><dt>FIRST TO</dt><dd>${selected.scoreToWin} KILLS</dd></div>`:
         `<div><dt>TEAMS</dt><dd>${selected.teamSize}V${selected.teamSize}</dd></div><div><dt>BOT SKILL</dt><dd>${escapeHtml((selected.botSkill??'knight').toUpperCase())}</dd></div>`}
       </dl>`
     : 'Select a room from the list, or raise a new public room.';
@@ -1011,6 +1029,10 @@ roomList.addEventListener('click', event => {
   roomsMenu.dataset.panel = 'details';
   resetCompanionCrown(roomsMenu);
   renderPublicRooms();
+});
+$('#rooms-options').addEventListener('click', () => {
+  roomsMenu.dataset.panel = 'details';
+  resetCompanionCrown(roomsMenu);
 });
 $('#rooms-list-return').addEventListener('click', () => { roomsMenu.dataset.panel = 'list'; roomCreateForm.hidden = true; renderPublicRooms(); });
 roomJoinButton.addEventListener('click', () => {
@@ -2060,7 +2082,7 @@ function privateFields(){
     clashStarts:endlessOne&&f.clashStarts?f.clashStarts.value==='on':null};
 }
 function renderPrivateMode({reset=true}={}){
-  const mode=privateModeSelected,siege=mode==='SIEGE_BLADES',teamMode=mode==='BREAKTHROUGH'||mode==='HIGH_GROUNDS'||siege;
+  const mode=privateModeSelected,siege=mode==='SIEGE_BLADES',teamMode=mode==='BREAKTHROUGH'||mode==='HIGH_GROUNDS'||mode==='RESTLESS_DAY'||siege;
   for(const button of privateChoices.querySelectorAll('[data-private-mode]')){
     const on=button.dataset.privateMode===mode;
     button.classList.toggle('selected',on);
@@ -2091,12 +2113,12 @@ function renderPrivateMode({reset=true}={}){
   }
   privateForm.querySelector('[data-private-score]').hidden=mode!=='FFA';
   privateForm.querySelector('[data-private-bot]').hidden=!(teamMode||mode==='EDGE_OF_VICTORY');
-  for(const attr of ['size','team','bot'])
+  for(const attr of ['size','team'])
     privateForm.querySelector('[data-private-'+attr+']').hidden=!teamMode||(attr==='size'&&mode==='RESTLESS_DAY')||(attr==='team'&&siege);
   // Siege Blades plays rounds: its format and rounds replace the match time
   const endless=siege&&f.format.value==='ENDLESS';
   const clashShown=endless&&Number(f.teamSize.value)===1;
-  privateForm.querySelector('[data-private-time]').hidden=siege;
+  privateForm.querySelector('[data-private-time]').hidden=siege||mode==='EDGE_OF_VICTORY';
   privateForm.querySelector('[data-private-format]').hidden=!siege;
   privateForm.querySelector('[data-private-rounds]').hidden=!siege||endless;
   privateForm.querySelector('[data-private-cap]').hidden=!endless;
@@ -2104,7 +2126,7 @@ function renderPrivateMode({reset=true}={}){
   if(clashRow)clashRow.hidden=!clashShown;
   const note=mode==='EDGE_OF_VICTORY'?'The battlefield shrinks; your knight refuses to abandon the fight. Last survivor wins.':
     mode==='RESTLESS_DAY'?'Scale two castle walls and destroy the Rightful Renowner before sundown.':
-    mode==='FFA'?'Every Spellblade for themselves. First to ten.':
+    mode==='FFA'?'Every Spellblade for themselves. At least two players required.':
     mode==='BREAKTHROUGH'?'Attack or defend successive fortress objectives.':
     siege?'Team battles in siege machines. Each round, choose one of the five.':
     'Both armies attack and recapture outposts high above the abyss.';
@@ -4650,10 +4672,14 @@ function updateStPerryUI(snapshot) {
 // into a fight: the blade comes out of its scabbard (once per room: not again on a reconnect to the same one)
 let drawnFor = null;
 socket.on('joined', (message) => {
-  if (fromLeftRoom(message)) return;
+  // A fresh joined acknowledgement can legitimately be for the room we just left.
+  if (message.roomCode !== socket.roomCode) return;
   leftRoom = null;
+  $('#lobby-error').textContent = '';
+  $('#lobby-rules').open = false;
+  $('#lobby .banner-scroll').scrollTop = 0;
   showMenuError('');
-  ensureRuntime();
+  if (message.roomState !== 'WAITING' || !message.minHumans || message.mode === 'BOT_DUEL' || message.mode === 'DUEL') ensureRuntime();
   if (drawnFor !== message.roomCode) {
     drawnFor = message.roomCode;
     if (!tutorialSession && message.mode !== 'TUTORIAL') sound.play(unsheatheRecipe(), { gain: 0.95 });
@@ -4676,9 +4702,10 @@ socket.on('joined', (message) => {
 
 socket.on('lobby', (message) => {
   if (fromLeftRoom(message)) return;
+  $('#lobby-error').textContent = '';
   updateLobby(message);
   syncChallenge(message);
-  if (message.roomState !== 'PLAYING' && message.roomState !== 'FINISHED' && message.mode !== 'DUEL') route(SCREEN_IDS.LOBBY);
+  if (router.current !== SCREEN_IDS.LOBBY && message.roomState !== 'PLAYING' && message.roomState !== 'FINISHED' && message.mode !== 'DUEL') route(SCREEN_IDS.LOBBY);
 });
 
 // the gate opens when a countdown gives way to the match (also for duels, which never leave the arena view)
@@ -4774,6 +4801,10 @@ socket.on('snapshot', (snapshot) => {
   if(snapshot.roomCode===latestSnapshot?.roomCode&&((snapshot.bibyeRevision??0)<(latestSnapshot?.bibyeRevision??0)||(snapshot.soFistRevision??0)<(latestSnapshot?.soFistRevision??0)))return;
   if (fromLeftRoom(snapshot) || (leftRoom !== null && !socket.roomCode)) return;
   latestSnapshot = snapshot;
+  // A waiting room uses the menu scene. Don't build a second WebGL world
+  // or reroute the form for every network tick while choosing rules.
+  if (snapshot.roomState === 'WAITING' && router.current === SCREEN_IDS.LOBBY
+      && snapshot.mode !== 'BOT_DUEL' && latestLobby?.roomState === 'WAITING') return;
   updateHighGroundsHud(snapshot);
   if (new URLSearchParams(location.search).has('debug')) globalThis.__ssSnapshot = snapshot;
   ensureRuntime();
@@ -4790,7 +4821,7 @@ socket.on('snapshot', (snapshot) => {
     setPracticeVisible(false);
     updateLobby(snapshot);
     syncChallenge(snapshot);
-    route(duel ? SCREEN_IDS.PLAYING : SCREEN_IDS.LOBBY);
+    if (duel || router.current !== SCREEN_IDS.LOBBY) route(duel ? SCREEN_IDS.PLAYING : SCREEN_IDS.LOBBY);
   } else if (snapshot.roomState === 'PLAYING') {
     ending.fought = `${snapshot.roomCode}:${snapshot.matchStartedAt}`;
     runtime.setPlaying(true);
@@ -4922,7 +4953,12 @@ socket.on('status', ({ status, was }) => {
   if (runtime && router.current === null) hud.flashText(LINK_RESTORED.title, 'ready', 2400);
   else announceChallengers();
 });
-socket.on('notice', ({ text }) => hud.flashText(text.toUpperCase(), 'danger', 2600));
+socket.on('notice', ({ text }) => {
+  if (router.current === SCREEN_IDS.PRIVATE_MENU || router.current === SCREEN_IDS.ROOMS_MENU) {
+    privateActivation.release();
+    showMenuError(text);
+  } else hud.flashText(text.toUpperCase(), 'danger', 2600);
+});
 renderLinkStatus(socket.status);
 $('#link-retry').addEventListener('click', () => socket.retryNow());
 
