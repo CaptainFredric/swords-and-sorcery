@@ -49,7 +49,7 @@ const VERTEX = /* glsl */ `
   }`;
 
 const FRAGMENT = /* glsl */ `
-  uniform vec3 uEye; uniform float uFeel; uniform float uTime; uniform vec4 uPulse; uniform float uShow; uniform float uCalm;
+  uniform vec3 uEye; uniform float uFeel; uniform float uTime; uniform vec4 uPulse; uniform float uShow; uniform float uCalm; uniform float uDuel;
   varying vec3 vAt; varying float vUp; varying float vSkin; varying float vNear; varying float vAround;
   float hash(float n) { return fract(sin(n) * 43758.5453); }
   float strand(float x, float t) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i + t), hash(i + 1.0 + t), f); }
@@ -72,6 +72,9 @@ const FRAGMENT = /* glsl */ `
     color = mix(color, gold, smoothstep(0.25, 0.9, near));
     float alpha = (0.062 + 0.040 * foot) * fade * body;
     alpha += (0.13 * near + 0.26 * close) * fade * body * (0.8 + 0.45 * foot);
+    // (a duel's: warm all the way round, and red where it meets the ground)
+    color = mix(color, mix(vec3(1.0, 0.60, 0.22), vec3(0.93, 0.20, 0.13), clamp(foot * 1.15, 0.0, 1.0)), uDuel * 0.82);
+    alpha += uDuel * (0.05 + 0.20 * foot) * fade * body;
     // where a will was tried
     float age = uPulse.w;
     if (age >= 0.0 && age < 1.0) {
@@ -88,13 +91,15 @@ const FRAGMENT = /* glsl */ `
   }`;
 
 export class ResolveWall {
-  constructor(parent) {
+  /** duel: the ring of two knights at each other (shared/sim/edgeDuels.mjs), red and gold wherever it is seen from. */
+  constructor(parent, { duel = false } = {}) {
+    this.duel = duel;
     this.material = new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: {
         uCenter: { value: new THREE.Vector3() }, uRadius: { value: 1 }, uEye: { value: new THREE.Vector3() }, uFeel: { value: RESOLVE.feel },
         uHeight: { value: RESOLVE.height }, uThick: { value: RESOLVE.thick }, uTime: { value: 0 }, uPulse: { value: new THREE.Vector4(0, 0, 0, -1) },
-        uShow: { value: 1 }, uCalm: { value: 0 },
+        uShow: { value: 1 }, uCalm: { value: 0 }, uDuel: { value: duel ? 1 : 0 },
       },
     });
     this.mesh = new THREE.Mesh(wallGeometry(), this.material);
@@ -108,13 +113,15 @@ export class ResolveWall {
   /** A knight tried it here ({ x, z }), at `at` (the game's clock). */
   refused({ x, z }, at) { this.pulse = { x, z, at }; }
 
-  update({ center, radius, eye, timeSec, calm = false }) {
+  /** show: 0..1, how much of it is there (one that is opening, or has let go). */
+  update({ center, radius, eye, timeSec, calm = false, show = 1 }) {
     const u = this.material.uniforms;
     u.uCenter.value.set(center.x, center.y ?? 0, center.z);
     u.uRadius.value = radius;
+    u.uShow.value = show;
     // (a small ring is all near: what warms is measured against it, or the whole of it would be gold at once)
-    u.uFeel.value = Math.min(RESOLVE.feel, Math.max(5, radius * 0.7));
-    u.uHeight.value = Math.min(RESOLVE.height, 6 + radius * 0.2);
+    u.uFeel.value = Math.min(RESOLVE.feel, Math.max(this.duel ? 2.6 : 5, radius * 0.7));
+    u.uHeight.value = this.duel ? 1.2 + 3.4 * show : Math.min(RESOLVE.height, 6 + radius * 0.2);
     u.uThick.value = Math.min(RESOLVE.thick, 0.5 + radius * 0.03);
     if (eye) u.uEye.value.set(eye.x, (eye.y ?? 0) + 1, eye.z);
     u.uTime.value = timeSec % 10000;

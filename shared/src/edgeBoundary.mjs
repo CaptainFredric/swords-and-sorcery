@@ -139,6 +139,18 @@ export function edgePresentedRing(edge, serverNow, receivedAt = serverNow) {
   return { center: edgeCenterAt(Math.min(serverNow, receivedAt + .15) - edge.startedAt, edge.stages, edge.center), radius };
 }
 
+/** How wide a duel's own ring is (shared/sim/edgeDuels.mjs): it opens round the two of them and closes on them. */
+export function edgeDuelRadius(duel, nowSec) {
+  const t = Math.max(0, Math.min(1, (nowSec - duel.startedAt) / Math.max(.01, duel.sec)));
+  return duel.from + (duel.to - duel.from) * t;
+}
+
+/** The ring that holds this knight right now, as shown and predicted: his duel's while he is in one, or the field's. */
+export function edgePresentedRingOf(edge, id, serverNow, receivedAt = serverNow) {
+  const duel = edge?.duels?.find((d) => d.pair.includes(id));
+  return duel ? { center: duel.center, radius: edgeDuelRadius(duel, Math.min(serverNow, receivedAt + .15)) } : edgePresentedRing(edge, serverNow, receivedAt);
+}
+
 /** Predict display AND foot controls against the same absolute match clock.
  * Client serverNow is a synchronized server clock; cap extrapolation to one
  * snapshot latency to avoid large correction after connection stalls.

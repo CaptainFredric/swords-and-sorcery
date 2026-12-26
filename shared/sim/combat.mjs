@@ -67,6 +67,7 @@ import { RUPTURE, fissureHit, onTornGround, planRupture } from '../src/rupture.m
 import { recastReady, recordUse } from '../src/practiceRecast.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { renownTrialCombatOpen } from './renownTrials.mjs';
+import { edgeDuelOf, edgeRingOf, noteEdgeBlow } from './edgeDuels.mjs';
 import { eliminateEdgePlayer, edgeConstrainActor, stepEdgeOfVictory } from './edgeOfVictory.mjs';
 import { dropFinds } from './edgeFinds.mjs';
 import { leftStanding } from './edgeOldMachines.mjs';
@@ -2038,6 +2039,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   victim.health = Math.max(0, victim.health - finalAmount);
   if (taken > 0) {
     victim.damageTakenThisLife = (victim.damageTakenThisLife || 0) + taken;
+    if (room.edgeOfVictory && !internalHazard) noteEdgeBlow(room, creditAttackerId, victimId, nowSec);
     const recent=(victim.killfeedDamageContributors??=[]).filter(
       entry=>nowSec-entry.at<=6 && entry.id!==creditAttackerId);
     if(creditAttackerId&&creditAttackerId!==victimId&&room.players.has(creditAttackerId))
@@ -3353,7 +3355,7 @@ function oneHitTeleport(room,player,state,nowSec,world=room.world) {
   const plan=planOneHitTeleport({origin,yaw:player.input?.yaw??player.yaw,pitch:player.input?.pitch??player.pitch,
     aerial:!player.grounded&&vertical,allowVertical:vertical,
     holdSec:nowSec-(state.teleportHoldAt??nowSec),world,
-    solids:teleportWorld.solids,edge:room.edgeOfVictory});
+    solids:teleportWorld.solids,edge:edgeRingOf(room.edgeOfVictory,player.id)});
   if(!plan.legal)return false;
   player.position=plan.end;
   player.grounded=plan.grounded;
@@ -4965,9 +4967,11 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       const moveWorld = excludedIds
         ? playerMovementWorld(world, { machines: getFleetMachines(room), excludeMachineIds: excludedIds })
         : effectiveWorld;
+      // (his feet are held by the ring that holds him: his duel's, while he is in one)
+      const duel = edgeDuelOf(room.edgeOfVictory, player.id), heldWorld = duel ? { ...moveWorld, edgeBoundary: { center: duel.center, radius: duel.radius } } : moveWorld;
       player.canSlide = shieldGait(player).canSlide;
       player.canPlunge = mayPlunge(player, nowSec) && !room.balletStorms?.some((storm) => storm.held[player.id]);
-      const moved = movePlayer(player, input, dt, nowSec, moveWorld);
+      const moved = movePlayer(player, input, dt, nowSec, heldWorld);
       if (moved.slide && !player.slide) {
         player.guarding = false;
         room.events.push({ type: 'shieldSlide', playerId: player.id, at: nowSec });
