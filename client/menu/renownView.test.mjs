@@ -192,3 +192,59 @@ test('Mutual Mortality is a named, unequippable preview with no banner art or su
   assert.deepEqual(calls.slice(-2),[['emblem','grimoirelee'],['banner',false]]);
   assert.equal(doc.querySelector('#emblem-action').disabled,true);
 });
+
+function chamberFixture(cached = null) {
+  const nodes = new Map(), handlers = {}, sent = [];
+  const doc = { querySelector(id) { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); }, createElement: element };
+  const socket = {
+    status: 'dormant', attempts: 0,
+    remote: { profileReady: false, send(message) { sent.push(message); } },
+    on(type, fn) { handlers[type] = fn; },
+    async ensureConnected() { this.attempts++; return this.status === 'online'; },
+  };
+  const storage = { getItem(key) { return key === 'ss-profile-cache' ? JSON.stringify(cached) : null; }, setItem() {} };
+  const controller = new RenownController({ socket, document: doc, storage, scene: () => null });
+  controller.route('ARMORY');
+  return { controller, socket, handlers, sent, node: id => doc.querySelector('#' + id) };
+}
+
+test('an unknown balance is distinct from zero and the starter gear is already worn', async () => {
+  const { controller, socket, handlers, node, sent } = chamberFixture();
+  assert.equal(socket.attempts, 0);
+  assert.equal(node('renown-balance-header').textContent, 'RENOWN');
+  assert.equal(node('cloth-action').hidden, true);
+  assert.equal(node('renown-collection').textContent, '1 / 6');
+  assert.equal(node('herald-count').textContent, '1 / 3');
+  controller.selectSection('heraldry');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(socket.attempts, 1);
+  assert.equal(node('renown-sync').disabled, false);
+  assert.equal(node('standards-panel').hidden, true);
+  node('show-standards').handlers.click();
+  controller.cards.children[1].handlers.click();
+  assert.equal(node('heralds-panel').hidden, true);
+  assert.equal(node('cloth-progress').hidden, true);
+  socket.status = 'online';
+  await controller.syncProfile();
+  assert.deepEqual(sent, [{ type: 'profileHello', token: null }]);
+  socket.remote.profileReady = true;
+  handlers.profile({ profile: { balance: 0, equipped: 'crimson', owned: ['crimson'] } });
+  assert.equal(node('renown-balance').textContent, '0 Renown');
+  assert.equal(node('cloth-name').textContent, 'Azure Standard');
+  assert.match(node('cloth-hint').textContent, /40 more/);
+  assert.equal(node('renown-sync').hidden, true);
+});
+
+test('cached gear is preview-only and locked heralds link to the right challenge', () => {
+  const { controller, node, sent } = chamberFixture({ balance: 40, equipped: 'crimson', owned: ['crimson'] });
+  assert.equal(node('renown-balance').textContent, 'Saved · 40 Renown');
+  controller.cards.children[1].handlers.click();
+  controller.action.handlers.click();
+  assert.equal(controller.action.disabled, true);
+  assert.deepEqual(sent, []);
+  controller.emblemCards.children[1].handlers.click();
+  assert.equal(node('emblem-challenge').hidden, false);
+  assert.equal(node('emblem-challenge').dataset.challenge, 'seize_thy_slayer');
+  controller.emblemCards.children[3].handlers.click();
+  assert.equal(node('emblem-challenge').hidden, true);
+});

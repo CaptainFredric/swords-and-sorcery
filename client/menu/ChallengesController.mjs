@@ -78,6 +78,8 @@ export class ChallengesController {
         for (const view of entries) {
           const upcoming = view.available === false;
           const card = this.node('article', `mastery-feat${view.complete ? ' complete' : ''}${view.hint && !view.complete ? ' hinted' : ''}`);
+          card.id = 'challenge-' + view.id;
+          card.tabIndex = -1;
           const heading = this.node('div', 'mastery-feat-heading');
           heading.appendChild(this.node('h4', 'mastery-feat-title', view.title));
           heading.appendChild(this.node('span', 'mastery-feat-state', upcoming ? 'IN DEVELOPMENT' : book.soloOnly.has(view.id) ? 'MASTERED IN SOLO' : view.complete ? 'COMPLETE' : view.hint ? 'UNDISCOVERED' : 'TO MASTER'));

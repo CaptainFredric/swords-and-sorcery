@@ -14,7 +14,7 @@ export function heraldryView(profile, preview, online) {
   const carried = (EMBLEMS[canonicalEmblemId(profile?.emblem)] ? canonicalEmblemId(profile?.emblem) : DEFAULT_EMBLEM) === emblem.id;
   const hint = carried ? 'On your back banner in every battle.'
     : owned ? 'Earned. Carry it on your back banner.'
-      : `Earned by mastering the ${emblem.name} challenge (see Challenges).`;
+      : `Complete the ${emblem.name} challenge to earn this herald.`;
   return { emblem, owned, carried, hint,
     status: carried ? 'Carried' : owned ? 'Earned' : 'Locked',
     label: carried ? 'CARRIED' : owned ? 'CARRY THIS HERALDRY' : 'NOT YET EARNED',

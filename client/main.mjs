@@ -2708,7 +2708,7 @@ function setKitIcon(host, icon) {
 function updatePlaques() {
   const currentSpellId = settings.get('loadout.spell');
   const currentUltId = settings.get('loadout.ultimate');
-  const currentClothId = settings.get('cosmetics.cloth') || 'crimson';
+  const currentClothId = renown?.profile?.equipped ?? settings.get('cosmetics.cloth') ?? 'crimson';
   const cloth = CLOTH[currentClothId] || CLOTH.crimson;
   const view = armoryView(currentSpellId, currentUltId, settings.get('loadout.technique'), settings.get('loadout.ballet'));
 
@@ -3503,7 +3503,7 @@ function navigateToArmorySection(region, { preserveInspector = false, immediate 
   const headings = {
     kit: "THE SPELLBLADE'S KIT — ARMORY",
     siege: 'SIEGE WORKSHOP — ARMORY',
-    heraldry: 'HERALDIC CHAMBER — ARMORY',
+    heraldry: 'HERALDIC CHAMBER',
     challenges: 'CHALLENGE LEDGER — ARMORY',
   };
   $('#armory-heading').textContent = headings[region] || headings.kit;
@@ -3731,6 +3731,21 @@ $('#siege-preview-stop')?.addEventListener('click',()=>{
 $('#siege-story-details')?.addEventListener('toggle', (event) => {
   armoryLocation.siegeStoryExpanded = event.target.open;
   saveArmoryLocation(armoryLocation);
+});
+
+$('#armory-renown-pill').addEventListener('click', () => {
+  navigateToArmorySection('heraldry');
+  renown.selectCollection('standards');
+  $('#show-standards').focus({ preventScroll: true });
+});
+
+$('#emblem-challenge').addEventListener('click', () => {
+  const id = $('#emblem-challenge').dataset.challenge;
+  if (!id) return;
+  navigateToArmorySection('challenges');
+  const card = document.getElementById('challenge-' + id);
+  card?.focus({ preventScroll: true });
+  card?.scrollIntoView({ block: 'center' });
 });
 
 $('#armory-challenges-tab')?.addEventListener('click', () => {
