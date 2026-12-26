@@ -71,6 +71,8 @@ export class FieldMap {
     g.beginPath(); g.rect(0, 0, px, px); g.arc(cx, cy, ring.radius * scale, 0, Math.PI * 2, true); g.fill();
     if (next) { const [nx, ny] = at(next.center.x, next.center.z); g.setLineDash([3 * ratio, 3 * ratio]); g.lineWidth = 1.2 * ratio; g.strokeStyle = 'rgba(214, 232, 246, 0.9)'; g.beginPath(); g.arc(nx, ny, next.radius * scale, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); }
     g.lineWidth = 2 * ratio; g.strokeStyle = '#e9b848'; g.beginPath(); g.arc(cx, cy, ring.radius * scale, 0, Math.PI * 2); g.stroke();
+    // two who are at each other
+    for (const d of edge.duels ?? []) { const [x, y] = at(d.center.x, d.center.z), k = 1 + 0.15 * Math.sin(serverNow * 6); g.lineWidth = 1.6 * ratio; g.strokeStyle = '#e5482f'; g.beginPath(); g.arc(x, y, 4.2 * ratio * k, 0, Math.PI * 2); g.stroke(); }
     for (const p of edge.pickups ?? []) {
       if (p.kind === 'ultimate' && !(local.position && Math.hypot(p.position.x - local.position.x, p.position.z - local.position.z) < NOTICED)) continue;
       const [x, y] = at(p.position.x, p.position.z); mark(g, p.kind, x, y, ratio, FIND_TINTS[p.what] ?? '#fff');

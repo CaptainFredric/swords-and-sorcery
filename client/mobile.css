@@ -295,7 +295,8 @@ button, input { touch-action: manipulation; }
    siege view must not push the objective down into the crosshair. */
 .touch-ui .hud-status-stack {
   top:calc(var(--safe-t) + 22px);
-  left:max(calc(var(--safe-l) + 264px), 36cqw);
+  /* (clear of the health bar, wherever the buttons beside it have put it) */
+  left:max(calc(var(--safe-l) + 264px), 36cqw, calc(var(--touch-health-left, 0px) + 164px));
   right:auto; width:min(230px, 31cqw);
   transform:none;gap:3px;justify-items:start;
 }

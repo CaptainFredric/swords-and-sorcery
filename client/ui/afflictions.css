@@ -14,6 +14,8 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* (Edge of Victory keeps its map in that corner: under it) */
+body:not(.touch-ui) #hud:has(> .field-map:not([hidden])) .affliction-dock { top: calc(var(--safe-t, 0px) + 206px); }
 .affliction-dock[hidden], .affliction-detail[hidden] { display: none !important; }
 .affliction-heading {
   display: flex;

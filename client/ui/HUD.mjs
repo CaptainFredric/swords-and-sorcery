@@ -171,7 +171,9 @@ export function matchInfoText(snapshot, serverNow, local = null) {
   if (snapshot?.mode === 'PRACTICE') return 'PRACTICE YARD  ·  UNTIMED';
   if (snapshot?.mode === 'EDGE_OF_VICTORY') {
     const edge=snapshot.edgeOfVictory;
-    if (local?.alive && local.edgeLeft) return 'THE BOUNDARY HAS PASSED YOU · FIND THE DOOR';
+    if (local?.alive && local.edgeLeft) return local.edgeLeft.after === 'duel' ? 'THAT IS SETTLED · BACK TO THE FIELD' : 'THE BOUNDARY HAS PASSED YOU · FIND THE DOOR';
+    const duel = local?.alive ? edge?.duels?.find((d) => d.pair.includes(local.id)) : null;
+    if (duel) return `YOU AND ${String(snapshot.players?.find((p) => p.id === duel.pair.find((id) => id !== local.id))?.name ?? 'YOUR RIVAL').toUpperCase()} · UNTIL ONE FALLS`;
     const elapsed=serverNow-(edge?.startedAt??serverNow),next=edge?.stages?edgeNextRing(elapsed,edge.stages,edge.center):null;
     const wait=next?Math.ceil(next.closesAt-elapsed):0;
     return (edge?.playersRemaining??snapshot.players?.filter(p=>p.alive).length??0)+' KNIGHTS STANDING · '+

@@ -14,7 +14,7 @@ import { ColdShoulderRenderer } from '../worlds/ColdShoulderRenderer.mjs';
 import { StandingGroundRenderer } from '../worlds/StandingGroundRenderer.mjs';
 import { createArrival } from './arrivalView.mjs';
 import { MachineFleetRenderer } from '../worlds/MachineFleetRenderer.mjs';
-import { edgePresentedRing } from '../../shared/src/edgeBoundary.mjs';
+import { edgePresentedRingOf } from '../../shared/src/edgeBoundary.mjs';
 import { createStandbyFlyover, sampleStandbyFlyover } from '../worlds/kit/standbyFlyover.mjs';
 import { createRestlessFinale, sampleRestlessFinale, createSleepZPool } from '../worlds/kit/restlessFinale.mjs';
 import {FightFlightRenderer} from '../worlds/FightFlightRenderer.mjs';
@@ -2903,6 +2903,10 @@ export class GameRuntime {
         this.edgeRenderer.refused(event, this.socket.serverNow());
         if (!event.spoken) this.#sayMoment(event.playerId, ['edgeRefusal'], { at: event.at });
       }
+      if (event.type === 'edgeDuel' && event.pair.includes(this.playerId)) {
+        this.hud.flashText('NEITHER OF YOU IS LEAVING', 'gold', 1700, `${this.#nameOf(event.pair.find((id) => id !== this.playerId)).toUpperCase()}, UNTIL ONE FALLS`);
+      }
+      if (event.type === 'edgeDuelEnded' && event.reason !== 'fell' && event.pair.includes(this.playerId)) this.hud.flashText('THE MOMENT PASSES', 'metal', 1300);
       if (event.type === 'edgeNears') this.#sayMoment(event.playerId, ['edgeRefusal'], { at: event.at });
       if (event.type === 'matchStarted') {
         this.arrivalDue = performance.now();
@@ -5837,7 +5841,7 @@ export class GameRuntime {
         const edge=this.latestSnapshot?.mode==='EDGE_OF_VICTORY'?this.latestSnapshot?.edgeOfVictory:null;
         const baseWorld=withRestlessLadders(this.activeWorld,this.latestSnapshot?.modeState);
         const predictionWorld=edge ? {...baseWorld,edgeBoundary:
-          edgePresentedRing(edge,serverNow,this.latestSnapshot?.serverTime??serverNow)} : baseWorld;
+          edgePresentedRingOf(edge,this.playerId,serverNow,this.latestSnapshot?.serverTime??serverNow)} : baseWorld;
         this.movementWorld = playerMovementWorld(predictionWorld, {
           ballista:this.latestSnapshot?.bibyeBallista,ram:this.latestSnapshot?.soFistication,flight:this.latestSnapshot?.fightFlight,
         });
@@ -6449,7 +6453,8 @@ export class GameRuntime {
       const plan=planOneHitTeleport({origin,yaw:this.input.yaw,pitch:this.input.pitch,
         aerial:!this.localAuth.grounded&&disasterCharge.preparedTiers.gale===2,
         allowVertical:disasterCharge.preparedTiers.gale===2,
-        holdSec:disasterNow-disasterCharge.teleportHoldAt,world,solids,edge});
+        holdSec:disasterNow-disasterCharge.teleportHoldAt,world,solids,
+        edge:edge&&edgePresentedRingOf(edge,this.playerId,disasterNow,this.latestSnapshot?.serverTime??disasterNow)});
       this.oneHitEffects.setChargeGuide(origin,plan,{
         pitch:this.input.pitch,vertical:disasterCharge.preparedTiers.gale===2,
       });

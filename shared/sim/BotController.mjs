@@ -1,6 +1,7 @@
 import { edgeInside, edgeLimitPoint, edgeNextRing } from '../src/edgeBoundary.mjs';
 import { takeFind } from './edgeFinds.mjs';
 import { machinesAbout } from './edgeOfVictory.mjs';
+import { edgeDuelOf } from './edgeDuels.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../src/collision.mjs';
 import { beginAttack, endAttack, setGuard, tryCastSpell, tryDash, tryUltimate } from './combat.mjs';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../src/combat.mjs';
@@ -1183,6 +1184,8 @@ export function edgeBotGoal(room, actor, targetKinds = ['human','bot'], nowSec =
   if(!edge||!actor?.alive)return null;
   // (resting: he lies where he is until he is up)
   if(actor.resting)return {...actor.position,purpose:'rest'};
+  // (in a duel's own ring there is the one thing to do)
+  if(edgeDuelOf(edge,actor.id))return null;
   const {center,radius}=edge;
   const rivals=[...room.players.values()].filter(p=>p.id!==actor.id && p.alive &&
     targetKinds.includes(p.actorKind) && (p.actorKind!=='human'||p.connected));

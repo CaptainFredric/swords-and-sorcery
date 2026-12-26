@@ -8,6 +8,7 @@ import { getBiByeSolids } from './biByeLlista.mjs';
 import { soFistSolids } from './soFistGeometry.mjs';
 import { fightFlightSolids } from './fightFlight.mjs';
 import { MOVEMENT } from '../src/movement.mjs';
+import { edgeDuelOf, edgeDuelsView, edgeRingOf, stepEdgeDuels } from './edgeDuels.mjs';
 import { standingNear, wayToward } from './botNav.mjs';
 import { getFleetMachines } from './fleetGeometry.mjs';
 import { playerMovementWorld } from './playerMovementWorld.mjs';
@@ -77,7 +78,7 @@ export function edgeStagesToward(stages, from, ground) {
  * rather than snapping a knight several metres through a wall.
  */
 export function edgeSafeFootPoint(room, actor, desired, world = room.world, { stepLimit = .38, requireInside = false } = {}) {
-  const edge = room.edgeOfVictory;
+  const edge = edgeRingOf(room.edgeOfVictory, actor?.id);
   if (!edge || !actor?.position) return null;
   const clearance = MOVEMENT.playerRadius;
   const old = actor.position, solids = [
@@ -208,7 +209,8 @@ export function eliminateEdgePlayer(room, playerId, nowSec, reason = 'defeated')
 export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = room.world, clearance = MOVEMENT.playerRadius) {
   const state = room.edgeOfVictory;
   if (!state || room.state !== 'PLAYING' || !actor?.alive || actor.operatingBallistaId || actor.operatingRamId || actor.operatingFightFlightId) return false;
-  const center = state.center, radius = state.radius;
+  // (two who are at each other have a ring of their own, and the field's is nothing to them while it lasts)
+  const duel = edgeDuelOf(state, actor.id), { center, radius } = duel ?? state;
   const before = oldPosition ?? actor.position;
   const dx = actor.position.x - center.x, dz = actor.position.z - center.z;
   const norm = Math.hypot(dx, dz) || 1;
@@ -221,7 +223,7 @@ export function edgeConstrainActor(room, actor, oldPosition, nowSec, world = roo
   const outward = (intendedX * dx + intendedZ * dz) / norm;
   const attemptedRetreat = outward > 0.18;
   const { nears } = state.config;
-  const approaching = Boolean(nears) && actor.actorKind !== 'bot' && outward > nears.heading && norm < radius
+  const approaching = Boolean(nears) && !duel && actor.actorKind !== 'bot' && outward > nears.heading && norm < radius
     && radius - norm <= Math.min(nears.reach, radius * nears.ofRadius)
     && nowSec - (actor.lastKnockbackAt ?? -Infinity) > .6;
   actor.edgeHeadingAt = approaching ? actor.edgeHeadingAt ?? nowSec : null;
@@ -275,6 +277,7 @@ export const machinesAbout = (room, actor) => () => {
 
 /** A wall between a knight and the ring that has passed him: let go of, to find the door, and in the end walked out. */
 function stepLeftBehind(room, actor, nowSec, world) {
+  if (edgeDuelOf(room.edgeOfVictory, actor.id)) return; // (a duel lets go of him itself: edgeDuels.mjs)
   if (!actor.edgeLeft) {
     if (!(nowSec - actor.edgePinnedAt > EDGE_LEFT.pinnedSec) || !Number.isFinite(actor.edgePinnedAt)) return;
     // (where there are no waypoints there is no way round to lead him: the ring keeps hold, as it always has)
@@ -300,6 +303,7 @@ export function stepEdgeOfVictory(room, nowSec, world = room.world, dt = 1 / 30)
   state.radius = newRadius;
   state.center = edgeCenterAt(elapsed, state.config.stages, state.center);
   state.nextStageAt = next === null ? null : state.startedAt + next;
+  stepEdgeDuels(room, nowSec);
   for (const player of edgeAlive(room)) if (!player.operatingRamId && !player.operatingBallistaId && !player.operatingFightFlightId) {
     edgeConstrainActor(room, player, player.position, nowSec, world);
     stepLeftBehind(room, player, nowSec, world);
@@ -341,6 +345,7 @@ export function edgeSnapshot(room, playerId = null) {
     // (every player is out: the match goes on only for as long as they care to watch it)
     ...(Number.isFinite(state.watchedFrom) ? { watchedFrom: state.watchedFrom } : {}),
     ...oldMachinesView(room, playerId),
+    ...edgeDuelsView(state),
     // (only what is still there to be had)
     pickups: state.pickups.filter((p) => p.available).map(({ id, kind, what, position }) => ({ id, kind, what, available: true, position: { ...position } })),
   };
