@@ -1,16 +1,17 @@
 // Castle Chronicles' page: its chapters under one another's tabs, the objects of each as a shelf of small pictures, and
 // for the one chosen a placard at the foot of the screen, under where it stands (chronicleStand.mjs shows it there).
 // What there is and what is said of it is chronicles.mjs's.
-import { CHRONICLE_CHAPTERS, besideEntry, chronicleEntry, sheetPosition } from './chronicles.mjs';
+import { AFFLICTIONS } from '../ui/afflictionView.mjs';
+import { CHRONICLE_CHAPTERS, besideEntry, chapterOf, chronicleEntry, linkName, seeAlso, sheetPosition } from './chronicles.mjs';
 
 const make = (tag, className, text) => { const e = document.createElement(tag); if (className) e.className = className; if (text != null) e.textContent = text; return e; };
 // (the machines' own words lean on a word here and there: *so*)
 const leaning = (element, text) => { text.split(/\*([^*]+)\*/).forEach((part, i) => { if (part) element.append(i % 2 ? make('em', '', part) : part); }); return element; };
 
 export class ChroniclesPage {
-  /** show(entry | null, clear): stands it beside the page, resolving with whether it could; onChapter(id): turned to. */
-  constructor(panel, { show, onChapter = () => {} }) {
-    Object.assign(this, { panel, show, onChapter });
+  /** show(entry | null, clear): stands it beside the page, resolving with whether it could; onChapter(id): turned to; onAffliction(id): one looked up. */
+  constructor(panel, { show, onChapter = () => {}, onAffliction = () => {} }) {
+    Object.assign(this, { panel, show, onChapter, onAffliction });
     this.tabs = panel.querySelector('.chronicles-tabs');
     this.scroll = panel.querySelector('.manual-scroll');
     this.placard = panel.querySelector('.chronicle-placard');
@@ -27,6 +28,7 @@ export class ChroniclesPage {
       next.focus();
     });
     this.scroll.addEventListener('click', (event) => { const button = event.target.closest('[data-chronicle]'); if (button) this.choose(button.dataset.chronicle); });
+    panel.addEventListener('click', (event) => { const link = event.target.closest('[data-chronicle-link]'); if (link) this.turnTo(link.dataset.chronicleLink); });
     this.placard.addEventListener('click', (event) => {
       const step = event.target.closest('[data-chronicle-step]');
       if (step && this.chosen) this.choose(besideEntry(this.chosen, Number(step.dataset.chronicleStep)).entry.id);
@@ -45,7 +47,7 @@ export class ChroniclesPage {
     page.hidden = true;
     page.append(make('p', 'chronicles-brief', chapter.brief));
     for (const { label, entries } of chapter.groups) {
-      const group = make('div', 'chronicle-shelf'), row = make('div', 'chronicle-row');
+      const group = make('div', 'chronicle-shelf'), row = make('div', `chronicle-row${chapter.named ? ' named' : ''}`);
       group.append(make('h3', 'controls-group', label), row);
       for (const entry of entries) {
         const button = make('button', 'chronicle-object'), at = sheetPosition(entry.id);
@@ -53,8 +55,11 @@ export class ChroniclesPage {
         button.dataset.chronicle = entry.id;
         button.setAttribute('aria-label', entry.name);
         button.setAttribute('aria-pressed', 'false');
-        const picture = make('i'); picture.style.backgroundPosition = `${at.x}% ${at.y}%`;
+        const picture = make('i');
+        // (one not drawn yet has a blank, never another's picture)
+        if (at) picture.style.backgroundPosition = `${at.x}% ${at.y}%`; else picture.style.background = 'none';
         button.append(picture);
+        if (chapter.named) button.append(make('b', '', entry.name));
         row.append(button);
       }
       page.append(group);
@@ -63,15 +68,37 @@ export class ChroniclesPage {
   }
 
   /** Turns to a chapter; the first object of one that has them is out already. */
-  open(id) {
+  open(id, entryId = null) {
     this.chapter = id;
     for (const tab of this.tabs.children) { const on = tab.dataset.chronicleTab === id; tab.setAttribute('aria-selected', String(on)); tab.tabIndex = on ? 0 : -1; }
     for (const page of this.scroll.querySelectorAll('[data-chronicle-chapter]')) page.hidden = page.dataset.chronicleChapter !== id;
     this.scroll.scrollTop = 0;
     this.onChapter(id);
     const chapter = CHRONICLE_CHAPTERS.find((c) => c.id === id);
-    if (chapter) this.choose(chapter.groups[0].entries[0].id);
+    if (chapter) this.choose(entryId ?? chapter.groups[0].entries[0].id);
     else this.#none();
+  }
+
+  /** To whatever is meant by a link: an entry, wherever it is, or an affliction. */
+  turnTo(link) {
+    if (!link.startsWith('affliction:')) { this.open(chapterOf(link), link); return; }
+    this.open('afflictions');
+    this.onAffliction(link.slice('affliction:'.length));
+  }
+
+  /** The way to everything that goes with `id` (an entry's, or 'affliction:<id>'), or null where nothing does. */
+  links(id) {
+    const beside = seeAlso(id);
+    if (!beside.length) return null;
+    const row = make('p', 'chronicle-links');
+    row.append(make('span', '', 'SEE ALSO'));
+    for (const other of beside) {
+      const link = make('button', '', other.startsWith('affliction:') ? AFFLICTIONS[other.slice(11)].name : linkName(other));
+      link.type = 'button';
+      link.dataset.chronicleLink = other;
+      row.append(link);
+    }
+    return row;
   }
 
   async choose(id) {
@@ -99,6 +126,8 @@ export class ChroniclesPage {
     if (entry.note) words.append(make('p', 'placard-note', entry.note));
     for (const text of entry.body) words.append(leaning(make('p'), text));
     if (entry.lore) words.append(make('p', 'placard-lore', entry.lore));
+    const links = this.links(entry.id);
+    if (links) words.append(links);
     words.tabIndex = 0;
     const foot = make('footer');
     foot.append(make('span', 'placard-hint'), make('span', '', `${at} of ${of}`));

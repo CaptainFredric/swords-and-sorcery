@@ -1547,6 +1547,8 @@ function selectChroniclesAffliction(id) {
     ? 'HOLDS UNTIL THE EFFECT ENDS'
     : 'GRADUALLY WEAKENS';
   detail.append(head, description, behavior);
+  const links = chronicles?.links(`affliction:${active}`);
+  if (links) detail.append(links);
   detail.hidden = false;
   updateChroniclesHoverName();
 }
@@ -1578,6 +1580,7 @@ function renderChroniclesAfflictions() {
 chronicles = new ChroniclesPage(howPanel, {
   show: (entry, clear) => menuScene?.showExhibit(entry, clear) ?? Promise.resolve(false),
   onChapter: (id) => { if (id !== 'afflictions') menuScene?.showAffliction(null); else renderChroniclesAfflictions(); },
+  onAffliction: (id) => { selectChroniclesAffliction(id); $('#chronicles-affliction-detail')?.scrollIntoView({ block: 'nearest' }); },
 });
 const chroniclesList = $('#chronicles-affliction-list');
 chroniclesList?.addEventListener('click', event => {

@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { CHRONICLE_CHAPTERS, CHRONICLE_ENTRIES, CHRONICLE_SHEET, besideEntry, chapterEntries, chronicleEntry, sheetPosition } from './chronicles.mjs';
+import { CHRONICLE_CHAPTERS, CHRONICLE_ENTRIES, CHRONICLE_SHEET, besideEntry, chapterEntries, chapterOf, chronicleEntry, linkName, seeAlso, sheetPosition } from './chronicles.mjs';
+import { PICTURE, PICTURED } from './chronicleSheet.mjs';
+import { buildPlaceModel } from './placeModel.mjs';
+import { MODE_HERALDRY } from './modeHeraldry.mjs';
+import { AFFLICTIONS } from '../ui/afflictionView.mjs';
+import { GAME_MODES, arenasForMode } from '../../shared/src/modes.mjs';
 import { SHOWN_AT, standShot } from './chronicleStand.mjs';
 import { EDGE_FINDS } from '../../shared/src/edgeFinds.mjs';
 import { armoryView } from './armoryView.mjs';
@@ -48,6 +54,13 @@ test('each has its own place on the sheet of pictures, and the sheet is there', 
   assert.ok(readFileSync(new URL('../assets/menu-commands/chronicle-objects.webp', import.meta.url)).length > 20000);
 });
 
+test('the pictures on the sheet are of what is in the Chronicles now', () => {
+  const again = 'run: node scripts/render-chronicle-objects.mjs';
+  assert.deepEqual([...PICTURED].sort(), CHRONICLE_ENTRIES.map((e) => e.id).sort(), `something has no picture, or a picture nothing to go with: ${again}`);
+  const drawn = createHash('sha256').update(readFileSync(new URL('../assets/menu-commands/chronicle-objects.webp', import.meta.url))).digest('hex').slice(0, 16);
+  assert.equal(drawn, PICTURE, `chronicleSheet.mjs is the record of another sheet: ${again}`);
+});
+
 test('whatever is shown stands in the middle of the part of the screen that is clear, all of it in there', () => {
   for (const [aspect, clear] of [[1.6, { from: 0.4, to: 1, top: 0.03, bottom: 0.66 }], [2.16, { from: 0.47, to: 1, top: 0.03, bottom: 0.56 }], [0.67, { from: 0, to: 1, top: 0.45, bottom: 0.71 }]]) {
     const at = [-1, SHOWN_AT, 5.5], shot = standShot(at, [-0.56, -0.83], clear, aspect), camera = new THREE.PerspectiveCamera(shot.fov, aspect, 0.1, 100);
@@ -65,4 +78,32 @@ test('the page keeps its afflictions and its controls, and puts the objects away
   assert.match(how, /data-chronicle-chapter="afflictions"[\s\S]*chronicles-affliction-list[\s\S]*VIEW CONTROLS/);
   assert.match(how, /id="chronicle-placard"/);
   assert.match(main, /screenId !== SCREEN_IDS\.HOW_TO_PLAY\) chronicles\?\.leave\(\)/);
+});
+
+test('every battlefield anyone can choose is among the places, and every mode among the modes', () => {
+  const places = chapterEntries('places').map((e) => e.id.slice(6)), modes = Object.values(GAME_MODES).filter((id) => !['PRACTICE', 'BOT_DUEL'].includes(id));
+  for (const id of new Set(modes.flatMap(arenasForMode))) assert.ok(places.includes(id), id);
+  assert.deepEqual(chapterEntries('modes').map((e) => e.id.slice(5)).sort(), modes.sort());
+  for (const id of modes) assert.ok(MODE_HERALDRY[id].emblem, id);
+});
+
+test('each place is made from its own map, small enough to draw at once, and about the middle of itself', () => {
+  for (const { id } of chapterEntries('places')) {
+    const { group, dispose } = buildPlaceModel(id.slice(6)), size = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+    let triangles = 0;
+    group.traverse((o) => { if (o.geometry) { triangles += o.geometry.attributes.position.count / 3; assert.ok(o.geometry.attributes.position.array.every(Number.isFinite), id); } });
+    assert.ok(triangles > 500 && triangles < 16000, `${id}: ${triangles}`);
+    assert.ok(size.y < Math.max(size.x, size.z), `${id} is flatter than it is wide`);
+    dispose();
+  }
+});
+
+test('whatever a page leads to is there, and leads back', () => {
+  for (const { id } of CHRONICLE_ENTRIES) for (const other of seeAlso(id)) {
+    if (other.startsWith('affliction:')) { assert.ok(AFFLICTIONS[other.slice(11)], other); assert.ok(seeAlso(other).includes(id)); continue; }
+    assert.ok(chapterOf(other) && linkName(other), `${id} to ${other}`);
+    if (chapterOf(id) !== 'finds' || other !== 'mode:EDGE_OF_VICTORY') assert.ok(seeAlso(other).includes(id), `${other} back to ${id}`);
+  }
+  for (const id of Object.keys(AFFLICTIONS)) assert.ok(seeAlso(`affliction:${id}`).length, `${id} comes from something`);
+  assert.equal(linkName('frostfire'), 'Frostfire');
 });
