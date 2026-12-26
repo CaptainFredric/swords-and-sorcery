@@ -1465,6 +1465,20 @@ export function rustThroughRecipe(rand = Math.random) {
   };
 }
 
+/** A knight taken up in light (ascent.mjs): a chord opening as it fills him, and a breath of air after it. how: 'giver' (slow, whole) or 'taken' (quick). */
+export function ascentRecipe(rand = Math.random, { how = 'giver' } = {}) {
+  const slow = how === 'giver' ? 1 : 0.6, root = 392 * jitter(rand, 0.01);
+  const chord = [1, 1.25, 1.5, 2, 2.5, 3].map((k, i) => ({ type: 'tone', wave: 'sine', freq: root * k, slideTo: root * k * 1.012, attack: 0.16 * slow + i * 0.05 * slow, decay: (1.5 - i * 0.12) * slow, gain: 0.13 / (1 + i * 0.35), at: i * 0.11 * slow }));
+  return {
+    layers: [
+      ...chord,
+      { type: 'noise', filter: 'bandpass', freq: 900, q: 0.7, sweepTo: 4200, attack: 0.7 * slow, decay: 0.8 * slow, gain: 0.16, at: 0.5 * slow },
+      ...Array.from({ length: 7 }, (_, i) => ({ type: 'tone', wave: 'sine', freq: 2100 + 2200 * rand(), attack: 0.002, decay: 0.12 + rand() * 0.16, gain: 0.025, at: slow * (0.9 + i * 0.14 + rand() * 0.06) })),
+    ],
+    reverb: 0.55,
+  };
+}
+
 /** The glass and everything on it coming down with me (ui/rustView.mjs shatterHud). */
 export function glassFallsRecipe(rand = Math.random) {
   const bits = Array.from({ length: 13 }, (_, i) => ({ type: 'tone', wave: 'sine', freq: 2300 + 3600 * rand(), attack: 0.001, decay: 0.05 + rand() * 0.13, gain: 0.05 + rand() * 0.05, at: 0.2 + 0.95 * (i / 13) + rand() * 0.06 }));

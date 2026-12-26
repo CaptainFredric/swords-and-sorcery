@@ -99,7 +99,7 @@ import {
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
   whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
-  glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
+  ascentRecipe, glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
 import { ULTIMATES, ultimateFor, ultimateStartup, ultimateWhirl, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -140,7 +140,10 @@ import { getWinStreak } from './sound/matchStreak.mjs';
 import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
 import { DeathTally, deathCardView } from '../ui/deathCard.mjs';
-import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, knightToWatch, clip } from './deathCam.mjs';
+import { WAKING, abyssView, nextAbyssFilm, wakingEyes } from './abyssFilm.mjs';
+import { ascentRise } from './ascent.mjs';
+import { Eyelids } from '../ui/eyelids.mjs';
+import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, knightToWatch, nextToWatch, clip } from './deathCam.mjs';
 import { createWorldRenderer, rendererKeyForWorld } from '../worlds/WorldRendererFactory.mjs';
 import { CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
 import { ShatteredKeepRenderer } from '../worlds/ShatteredKeepRenderer.mjs';
@@ -303,6 +306,8 @@ export class GameRuntime {
     this.balletWinds = new BalletWinds(this.scene);
     this.edgeRest = new EdgeRestView(this.scene);
     this.findLabels = new FindLabels(this.hud.root);
+    this.eyelids = new Eyelids(this.hud.root);
+    this.hud.onWatch = (what) => (what === 'enough' ? this.watchedEnough() : this.watchNext(what === 'before' ? -1 : 1));
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
     this.scene.fog = new THREE.FogExp2(SCENE_PRESENTATION.fogColor, SCENE_PRESENTATION.fogDensity);
@@ -352,6 +357,7 @@ export class GameRuntime {
     // (a crouched knight's steps are soft and light)
     this.remotePlayers.onFootstep = (id, position, heavy, crouched) => this.#footstep(id, position, crouched ? 0 : heavy, FOOTSTEPS.other * (crouched ? 0.55 : 1));
     // another knight coming down hard: the ground answers round his feet
+    this.remotePlayers.onAscent = (position, how) => { this.#play(ascentRecipe(Math.random, { how }), position, 0.9); };
     this.remotePlayers.onDust = (position) => { this.#play(rustThroughRecipe(), position, 0.9); };
     this.remotePlayers.onLanding = (id, position, strength) => { this.plungesDue?.get(id)?.(); this.#groundLanding(position, strength); };
     // now and then a knight grunts as he jumps (an exertion: never over his other lines)
@@ -5086,6 +5092,11 @@ export class GameRuntime {
     const body = this.localState?.position ?? this.localAuth?.position;
     if (!body) return;
     const from = felledBy ? this.#bodyPosition(felledBy.id) : null;
+    // (into the Abyss: a little film of its own, never the same twice running; at a machine there is no body to go after)
+    let film = null;
+    if (event.source === 'abyss') {
+      do film = this.abyssFilm = nextAbyssFilm(this.abyssFilm); while (film === 'soul' && inSiegeMachine(this.localAuth));
+    }
     this.deathCam = {
       at: this.presentationNow() / 1000,
       killerId: felledBy?.id ?? null,
@@ -5097,9 +5108,42 @@ export class GameRuntime {
         push: from ? [body.x - from.x, body.z - from.z] : null,
         ground: body.y,
         feet: [body.x, body.y, body.z],
-        rusted,
+        rusted, ascended: event.ascended ?? null, film, speed: -(this.localState?.velocity?.y ?? 0),
       },
     };
+  }
+
+  // my body going down without me: drawn in the pass my arms have (viewLayers.mjs), so that the land under the arena,
+  // which is there to be looked at and not fallen through, does not have it
+  #fallsClear(on) {
+    const root = this.remotePlayers.self?.root;
+    if (!root || Boolean(this.fallen) === on) return;
+    this.fallen = on; root.traverse((object) => { if (!object.isLight) object.layers.set(on ? VIEW_LAYER : 0); });
+  }
+
+  // down in the Abyss: the view of it, my own body going on without me if that is the way of it, and my eyes closing at
+  // the end. True once it is over and there is somebody to watch instead.
+  #abyssView(dying, age, dt) {
+    const { death } = dying, back = this.localAuth?.respawnAt;
+    if (Number.isFinite(back)) dying.wait ??= Math.max(1.6, back - this.socket.serverNow() + age);
+    const wait = dying.wait ?? 3.2, view = abyssView(death.film, age, death, { wait, motion: this.view.cameraMotion });
+    // (the wait went on longer than it said, or nobody comes back: they do not stay shut)
+    this.eyelids.set(age > wait + (dying.wait ? 1.2 : 0) ? wakingEyes(age - wait - (dying.wait ? 1.2 : 0)) : 1 - view.shut);
+    const { body } = view, [x, y, z] = death.feet;
+    if (body) {
+      const down = { x, y: y - body.drop, z }, near = Math.abs(view.position[1] - down.y - 1.1) < 1.3 && age > 1;
+      this.remotePlayers.showSelf({ ...this.localAuth, alive: true, grounded: false, health: 1, attackActive: false, guarding: false }, { position: down, velocity: { x: 0, y: -14, z: 0 }, yaw: death.yaw, pitch: 0 },
+        this.socket.serverNow(), performance.now(), dt, !near);
+      // (over and over, about his middle and not his feet)
+      const root = this.remotePlayers.self?.root;
+      if (root) {
+        root.quaternion.setFromEuler(new THREE.Euler(body.over, death.yaw + body.round, 0, 'YXZ'));
+        const middle = new THREE.Vector3(0, 0.95, 0).applyQuaternion(root.quaternion);
+        root.position.set(down.x - middle.x, down.y + 0.95 - middle.y, down.z - middle.z);
+        this.#fallsClear(true);
+      }
+    }
+    return { view: { position: view.position, yaw: view.yaw, pitch: view.pitch, roll: view.roll, arms: view.arms }, over: age >= wait };
   }
 
   // how much of the segment from→to is clear of the arena's walls (the death camera stays out of them)
@@ -5122,13 +5166,17 @@ export class GameRuntime {
     const killer = body ? [body.x, body.y, body.z] : null;
     const glimpsed = glimpseOver(policy);
     if (policy.look === 'glimpse' && killer && !dying.seen && age >= glimpsed) dying.seen = killer;
-    let view = deathCamera(age, dying.death, killer, { policy, motion: this.view.cameraMotion, seen: dying.seen, reach: this.#reach });
-    if (policy.then && age >= glimpsed) view = this.#allyView(dying, view, timeSec);
+    let view, watches = age >= glimpsed;
+    if (dying.death.film) {
+      const film = this.#abyssView(dying, age, dt);
+      ({ view } = film); watches = film.over;
+    } else view = deathCamera(age, dying.death, killer, { policy, motion: this.view.cameraMotion, seen: dying.seen, reach: this.#reach, rise: dying.death.ascended ? ascentRise(dying.death.ascended, age) : 0 });
+    if (policy.then && watches) view = this.#allyView(dying, view, timeSec);
     this.camera.position.set(...view.position);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(view.pitch, view.yaw, view.roll);
-    // (going to dust, I am there to be seen, once the view is far enough out of me)
-    if (dying.death.rusted) {
+    // (going to dust, or up in light, I am there to be seen, once the view is far enough out of me)
+    if (dying.death.rusted || dying.death.ascended) {
       const { feet, yaw } = dying.death, off = Math.hypot(view.position[0] - feet[0], view.position[2] - feet[2]);
       this.remotePlayers.showSelf(this.localAuth, { position: { x: feet[0], y: feet[1], z: feet[2] }, velocity: { x: 0, y: 0, z: 0 }, yaw, pitch: 0 }, this.socket.serverNow(), performance.now(), dt, off > 1.5);
     }
@@ -5138,14 +5186,23 @@ export class GameRuntime {
 
   // out for the round: from the place I fell to a teammate (or, with none, a knight) still fighting, and on to the next if he falls too
   #allyView(dying, view, timeSec) {
-    const ally = killerCamPolicy(this.latestSnapshot?.mode).then === 'standing'
+    // (on to the next, or back: the keys I step aside with, or either button of the mouse; and Jump, once nobody is left
+    // to come back for, sees how it stands)
+    const theirs = killerCamPolicy(this.latestSnapshot?.mode).then !== 'standing', m = this.input.movement();
+    const step = m.right > 0.5 || this.input.attackHeld ? 1 : m.right < -0.5 || this.input.guardHeld ? -1 : 0;
+    if (step && dying.stepped !== step && Number.isFinite(dying.allyAt)) this.watchNext(step);
+    dying.stepped = step;
+    if (m.jump && dying.jumped === false) this.watchedEnough();
+    dying.jumped = Boolean(m.jump);
+    const ally = !theirs
       ? knightToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId, dying.killerId)
       : allyToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId);
-    this.hud.setWatching?.(ally?.name);
+    this.hud.setWatching?.(ally?.name, { others: Boolean(ally && nextToWatch(this.latestSnapshot?.players, this.localAuth, ally.id, 1, theirs)?.id !== ally.id), leaves: Number.isFinite(this.latestSnapshot?.edgeOfVictory?.watchedFrom) });
     if ((ally?.id ?? null) !== (dying.allyId ?? null)) {
       dying.allyId = ally?.id ?? null;
       dying.allyAt = timeSec;
-      dying.allyFrom = dying.lastView ?? view;
+      // (out of the Abyss, the eyes open on them: nothing to fly from)
+      dying.allyFrom = dying.lastView ?? (dying.death.film ? null : view);
     }
     const body = ally && this.#bodyPosition(ally.id);
     const mounted = Boolean(ally && (ally.operatingRamId || ally.operatingBallistaId || ally.operatingFightFlightId ||
@@ -5155,6 +5212,17 @@ export class GameRuntime {
     dying.lastView = { position: [...shown.position], yaw: shown.yaw, pitch: shown.pitch, roll: shown.roll };
     return { ...shown, arms: 0 };
   }
+
+  /** Out of the fight, watching it: whoever comes after (1) or before (-1) the one I am watching. */
+  watchNext(step = 1) {
+    const dying = this.deathCam, policy = killerCamPolicy(this.latestSnapshot?.mode);
+    if (!dying?.allyId || !policy.then) return;
+    const next = nextToWatch(this.latestSnapshot?.players, this.localAuth, dying.allyId, step, policy.then !== 'standing');
+    if (!next || next.id === dying.allyId) return;
+    dying.allyId = next.id; dying.allyAt = this.presentationNow() / 1000; dying.allyFrom = dying.lastView ?? null;
+  }
+  /** Seen enough of it: the places, as they stand (only once every player is out). */
+  watchedEnough() { if (Number.isFinite(this.latestSnapshot?.edgeOfVictory?.watchedFrom)) this.socket.edgeSeen?.(); }
 
   #wantsToGo() {
     const m = this.input.movement();
@@ -5645,9 +5713,16 @@ export class GameRuntime {
       this.braceAskedAt = null;
       if (!this.localAuth?.ultimateState) this.weapon.braceCancel();
     }
+    if (Number.isFinite(this.wakingAt)) {
+      this.eyelids.set(wakingEyes(timeSec - this.wakingAt));
+      if (!(timeSec - this.wakingAt < WAKING.seconds)) this.wakingAt = null;
+    } else if (!(this.deathCam?.death.film && this.localAuth?.alive === false)) this.eyelids.set(1);
+    if (this.fallen && !(this.deathCam?.death.film && this.localAuth?.alive === false)) this.#fallsClear(false);
     if (this.localState && this.localAuth?.alive && this.playing && this.activeWorld) {
       // back on my feet: my own eyes and arms again (once I was seen down; the death event can beat its snapshot here)
       if (this.deathCam && (this.deathCam.down || timeSec - this.deathCam.at > 1)) {
+        // (from the Abyss, he wakes)
+        this.wakingAt = this.deathCam.death.film && this.deathCam.down ? timeSec : null;
         this.deathCam = null;
         this.weapon.group.visible = true;
         this.weapon.group.position.y = 0;
@@ -5952,7 +6027,8 @@ export class GameRuntime {
       this.#setFov(this.view.fov + (view.fov - FP_MOTION.baseFov) * motion);
     } else if (this.localAuth && this.localState && this.deathCam && this.localAuth.alive === false) {
       // (going to dust, my own body stays drawn from one frame to the next: the death's view has it)
-      if (this.deathCam.death.rusted && this.deathCam.down) this.chase = 0; else this.#viewInHelm(nowMs, dt);
+      const { rusted, ascended, film } = this.deathCam.death;
+      if ((rusted || ascended || film === 'soul') && this.deathCam.down) this.chase = 0; else this.#viewInHelm(nowMs, dt);
       this.#deathView(timeSec, dt);
       this.#setFov(this.view.fov + (this.weapon.update(timeSec, dt).fov - FP_MOTION.baseFov) * this.view.cameraMotion);
     } else if (this.localAuth && this.localState) {

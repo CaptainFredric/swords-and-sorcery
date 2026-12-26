@@ -5,7 +5,7 @@ import { killPlayer, stepRoom } from '../../shared/sim/combat.mjs';
 import { stepBotControllers } from '../../shared/sim/BotController.mjs';
 import { navGraph, routeBetween } from '../../shared/sim/botNav.mjs';
 import { edgeStagesToward } from '../../shared/sim/edgeOfVictory.mjs';
-import { serializeSnapshot } from '../../shared/sim/wire.mjs';
+import { applyRoomCommand, serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { EDGE_RESOLVE, edgeCenterAt, edgeNextRing, edgeRadiusAt, edgeResolve } from '../../shared/src/edgeBoundary.mjs';
 import { edgePlace, ordinal } from '../../shared/src/edgePlaces.mjs';
 import { arenasForMode } from '../../shared/src/modes.mjs';
@@ -99,11 +99,24 @@ test('once every player is out the field is watched a while, then the places are
   killPlayer(room, 'me', [...room.players.values()].find((p) => p.actorKind === 'bot').id, 'sword', 1);
   assert.equal(edgePlace(serializeSnapshot(room, 1, 'me').edgeOfVictory, 'me'), 12);
   let t = 1;
-  for (; t < 30 && room.state === 'PLAYING'; t += 1 / 30) stepRoom(room, 1 / 30, t, room.world);
+  for (; t < 60 && room.state === 'PLAYING'; t += 1 / 30) stepRoom(room, 1 / 30, t, room.world);
   assert.equal(room.state, 'FINISHED');
   assert.equal(room.finishReason, 'the-field-fights-on');
   assert.equal(room.winnerId, null);
-  assert.ok(t > 10 && t < 16, `after ${t.toFixed(1)} s`);
+  assert.ok(t > 40 && t < 50, `after ${t.toFixed(1)} s`);
+});
+
+test('or as soon as they have seen enough of it; not before they are out', () => {
+  const room = match(), say = (at) => applyRoomCommand(room, room.players.get('me'), { type: 'edgeSeen' }, at);
+  say(0.5);
+  killPlayer(room, 'me', [...room.players.values()].find((p) => p.actorKind === 'bot').id, 'sword', 1);
+  let t = 1;
+  for (; t < 6; t += 1 / 30) stepRoom(room, 1 / 30, t, room.world);
+  assert.equal(room.state, 'PLAYING');
+  assert.ok(serializeSnapshot(room, t, 'me').edgeOfVictory.watchedFrom > 0);
+  say(t);
+  stepRoom(room, 1 / 30, t, room.world);
+  assert.equal(room.finishReason, 'the-field-fights-on');
 });
 
 test('eleven rivals fight it out to one, inside the ring', { timeout: 60000 }, () => {

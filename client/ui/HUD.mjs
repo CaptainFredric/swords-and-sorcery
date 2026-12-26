@@ -360,6 +360,8 @@ export class HUD {
     this.deathCard = document.querySelector('#death-card');
     this.deathKiller = document.querySelector('#death-killer');
     this.deathHow = document.querySelector('#death-how');
+    this.deathWatch = document.querySelector('#death-watch');
+    this.deathWatch?.addEventListener?.('click', (event) => { const what = event.target.closest?.('[data-watch]')?.dataset.watch; if (what) this.onWatch?.(what); });
     this.deathLeft = document.querySelector('#death-left');
     this.deathTimer = document.querySelector('#death-timer');
     this.debug = document.querySelector('#debug');
@@ -1021,8 +1023,9 @@ export class HUD {
       && snapshot.renownTrial?.phase === 'JUDGMENT';
     this.deathCard.classList.toggle('hidden', local.alive || trialJudgment);
     if (!local.alive) {
-      const out = snapshot.mode === 'RENOWN_TRIALS' ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY' ? edgeOutText(snapshot, local, this.watchingName)
-        : snapshot?.mode === 'SIEGE_BLADES' ? siegeBladesOutText(snapshot, this.watchingName) : null;
+      const out = snapshot.mode === 'RENOWN_TRIALS' ? 'RUN ENDED' : snapshot?.mode === 'EDGE_OF_VICTORY' ? edgeOutText(snapshot, local)
+        : snapshot?.mode === 'SIEGE_BLADES' ? siegeBladesOutText(snapshot) : null;
+      this.#watchLine(out);
       const wait = Math.max(0, local.respawnAt - serverNow);
       say(this.deathTimer, out ?? (wait > 1 ? String(Math.ceil(wait)) : wait.toFixed(1)));
       // (a ring round the seconds, run down by the time he is back; words, where it is not a matter of seconds, have a line of their own)
@@ -1792,9 +1795,29 @@ export class HUD {
     if (rusted) { shatterHud(this.root); this.glass?.fall(); }
   }
 
-  /** The teammate whose fight I am watching while I am out of the round (null: nobody). */
-  setWatching(name) {
-    this.watchingName = name || null;
+  /** Whose fight I am watching while I am out of the round (null: nobody). others: there is somebody else to watch; leaves: I may see how it stands. */
+  setWatching(name, { others = false, leaves = false } = {}) {
+    this.watchingName = name || null; this.watchingOthers = others; this.watchingLeaves = leaves;
+  }
+
+  // the card, once there is somebody to watch: one line at the foot of the view, and nothing over the fight
+  #watchLine(out) {
+    const line = this.deathWatch, name = out === null ? null : this.watchingName;
+    if (!line) return;
+    this.deathCard.classList.toggle('watching', Boolean(name));
+    line.hidden = !name;
+    if (!name) return;
+    const keys = this.ballistaControls?.touch ? null : this.ballistaControls?.bindings, key = (action, shipped) => keyLabel(keys?.[action]?.[0] ?? shipped);
+    say(line.querySelector('[data-watch-out]'), out);
+    say(line.querySelector('[data-watch-name]'), `WATCHING ${name.toUpperCase()}`);
+    for (const [what, arrow, action, shipped] of [['before', '‹', 'left', 'KeyA'], ['next', '›', 'right', 'KeyD']]) {
+      const button = line.querySelector(`[data-watch="${what}"]`);
+      button.hidden = !this.watchingOthers;
+      say(button, !keys ? arrow : what === 'before' ? `${arrow} ${key(action, shipped)}` : `${key(action, shipped)} ${arrow}`);
+    }
+    const enough = line.querySelector('[data-watch="enough"]');
+    enough.hidden = !this.watchingLeaves;
+    say(enough, keys ? `${key('jump', 'Space')} · END IT HERE` : 'END IT HERE');
   }
 
   updateObjectiveWaypoint(screenPos, local, snapshot) {

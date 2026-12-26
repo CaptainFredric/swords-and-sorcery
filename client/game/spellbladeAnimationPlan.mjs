@@ -486,6 +486,8 @@ export function resolveSpellbladeAnimationPlan({ state, player = {}, serverNow =
     if (player.deathByFire && !player.restlessAsleep) return fireDancePlan(serverNow - deathAt);
     // (rusting where he stands: the blow rocks him back, and there he sticks, and is blown away: rustedToDust.mjs)
     if (player.deathByRust && !player.restlessAsleep) return fixed('Death', RUSTED_STILL * (1 - Math.exp(-(serverNow - deathAt) * 9)));
+    // (taken up in light, off the ground: ascent.mjs)
+    if (player.deathByAscension && !player.restlessAsleep) return { ...fixed('Air', 0.52), normalized: true, fallback: 'Death', fallbackTime: 0, ascent: Math.max(0, serverNow - deathAt) };
     if (whiteFlagDefeat(player, deathAt)) return whiteFlagPlan(player, deathAt, serverNow);
     return fixed('Death', serverNow - deathAt);
   }
