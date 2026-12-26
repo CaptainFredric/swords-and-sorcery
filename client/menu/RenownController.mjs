@@ -1,5 +1,5 @@
 import { CLOTH } from '../../shared/src/cosmetics.mjs';
-import { DEFAULT_EMBLEM, EMBLEMS, canonicalEmblemId, ownedEmblems } from '../../shared/src/heraldry.mjs';
+import { DEFAULT_EMBLEM, EMBLEMS, canonicalEmblemId } from '../../shared/src/heraldry.mjs';
 import { heraldryView, renownView, rewardText } from './renownView.mjs';
 import { appUrl } from '../appUrl.mjs';
 
@@ -19,6 +19,11 @@ export class RenownController {
     this.error = '';
     this.inArmory = false;
     this.section = 'kit';
+    this.collection = 'heralds';
+    for (const name of ['heralds', 'standards']) {
+      doc.querySelector('#show-' + name)?.addEventListener('click', () => this.selectCollection(name));
+    }
+    doc.querySelector('#renown-sync')?.addEventListener('click', () => this.syncProfile());
     for (const section of ['kit', 'siege', 'heraldry', 'challenges']) {
       doc.querySelector(`#armory-${section}-tab`)?.addEventListener('click', () => this.selectSection(section));
     }
@@ -51,42 +56,20 @@ export class RenownController {
       button.appendChild(swatch); button.appendChild(words);
       this.cardLabels.set(item.id, status);
       button.setAttribute('role', 'radio');
-      button.addEventListener('click', () => { this.preview = item.id; this.error = ''; this.feedback = ''; this.render(); scene()?.setCloth(item.id); scene()?.showBanner?.(false); });
+      button.addEventListener('click', () => { this.choseCloth = true; this.preview = item.id; this.error = ''; this.feedback = ''; this.render(); scene()?.setCloth(item.id); scene()?.showBanner?.(false); });
       button.addEventListener('keydown', (event) => {
         const ids = Object.keys(CLOTH), index = ids.indexOf(item.id);
         const delta = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
         if (!delta && !['Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length - 1 : (index + delta + ids.length) % ids.length;
-        this.preview = ids[next]; this.error = ''; this.feedback = '';
-        this.render(); scene()?.setCloth(this.preview); this.cards.children[next].focus();
+        this.choseCloth = true; this.preview = ids[next]; this.error = ''; this.feedback = '';
+        this.render(); scene()?.setCloth(this.preview); scene()?.showBanner?.(false); this.cards.children[next].focus();
       });
       this.cards.appendChild(button);
     }
     this.action = doc.querySelector('#cloth-action');
-    this.action.addEventListener('click', async () => {
-      if (this.pending) return;
-      if (!this.online()) {
-        this.pending = true;
-        this.feedback = 'Connecting to heralds…';
-        this.error = '';
-        this.render();
-        const connected = await this.socket.ensureConnected?.();
-        if (!connected) {
-          this.pending = false;
-          this.error = 'Multiplayer server could not be reached. You can continue previewing offline.';
-          this.render();
-          return;
-        }
-        if (!this.socket.remote?.profileReady) {
-          await new Promise((resolve) => {
-            const off = this.socket.on?.('profile', () => { off(); resolve(); });
-            setTimeout(() => { off?.(); resolve(); }, 3000);
-          });
-        }
-        this.pending = false;
-        this.render();
-      }
+    this.action.addEventListener('click', () => {
       const view = renownView(this.profile, this.preview, this.online());
       if (view.disabled || this.pending) return;
       this.pending = true;
@@ -107,7 +90,7 @@ export class RenownController {
     this.emblemCards = doc.querySelector('#armory-emblems');
     this.emblemLabels = new Map();
     const previewEmblem = (id) => {
-      this.emblemPreview = id; this.error = ''; this.feedback = '';
+      this.choseEmblem = true; this.emblemPreview = id; this.error = ''; this.feedback = '';
       this.render();
       const available = EMBLEMS[id].available;
       scene()?.setEmblem?.(available ? id : this.carriedEmblem());
@@ -148,29 +131,7 @@ export class RenownController {
       this.emblemCards?.appendChild(button);
     }
     this.emblemAction = doc.querySelector('#emblem-action');
-    this.emblemAction?.addEventListener('click', async () => {
-      if (this.pending) return;
-      if (!this.online()) {
-        this.pending = true;
-        this.feedback = 'Connecting to heralds…';
-        this.error = '';
-        this.render();
-        const connected = await this.socket.ensureConnected?.();
-        if (!connected) {
-          this.pending = false;
-          this.error = 'Multiplayer server could not be reached. You can continue previewing offline.';
-          this.render();
-          return;
-        }
-        if (!this.socket.remote?.profileReady) {
-          await new Promise((resolve) => {
-            const off = this.socket.on?.('profile', () => { off(); resolve(); });
-            setTimeout(() => { off?.(); resolve(); }, 3000);
-          });
-        }
-        this.pending = false;
-        this.render();
-      }
+    this.emblemAction?.addEventListener('click', () => {
       const view = heraldryView(this.profile, this.emblemPreview, this.online());
       if (view.disabled || this.pending) return;
       this.pending = true;
@@ -187,7 +148,20 @@ export class RenownController {
       }, 8000);
     });
     socket.on('profile', ({ profile, local = false }) => {
+      const previous = this.profile;
       this.profile = profile;
+      if (!local) this.endSync();
+      // A late profile updates the worn items without moving a preview the player has already selected.
+      if (this.inArmory && this.section === 'heraldry') {
+        if (!this.choseCloth && profile.equipped !== previous?.equipped) {
+          this.preview = profile.equipped;
+          scene()?.setCloth(this.preview);
+        }
+        if (!this.choseEmblem && profile.emblem !== previous?.emblem) {
+          this.emblemPreview = this.carriedEmblem();
+          scene()?.setEmblem?.(this.emblemPreview);
+        }
+      }
       const operation = this.operation;
       const confirmed = operation && (operation.action === 'purchase' ? profile.owned.includes(operation.id)
         : operation.action === 'equipEmblem' ? profile.emblem === operation.id : profile.equipped === operation.id);
@@ -212,6 +186,7 @@ export class RenownController {
       this.render();
     });
     socket.on('profileError', ({ message }) => {
+      this.endSync();
       this.pending = false;
       this.operation = null;
       clearTimeout(this.timer);
@@ -224,6 +199,46 @@ export class RenownController {
     });
     socket.on('snapshot', (snapshot) => { this.snapshot = snapshot; this.renderReward(); });
     this.render();
+  }
+  selectCollection(name) {
+    if (!['heralds', 'standards'].includes(name)) return;
+    this.collection = name;
+    for (const id of ['heralds', 'standards']) {
+      this.doc.querySelector('#show-' + id).setAttribute('aria-pressed', String(id === name));
+      this.doc.querySelector('#' + id + '-panel').hidden = id !== name;
+    }
+    this.doc.querySelector('.heraldry-scroll').scrollTop = 0;
+    this.scene()?.showBanner?.(name === 'heralds' && EMBLEMS[this.emblemPreview]?.available);
+  }
+  endSync() {
+    clearTimeout(this.syncTimer);
+    this.syncing = false;
+  }
+  async syncProfile() {
+    if (this.syncing || this.online() || !this.socket.ensureConnected) return;
+    this.syncing = true;
+    this.error = '';
+    this.render();
+    const alreadyConnected = this.socket.status === 'online';
+    const connected = await this.socket.ensureConnected().catch(() => false);
+    if (!this.syncing) return;
+    if (!connected || this.online()) {
+      this.endSync();
+      this.render();
+      return;
+    }
+    // New connections send profileHello themselves. A failed profile lookup
+    // on an open socket needs an explicit retry using the same identity.
+    if (alreadyConnected) {
+      let token = null;
+      try { token = this.storage.getItem('ss-guest-token'); } catch {}
+      this.socket.remote.send({ type: 'profileHello', token });
+    }
+    this.syncTimer = setTimeout(() => {
+      this.endSync();
+      this.error = 'Profile delayed. You can still preview your gear.';
+      this.render();
+    }, 8000);
   }
   selectSection(section) {
     if (!['kit', 'siege', 'heraldry', 'challenges'].includes(section)) return;
@@ -250,14 +265,18 @@ export class RenownController {
     this.scene()?.setCloth(section === 'heraldry' ? this.preview : this.profile?.equipped ?? 'crimson');
     const available = EMBLEMS[this.emblemPreview]?.available;
     this.scene()?.setEmblem?.(section === 'heraldry' && available ? this.emblemPreview : this.carriedEmblem());
-    if (section !== 'heraldry' || !available) this.scene()?.showBanner?.(false);
+    if (section === 'heraldry') {
+      if (changed) this.selectCollection(this.collection);
+      else this.scene()?.showBanner?.(this.collection === 'heralds' && available);
+      if (changed && this.inArmory) this.syncProfile();
+    } else this.scene()?.showBanner?.(false);
   }
   carriedEmblem() { const id = canonicalEmblemId(this.profile?.emblem); return EMBLEMS[id] ? id : DEFAULT_EMBLEM; }
   online() { return this.socket.status === 'online' && this.socket.remote.profileReady; }
   route(screen) {
     const entering = screen === 'ARMORY' && !this.inArmory;
     this.inArmory = screen === 'ARMORY';
-    if (entering) { this.preview = this.profile?.equipped ?? 'crimson'; this.emblemPreview = this.carriedEmblem(); this.selectSection('kit'); this.render(); }
+    if (entering) { this.collection = 'heralds'; this.choseCloth = this.choseEmblem = false; this.preview = this.profile?.equipped ?? 'crimson'; this.emblemPreview = this.carriedEmblem(); this.selectSection('kit'); this.render(); }
     if (!this.inArmory) {
       this.scene()?.setCloth(this.profile?.equipped ?? 'crimson');
       this.scene()?.setEmblem?.(this.carriedEmblem());
@@ -275,27 +294,38 @@ export class RenownController {
     node.toggleAttribute?.('data-only-deeds', /\b(felled|parry|parries)\b/.test(text) && !/renown/i.test(text));
   }
   render() {
-    const view = renownView(this.profile, this.preview, this.online());
-    this.doc.querySelector('#renown-balance').textContent = this.profile ? String(view.balance) : '…';
-    const headerBalance = this.doc.querySelector('#renown-balance-header');
-    if (headerBalance) headerBalance.textContent = this.profile ? `${view.balance} RENOWN` : '0 RENOWN';
+    const online = this.online();
+    // Crimson is the starter cloth even before a guest profile exists.
+    const display = this.profile ?? { equipped: 'crimson', owned: ['crimson'] };
+    const view = renownView(display, this.preview, online && !!this.profile);
+    const balance = this.profile ? (online ? '' : 'Saved · ') + view.balance + ' Renown' : 'Renown';
+    this.doc.querySelector('#renown-balance').textContent = balance;
+    this.doc.querySelector('#renown-balance-header').textContent = balance.toUpperCase();
     this.doc.querySelector('#renown-collection').textContent = view.collection;
+    const available = Object.values(EMBLEMS).filter(e => e.available);
+    const earned = available.filter(e => heraldryView(this.profile, e.id, online).owned);
+    this.doc.querySelector('#herald-count').textContent = earned.length + ' / ' + available.length;
+    const sync = this.doc.querySelector('#renown-sync');
+    sync.hidden = online;
+    sync.disabled = !!this.syncing;
+    sync.textContent = this.syncing ? 'SYNCING RENOWN…' : 'SYNC RENOWN';
     for (const button of this.cards.children) {
       const id = button.dataset.cloth, item = CLOTH[id];
-      const status = this.profile?.equipped === id ? 'Equipped' : this.profile?.owned?.includes(id) ? 'Owned' : `${item.price} Renown`;
+      const status = display.equipped === id ? 'Equipped' : display.owned?.includes(id) ? 'Owned' : `${item.price} Renown`;
       button.setAttribute('aria-checked', String(id === view.item.id));
       button.setAttribute('aria-label', `${item.name} · ${status}`);
       button.tabIndex = id === view.item.id ? 0 : -1;
       this.cardLabels.get(id).textContent = status;
     }
-    this.action.textContent = this.pending ? 'CONFIRMING…' : view.label;
+    this.action.hidden = view.equipped || (!view.owned && view.remaining > 0);
+    this.action.textContent = this.pending && this.operation?.action !== 'equipEmblem' ? 'CONFIRMING…' : view.label;
     this.action.disabled = view.disabled || this.pending;
     this.doc.querySelector('#cloth-name').textContent = view.item.name;
     this.doc.querySelector('#cloth-description').textContent = view.item.description;
-    this.doc.querySelector('#cloth-hint').textContent = view.hint;
+    this.doc.querySelector('#cloth-hint').textContent = !view.owned && !this.profile ? 'Sync Renown to check your balance.' : view.hint;
     const progress = this.doc.querySelector('#cloth-progress');
     progress.value = view.progress;
-    progress.hidden = view.owned;
+    progress.hidden = view.owned || !this.profile;
     progress.setAttribute('aria-valuetext', `${Math.min(view.balance, view.item.price)} of ${view.item.price} Renown`);
     const heraldry = heraldryView(this.profile, this.emblemPreview, this.online());
     for (const button of this.emblemCards?.children ?? []) {
@@ -309,15 +339,18 @@ export class RenownController {
     }
     if (this.emblemAction) {
       this.emblemAction.textContent = this.pending && this.operation?.action === 'equipEmblem' ? 'CONFIRMING…' : heraldry.label;
+      this.emblemAction.hidden = heraldry.carried || !heraldry.owned;
+      const challenge = this.doc.querySelector('#emblem-challenge');
+      challenge.hidden = !heraldry.emblem.available || heraldry.owned || !heraldry.emblem.challenge;
+      challenge.dataset.challenge = heraldry.emblem.challenge ?? '';
       this.emblemAction.disabled = heraldry.disabled || this.pending;
       this.doc.querySelector('#emblem-name').textContent = heraldry.emblem.name;
       this.doc.querySelector('#emblem-description').textContent = heraldry.emblem.description;
       this.doc.querySelector('#emblem-flavor').textContent = heraldry.emblem.flavor ? `“${heraldry.emblem.flavor}”` : '';
       this.doc.querySelector('#emblem-hint').textContent = heraldry.hint;
     }
-    this.doc.querySelector('#renown-status').textContent = this.error || (!this.online()
-      ? 'Preview freely. Unlock or equip to connect & sync online.'
-      : this.feedback || 'Preview freely. Unlock and equip when ready.');
+    this.doc.querySelector('#renown-status').textContent = this.error ||
+      (!online && !this.syncing ? 'Offline preview. Sync to unlock or equip.' : this.feedback);
     this.renderReward();
   }
 }
