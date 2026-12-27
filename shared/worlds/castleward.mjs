@@ -103,6 +103,9 @@ export const CASTLEWARD = Object.freeze({
     { id: 'castle-gate-east-upper', center: [5.7, 5.3, 15.8], size: [3.5, 2.6, 2.3], material: 'limestone', kind: 'gate-upper' },
     { id: 'castle-gate-arch', center: [0, 5.1, 15.8], size: [8.4, 1.0, 2.3], material: 'limestone', kind: 'arch' },
     { id: 'bailey-back-wall', center: [0, 2.75, 26.25], size: [18.5, 5.5, 0.5], material: 'limestone' },
+    // the deck behind it is open to the abyss either side of the keep: a parapet from the keep to each corner tower
+    { id: 'keep-deck-parapet-west', center: [-7.275, 2.85, 27.6], size: [3.55, 1.3, 0.3], material: 'limestone', kind: 'balustrade' },
+    { id: 'keep-deck-parapet-east', center: [7.275, 2.85, 27.6], size: [3.55, 1.3, 0.3], material: 'limestone', kind: 'balustrade' },
     { id: 'bailey-west-wall', center: [-9.15, 2.75, 22], size: [0.5, 5.5, 8.5], material: 'limestone' },
     { id: 'bailey-east-wall', center: [9.15, 2.75, 22], size: [0.5, 5.5, 8.5], material: 'limestone' },
     // corner towers anchor the bailey and ramparts
