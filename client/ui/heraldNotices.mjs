@@ -3,13 +3,23 @@
 // main line); nothing announced ahead of its time, no version numbers that do not exist, no counts of anyone. The
 // encounters on the Spellblade's round are not named or described: finding them is the point.
 //
-//   latest: the notice at the head of the sheet ({ title, text: [paragraphs] })
+//   film: a video from the game's own YouTube channel, first on the sheet ({ id: its YouTube id, title, image: a still of
+//     it kept with the game, alt, width, height, text }). Only ever one that is public there: a private one plays for nobody
+//   latest: the notice that welcomes the reader ({ title, text: [paragraphs] })
 //   engineers: [{ title, image, alt, width, height, pin: [x%, y%] where the pin goes through it, text }]: the machines out of the workshops, each a photograph (a
 //     render of the machine's own game model, cut out: scripts/render-menu-cutouts.mjs) pinned to a slip of parchment
 //   changes: [{ date: 'YYYY-MM-DD', text }], newest first: the recent, verified changes
 //   note: an optional short word from the game's maker (only ever in their own words: absent until they write one)
 
 export const HERALD_NOTICES = Object.freeze({
+  film: Object.freeze({
+    id: '2LXaQkky_lc',
+    title: 'The ride',
+    image: '/client/assets/herald/the-ride.webp',
+    alt: 'The DRAG-OON blasting off over the castle on a column of fire, the Medescision dangling below it on its harpoon rope',
+    width: 480, height: 672,
+    text: '“NOOoo! I am going to be late!”',
+  }),
   latest: Object.freeze({
     title: 'THE GATES OF CASTLEWARD ARE OPEN',
     text: Object.freeze([

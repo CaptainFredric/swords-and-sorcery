@@ -1317,6 +1317,27 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .herald-close { flex: none; width: 32px; height: 32px; border: 1px solid rgba(110, 82, 46, .4); background: rgba(255, 250, 235, .35); color: #4a2a1c; font: 700 14px/1 var(--font-script); cursor: pointer; }
 .herald-close:hover { background: rgba(255, 250, 235, .7); }
 .herald-body { overflow: auto; padding: 12px 16px 16px; overscroll-behavior: contain; }
+/* the film: its picture a photograph on the sheet, its words beside it; played, the player across the sheet in its place */
+.herald-film { display: flow-root; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid rgba(110, 82, 46, .3); outline: none; }
+.herald-film-play {
+  position: relative; float: left; width: 47%; margin: 4px 16px 4px 4px; padding: 6px; background: #f6eed6; transform: rotate(-1.4deg);
+  box-shadow: 0 3px 8px rgba(60, 40, 20, .34), 0 0 0 1px rgba(120, 90, 50, .22); transition: transform .16s ease;
+}
+.herald-film-play img { display: block; width: 100%; height: auto; user-select: none; }
+.herald-film-mark {
+  position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; border: 2px solid #f0d9a0; box-sizing: border-box;
+  background: radial-gradient(circle at 38% 32%, #b53c30, #7d2019 70%); box-shadow: 0 2px 9px rgba(0, 0, 0, .5);
+}
+.herald-film-mark::after { content: ''; position: absolute; left: 19px; top: 14px; border-style: solid; border-width: 11px 0 11px 17px; border-color: transparent transparent transparent #f7e7bd; }
+.herald-film-play:hover { transform: rotate(-1.4deg) scale(1.015); }
+.herald-film-play:hover .herald-film-mark { background: radial-gradient(circle at 38% 32%, #cc4a3c, #93271f 70%); }
+.herald-film h3 { margin: 10px 0 8px; font: 400 25px/1.1 var(--font-inscription); color: #6d2018; }
+.herald-film p { margin: 0 0 12px; font: italic 500 15px/1.5 var(--font-script); color: #2f2219; }
+.herald-film-link { color: #6d2018; font: 700 13px/1.5 var(--font-script); text-underline-offset: 3px; }
+.herald-film-link:hover { color: #93271f; }
+.herald-film-play:focus-visible, .herald-film-link:focus-visible { outline: 2px solid #6d2018; outline-offset: 3px; }
+.herald-film-player { display: block; box-sizing: border-box; height: clamp(200px, calc(100cqh - 225px), 540px); aspect-ratio: 9 / 16; min-width: 200px; max-width: 100%; margin: 0 auto; border: 0; background: #120c09; }
+.herald-film.playing .herald-film-play, .herald-film.playing p { display: none; }
 .herald-latest h3 { margin: 0 0 6px; font: 400 18px/1.15 var(--font-inscription); color: #6d2018; }
 .herald-latest p { margin: 0 0 8px; font: 500 13px/1.5 var(--font-script); color: #2f2219; }
 .herald-changes h4 { margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid rgba(110, 82, 46, .3); font: 400 12px/1 var(--font-inscription); letter-spacing: .24em; color: #6b4e2c; }
@@ -1373,15 +1394,18 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
   .link-mark b { display: none; }
   .touch-ui .banner-foot .foot-link { min-height: 34px; padding: 4px 9px; }
   .herald-notice { top: 8px; max-height: calc(100% - 16px); }
+  .herald-film-player { height: max(200px, calc(100cqh - 110px)); }
 }
 /* touch: targets big enough for a thumb */
 .touch-ui .yard-button { min-height: 46px; }
 .touch-ui .yard-toggle { min-height: 44px; padding: 8px 12px; }
 .touch-ui .foot-link { min-height: 40px; padding: 6px 10px; }
 .touch-ui .herald-close { width: 44px; height: 44px; }
+.touch-ui .herald-film-link { display: inline-block; padding: 10px 0; }
 @media (prefers-reduced-motion: reduce) {
   #menu .banner-panel, #menu::after, #menu .herald-tab, #menu.withdrawn .banner-panel, #menu.withdrawn::after, #menu.withdrawn .herald-tab { transition: none; }
   .herald-notice, .herald-notice.closing { animation: none; }
+  .herald-film-play { transition: none; }
   .yard-inscription.show { animation: none; opacity: 0; }
   .menu-vignette::before, .menu-vignette::after { transition: none; }
 }

@@ -2667,7 +2667,8 @@ for (const button of document.querySelectorAll('[data-open-settings]')) {
 }
 // the credits and the voice library, from a quiet button in the settings' footer (over the settings; Done returns)
 const creditsPanel = new CreditsPanel({ root: $('#credits'), voice });
-heraldPanel = new HeraldPanel({ root: $('#herald'), openers: [...document.querySelectorAll('[data-open-herald]')] });
+// (the menu's music and the Spellblade's lines wait while a film plays on the sheet, and go on when it is folded away)
+heraldPanel = new HeraldPanel({ root: $('#herald'), openers: [...document.querySelectorAll('[data-open-herald]')], onFilm: (playing) => sound.hold(playing) });
 // (answered at the document: a tap anywhere on the button, whatever the settings panel has redrawn round it)
 document.addEventListener('click', (event) => {
   if (event.target.closest?.('[data-open-credits]')) creditsPanel.open();
