@@ -61,7 +61,7 @@ async function inspect(section,expected){
 const youtube=[];
 async function reviewHerald(label){
   await evaluate("[...document.querySelectorAll('[data-open-herald]')].find(b=>b.getClientRects().length).click()");
-  await waitFor(()=>evaluate("(()=>{const i=document.querySelector('.herald-film-play img');return Boolean(i?.complete&&i.naturalWidth)&&document.querySelector('#herald').getAnimations().length===0})()"),label+' film picture');
+  await waitFor(()=>evaluate("(()=>{const i=document.querySelector('.herald-film-play img');return Boolean(i?.complete&&i.naturalWidth)&&document.querySelector('#herald').getAnimations().every(a=>a.playState==='finished')})()"),label+' film picture');
   await sleep(300);
   await capture(label);
   assert.deepEqual(youtube,[],label+': nothing asked of YouTube before the film is played');
