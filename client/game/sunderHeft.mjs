@@ -84,6 +84,14 @@ export function createSunderHeft({ length = 0.95, half = HALF } = {}) {
     group,
     /** A blow: it rings with it, and what was falling on to it is shaken off. */
     kick(hard = 1, timeSec = null) { force = hard; struckAt = timeSec ?? this.at ?? 0; },
+    /** Immediately clears the heavy blade ghosts, grit motes, and heat rings. */
+    reset() {
+      on = false;
+      changed = -Infinity;
+      struckAt = -Infinity;
+      force = 0;
+      group.visible = false;
+    },
     /** How hard it is shivering now, and how far it has taken hold (0..1). */
     get shiver() { return shiverOf((this.at ?? 0) - struckAt, force); },
     get heft() { const age = (this.at ?? 0) - changed; return on ? smooth(age / GATHER) : 1 - smooth(age / LETS_GO); },

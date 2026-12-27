@@ -2588,9 +2588,9 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
   if (directTargetMachine) {
     excludedMachines.push(directTargetMachine.id);
     const kind = getMachineKind(directTargetMachine);
-    const compId = directComponent || directRamComponent;
+    const compId = directComponent || directRamComponent || undefined;
     damageFleetMachine(room, directTargetMachine, machineDamage, projectile.ownerId, spell.id, nowSec, {
-      componentId: compId, point, ...(kind === 'flight' ? { steelMinimum: 2 } : {}),
+      ...(compId ? { componentId: compId } : {}), point, ...(kind === 'flight' ? { steelMinimum: 2 } : {}),
     });
   } else {
     if (directRamComponent && room.soFistication) {
@@ -2827,11 +2827,11 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
       if (projectile.spell === 'coreflagration' && hit.kind === 'player' && coreflagrationParry(room, projectile, hit.player, nowSec)) { projectile.position = { ...point }; continue; }
       if(hit.kind==='world'&&hit.box&&String(hit.box.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,hit.box.id.split('-').slice(2,4).join('-'),spellFor(projectile.spell).directDamage??30,projectile.ownerId,nowSec);
        if(hit.kind==='world'&&hit.box)damageStructureSolid(room,hit.box,projectile.spell==='coreflagration'?spellFor(projectile.spell).core.initialDamage:spellFor(projectile.spell).directDamage,projectile.ownerId,projectile.spell,nowSec,{point});
-      const isMachine = ['machine', 'ram', 'ballista', 'flight', 'dragoon'].includes(hit.kind);
-      const machineComp = isMachine ? hit.box?.componentId : null;
+      const isMachine = ['machine', 'ram', 'ballista', 'flight', 'dragoon', 'medescision'].includes(hit.kind);
+      const machineComp = isMachine ? (hit.componentId ?? hit.box?.componentId ?? null) : null;
       if (projectile.spell === 'coreflagration') armCoreflagration(room, projectile, point, nowSec, hit.kind !== 'player');
       else explodeSpell(room, projectile, point, nowSec, hit.kind !== 'player', hit.player?.id ?? null,
-        hit.kind === 'machine' || hit.kind === 'ballista' ? machineComp : null,
+        hit.kind === 'machine' || hit.kind === 'ballista' || hit.kind === 'dragoon' || hit.kind === 'flight' || hit.kind === 'medescision' ? machineComp : null,
         hit.kind === 'ram' ? machineComp : null,
         hit.targetMachine ?? null);
       continue;

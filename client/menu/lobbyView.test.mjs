@@ -84,7 +84,7 @@ test('open rooms read as where they are, how full, and what is happening', async
     { code: 'EFGH3', worldId: 'shattered-keep', state: 'PLAYING', players: 5, capacity: 8, scoreToWin: 15, secondsLeft: 192 },
   ]);
   assert.deepEqual(rows.map((row) => [row.world, row.players, row.status]), [
-    ['Castleward', '1/8', 'GATHERING'],
+    ['The Frontyard', '1/8', 'GATHERING'],
     ['The Shattered Keep', '5/8', 'FIGHTING · 3:12 LEFT'],
   ]);
 });

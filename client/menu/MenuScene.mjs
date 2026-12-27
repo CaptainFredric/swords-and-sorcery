@@ -255,6 +255,7 @@ export class MenuScene {
         this.magicLight.position.set(0, 0, 0);
       }
       this.magicLight.visible = true;
+      this.showSpell(this.shownSpell ?? this.equippedSpell?.() ?? null);
 
       if (this.fallbackVisual) {
         this.characterRoot.remove(this.fallbackVisual);
@@ -870,7 +871,7 @@ export class MenuScene {
       this.showcase.stop();
     }
     this.armoryPreview = null;
-    this.showSpell(null);
+    this.showSpell(this.equippedSpell?.() ?? null);
     if (!this.touring && this.characterRoot.parent !== this.stage) {
       this.stage.add(this.characterRoot);
     }
@@ -1097,20 +1098,24 @@ export class MenuScene {
    */
   showAffliction(id, clear = [0.06, 0.94]) {
     if (!this.showcase) return;
+    const from = this.presentedShot ? { camera: [...this.presentedShot.camera], target: [...this.presentedShot.target], fov: this.presentedShot.fov } : null;
     if (!id) {
       if (!this.showcase.sheet?.loops) return;
       this.showcase.stop();
     } else {
       if (this.visualKind !== 'production' || this.touring || this.#reducedMotion()) return;
+      const fromStand = Boolean(this.stand?.active || this.standing > 0);
+      if (this.stand?.active) this.stand.show(null);
+      if (fromStand) this.standing = 0;
       this.reaction = null;
+      this.targetPosition.set(0, 0, 0);
       this.targetYaw = Math.PI - 0.22;
       this.targetPitch = 0;
-      this.characterRoot.rotation.set(0, this.targetYaw, 0);
       const { camera, target, fov } = menuShotFor('armoryCenter'), canvas = this.renderer.domElement;
-      this.showcase.start(id, { look: [target[0] - camera[0], target[2] - camera[2]], aspect: canvas.clientWidth / canvas.clientHeight, clear, fov });
+      this.showcase.start(id, { look: [target[0] - camera[0], target[2] - camera[2]], aspect: canvas.clientWidth / canvas.clientHeight, clear, fov }, { atStageOrigin: true });
     }
-    // (the camera goes from wherever it was)
-    if (this.presentedShot) this.cameraRelease = { from: this.presentedShot, age: 0 };
+    // (the camera glides smoothly from wherever it was, including straight out of a Chronicles exhibit)
+    if (from) this.cameraRelease = { from, age: 0 };
   }
 
   /**

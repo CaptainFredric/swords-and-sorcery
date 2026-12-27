@@ -352,8 +352,9 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
     return false;
   }
 
-  if (componentId !== 'hull' && !m.components?.[componentId]) return false;
-  const target = componentId === 'hull' ? m : m.components[componentId];
+  const comp = componentId || 'hull';
+  if (comp !== 'hull' && !m.components?.[comp]) return false;
+  const target = comp === 'hull' ? m : m.components[comp];
   if (target.health <= 0) return false;
 
   // Permanent Sheathed in Steel mitigation using Castleward's authoritative Steel rules:
@@ -370,7 +371,7 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
 
   const ward = mitigateSiegeSteel(room, m, amount, source, now, {
     innateAmount: innateMitigated,
-    componentId,
+    componentId: comp,
     explicitMin: steelMinimum,
     point,
   });
@@ -384,7 +385,7 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
   room?.events?.push({
     type: 'dragOonDamaged',
     machineId: m.id,
-    componentId,
+    componentId: comp,
     amount: old - target.health,
     health: target.health,
     maxHealth: target.maxHealth ?? m.maxHealth,
@@ -395,17 +396,17 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
     at: now,
   });
 
-  if (target.health === 0 && componentId !== 'hull') {
+  if (target.health === 0 && comp !== 'hull') {
     target.failedAt = now;
-    room?.events?.push({ type: 'dragOonComponentDestroyed', machineId: m.id, componentId, at: now });
-    if (componentId === 'Cannons' && m.flightLikeHell?.active) {
+    room?.events?.push({ type: 'dragOonComponentDestroyed', machineId: m.id, componentId: comp, at: now });
+    if (comp === 'Cannons' && m.flightLikeHell?.active) {
       m.flightLikeHell.active = false;
       m.cannonPitch = 0;
       m.cannonYaw = 0;
     }
   }
 
-  if (componentId === 'hull' && target.health === 0) {
+  if (comp === 'hull' && target.health === 0) {
     triggerAllAbortDestruction(room, m, now, { attackerId, source, point });
   }
   return true;

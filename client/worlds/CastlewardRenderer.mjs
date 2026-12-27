@@ -205,7 +205,7 @@ export class CastlewardRenderer {
     if (kind === 'footing' || kind === 'gate-upper') return;                           // hidden inside the ramp or tower
     if (kind === 'brazier') return;                           // drawn with the fire
     if (kind === 'tent-wall') return;                         // the Standby Tents draw their own canvas
-    if (kind === 'tower' || kind === 'keep' || kind === 'arch') return; // drawn in #castle
+    if (kind === 'tower' || kind === 'keep' || kind === 'keep-upper' || kind === 'arch') return; // drawn in #castle
     if (kind === 'rune-stone') {
       const spec = this.decor.runeStones.find((item) => item.id === id);
       const [x, y, z] = solid.center;
@@ -425,7 +425,7 @@ export class CastlewardRenderer {
       batch.stone.prism({ cx: bx, cy: 0, cz: 13.3, radiusBottom: 0.72, radiusTop: 0.64, height: 0.12, sides: 8, color: P.stoneDark, rand });
     }
     // gate arch over the ramp with carved voussoir trim, brass crest boss, and heavier portcullis grille
-    masonry(batch, rand, box([0, 5.1, 15.8], [8.4, 1.0, 1.4]), { merlons: true, color: P.stoneLight });
+    masonry(batch, rand, box([0, 5.1, 15.8], [8.4, 1.0, 2.3]), { merlons: true, color: P.stoneLight });
     for (let i = -3; i <= 3; i += 1) {
       batch.stone.block({ cx: i * 0.68, cy: 4.56, cz: 15.05, sx: 0.56, sy: 0.32, sz: 0.18, chamfer: 0.03, jitter: 0.005, color: i === 0 ? P.stoneLight : P.stone, rand });
       batch.metal.prism({ cx: i * 0.55, cy: 3.98, cz: 15.8, radiusBottom: 0.04, radiusTop: 0.06, height: 0.62, sides: 4, color: P.iron, rand });

@@ -296,7 +296,7 @@ const armoryFeedback = createArmorySelection({
   // (an ultimate performed on the model brings its own sounds, in time with it, in place of the card's cue)
   play: (id) => (menuScene?.soundsItself(id) ? null : playArmorySound(sound, id)),
   preview: (id) => menuScene?.previewArmory(id),
-  restore: () => menuScene?.showSpell(router.current === SCREEN_IDS.ARMORY ? settings.get('loadout.spell') : null),
+  restore: () => menuScene?.showSpell(settings.get('loadout.spell')),
 });
 // the player's settings, saved in this browser (see settings/settingsRegistry.mjs for what exists and how to add more)
 // (a phone or tablet starts on its own defaults: Balanced quality)
@@ -552,8 +552,8 @@ function route(screenId) {
   syncIdentityBars({ collapseIfValid: true });
   requestAnimationFrame(updateMenuScrollCue);
   requestAnimationFrame(stageBetweenBanners);
-  // in the Armory he holds the chosen spell up in his palm (and its cards' sounds are made ready for the first press)
-  menuScene?.showSpell(screenId === SCREEN_IDS.ARMORY ? settings.get('loadout.spell') : null);
+  // on menu screens backed by the Spellblade, keep his equipped spell/shield shown in his palm or on his arm
+  menuScene?.showSpell(menuBacked ? settings.get('loadout.spell') : null);
   if (screenId === SCREEN_IDS.ARMORY) loadArmoryCues(sound);
   $('.turn-hint')?.classList.toggle('hidden', screenId === SCREEN_IDS.MAIN_MENU && tourAllowed());
   noteYard();
@@ -2591,7 +2591,7 @@ function applySettings() {
   sound.setLevels(soundLevels(settings));
   if (sound.levels.muted || sound.levels.effects === 0 || sound.levels.master === 0) {
     armoryFeedback.cancel();
-    menuScene?.showSpell(router.current === SCREEN_IDS.ARMORY && renown?.section === 'kit' ? settings.get('loadout.spell') : null);
+    menuScene?.showSpell(settings.get('loadout.spell'));
   }
   const view = viewOptions(settings);
   menuScene?.setPixelRatioCap(view.pixelRatioCap);
@@ -2645,7 +2645,7 @@ settings.onChange((change) => {
     if (JSON.stringify(prepared) !== JSON.stringify(settings.get('loadout.preparedSpells'))) settings.set('loadout.preparedSpells', prepared);
     transmitLoadout();
     renderArmory();
-    if (router.current === SCREEN_IDS.ARMORY) menuScene?.showSpell(change.value);
+    if (router.current === SCREEN_IDS.ARMORY || menuScene?.visible) menuScene?.showSpell(change.value);
   }
   if(change.id==='loadout.technique'||change.id==='loadout.ballet'){transmitLoadout();renderArmory();}
   if (change.id === 'loadout.preparedSpells') {

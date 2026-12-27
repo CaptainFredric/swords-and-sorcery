@@ -687,27 +687,43 @@ export function steelCallRecipe(rand = Math.random) {
   };
 }
 
-/** More Prowess to You, laid on the hands: a palm drawn down the flat of the blade, and it answers low and warm. */
+/** More Prowess to You, laid on the hands: a low hollow draw and a dry rasp along the steel, primed to siphon. */
 export function prowessCallRecipe(rand = Math.random) {
   return {
     layers: [
-      { type: 'noise', filter: 'bandpass', freq: 2100 * jitter(rand, 0.08), q: 2.2, attack: 0.05, decay: 0.16, gain: 0.09 },
-      { ...ring(rand, 392 * jitter(rand, 0.01), { decay: 0.5, gain: 0.1, partials: 4, bright: 0.7 }), at: 0.07 },
-      { ...ring(rand, 588 * jitter(rand, 0.01), { decay: 0.55, gain: 0.08, partials: 3, bright: 0.7 }), at: 0.13 },
+      // air pulled inward across the edge: resonant bandpass sweeping down into a tight throat
+      { type: 'noise', filter: 'bandpass', freq: 2400 * jitter(rand, 0.08), sweepTo: 520, q: 3.1, attack: 0.06, decay: 0.34, gain: 0.14 },
+      // low taut suction drone settling under the hand
+      { type: 'tone', wave: 'triangle', freq: 220 * jitter(rand, 0.02), slideTo: 118, attack: 0.05, decay: 0.38, gain: 0.12 },
+      { type: 'tone', wave: 'sine', freq: 110 * jitter(rand, 0.02), slideTo: 74, attack: 0.04, decay: 0.42, gain: 0.14, at: 0.03 },
+      // subtle cold metallic rasp of the blade waking
+      { type: 'noise', filter: 'highpass', freq: 3100 * jitter(rand, 0.1), q: 1.4, attack: 0.03, decay: 0.18, gain: 0.055, at: 0.06 },
     ],
-    reverb: 0.16,
+    reverb: 0.2,
   };
 }
 
-/** ...and what it takes. mine: into my own hands (three notes climbing); lost: out of them (the same three, going down). */
+/** ...and what it drains. mine: siphoned out of the foe and pulled into my own hands; lost: wrenched out of mine. */
 export function prowessTakenRecipe(rand = Math.random, { lost = false } = {}) {
-  const notes = lost ? [588, 466, 349] : [392, 588, 784];
+  const from = lost ? 540 : 180;
+  const to = lost ? 92 : 420;
+  const noiseFrom = lost ? 2600 : 420;
+  const noiseTo = lost ? 340 : 2800;
   return {
     layers: [
-      { type: 'noise', filter: 'bandpass', freq: 1500 * jitter(rand, 0.1), q: 1.4, attack: 0.02, decay: 0.2, gain: 0.1 },
-      ...notes.map((note, i) => ({ ...ring(rand, note * jitter(rand, 0.008), { decay: 0.32 + i * 0.08, gain: 0.1, partials: 3, bright: lost ? 0.5 : 0.95 }), at: 0.04 + i * 0.075 })),
+      // heavy pressurized vacuum draw (sweeps down when drained away, pulls tight upward when siphoned in)
+      { type: 'noise', filter: 'bandpass', freq: noiseFrom * jitter(rand, 0.08), sweepTo: noiseTo, q: 2.8, attack: 0.03, decay: 0.46, gain: 0.2 },
+      // core siphon body bending pitch with the flow
+      { type: 'tone', wave: 'sawtooth', freq: from * 0.5 * jitter(rand, 0.015), slideTo: to * 0.5, attack: 0.04, decay: 0.42, gain: 0.09 },
+      { type: 'tone', wave: 'sine', freq: from * jitter(rand, 0.015), slideTo: to, attack: 0.035, decay: 0.48, gain: 0.16, at: 0.02 },
+      // deep hollow sub-throb as the Prowess leaves its vessel
+      { type: 'tone', wave: 'sine', freq: (lost ? 140 : 88) * jitter(rand, 0.03), slideTo: lost ? 48 : 132, attack: 0.02, decay: 0.36, gain: 0.2 },
+      // dry grit trailing off the siphon
+      { type: 'noise', filter: 'lowpass', freq: lost ? 580 : 1100, sweepTo: lost ? 180 : 460, q: 1.1, attack: 0.04, decay: 0.4, gain: 0.14, at: 0.08 },
+      // taut crisp snap at the seal (no bright chime)
+      { type: 'noise', filter: 'highpass', freq: 2900 * jitter(rand, 0.1), q: 1.2, attack: 0.004, decay: 0.075, gain: 0.09, at: lost ? 0.02 : 0.36 },
     ],
-    reverb: 0.16,
+    reverb: 0.22,
   };
 }
 

@@ -129,7 +129,7 @@ export class BalletWinds {
       const spot = where(p.id); if (!spot) continue;
       let f = this.fields.get(p.id);
       if (!f) this.fields.set(p.id, f = { air: windRound(this.scene), fade: 0, radius: 1, turned: 0, wound: 0, at: { ...spot } });
-      f.full = tornadoPower(ULTIMATES.vortex.activeSec - (s.until - now), ULTIMATES.vortex.activeSec); f.want = 1; f.goal = balletWind(s.emphasis).radius; f.at = { x: spot.x, y: spot.y, z: spot.z };
+      f.full = Number.isFinite(s.until) ? tornadoPower(ULTIMATES.vortex.activeSec - (s.until - now), ULTIMATES.vortex.activeSec) : 1; f.want = 1; f.goal = balletWind(s.emphasis).radius; f.at = { x: spot.x, y: spot.y, z: spot.z };
     }
     for (const [id, f] of this.fields) {
       f.fade += (f.want - f.fade) * (1 - Math.exp(-dt * (f.want ? 7 : 5))); f.radius += (f.goal - f.radius) * (1 - Math.exp(-dt * 9));
@@ -173,11 +173,22 @@ export class BalletWinds {
       blast.mesh.position.set(position.x, position.y + (ground ? 0.05 : 1), position.z); this.scene.add(blast.mesh); this.blasts.push(blast);
     }
   }
-  /** One going out: a second funnel, as tall as it was, thrown outward to where the burst reaches. */
+  /** One going out: the funnel explodes outward as a wide gusting shockwave and expanding shroud of wind. */
   burst({ id = null, point, radius, core = radius * 0.5, height }) {
-    const e = this.storms.get(id); if (e) e.burst = true;
-    // (a funnel's rim is wider than its foot: the reach is met about halfway up)
-    this.bursts.push({ air: tornado(this.scene), at: { ...point }, radius: radius / 0.85, core: core * 0.8, height, age: 0 });
+    const e = id !== null ? this.storms.get(id) : null;
+    if (e) {
+      // Remove the live funnel immediately so the burst replaces it cleanly instead of doubling up.
+      e.air.dispose();
+      this.storms.delete(id);
+    }
+    const targetRadius = Math.max(radius, core * 1.45);
+    this.bursts.push({ air: tornado(this.scene), at: { ...point }, radius: targetRadius / 0.85, core: Math.max(0.4, core * 0.8), height, age: 0 });
+    for (const [ground, life, strength, r, yOff] of [[true, 0.52, 1.35, targetRadius * 1.05, 0.08], [false, 0.38, 0.85, targetRadius * 0.82, Math.min(2.2, height * 0.25)]]) {
+      const blast = new Blast('gale', { radius: r, ground, life, strength, height: ground ? 2.2 : 2.4 });
+      blast.mesh.position.set(point.x, point.y + yOff, point.z);
+      this.scene.add(blast.mesh);
+      this.blasts.push(blast);
+    }
   }
   /** Where each of them is, for what is heard of it. */
   heard() { return [...this.storms.values()].filter((e) => !e.gone).map((e) => e.at); }

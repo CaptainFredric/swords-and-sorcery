@@ -47,7 +47,7 @@ function nav(id, x, y, z) {
 
 export const CASTLEWARD = Object.freeze({
   id: 'castleward',
-  name: 'Castleward',
+  name: 'The Frontyard',
   zones: Object.freeze([
     { id: 'town-green', name: 'Town Green', center: [0, 0, 0], radius: 9 },
     { id: 'castle-bailey', name: 'Castle Bailey', center: [0, 2.5, 21.5], radius: 9 },
@@ -76,8 +76,10 @@ export const CASTLEWARD = Object.freeze({
     // drop from the Bailey's front edge lands on it.
     { id: 'castle-approach', center: [0, -0.15, 12.25], size: [18, 0.3, 9.5], y: 0, material: 'earth' },
     { id: 'castle-bailey', center: [0, 2.35, 21.5], size: [18, 0.3, 9], y: 2.5, material: 'stone' },
-    { id: 'west-wall-walk', center: [-7.4, 3.85, 23.15], size: [3, 0.3, 5.3], y: 4, material: 'stone' },
-    { id: 'east-wall-walk', center: [7.4, 3.85, 23.15], size: [3, 0.3, 5.3], y: 4, material: 'stone' },
+    // masonry walkway deck bridging behind bailey-back-wall to the keep so jumping/grappling over never drops into void
+    { id: 'bailey-keep-deck', center: [0, 2.35, 26.85], size: [18.5, 0.3, 1.8], y: 2.5, material: 'stone' },
+    { id: 'west-wall-walk', center: [-7.4, 3.85, 23.25], size: [3, 0.3, 5.5], y: 4, material: 'stone' },
+    { id: 'east-wall-walk', center: [7.4, 3.85, 23.25], size: [3, 0.3, 5.5], y: 4, material: 'stone' },
     // beyond the South Gate the road runs out onto a bridge that ends in a broken span
     { id: 'broken-bridge', center: [0, -0.15, -26], size: [6, 0.3, 4], y: 0, material: 'stone' },
     // the Far Watch terrace across the ravine: reached by sprint-jumping the Broken Bridge (or by siege leap/grapple/flight)
@@ -95,11 +97,11 @@ export const CASTLEWARD = Object.freeze({
   ],
   solids: [
     // Castle gatehouse pieces leave a broad readable center lane to the ramp.
-    { id: 'castle-gate-west', center: [-5.7, 2.0, 15.8], size: [3.4, 4, 2.2], material: 'limestone' },
-    { id: 'castle-gate-east', center: [5.7, 2.0, 15.8], size: [3.4, 4, 2.2], material: 'limestone' },
+    { id: 'castle-gate-west', center: [-5.7, 2.0, 15.8], size: [3.4, 4, 2.3], material: 'limestone' },
+    { id: 'castle-gate-east', center: [5.7, 2.0, 15.8], size: [3.4, 4, 2.3], material: 'limestone' },
     { id: 'castle-gate-west-upper', center: [-5.7, 5.3, 15.8], size: [3.5, 2.6, 2.3], material: 'limestone', kind: 'gate-upper' },
     { id: 'castle-gate-east-upper', center: [5.7, 5.3, 15.8], size: [3.5, 2.6, 2.3], material: 'limestone', kind: 'gate-upper' },
-    { id: 'castle-gate-arch', center: [0, 5.1, 15.8], size: [8.4, 1.0, 1.4], material: 'limestone', kind: 'arch' },
+    { id: 'castle-gate-arch', center: [0, 5.1, 15.8], size: [8.4, 1.0, 2.3], material: 'limestone', kind: 'arch' },
     { id: 'bailey-back-wall', center: [0, 2.75, 26.25], size: [18.5, 5.5, 0.5], material: 'limestone' },
     { id: 'bailey-west-wall', center: [-9.15, 2.75, 22], size: [0.5, 5.5, 8.5], material: 'limestone' },
     { id: 'bailey-east-wall', center: [9.15, 2.75, 22], size: [0.5, 5.5, 8.5], material: 'limestone' },
@@ -108,20 +110,23 @@ export const CASTLEWARD = Object.freeze({
     { id: 'castle-tower-ne', center: [10.2, 4.35, 26.9], size: [2.3, 9.5, 2.3], material: 'limestone', kind: 'tower' },
     { id: 'castle-tower-sw', center: [-10.2, 3.5, 17.3], size: [2.3, 7.8, 2.3], material: 'limestone', kind: 'tower' },
     { id: 'castle-tower-se', center: [10.2, 3.5, 17.3], size: [2.3, 7.8, 2.3], material: 'limestone', kind: 'tower' },
-    // the keep behind the bailey
+    // the keep behind the bailey, plus upper turret & spire solids matching CastlewardRenderer #castle
     { id: 'castle-keep', center: [0, 6.5, 31.5], size: [11, 13, 8], material: 'limestone', kind: 'keep' },
-    // masonry under the high end of the castle ramp (below its running surface), so nothing can pass beneath it
-    { id: 'castle-ramp-footing', center: [0, 0.6, 17.25], size: [8, 1.2, 1.5], material: 'limestone', kind: 'footing' },
+    { id: 'castle-keep-turret', center: [2.2, 15.0, 32.2], size: [5, 4, 4.5], material: 'limestone', kind: 'keep-upper' },
+    { id: 'castle-keep-spire', center: [-3.4, 15.75, 29.4], size: [2.1, 6.5, 2.1], material: 'limestone', kind: 'keep-upper' },
+    // stepped masonry under the high end of the castle ramp (strictly below rampY(z0 - 0.50) so a 0.45m body never clips its toes), closing side gaps
+    { id: 'castle-ramp-footing', center: [0, 0.575, 16.875], size: [8, 1.15, 0.75], material: 'limestone', kind: 'footing' },
+    { id: 'castle-ramp-footing-top', center: [0, 0.825, 17.625], size: [8, 1.65, 0.75], material: 'limestone', kind: 'footing' },
     // curtain walls close the forecourt's sides down to the ground
     { id: 'forecourt-west-wall', center: [-9.15, 2.75, 13.875], size: [0.5, 5.5, 7.75], material: 'limestone', kind: 'curtain' },
     { id: 'forecourt-east-wall', center: [9.15, 2.75, 14.875], size: [0.5, 5.5, 5.75], material: 'limestone', kind: 'curtain' },
     // the wall walks are reached by their stairs; a waist-high balustrade stops a side-step off them (and keeps
-    // the Bailey from walking underneath)
-    { id: 'west-walk-balustrade', center: [-5.75, 3.75, 21.9], size: [0.3, 2.5, 7.6], material: 'limestone', kind: 'balustrade' },
-    { id: 'east-walk-balustrade', center: [5.75, 3.75, 21.9], size: [0.3, 2.5, 7.6], material: 'limestone', kind: 'balustrade' },
+    // the Bailey from walking underneath). Starts at z=18.1 so the stair foot entry (z=17.75) stays wide open.
+    { id: 'west-walk-balustrade', center: [-5.75, 3.75, 22.05], size: [0.3, 2.5, 7.9], material: 'limestone', kind: 'balustrade' },
+    { id: 'east-walk-balustrade', center: [5.75, 3.75, 22.05], size: [0.3, 2.5, 7.9], material: 'limestone', kind: 'balustrade' },
     // the Bailey's raised floor has a masonry front face beside the gatehouse, so the forecourt corners are closed
-    { id: 'bailey-front-west', center: [-6.55, 1.25, 17.2], size: [4.7, 2.5, 0.4], material: 'limestone', kind: 'curtain' },
-    { id: 'bailey-front-east', center: [6.55, 1.25, 17.2], size: [4.7, 2.5, 0.4], material: 'limestone', kind: 'curtain' },
+    { id: 'bailey-front-west', center: [-6.55, 1.25, 17.2], size: [4.7, 2.5, 0.5], material: 'limestone', kind: 'curtain' },
+    { id: 'bailey-front-east', center: [6.55, 1.25, 17.2], size: [4.7, 2.5, 0.5], material: 'limestone', kind: 'curtain' },
     // the Bailey's front corners drop 2.5 m to the forecourt: marked by a lip, crossed only by a jump
     { id: 'bailey-west-lip', center: [-8.15, 2.72, 17.15], size: [1.5, 0.45, 0.3], material: 'limestone', kind: 'lip' },
     { id: 'bailey-east-lip', center: [8.15, 2.72, 17.15], size: [1.5, 0.45, 0.3], material: 'limestone', kind: 'lip' },

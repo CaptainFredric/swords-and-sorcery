@@ -3,7 +3,7 @@ import { MODE_HERALDRY } from './modeHeraldry.mjs';
 import { WORLD_NAMES } from './lobbyView.mjs';
 
 function worldName(worldId) {
-  return WORLD_NAMES[worldId] ?? 'Castleward';
+  return WORLD_NAMES[worldId] ?? 'The Frontyard';
 }
 
 const ROMAN = Object.freeze(['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']);

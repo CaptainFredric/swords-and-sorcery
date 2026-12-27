@@ -105,7 +105,7 @@ export class ArmoryShowcase {
    * Begin the showcase `id`. view: how the Armory's camera is looking, so the shot that keeps the showcase in view can
    * be worked out: { look ([x, z]), aspect, clear ([from, to] shares of the screen's width clear of the panel), fov }.
    */
-  start(id, view, { element = 'fire' } = {}) {
+  start(id, view, { element = 'fire', atStageOrigin = false } = {}) {
     this.stop();
     const sheet = ARMORY_SHOWCASES[id] ?? AFFLICTION_SHEETS[id];
     if (!sheet) return false;
@@ -126,11 +126,17 @@ export class ArmoryShowcase {
     if (sheet.rivals.length) this.#ensureRivals();
     if (sheet.carriage) this.#ensureCarriage();
     // its shots, worked out now from where he stands and how the Armory looks at him
+    const savedPos = atStageOrigin ? this.holder.position.clone() : null;
+    if (savedPos) this.holder.position.set(0, 0, 0);
     this.holder.updateWorldMatrix(true, false);
     this.shots = sheet.framing.shots.map(({ points, rise, aim, fov }) => clearShowcaseShot(points.map(([x, z, reach]) => {
       this.holder.localToWorld(_a.set(x, 0, z));
       return [_a.x, _a.z, reach];
     }), view.look, { ...view, ...(rise === undefined ? {} : { rise }), ...(aim === undefined ? {} : { aim }), ...(fov === undefined ? {} : { fov }) }, this.world.solids));
+    if (savedPos) {
+      this.holder.position.copy(savedPos);
+      this.holder.updateWorldMatrix(true, false);
+    }
     this.framed = 0;
     return true;
   }
@@ -179,7 +185,7 @@ export class ArmoryShowcase {
     this.elements = null;
     this.#clearStatus(again);
     this.wire = null;
-    this.sunderBlade?.set(false);
+    this.sunderBlade?.set(false, this.time, { immediate: true });
     this.vortexBlade?.set(0, this.time, { swinging: false });
     // (the plate's sheen and the fist only if this one used them: either is made, and its shader built, when first
     // wanted)
@@ -189,6 +195,8 @@ export class ArmoryShowcase {
     this.clenched = false;
     for (const orb of Object.values(this.palmOrbs ?? {})) orb.visible = false;
     this.storm = null;
+    this.winds?.dispose();
+    this.winds = null;
     this.projectiles = [];
     this.fieldAt = null;
     this.fieldYaw = undefined;
@@ -328,6 +336,9 @@ export class ArmoryShowcase {
     // (what he held in his palm has been thrown: its light goes with it)
     if (pose.empty !== undefined && this.palmLight) this.palmLight.intensity = this.sheet.palmLight.intensity * (pose.empty ? 0.25 : 1);
     this.#vortex(pose.vortex, dt);
+    if (!pose.vortex && (this.storm || this.winds?.storms?.size || this.winds?.bursts?.length || this.winds?.blasts?.length)) {
+      this.#winds(false, dt);
+    }
     if (pose.whirl || this.whirlBlade) {
       this.whirlBlade ??= createWhirlBlade(this.instance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene });
       this.whirlBlade.set(Boolean(pose.whirl), t, { dt });
@@ -926,10 +937,10 @@ export class ArmoryShowcase {
     if (s) {
       const step = s.speed * 0.8 * dt, grown = tornadoSize(s, s.travelled += step);
       s.position.x += s.direction.x * step; s.position.z += s.direction.z * step; Object.assign(s, grown);
-      if (s.travelled > 11) { this.winds.burst({ ...s, id: s.id, point: s.position }); this.storm = null; }
+      if (s.travelled > 11) { this.winds.burst({ id: s.id, point: s.position, radius: s.burst?.radius ?? s.radius * 1.8, core: s.radius, height: s.height }); this.storm = null; }
     }
     const at = this.instance.root.getWorldPosition(new THREE.Vector3());
-    this.winds.update(dt, spinning && this.element === 'gale' && !s ? [{ id: 'armory', alive: true, ultimateState: { id: 'vortex', phase: 'active', element: 'gale', emphasis: 0.7 } }] : [], () => at, s ? [s] : [], {});
+    this.winds.update(dt, spinning && this.element === 'gale' && !s ? [{ id: 'armory', alive: true, ultimateState: { id: 'vortex', phase: 'active', element: 'gale', emphasis: 0.7, until: ULTIMATES.vortex.activeSec * 0.5 } }] : [], () => at, s ? [s] : [], { now: 0 });
   }
 
   #stepProjectiles(dt) {

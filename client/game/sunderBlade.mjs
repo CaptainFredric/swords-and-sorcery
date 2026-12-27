@@ -28,8 +28,15 @@ export function createSunderBlade(root) {
   const shed = () => { for (const [mesh, material] of originals) mesh.material = material; originals.clear(); worn = false; };
   return {
     /** Weigh the blade down (or let it go light again), at `timeSec`. */
-    set(active, timeSec = 0) {
+    set(active, timeSec = 0, { immediate = false } = {}) {
       on = Boolean(active);
+      if (!on && immediate) {
+        heft?.reset?.();
+        if (worn) shed();
+        uniforms.uHeft.value = 0;
+        uniforms.uShiver.value = 0;
+        return;
+      }
       if (on) heft ??= hangSunderHeft(bone);
       heft?.update(on, timeSec);
       const share = heft?.heft ?? 0;

@@ -33,7 +33,7 @@ export function propBoxes(world) {
 export const TOUR_MAPS = Object.freeze({
   castleward: Object.freeze({
     id: 'castleward',
-    name: 'Castleward',
+    name: 'The Frontyard',
     world: CASTLEWARD,
     footprint: insideCastlewardFootprint,
     blockers: () => castlewardBlockers(),
