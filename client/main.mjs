@@ -3837,12 +3837,12 @@ function renderSoundToggles() {
 renderSoundToggles();
 const SOUNDTRACK_CHOICES = [
   { value: 'adaptive', label: 'Adaptive' },
-  { value: 'battle', label: 'Steel at the Gate' },
+  { value: 'battle', label: 'Sheer Stabbornness' },
   { value: 'march', label: 'The Keep Holds' },
   { value: 'vigil', label: "Sunderer's Vigil" },
   { value: 'drums', label: 'Drums of Iron' },
   { value: 'siege', label: 'Iron Against Stone' },
-  { value: 'hall', label: 'Castleward Hall' },
+  { value: 'hall', label: 'Decideyard' },
 ];
 
 function cycleSoundtrackSetting() {

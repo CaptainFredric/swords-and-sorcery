@@ -1,15 +1,16 @@
 // The music of Castleward, written out. Three pieces and four stingers, all in D so they sit with the bell of the keep:
 //
-//   The Castleward Hall (menus): D dorian, 3/4, slow. A lute and a drone; the melody passes between harp and flute;
+//   Decideyard (menus; 'hall'): D dorian, 3/4, slow. A lute and a drone; the melody passes between harp and flute;
 //     a choir and a frame drum join in the second strain, and a quiet strain lets it breathe before it comes round.
-//   Steel at the Gate (fights): D minor, 6/8 at a gallop over the old i-VII-VI-V descent. A drone and the lute always;
-//     the drums join once blades are out (intensity 1), the horn melody and choir when the fight is on (intensity 2).
+//   Sheer Stabbornness (fights; 'battle'): D minor, 6/8 at a gallop over the old i-VII-VI-V descent. A drone and the lute always;
+//     the drums join once blades are out (intensity 1) with Aden's march, two bars of it, the horn melody and choir when the fight is on (intensity 2).
 //   The Keep Holds (fights, the other half of the time): D minor, 4/4, a march. The lute drives eighths under a drone;
 //     march drums and the flute's tune come in once blades are out, the horn doubling it below and the choir on the
 //     second strain when the fight is on; a breath of drums alone before it comes round.
 //
 // Plain data and generators, so tests can check every note; the MusicPlayer turns bars into sound. An event is
-//   { inst, midi (or a list for chords), beat (from the bar's start), beats (length), vel 0..1, layer (0-2), pan }.
+//   { inst, midi (or a list for chords), beat (from the bar's start), beats (length), vel 0..1, layer (0-2), pan }
+// (and, for a drum, tune: how much higher than its own pitch it is struck).
 
 const LETTERS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -190,6 +191,25 @@ export function* hallBars(rand = Math.random) {
   }
 }
 
+/**
+ * The march (the rhythm is Aden's): two bars, begun on every even one. BIG on 1 and 4 with light taps between, then BIG
+ * on 1, 3 and 5, each struck higher than the last, and a roll of three taps to the beat growing into the bar after.
+ */
+function battleMarch(bar) {
+  const events = [];
+  const hit = (inst, beat, vel, tune = 1) => events.push({ inst, beat, beats: 1, vel, tune, layer: 1, pan: inst === 'war' ? 0 : 0.2 });
+  const big = bar % 2 === 0 ? [0, 3] : [0, 2, 4];
+  for (const [k, beat] of big.entries()) {
+    const tune = 1 + k * 0.12;
+    hit('war', beat, k === 0 ? 0.9 : 0.75, tune);
+    hit('dum', beat, 0.55, tune);
+    hit('tek', beat, 0.6, tune);
+  }
+  if (bar % 2 === 0) for (const beat of [1, 2, 4, 5]) hit('ghost', beat, 0.45);
+  else for (let k = 0; k < 3; k += 1) hit('tek', 5 + k / 3, 0.3 + k * 0.13);
+  return events;
+}
+
 function* battleSection(section, rand, { melody = false }) {
   const chords = BATTLE.chords[section];
   for (let i = 0; i < chords.length; i += 1) {
@@ -203,16 +223,7 @@ function* battleSection(section, rand, { melody = false }) {
     // the gallop: bass, fifth, octave, fifth, third, fifth
     events.push(...arpeggio(chord, [0, 1, 2, 1, 3, 1], 1, { vel: 0.55, accent: 0.2 }));
     // drums once blades are out
-    const fill = i % 4 === 3;
-    events.push({ inst: 'war', beat: 0, beats: 3, vel: 0.9, layer: 1, pan: 0 });
-    events.push({ inst: 'war', beat: 3, beats: 3, vel: 0.7, layer: 1, pan: 0 });
-    if (fill) {
-      events.push({ inst: 'war', beat: 4, beats: 1, vel: 0.6, layer: 1, pan: 0 });
-      events.push({ inst: 'war', beat: 5, beats: 1, vel: 0.75, layer: 1, pan: 0 });
-    }
-    for (const [beat, inst, vel] of [[0, 'dum', 0.6], [1, 'ghost', 0.35], [2, 'tek', 0.5], [3, 'dum', 0.5], [4, 'ghost', 0.35], [5, 'tek', 0.5]]) {
-      events.push({ inst, beat, beats: 1, vel, layer: 1, pan: 0.2 });
-    }
+    events.push(...battleMarch(i));
     // and when the fight is on: jingles, the horn, the choir
     events.push({ inst: 'jingle', beat: 3, beats: 1, vel: 0.5, layer: 2, pan: -0.3 });
     if (i % 2 === 0) events.push({ inst: 'jingle', beat: 0, beats: 1, vel: 0.4, layer: 2, pan: -0.3 });

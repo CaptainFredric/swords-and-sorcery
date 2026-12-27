@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BATTLE, battleBars, CHORDS, HALL, hallBars, midiToFreq, noteToMidi, parseLine, STINGERS } from './score.mjs';
 import { INSTRUMENT_LEVELS } from './MusicPlayer.mjs';
+import { biquad, frameDrum, warDrum } from './instruments.mjs';
 
 const pitchClass = (midi) => ((midi % 12) + 12) % 12;
 const classes = (names) => new Set(names.map((name) => pitchClass(noteToMidi(`${name}4`))));
@@ -100,6 +101,31 @@ test('the battle theme builds in layers: drone and lute always, drums at 1, horn
   assert.ok(byLayer[1].has('war') && byLayer[1].has('tek'));
   assert.ok(byLayer[2].has('horn') && byLayer[2].has('choir') && byLayer[2].has('jingle'));
   assert.ok(!bars.slice(0, 8).some((bar) => bar.events.some((e) => e.inst === 'horn')), 'the first strain holds the horn back');
+});
+
+test('the battle drums are the march: two bars, BIG on 1 and 4, then on 1, 3 and 5 with a roll into the next', () => {
+  const bars = take(battleBars(() => 0.5), 64);
+  const beats = (bar, inst) => bar.events.filter((e) => e.inst === inst).map((e) => e.beat);
+  for (const [i, bar] of bars.entries()) {
+    assert.equal(bar.index % 2, i % 2, 'its first bar always falls on an even one, whatever the section');
+    assert.deepEqual(beats(bar, 'war'), i % 2 ? [0, 2, 4] : [0, 3], 'and it never stops');
+    assert.deepEqual(beats(bar, 'ghost'), i % 2 ? [] : [1, 2, 4, 5]);
+    const big = bar.events.filter((e) => e.inst === 'war').map((e) => e.tune);
+    assert.ok(big.every((tune, k) => k === 0 || tune > big[k - 1]), 'each struck higher than the last');
+    if (i % 2 === 0) continue;
+    const roll = bar.events.filter((e) => e.inst === 'tek' && e.beat >= 5);
+    assert.deepEqual(roll.map((e) => Math.round((e.beat - 5) * 3)), [0, 1, 2]);
+    assert.ok(roll[2].vel > roll[1].vel && roll[1].vel > roll[0].vel, 'a roll that grows');
+  }
+});
+
+// a phone's or a laptop's speaker plays next to nothing below some 300 Hz
+test('every drum has something in it that a small speaker can play', () => {
+  const sampleRate = 24000, energy = (data) => data.reduce((sum, x) => sum + x * x, 0);
+  for (const [name, make] of [['war', warDrum], ['dum', (o) => frameDrum('dum', o)]]) {
+    const whole = make({ sampleRate, rand: () => 0.5 }), heard = biquad(biquad(whole.slice(), sampleRate, { type: 'highpass', freq: 400 }), sampleRate, { type: 'highpass', freq: 400 });
+    assert.ok(energy(heard) / energy(whole) > 0.01, `${name}: ${(energy(heard) / energy(whole)).toFixed(4)}`);
+  }
 });
 
 test('stingers are short and use known instruments', () => {

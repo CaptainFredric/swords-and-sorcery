@@ -123,6 +123,13 @@ function burst(out, sampleRate, { gain, decay, filter, rand }) {
   for (let n = 0; n < noise.length; n += 1) out[n] += noise[n] * gain;
 }
 
+// The slap of the stroke on the skin: the part of a drum a phone or a laptop can play, whose speakers have nothing under
+// some 300 Hz. Without it a drum there is all boom, and silent.
+function slap(out, sampleRate, { freq, gain, decay, rand }) {
+  membrane(out, sampleRate, { f0: freq * (0.97 + rand() * 0.06), drop: 1.25, dropSec: 0.012, modes: [[1, 1], [1.59, 0.6], [2.3, 0.35]].map(([ratio, share]) => ({ ratio, gain: gain * share, decay: decay / Math.sqrt(ratio) })) });
+  burst(out, sampleRate, { gain: gain * 4.5, decay: decay / 4, filter: { type: 'bandpass', freq: freq * 3.4, q: 0.7 }, rand });
+}
+
 const MEMBRANE = [1, 1.59, 2.14, 2.3, 2.65];
 
 /** A frame drum (bendir/tabor): dum = open centre, tek = the rim, ghost = a light rim touch. */
@@ -134,6 +141,7 @@ export function frameDrum(kind = 'dum', { sampleRate = 48000, rand = Math.random
       modes: MEMBRANE.map((ratio, i) => ({ ratio, gain: [1, 0.45, 0.3, 0.22, 0.16][i], decay: [0.32, 0.16, 0.1, 0.09, 0.07][i] })),
     });
     burst(out, sampleRate, { gain: 0.5, decay: 0.012, filter: { type: 'lowpass', freq: 1500, q: 0.7 }, rand });
+    slap(out, sampleRate, { freq: 430, gain: 0.5, decay: 0.07, rand });
   } else {
     const light = kind === 'ghost' ? 0.45 : 1;
     membrane(out, sampleRate, {
@@ -155,6 +163,7 @@ export function warDrum({ sampleRate = 48000, rand = Math.random } = {}) {
   });
   burst(out, sampleRate, { gain: 0.45, decay: 0.03, filter: { type: 'lowpass', freq: 600, q: 0.7 }, rand });
   burst(out, sampleRate, { gain: 0.12, decay: 0.006, filter: { type: 'bandpass', freq: 2200, q: 1 }, rand });
+  slap(out, sampleRate, { freq: 340, gain: 0.55, decay: 0.09, rand });
   biquad(out, sampleRate, { type: 'highpass', freq: 28, q: 0.7 });
   return fadeIn(fadeOut(normalize(out, 0.9), sampleRate, 0.1), sampleRate, 0.002);
 }
