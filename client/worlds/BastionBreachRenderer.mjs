@@ -7,12 +7,13 @@ import { BASTION_BREACH, BASTION_GATE_OPEN_DURATION_SEC } from '../../shared/wor
 import { everywhere } from '../game/viewLayers.mjs';
 import { createBatch, masonry, palisade } from './kit/kitPieces.mjs';
 import {structureDefinitions} from '../../shared/sim/structures.mjs';
-import { facetMesh, kitMaterials, seededRandom } from './kit/facetKit.mjs';
+import { facetMesh, kitMaterials, seededRandom, shadeColor } from './kit/facetKit.mjs';
 import { floorTile } from './kit/kitTerrain.mjs';
 import { drawWorldProps } from './kit/worldProps.mjs';
 import { FlameSet } from './kit/flames.mjs';
 import { BACKDROP_MOODS, backdropLighting, buildBackdrop } from './kit/backdrop.mjs';
 import { drawnFloors, flagstoneTexture } from './kit/surfaceTextures.mjs';
+import { createWind, hangCloth, hangingBannerGeometry } from './kit/wind.mjs';
 
 export const GATEHOUSE_MODEL_URL = '/client/assets/worlds/bastion-breach/honorable-entry-gatehouse.glb';
 
@@ -41,15 +42,16 @@ export function resetGatehouseAssetCache() {
   gatehouseGltfPromise = null;
 }
 
-// (the bastion stands on a crag over a green march at dusk: its land and sky are drawn round it, kit/backdrop.mjs)
+// Bright Sunlit Ivory Cathedral Citadel: crisp midday azure sky, pale travertine/marble masonry matching the
+// authored Honorable Entry Gatehouse GLB, cypress trees, crimson-and-gold ceremonial carpets and stained glass.
 const BASTION_BACKDROP_RADIUS = 300;
 export const BASTION_BREACH_LIGHTING = backdropLighting({
-  background: 0x242832,
-  fog: Object.freeze({ color: 0x2c3340, density: 0.011 }),
-  hemisphere: Object.freeze({ skyColor: 0xd8d4c8, groundColor: 0x48423b, intensity: 1.8 }),
-  sun: Object.freeze({ color: 0xffb570, intensity: 2.8, position: Object.freeze([-25, 22, -18]) }),
-  sky: Object.freeze({ zenith: 0x3d4b60, horizon: 0xca8c64, below: 0x252320 }),
-}, { radius: BASTION_BACKDROP_RADIUS });
+  background: 0xaec8e6,
+  fog: Object.freeze({ color: 0xd0dce6, density: 0.008 }),
+  hemisphere: Object.freeze({ skyColor: 0xe6eff8, groundColor: 0x7e7562, intensity: 1.95 }),
+  sun: Object.freeze({ color: 0xfff6e0, intensity: 3.25, position: Object.freeze([-26, 36, -20]) }),
+  sky: Object.freeze({ zenith: 0x2466b5, horizon: 0xe8e0ca, below: 0x8f8a7c }),
+}, { radius: BASTION_BACKDROP_RADIUS, density: 0.0020 });
 
 function box(parent, size, material, position, rotation = [0, 0, 0], shadows = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -121,21 +123,23 @@ export class BastionBreachRenderer {
 
   #build() {
     this.materials = {
-      stone: new THREE.MeshStandardMaterial({ color: 0x766f68, roughness: 0.88, metalness: 0.06 }),
-      stoneFloor: new THREE.MeshStandardMaterial({ color: 0x5e5852, roughness: 0.85, metalness: 0.08 }),
-      stoneDais: new THREE.MeshStandardMaterial({ color: 0x8a827a, roughness: 0.78, metalness: 0.10 }),
-      paleStone: new THREE.MeshStandardMaterial({ color: 0x9e988f, roughness: 0.82, metalness: 0.06 }),
-      paleStoneTrim: new THREE.MeshStandardMaterial({ color: 0xbdb7ad, roughness: 0.72, metalness: 0.08 }),
-      darkOak: new THREE.MeshStandardMaterial({ color: 0x3d2b1f, roughness: 0.88, metalness: 0.02 }),
+      stone: new THREE.MeshStandardMaterial({ color: 0xd0c9ba, roughness: 0.80, metalness: 0.06 }),
+      stoneFloor: new THREE.MeshStandardMaterial({ color: 0xa69e90, roughness: 0.80, metalness: 0.08 }),
+      stoneDais: new THREE.MeshStandardMaterial({ color: 0xded8cc, roughness: 0.72, metalness: 0.10 }),
+      paleStone: new THREE.MeshStandardMaterial({ color: 0xe2ddd2, roughness: 0.76, metalness: 0.06 }),
+      paleStoneTrim: new THREE.MeshStandardMaterial({ color: 0xefeae0, roughness: 0.66, metalness: 0.08 }),
+      darkOak: new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.88, metalness: 0.02 }),
       bannerCrimson: new THREE.MeshStandardMaterial({
-        color: 0x8b201a,
-        roughness: 0.70,
+        color: 0x991e1a,
+        roughness: 0.66,
         metalness: 0.06,
         side: THREE.DoubleSide,
       }),
-      timber: new THREE.MeshStandardMaterial({ color: 0x563e2d, roughness: 0.90, metalness: 0.02 }),
+      goldTrim: new THREE.MeshStandardMaterial({ color: 0xcfa246, roughness: 0.36, metalness: 0.82 }),
+      stainedGlass: new THREE.MeshBasicMaterial({ color: 0xf0c25e, transparent: true, opacity: 0.82, side: THREE.DoubleSide }),
+      timber: new THREE.MeshStandardMaterial({ color: 0x624732, roughness: 0.88, metalness: 0.02 }),
       iron: new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.55, metalness: 0.80 }),
-      brass: new THREE.MeshStandardMaterial({ color: 0x9b783e, roughness: 0.45, metalness: 0.75 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xc89b42, roughness: 0.38, metalness: 0.82 }),
       objInactive: new THREE.MeshBasicMaterial({
         color: 0x6e6862,
         transparent: true,
@@ -161,13 +165,17 @@ export class BastionBreachRenderer {
     // and pillars coursed masonry, the rubble rough; the timber palisades: each fills its own box. The parapets keep
     // their own battlements, below.)
     this.kit = kitMaterials();
+    this.wind = createWind({ direction: [0.5, 0.86], strength: 0.75 });
+    hangCloth(this.materials.bannerCrimson, this.wind, { amplitude: 0.05 });
     const rand = seededRandom(3301);
     const batch = createBatch();
+    const IVORY = 0xd4cec0;
+    const IVORY_DARK = 0xb5aea0;
     const earthy = (floor) => /camp/.test(floor.id);
     const dais = (floor) => /dais|step/.test(floor.id);
     BASTION_BREACH.floors.forEach((floor) => { if (earthy(floor)) floorTile(batch, { ...floor, material: 'earth' }, [], rand, []); });
-    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x857e74, 37), roughness: 0.9, metalness: 0.03 });
-    this.kit.daisPaving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0xa8a094, 43), roughness: 0.82, metalness: 0.04 });
+    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0xc2bbb0, 37), roughness: 0.82, metalness: 0.04 });
+    this.kit.daisPaving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0xe0dacd, 43), roughness: 0.74, metalness: 0.05 });
     const ordered = [...BASTION_BREACH.floors.filter(earthy), ...BASTION_BREACH.floors.filter((f) => !earthy(f))];
     this.group.add(drawnFloors(ordered, this.kit.paving, { name: 'bastion-paving', draw: (floor) => !earthy(floor) && !dais(floor) }));
     this.group.add(drawnFloors(ordered, this.kit.daisPaving, { name: 'bastion-dais', draw: dais }));
@@ -178,14 +186,46 @@ export class BastionBreachRenderer {
       if (sol.kind === 'prop') continue;
       const isTimber = sol.material === 'timber' || sol.id.includes('timber') || sol.id.includes('crates') || sol.id.includes('wreckage') || sol.id.includes('barricade') || sol.id.includes('hoarding');
       if (isTimber) palisade(batch, rand, sol);
-      else if (/rubble/.test(sol.id)) masonry(batch, rand, sol, { style: 'rubble', coping: false });
-      else if (/breastwork|footing/.test(sol.id)) masonry(batch, rand, sol, { style: 'drystone' });
+      else if (/rubble/.test(sol.id)) masonry(batch, rand, sol, { style: 'rubble', coping: false, color: IVORY_DARK });
+      else if (/breastwork|footing/.test(sol.id)) masonry(batch, rand, sol, { style: 'drystone', color: IVORY_DARK });
       else if (Number.isFinite(sol.drawTo)) {
         // a raised walk's base stops a step under the walk (so a ramp's top never catches it): drawn up to the walk
         const bottom = sol.center[1] - sol.size[1] / 2;
-        masonry(batch, rand, { ...sol, center: [sol.center[0], (bottom + sol.drawTo) / 2, sol.center[2]], size: [sol.size[0], sol.drawTo - bottom, sol.size[2]] }, { coping: false });
+        masonry(batch, rand, { ...sol, center: [sol.center[0], (bottom + sol.drawTo) / 2, sol.center[2]], size: [sol.size[0], sol.drawTo - bottom, sol.size[2]] }, { coping: false, color: IVORY_DARK });
       }
-      else masonry(batch, rand, sol, { merlons: /^wall-(south|west|east)/.test(sol.id) && sol.size[1] >= 4.4 || sol.id === 'gallery-parapet-east' });
+      else masonry(batch, rand, sol, { merlons: /^wall-(south|west|east)/.test(sol.id) && sol.size[1] >= 4.4 || sol.id === 'gallery-parapet-east', color: IVORY });
+    }
+    // Tall slender Mediterranean cypress trees framing the ivory citadel walls (unmistakable Bastion Breach silhouette!)
+    for (const [cx, cz, h] of [
+      [-19.5, -24, 9.5], [-20.0, -10, 11.2], [-19.5, 4, 10.4], [-19.2, 20, 12.0], [-18.8, 32, 10.5],
+      [19.5, -22, 10.8], [20.2, -6, 11.6], [19.4, 12, 10.0], [19.8, 28, 12.4], [-10, 41.5, 11.5], [10, 41.5, 11.5],
+    ]) {
+      batch.wood.prism({ cx, cy: -0.4, cz, radiusBottom: 0.28, radiusTop: 0.16, height: 1.8, sides: 6, color: 0x503d2d, rand });
+      batch.foliage.prism({ cx, cy: 1.1, cz, radiusBottom: 1.15, radiusTop: 0.85, height: h * 0.45, sides: 7, color: 0x2f5334, rand });
+      batch.foliage.prism({ cx, cy: 1.1 + h * 0.42, cz, radiusBottom: 0.9, radiusTop: 0.15, height: h * 0.55, sides: 7, color: shadeColor(0x3a643d, 0.92 + rand() * 0.14), rand });
+    }
+    // Ornamental marble pilasters & gilded finials lining the courtyard curtain walls + ceremonial carpet runner
+    for (let z = -22; z <= 4; z += 6.5) {
+      for (const side of [-1, 1]) {
+        batch.stone.block({ cx: side * 15.65, cy: 0, cz: z, sx: 0.55, sy: 4.9, sz: 0.85, chamfer: 0.04, jitter: 0.005, color: 0xe8e2d6, rand });
+        batch.metal.prism({ cx: side * 15.65, cy: 5.05, cz: z, radiusBottom: 0.18, radiusTop: 0.02, height: 0.55, sides: 4, color: 0xcfa246, rand });
+      }
+    }
+    // Ceremonial royal crimson-and-gold runner straight from the outer approach to the Honorable Entry Gatehouse
+    box(this.group, [3.2, 0.028, 30.5], this.materials.bannerCrimson, [0, 0.014, -10.5], [0, 0, 0], false);
+    for (const gx of [-1.45, 1.45]) box(this.group, [0.16, 0.032, 30.5], this.materials.goldTrim, [gx, 0.016, -10.5], [0, 0, 0], false);
+    // Gilded marble triumphal braziers flanking the ceremonial approach outside the combat lane
+    for (const bx of [-7.6, 7.6]) {
+      box(this.group, [1.05, 0.55, 1.05], this.materials.paleStoneTrim, [bx, 0.275, -18.5]);
+      cylinder(this.group, 0.42, 0.34, 0.9, 8, this.materials.paleStone, [bx, 1.0, -18.5]);
+      cylinder(this.group, 0.52, 0.28, 0.32, 8, this.materials.goldTrim, [bx, 1.56, -18.5]);
+    }
+    // Warm gilded stained-glass accent strip on the flanking approach wall arches + heraldic banners along the court
+    for (const [bx, bz, ry] of [[-15.25, -18, Math.PI / 2], [-15.25, -6, Math.PI / 2], [15.25, -18, -Math.PI / 2], [15.25, -6, -Math.PI / 2]]) {
+      const cloth = new THREE.Mesh(hangingBannerGeometry(1.1, 2.5), this.materials.bannerCrimson);
+      cloth.position.set(bx, 3.3, bz);
+      cloth.rotation.y = ry;
+      this.group.add(cloth);
     }
     const { flames, glows } = drawWorldProps(batch, rand, BASTION_BREACH.props);
     for (const [name, builder] of Object.entries(batch)) {
@@ -703,6 +743,9 @@ export class BastionBreachRenderer {
         // Pointed arch lintel
         box(this.group, [0.16, 0.35, 1.5], ribMat, [side, 4.6, z - 0.5], [0.25, 0, 0]);
         box(this.group, [0.16, 0.35, 1.5], ribMat, [side, 4.6, z + 0.5], [-0.25, 0, 0]);
+        // Warm golden cathedral stained-glass lancet pane glowing inside each arcade
+        box(this.group, [0.06, 3.2, 1.6], this.materials.stainedGlass, [side + (side < 0 ? -0.06 : 0.06), 2.8, z], [0, 0, 0], false);
+        box(this.group, [0.12, 3.3, 0.08], this.materials.goldTrim, [side, 2.8, z]);
       }
     }
 
@@ -854,6 +897,7 @@ export class BastionBreachRenderer {
   }
 
   update(timeSec, camera = null) {
+    this.wind?.update(timeSec);
     this.furnishingFire?.update(timeSec);
     const dt = this.lastTimeSec !== null ? Math.min(0.1, Math.max(0.0001, timeSec - this.lastTimeSec)) : 0.016;
     this.lastTimeSec = timeSec;

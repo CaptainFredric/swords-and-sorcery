@@ -9,8 +9,10 @@ import { FacetBuilder, KIT_PALETTE as P, facetMesh, kitMaterials, seededRandom, 
 import { banner, brazier, cottage, createBatch, hedgerow, masonry, palisade, runeStone, sconce, tree } from './kit/kitPieces.mjs';
 import { floorTile, outerTerrain, scatterGroundDetail } from './kit/kitTerrain.mjs';
 import { archeryTarget, barrel, crate, flowers, lanternPost, pavilion, pennant, sacks, strawBales, weaponRack, woodpile } from './kit/kitProps.mjs';
+import { beam } from './kit/worldProps.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
 import { chimneySmoke } from './kit/chimneySmoke.mjs';
+import { bunting } from './kit/bunting.mjs';
 import { createWind, crownWeight, flutterCloth, nearestHolder, poleWeight, setWindWeights, swayFoliage } from './kit/wind.mjs';
 import { buildStandbyTents } from './kit/standbyTent.mjs';
 import { standbyTentFootprints } from '../../shared/sim/standbyTents.mjs';
@@ -18,12 +20,12 @@ import { standbyTentFootprints } from '../../shared/sim/standbyTents.mjs';
 // Late afternoon over Castleward: a warm low sun, a neutral sky fill and a honey haze. The game runtime applies the
 // hemisphere and sun from here (the other worlds keep the default moonlit presentation).
 export const CASTLEWARD_LIGHTING = Object.freeze({
-  background: 0xd6c3a0,
-  fog: Object.freeze({ color: 0xcdb898, density: 0.0115 }),
+  background: 0xc2d2e0,
+  fog: Object.freeze({ color: 0xd4ccb8, density: 0.0082 }),
   // a warm fill: the armour kit's colours are calibrated under a warm key, and a cool sky turns steel violet
-  hemisphere: Object.freeze({ skyColor: 0xe8dcc2, groundColor: 0x6d5c46, intensity: 1.8 }),
-  sun: Object.freeze({ color: 0xffd6a0, intensity: 2.9, position: Object.freeze([-22, 19, -13]) }),
-  sky: Object.freeze({ zenith: 0x6a93bd, horizon: 0xeed4aa, below: 0xa39b86 }),
+  hemisphere: Object.freeze({ skyColor: 0xe6e4da, groundColor: 0x6a5c42, intensity: 1.85 }),
+  sun: Object.freeze({ color: 0xffe0ad, intensity: 3.1, position: Object.freeze([-22, 22, -13]) }),
+  sky: Object.freeze({ zenith: 0x326eb0, horizon: 0xf3d8a8, below: 0x9aa28a }),
 });
 
 const RAVINE = Object.freeze({ north: -24.3, south: -37.8, depth: -16 });
@@ -99,6 +101,14 @@ export class CastlewardRenderer {
       this.banners.push(mesh);
     }
     this.#sky();
+    // overhead festival bunting strung high between the village, gate towers and chapel ruins (clear of combat)
+    this.bunting = bunting([
+      { from: [-9.0, 5.2, 12.8], to: [-5.6, 5.8, 14.5], sag: 0.65, colors: [P.crimson, P.cream, P.brass] },
+      { from: [5.6, 5.8, 14.5], to: [9.0, 5.2, 12.8], sag: 0.65, colors: [P.crimson, P.cream, P.brass] },
+      { from: [-11.8, 3.6, 6.2], to: [-5.8, 5.2, 13.8], sag: 0.9, colors: [P.crimson, P.cream, 0x3b6ca8] },
+      { from: [6.0, 5.0, 13.8], to: [14.8, 3.5, 7.8], sag: 1.0, colors: [P.crimson, P.cream, 0xc89c50] },
+    ], this.wind, { every: 0.8, size: 0.42 });
+    this.group.add(this.bunting);
     // the village is lived in: a hearth lit in every cottage, its smoke leaning with the wind
     this.smoke = chimneySmoke(this.group, this.chimneys ?? [], { wind: [0.75, -0.66] });
     // the Standby / Travel Tent pair ("STANDBY, SPELLBLADE" / "ENTER" -> "EXIT")
@@ -272,8 +282,17 @@ export class CastlewardRenderer {
         chamfer: 0.015, jitter: 0.005, color: shadeColor(P.paving, 0.88 + rand() * 0.2), rand,
       });
     }
-    // Stone cylinder + carved coping rim + darker water
-    batch.stone.prism({ cx, cy: bottom, cz, radiusBottom: 0.9, radiusTop: 0.86, height: 0.95, sides: 10, color: P.stone, rand });
+    // Stone cylinder + carved coping rings + mossy footing + darker water
+    batch.stone.prism({ cx, cy: bottom, cz, radiusBottom: 0.96, radiusTop: 0.92, height: 0.22, sides: 10, color: P.stoneDark, rand });
+    batch.stone.prism({ cx, cy: bottom + 0.22, cz, radiusBottom: 0.9, radiusTop: 0.88, height: 0.34, sides: 10, color: shadeColor(P.stone, 0.94), rand });
+    batch.stone.prism({ cx, cy: bottom + 0.56, cz, radiusBottom: 0.89, radiusTop: 0.86, height: 0.38, sides: 10, color: P.stone, rand });
+    // Moss clumps clinging to the north-west well footing
+    for (const [mx, mz] of [[-0.84, 0.42], [-0.45, 0.84], [0.75, 0.52]]) {
+      batch.foliage.lump({ cx: cx + mx, cy: bottom + 0.08, cz: cz + mz, rx: 0.19, ry: 0.09, rz: 0.16, color: P.foliageDark, rand, squash: 0.3 });
+    }
+    // Small stone-lined watering trough beside the well on the west edge of the apron
+    batch.wood.block({ cx: cx - 1.38, cy: bottom, cz: cz + 0.55, sx: 0.48, sy: 0.34, sz: 0.88, chamfer: 0.03, jitter: 0.005, color: P.timberDark, rand });
+    batch.ground.block({ cx: cx - 1.38, cy: bottom + 0.345, cz: cz + 0.55, sx: 0.38, sy: 0.025, sz: 0.78, chamfer: 0, jitter: 0, color: 0x2d5b68, rand });
     batch.stone.prism({ cx, cy: bottom + 0.92, cz, radiusBottom: 0.94, radiusTop: 0.94, height: 0.1, sides: 10, color: P.stoneLight, rand });
     batch.ground.prism({ cx, cy: bottom + 0.82, cz, radiusBottom: 0.72, radiusTop: 0.72, height: 0.02, sides: 10, color: 0x22404a, rand });
     // Timber posts, cross-beam, angled eaves braces, and slate gable roof
@@ -281,6 +300,9 @@ export class CastlewardRenderer {
       batch.wood.block({ cx: cx + dx, cy: bottom + 0.9, cz, sx: 0.12, sy: 1.5, sz: 0.12, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
       // Stone base collar anchoring each timber post into the well wall
       batch.stone.block({ cx: cx + dx, cy: bottom + 0.96, cz, sx: 0.2, sy: 0.12, sz: 0.2, chamfer: 0.02, jitter: 0, color: P.stoneDark, rand });
+      // Diagonal knee brace connecting post to cross-beam
+      const inward = dx < 0 ? 1 : -1;
+      beam(batch.wood, [cx + dx, bottom + 1.82, cz], [cx + dx + inward * 0.38, bottom + 2.2, cz], 0.04, P.timberDark);
     }
     batch.wood.block({ cx, cy: bottom + 2.2, cz, sx: 1.8, sy: 0.1, sz: 0.1, chamfer: 0.01, jitter: 0, color: P.timber, rand });
     // Windlass axle, coiled rope, iron crank handle, and suspended wooden bucket
@@ -344,7 +366,7 @@ export class CastlewardRenderer {
     batch.metal.block({ cx: cx - sx / 2 - 0.28, cy: bottom + 2.04, cz: cz - sz / 2, sx: 0.56, sy: 0.04, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
   }
 
-  // chapel ruins: weathered ashlar with a broken, stepped top
+  // chapel ruins: weathered ashlar with a broken, stepped top, mossy ivy, and (for the east chapel wall) a gothic window arch & altar
   #ruin(batch, rand, solid) {
     const [cx, cy, cz] = solid.center;
     const [sx, sy, sz] = solid.size;
@@ -358,6 +380,28 @@ export class CastlewardRenderer {
       const h = sy * 0.2 * (0.35 + 0.65 * valueNoise(i * 0.7, cx, 3));
       const [x, z] = alongX ? [cx + t, cz] : [cx, cz + t];
       batch.stone.block({ cx: x, cy: bottom + sy * 0.8, cz: z, sx: alongX ? length / pieces - 0.03 : sx, sy: h, sz: alongX ? sz : length / pieces - 0.03, chamfer: 0.08, jitter: 0.05, color: P.stoneLight, rand, shade: 0.18 });
+    }
+    // Trailing ivy patches along the weathered ashlar
+    for (let i = 0; i < Math.max(2, Math.floor(length / 2.2)); i += 1) {
+      const t = (rand() - 0.5) * (length - 0.8);
+      const iy = bottom + 0.8 + rand() * (sy * 0.55);
+      const [ix, iz] = alongX ? [cx + t, cz - sz / 2 - 0.04] : [cx - sx / 2 - 0.04, cz + t];
+      batch.foliage.lump({ cx: ix, cy: iy, cz: iz, rx: 0.34 + rand() * 0.2, ry: 0.28 + rand() * 0.22, rz: 0.14, color: rand() < 0.5 ? P.foliageDark : P.foliage, rand, squash: 0.25 });
+    }
+    // Broken pointed gothic gable + altar slab on the main east chapel wall
+    if (solid.id === 'chapel-north-wall') {
+      // Decorative stone altar centered beneath the ruined chancel wall
+      batch.stone.block({ cx: cx - 0.2, cy: 0, cz: cz - 1.15, sx: 1.9, sy: 0.82, sz: 0.82, chamfer: 0.04, jitter: 0.01, color: P.stoneLight, rand });
+      batch.cloth.block({ cx: cx - 0.2, cy: 0.82, cz: cz - 1.15, sx: 1.65, sy: 0.05, sz: 0.72, chamfer: 0.01, jitter: 0, color: P.cream, rand });
+      batch.cloth.block({ cx: cx - 0.2, cy: 0.58, cz: cz - 1.56, sx: 0.65, sy: 0.28, sz: 0.04, chamfer: 0, jitter: 0, color: P.crimson, rand });
+      // Brass candlesticks resting on the altar
+      for (const ox of [-0.65, 0.25]) {
+        batch.metal.prism({ cx: cx + ox, cy: 0.86, cz: cz - 1.15, radiusBottom: 0.08, radiusTop: 0.04, height: 0.28, sides: 6, color: P.brass, rand });
+      }
+      // Tall broken gothic window frame rising above the wall
+      batch.stone.block({ cx: cx - 0.9, cy: bottom + sy * 0.8, cz, sx: 0.36, sy: 1.55, sz: 0.48, chamfer: 0.04, jitter: 0.02, color: P.stoneLight, rand });
+      batch.stone.block({ cx: cx + 0.9, cy: bottom + sy * 0.8, cz, sx: 0.36, sy: 1.32, sz: 0.48, chamfer: 0.04, jitter: 0.02, color: P.stoneLight, rand });
+      batch.stone.block({ cx: cx - 0.42, cy: bottom + sy * 0.8 + 1.55, cz, sx: 1.05, sy: 0.28, sz: 0.44, chamfer: 0.04, jitter: 0.02, color: P.stoneLight, rand });
     }
   }
 
@@ -420,6 +464,34 @@ export class CastlewardRenderer {
       batch.metal.block({ cx: x, cy: y + 0.02, cz: 27.4, sx: 0.05, sy: 1.06, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
       batch.metal.block({ cx: x, cy: y + 0.52, cz: 27.4, sx: 0.54, sy: 0.05, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
     }
+    // Heraldic wooden heater shields mounted beside the keep banner + creeping ivy on the forecourt corners
+    for (const [sx, tint] of [[-2.4, 0x28568a], [2.4, P.crimson]]) {
+      batch.metal.block({ cx: sx, cy: 11.4, cz: 27.42, sx: 0.86, sy: 1.05, sz: 0.08, chamfer: 0.04, jitter: 0, color: P.brass, rand });
+      batch.cloth.block({ cx: sx, cy: 11.46, cz: 27.37, sx: 0.72, sy: 0.9, sz: 0.06, chamfer: 0.02, jitter: 0, color: tint, rand });
+      batch.metal.block({ cx: sx, cy: 11.46, cz: 27.33, sx: 0.12, sy: 0.82, sz: 0.04, chamfer: 0, jitter: 0, color: P.brass, rand });
+      batch.metal.block({ cx: sx, cy: 11.82, cz: 27.33, sx: 0.64, sy: 0.12, sz: 0.04, chamfer: 0, jitter: 0, color: P.brass, rand });
+    }
+    for (const [ix, iz] of [[-8.85, 11.4], [-8.85, 14.5], [8.85, 12.6], [8.85, 15.2]]) {
+      for (let k = 0; k < 4; k += 1) {
+        batch.foliage.lump({ cx: ix + (ix < 0 ? 0.05 : -0.05), cy: 0.4 + k * 0.85, cz: iz + (rand() - 0.5) * 0.7, rx: 0.22, ry: 0.36 + rand() * 0.18, rz: 0.42 + rand() * 0.2, color: k % 2 ? P.foliageDark : P.foliage, rand, squash: 0.25 });
+      }
+    }
+    // Tall timber flower planter troughs framing the Town Green side of the gatehouse ramp
+    for (const px of [-6.8, 6.8]) {
+      batch.wood.block({ cx: px, cy: 0, cz: 10.6, sx: 1.5, sy: 0.42, sz: 0.52, chamfer: 0.02, jitter: 0, color: P.timberDark, rand });
+      for (let i = -2; i <= 2; i += 1) {
+        batch.foliage.lump({ cx: px + i * 0.25, cy: 0.48, cz: 10.6 + (rand() - 0.5) * 0.12, rx: 0.18, ry: 0.14, rz: 0.18, color: P.foliageLight, rand, squash: 0.2 });
+        batch.foliage.lump({ cx: px + i * 0.25, cy: 0.62, cz: 10.6, rx: 0.07, ry: 0.06, rz: 0.07, color: i % 2 ? 0xe9c33f : 0xd8413b, rand, shade: 0.05 });
+      }
+    }
+    // Oak village bench along the west house wall & a leaning cartwheel for lived-in town detail
+    batch.wood.block({ cx: -14.2, cy: 0.42, cz: 4.9, sx: 0.42, sy: 0.08, sz: 1.45, chamfer: 0.01, jitter: 0, color: P.timber, rand });
+    for (const bz of [4.35, 5.45]) batch.wood.block({ cx: -14.2, cy: 0, cz: bz, sx: 0.36, sy: 0.42, sz: 0.1, chamfer: 0, jitter: 0, color: P.timberDark, rand });
+    batch.wood.prism({ cx: -14.15, cy: 0.46, cz: -4.2, radiusBottom: 0.48, radiusTop: 0.48, height: 0.1, sides: 10, color: shadeColor(P.timber, 1.1), rand });
+    // Town directional signpost beside the south road threshold
+    batch.wood.prism({ cx: 5.55, cy: 0, cz: -6.9, radiusBottom: 0.09, radiusTop: 0.07, height: 2.35, sides: 6, color: P.timberDark, rand });
+    batch.wood.block({ cx: 5.95, cy: 1.85, cz: -6.9, sx: 0.85, sy: 0.22, sz: 0.06, rotY: 0.18, chamfer: 0.01, jitter: 0, color: P.cream, rand });
+    batch.wood.block({ cx: 5.12, cy: 1.5, cz: -6.9, sx: 0.82, sy: 0.22, sz: 0.06, rotY: -0.22, chamfer: 0.01, jitter: 0, color: P.cream, rand });
   }
 
   // Far Watch signal tower: sturdy masonry base, corbelled parapet crown, iron fire-basket and blazing beacon flame
@@ -441,6 +513,9 @@ export class CastlewardRenderer {
     }
     batch.metal.prism({ cx, cy: top + 1.05, cz, radiusBottom: 0.62, radiusTop: 0.78, height: 0.42, sides: 8, color: P.iron, rand });
     this.#flame([cx, top + 1.62, cz], false, 2.5);
+    // Tall crimson watchtower pennant fluttering over Far Watch
+    pennant({ ...batch, cloth: batch.flag }, rand, { x: cx - 1.1, y: top + 0.7, z: cz + 1.1, height: 3.6, facing: Math.PI / 2 });
+    this.poleHolders.push({ x: cx - 1.1, z: cz + 1.1 });
   }
 
   // the Broken Bridge: a deck over the ravine that ends in torn masonry; its far half anchors the Far Watch terrace
@@ -518,10 +593,13 @@ export class CastlewardRenderer {
       heightAt: (x, z) => this.heightAt(x, z),
       exclude: (x, z) => insideCastlewardFootprint(x, z, -0.7, { skip: ['broken-bridge'] }),
       colorAt: (x, y, z) => {
-        if (y < -1.5) return shadeColor(y < -9 ? P.cliffDark : P.cliff, 0.85 + (rand() - 0.5) * 0.14);
-        const n = valueNoise(x * 0.3, z * 0.3, 21);
-        const base = y > 5 ? P.grassDark : n > 0.6 ? P.grassLight : n < 0.28 ? P.grassDark : P.grass;
-        return shadeColor(base, 0.9 + (rand() - 0.5) * 0.1);
+        if (y < -1.5) {
+          const rockNoise = valueNoise(x * 0.22, z * 0.22, 13);
+          return shadeColor(y < -9 ? P.cliffDark : P.cliff, 0.88 + rockNoise * 0.12);
+        }
+        // Smooth rolling hillside shading (gentle contrast avoids faceted checkerboard stepping)
+        const n = valueNoise(x * 0.06, z * 0.06, 21) * 0.7 + valueNoise(x * 0.16, z * 0.16, 37) * 0.3;
+        return shadeColor(P.grass, 0.94 + n * 0.14);
       },
     });
   }

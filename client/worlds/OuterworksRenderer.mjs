@@ -10,24 +10,26 @@ import {
 } from '../../shared/worlds/outerworks.mjs';
 import { BiByeLlistaRenderer } from './BiByeLlistaRenderer.mjs';
 import { BiByeMotion } from './biByeMotion.mjs';
-import { createBatch, masonry, palisade } from './kit/kitPieces.mjs';
-import { facetMesh, kitMaterials, seededRandom } from './kit/facetKit.mjs';
+import { createBatch, masonry, palisade, tree } from './kit/kitPieces.mjs';
+import { facetMesh, kitMaterials, seededRandom, shadeColor } from './kit/facetKit.mjs';
 import { floorTile } from './kit/kitTerrain.mjs';
 import { drawWorldProps } from './kit/worldProps.mjs';
 import { FlameSet } from './kit/flames.mjs';
 import { BACKDROP_MOODS, backdropLighting, buildBackdrop } from './kit/backdrop.mjs';
 import { drawnFloors, flagstoneTexture } from './kit/surfaceTextures.mjs';
+import { bunting } from './kit/bunting.mjs';
 import { createWind, hangCloth, hangingBannerGeometry } from './kit/wind.mjs';
 
-// (the fortress stands on a plateau over a valley at dusk: its land and sky are drawn round it, kit/backdrop.mjs)
+// Highland Morning Siege Camp: crisp cool steel-blue sky, silver mist, slate-grey granite walls, mossy earthworks,
+// pitched siege tents and an assault belfry overlooking the trenches (completely distinct from Bastion Breach & Blackbell).
 const OUTERWORKS_BACKDROP_RADIUS = 330;
 export const OUTERWORKS_LIGHTING = backdropLighting({
-  background: 0x1e242e,
-  fog: Object.freeze({ color: 0x242b38, density: 0.009 }),
-  hemisphere: Object.freeze({ skyColor: 0xdde3eb, groundColor: 0x403c36, intensity: 1.85 }),
-  sun: Object.freeze({ color: 0xffaa5e, intensity: 3.0, position: Object.freeze([-36, 28, -26]) }),
-  sky: Object.freeze({ zenith: 0x32445c, horizon: 0xd69666, below: 0x1c1a18 }),
-}, { radius: OUTERWORKS_BACKDROP_RADIUS });
+  background: 0x8ea6bc,
+  fog: Object.freeze({ color: 0xaabcc9, density: 0.0085 }),
+  hemisphere: Object.freeze({ skyColor: 0xd6e4f0, groundColor: 0x454f40, intensity: 1.95 }),
+  sun: Object.freeze({ color: 0xfff0d4, intensity: 3.1, position: Object.freeze([-38, 30, -24]) }),
+  sky: Object.freeze({ zenith: 0x2e5b8c, horizon: 0xd2dfe8, below: 0x3b483d }),
+}, { radius: OUTERWORKS_BACKDROP_RADIUS, density: 0.0032 });
 
 // how the kit dresses each of the Outerworks' solids (each drawn to fill its authoritative box)
 function solidStyle(solid) {
@@ -104,22 +106,22 @@ export class OuterworksRenderer {
 
   #build() {
     this.materials = {
-      stone: new THREE.MeshStandardMaterial({ color: 0x766f68, roughness: 0.88, metalness: 0.06 }),
-      stoneDark: new THREE.MeshStandardMaterial({ color: 0x5a544e, roughness: 0.90, metalness: 0.06 }),
-      stoneFloor: new THREE.MeshStandardMaterial({ color: 0x5e5852, roughness: 0.86, metalness: 0.08 }),
-      terraceStone: new THREE.MeshStandardMaterial({ color: 0x6e6862, roughness: 0.84, metalness: 0.08 }),
-      roadStone: new THREE.MeshStandardMaterial({ color: 0x524b45, roughness: 0.86, metalness: 0.05 }),
-      curbStone: new THREE.MeshStandardMaterial({ color: 0x827a72, roughness: 0.80, metalness: 0.06 }),
-      trenchDirt: new THREE.MeshStandardMaterial({ color: 0x362e26, roughness: 0.96, metalness: 0.02 }),
-      campDirt: new THREE.MeshStandardMaterial({ color: 0x42382e, roughness: 0.94, metalness: 0.02 }),
-      paleStoneTrim: new THREE.MeshStandardMaterial({ color: 0xb8b1a6, roughness: 0.74, metalness: 0.08 }),
-      timber: new THREE.MeshStandardMaterial({ color: 0x563e2d, roughness: 0.90, metalness: 0.02 }),
-      woodPlank: new THREE.MeshStandardMaterial({ color: 0x6e523c, roughness: 0.86, metalness: 0.02 }),
-      darkTimber: new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.92, metalness: 0.02 }),
-      sandbag: new THREE.MeshStandardMaterial({ color: 0x8a7b68, roughness: 0.92, metalness: 0.02 }),
-      wicker: new THREE.MeshStandardMaterial({ color: 0x5c4936, roughness: 0.90, metalness: 0.02 }),
-      iron: new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.55, metalness: 0.80 }),
-      brass: new THREE.MeshStandardMaterial({ color: 0x9b783e, roughness: 0.45, metalness: 0.75 }),
+      stone: new THREE.MeshStandardMaterial({ color: 0x677078, roughness: 0.88, metalness: 0.07 }),
+      stoneDark: new THREE.MeshStandardMaterial({ color: 0x4a5259, roughness: 0.91, metalness: 0.07 }),
+      stoneFloor: new THREE.MeshStandardMaterial({ color: 0x565d63, roughness: 0.86, metalness: 0.08 }),
+      terraceStone: new THREE.MeshStandardMaterial({ color: 0x687179, roughness: 0.84, metalness: 0.08 }),
+      roadStone: new THREE.MeshStandardMaterial({ color: 0x4b5156, roughness: 0.88, metalness: 0.05 }),
+      curbStone: new THREE.MeshStandardMaterial({ color: 0x808890, roughness: 0.80, metalness: 0.06 }),
+      trenchDirt: new THREE.MeshStandardMaterial({ color: 0x323026, roughness: 0.96, metalness: 0.02 }),
+      campDirt: new THREE.MeshStandardMaterial({ color: 0x424032, roughness: 0.94, metalness: 0.02 }),
+      paleStoneTrim: new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.74, metalness: 0.08 }),
+      timber: new THREE.MeshStandardMaterial({ color: 0x534232, roughness: 0.90, metalness: 0.02 }),
+      woodPlank: new THREE.MeshStandardMaterial({ color: 0x6a5542, roughness: 0.86, metalness: 0.02 }),
+      darkTimber: new THREE.MeshStandardMaterial({ color: 0x372b20, roughness: 0.92, metalness: 0.02 }),
+      sandbag: new THREE.MeshStandardMaterial({ color: 0x84826f, roughness: 0.92, metalness: 0.02 }),
+      wicker: new THREE.MeshStandardMaterial({ color: 0x5b5139, roughness: 0.90, metalness: 0.02 }),
+      iron: new THREE.MeshStandardMaterial({ color: 0x2a2f36, roughness: 0.52, metalness: 0.82 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0x9e834c, roughness: 0.45, metalness: 0.75 }),
       bannerCrimson: new THREE.MeshStandardMaterial({
         color: 0x8b201a,
         roughness: 0.70,
@@ -127,13 +129,13 @@ export class OuterworksRenderer {
         side: THREE.DoubleSide,
       }),
       bannerAzure: new THREE.MeshStandardMaterial({
-        color: 0x1f4e8b,
-        roughness: 0.70,
+        color: 0x1e5599,
+        roughness: 0.68,
         metalness: 0.06,
         side: THREE.DoubleSide,
       }),
       canvasTent: new THREE.MeshStandardMaterial({
-        color: 0x9e8f7a,
+        color: 0xb7b2a4,
         roughness: 0.85,
         metalness: 0.02,
         side: THREE.DoubleSide,
@@ -165,6 +167,9 @@ export class OuterworksRenderer {
     // (paving on the stone, trodden earth in the camps and the trench; coursed masonry on the walls, crowned where
     // they are tall; drystone and rubble on the earthworks; palisades for the timber; each fills its own box)
     this.kit = kitMaterials();
+    // Cool highland damp earth tint so the camp ground harmonizes with the slate-grey granite walls
+    this.kit.ground = this.kit.ground.clone();
+    this.kit.ground.color.setHex(0x889088);
     const rand = seededRandom(2603);
     const batch = createBatch();
     // (the camps and the trench trodden earth in the kit; the paved floors laid flagstones, drawn)
@@ -177,11 +182,13 @@ export class OuterworksRenderer {
       }));
       floorTile(batch, { ...floor, material: 'earth' }, [], rand, covers);
     });
-    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x8c857a, 41), roughness: 0.9, metalness: 0.02 });
+    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x737d85, 41), roughness: 0.88, metalness: 0.04 });
     // (earth first: a paved floor leaves out what an earthen one already covers, and the other way round)
     this.group.add(drawnFloors([...OUTERWORKS.floors.filter(earthy), ...OUTERWORKS.floors.filter((f) => !earthy(f))], this.kit.paving,
       { name: 'outerworks-paving', draw: (floor) => !earthy(floor) }));
     const transient=new Set(structureDefinitions(OUTERWORKS).filter(d=>d.transient).flatMap(d=>d.solidIds));
+    const SLATE = 0x717982;
+    const SLATE_DARK = 0x565d65;
     for (const sol of OUTERWORKS.solids) {
       if(transient.has(sol.id))continue;
       if (sol.id === 'barrier-outer-palisade' || sol.id === 'portcullis-inner-gate' || sol.id === 'cover-esplanade-mantlet' || sol.id === 'cover-esplanade-cart') continue;
@@ -189,15 +196,39 @@ export class OuterworksRenderer {
       if (Number.isFinite(sol.drawTo)) {
         // a raised walk's base stops a step under the walk (a ramp's top runs onto it clean): drawn up to the walk
         const bottom = sol.center[1] - sol.size[1] / 2;
-        masonry(batch, rand, { ...sol, center: [sol.center[0], (bottom + sol.drawTo) / 2, sol.center[2]], size: [sol.size[0], sol.drawTo - bottom, sol.size[2]] }, { coping: false });
+        masonry(batch, rand, { ...sol, center: [sol.center[0], (bottom + sol.drawTo) / 2, sol.center[2]], size: [sol.size[0], sol.drawTo - bottom, sol.size[2]] }, { coping: false, color: SLATE_DARK });
         continue;
       }
       const style = solidStyle(sol);
       if (style === 'palisade') palisade(batch, rand, sol);
-      else if (style === 'wall') masonry(batch, rand, sol, { merlons: sol.size[1] >= 4.4 && !/^(tower-|arch-)/.test(sol.id) });
-      else if (style === 'ashlar') masonry(batch, rand, sol, {});
-      else masonry(batch, rand, sol, { style: style === 'rubble' ? 'rubble' : 'drystone', coping: style !== 'rubble' });
+      else if (style === 'wall') masonry(batch, rand, sol, { merlons: sol.size[1] >= 4.4 && !/^(tower-|arch-)/.test(sol.id), color: SLATE });
+      else if (style === 'ashlar') masonry(batch, rand, sol, { color: SLATE_DARK });
+      else masonry(batch, rand, sol, { style: style === 'rubble' ? 'rubble' : 'drystone', coping: style !== 'rubble', color: SLATE_DARK });
     }
+    // Highland pine treeline rising right behind the outer perimeter walls (framing the skyline!)
+    for (const [tx, tz, sc] of [
+      [-31, -40, 1.9], [-32, -22, 2.2], [-30, 8, 2.1], [-32, 28, 2.4], [-30, 48, 2.0],
+      [31, -42, 2.0], [32, -18, 2.3], [30, 6, 2.0], [32, 26, 2.2], [31, 46, 2.1],
+      [-14, 66, 2.3], [0, 69, 2.5], [14, 67, 2.2], [-22, -64, 1.8], [22, -64, 1.9],
+    ]) {
+      tree(batch, rand, { x: tx, y: -0.4, z: tz, scale: sc, kind: 'pine' });
+    }
+    // Colossal wooden assault siege tower (belfry) parked outside the west staging wall — instant siege identity!
+    const bx = -29.5, bz = -48.5;
+    batch.wood.block({ cx: bx, cy: 0, cz: bz, sx: 5.4, sy: 0.7, sz: 5.4, chamfer: 0.05, jitter: 0, color: 0x3b2d21, rand });
+    for (const [ox, oz] of [[-2.3, -2.3], [2.3, -2.3], [-2.3, 2.3], [2.3, 2.3]]) {
+      batch.wood.block({ cx: bx + ox, cy: 0.6, cz: bz + oz, sx: 0.42, sy: 13.5, sz: 0.42, chamfer: 0.02, jitter: 0, color: 0x453526, rand });
+      batch.metal.prism({ cx: bx + ox * 1.12, cy: 0.5, cz: bz + oz * 0.9, radiusBottom: 0.85, radiusTop: 0.85, height: 0.25, sides: 10, color: 0x2f343b, rand });
+    }
+    for (let lvl = 3.2; lvl <= 12.2; lvl += 3.0) {
+      batch.wood.block({ cx: bx, cy: lvl, cz: bz, sx: 4.9, sy: 0.26, sz: 4.9, chamfer: 0.02, jitter: 0, color: 0x5c4634, rand });
+      batch.wood.block({ cx: bx + 2.35, cy: lvl + 0.26, cz: bz, sx: 0.18, sy: 2.6, sz: 4.5, chamfer: 0.02, jitter: 0, color: 0x4d3a2b, rand });
+      batch.cloth.block({ cx: bx + 2.48, cy: lvl + 0.3, cz: bz, sx: 0.06, sy: 2.3, sz: 4.1, chamfer: 0.01, jitter: 0, color: shadeColor(0x8e7c62, 0.92 + rand() * 0.15), rand });
+    }
+    // Drawbridge plank tilted forward toward the outer wall + azure pennant mast atop the belfry
+    batch.wood.block({ cx: bx + 2.8, cy: 10.6, cz: bz, sx: 0.2, sy: 3.4, sz: 3.2, rotY: 0, chamfer: 0.02, jitter: 0, color: 0x5d4735, rand });
+    batch.wood.prism({ cx: bx, cy: 14.0, cz: bz, radiusBottom: 0.09, radiusTop: 0.06, height: 3.6, sides: 6, color: 0x3b2d21, rand });
+    batch.cloth.tri([bx, 17.5, bz], [bx + 3.2, 16.9, bz], [bx, 16.2, bz], 0x1e5599);
     const { flames, glows } = drawWorldProps(batch, rand, OUTERWORKS.props);
     for (const [name, builder] of Object.entries(batch)) {
       if (!builder.triangleCount) continue;
@@ -213,7 +244,7 @@ export class OuterworksRenderer {
       hills: 0.45,
     });
 
-    // --- Build Authoritative Ramps ---
+    // --- Build Authoritative Ramps (with solid stone cheeks so no ramp ever floats!) ---
     for (const ramp of OUTERWORKS.ramps) {
       const width = ramp.maxX - ramp.minX;
       const length = ramp.maxZ - ramp.minZ;
@@ -229,6 +260,18 @@ export class OuterworksRenderer {
         [-Math.atan2(rise, length), 0, 0],
       );
       mesh.receiveShadow = true;
+      // Solid masonry side-wedge / retaining buttress under every raised stone ramp so it never hovers above empty air!
+      if (!isTrench && Math.max(ramp.startY, ramp.endY) > 0.25) {
+        const cx = (ramp.minX + ramp.maxX) / 2;
+        const low = Math.min(ramp.startY, ramp.endY) - 0.15;
+        const steps = 4;
+        for (let i = 0; i < steps; i += 1) {
+          const z0 = ramp.minZ + (length * i) / steps;
+          const z1 = ramp.minZ + (length * (i + 1)) / steps;
+          const h = ramp.startY + rise * ((i + 0.5) / steps) - low;
+          if (h > 0.08) box(this.group, [width - 0.06, h, (z1 - z0) + 0.04], this.materials.stoneDark, [cx, low + h / 2 - 0.06, (z0 + z1) / 2]);
+        }
+      }
     }
 
     // --- Architectural Character & Art Direction Passes ---
@@ -336,9 +379,15 @@ export class OuterworksRenderer {
       box(this.group, [0.12, 0.35, 3.4], this.materials.woodPlank, [-16.7, 0.4, z + 1.75]);
     }
 
-    // Overhead heavy cross-strut timbers (anti-cave-in siege trench construction)
+    // Overhead heavy cross-strut timbers + two covered plank dugout bays (anti-arrow siege trench roofs)
     for (const z of [-34, -25, -15]) {
       box(this.group, [7.8, 0.22, 0.22], this.materials.darkTimber, [-20.5, 0.85, z]);
+    }
+    for (const bz of [-33.5, -17.5]) {
+      box(this.group, [7.9, 0.14, 3.2], this.materials.woodPlank, [-20.5, 1.02, bz]);
+      for (let i = -1; i <= 1; i += 1) {
+        box(this.group, [7.7, 0.26, 0.65], this.materials.sandbag, [-20.5, 1.2, bz + i * 0.9]);
+      }
     }
 
     // Sunken duckboards along the walking trench floor
@@ -459,6 +508,29 @@ export class OuterworksRenderer {
     // Stacked Weapon Racks & Halberds in Staging Area
     this.#addWeaponRack(-4.0, 0, -55.0);
     this.#addWeaponRack(4.0, 0, -55.0);
+
+    // Extra azure & canvas siege tents pitched strictly outside the playable walls (framing the staging camp skyline)
+    for (const [tx, tz, ry] of [[-23.5, -53.5, 0.25], [23.5, -49.5, -0.35], [-9.5, -63.5, 0.12], [9.5, -63.5, -0.18]]) {
+      const aframe = new THREE.Group();
+      aframe.position.set(tx, 0, tz);
+      aframe.rotation.y = ry;
+      cylinder(aframe, 0.08, 2.2, 2.3, 4, this.materials.canvasTent, [0, 1.65, 0], [0, Math.PI / 4, 0]);
+      box(aframe, [2.7, 0.7, 2.7], this.materials.canvasTent, [0, 0.35, 0]);
+      box(aframe, [2.8, 0.16, 2.8], this.materials.bannerAzure, [0, 0.72, 0]);
+      cylinder(aframe, 0.06, 0.06, 3.6, 6, this.materials.darkTimber, [0, 1.8, 0]);
+      const pFlag = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.9), this.materials.bannerAzure);
+      pFlag.position.set(0.35, 3.1, 0);
+      aframe.add(pFlag);
+      this.group.add(aframe);
+    }
+
+    // Overhead azure-and-ivory Highland siege pennant lines across the staging camp & esplanade flanks
+    this.bunting = bunting([
+      { from: [-19.5, 5.2, -46.0], to: [-11.5, 5.0, -34.0], sag: 0.9, colors: [0x1e5599, 0xd8d5c8] },
+      { from: [19.5, 5.2, -46.0], to: [13.5, 4.8, -32.0], sag: 0.9, colors: [0x1e5599, 0xd8d5c8] },
+      { from: [-12.5, 5.4, -14.8], to: [12.5, 5.4, -14.8], sag: 1.1, colors: [0x8b201a, 0xd8d5c8, 0x1e5599] },
+    ], this.wind, { every: 0.95, size: 0.48 });
+    this.group.add(this.bunting);
   }
 
   #addWeaponRack(x, y, z) {

@@ -12,19 +12,19 @@ import { chimneySmoke } from './kit/chimneySmoke.mjs';
 import { BACKDROP_MOODS, backdropLighting, buildBackdrop } from './kit/backdrop.mjs';
 import { PLANK_TILE_METRES, drawnFloors, flagstoneTexture, plankTexture } from './kit/surfaceTextures.mjs';
 
-// (the foundry stands on a crag over an iron country of slag and dark pines, other furnaces glowing on the horizon:
-// its land and sky are drawn round it, kit/backdrop.mjs)
+// Ember-Lit Volcanic Ironworks at Deep Nightfall: dark storm-indigo sky lit from below by molten orange forge glow,
+// charcoal basalt brickwork, wet slate-iron paving, and a colossal grounded iron belfry holding the Blackbell.
 const BLACKBELL_BACKDROP_RADIUS = 300;
 export const BLACKBELL_FOUNDRY_LIGHTING = backdropLighting({
-  background: 0x181515,
-  fog: Object.freeze({ color: 0x221a18, density: 0.012 }),
-  hemisphere: Object.freeze({ skyColor: 0xc9ada0, groundColor: 0x4a3226, intensity: 2.15 }),
-  sun: Object.freeze({ color: 0xffb888, intensity: 2.5, position: Object.freeze([-20, 24, -12]) }),
-  sky: Object.freeze({ zenith: 0x2c2c3a, horizon: 0xc97440, below: 0x161312 }),
-}, { radius: BLACKBELL_BACKDROP_RADIUS, density: 0.0034 });
-// soot-darkened brick for the hall and the boundary, a paler dressed stone for the low partitions
-const SOOT_BRICK = 0x6c5a52;
-const DRESSED_STONE = 0x7b736a;
+  background: 0x16141a,
+  fog: Object.freeze({ color: 0x241918, density: 0.010 }),
+  hemisphere: Object.freeze({ skyColor: 0x8fa0c4, groundColor: 0x8c4424, intensity: 2.35 }),
+  sun: Object.freeze({ color: 0xffb07a, intensity: 2.6, position: Object.freeze([-22, 26, -14]) }),
+  sky: Object.freeze({ zenith: 0x101628, horizon: 0xb24418, below: 0x130e0c }),
+}, { radius: BLACKBELL_BACKDROP_RADIUS, density: 0.0028 });
+// deep soot-blackened basalt brick for the hall and boundary, cooler iron-slate for low partitions
+const SOOT_BRICK = 0x423836;
+const DRESSED_STONE = 0x565458;
 
 function box(parent, size, material, position, rotation = [0, 0, 0], shadows = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -113,8 +113,8 @@ export class BlackbellFoundryRenderer {
     // --- Floors: laid flagstones, the gantry's planks (drawn, tiled in world space) ---
     this.kit = kitMaterials();
     const timberFloor = (floor) => floor.material === 'timber';
-    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x7d7772, 59), roughness: 0.9, metalness: 0.03 });
-    this.kit.planks = new THREE.MeshStandardMaterial({ map: plankTexture(0x6a4c36, 61), roughness: 0.9, metalness: 0.02 });
+    this.kit.paving = new THREE.MeshStandardMaterial({ map: flagstoneTexture(0x4f4e52, 59), roughness: 0.84, metalness: 0.08 });
+    this.kit.planks = new THREE.MeshStandardMaterial({ map: plankTexture(0x523928, 61), roughness: 0.9, metalness: 0.02 });
     this.group.add(drawnFloors(BLACKBELL_FOUNDRY.floors, this.kit.paving, { name: 'blackbell-paving', draw: (floor) => !timberFloor(floor) }));
     this.group.add(drawnFloors(BLACKBELL_FOUNDRY.floors, this.kit.planks, { name: 'blackbell-planks', metres: PLANK_TILE_METRES, draw: timberFloor }));
 
@@ -152,13 +152,31 @@ export class BlackbellFoundryRenderer {
         box(this.group, sol.size, mat, sol.center, [0, 0, 0], true);
       }
     }
-    // the furnace hall's open roof: heavy trusses across it at the walls' height, chains hanging from a few
-    for (const z of [12.5, 18.5, 24.5, 30.5, 35.5]) {
-      batch.wood.block({ cx: 0, cy: 6.55, cz: z, sx: 31, sy: 0.42, sz: 0.36, chamfer: 0.04, jitter: 0.01, color: 0x3d2c20, rand });
+    // the furnace hall's open roof: raised clear overhead (y = 9.0) so beams frame the Great Bell cleanly instead of crossing eye height
+    for (const z of [16.5, 22.0, 30.0, 34.8]) {
+      batch.wood.block({ cx: 0, cy: 9.05, cz: z, sx: 31, sy: 0.44, sz: 0.36, chamfer: 0.04, jitter: 0.01, color: 0x36271d, rand });
       for (const side of [-1, 1]) {
-        batch.wood.block({ cx: side * 7.5, cy: 6.95, cz: z, sx: 15.6, sy: 0.22, sz: 0.24, rotY: 0, chamfer: 0.02, jitter: 0.01, color: 0x4a3526, rand });
+        batch.wood.block({ cx: side * 7.5, cy: 9.48, cz: z, sx: 15.6, sy: 0.22, sz: 0.24, rotY: 0, chamfer: 0.02, jitter: 0.01, color: 0x453123, rand });
       }
     }
+    // Glowing arched furnace kiln vents along the outer yard brick walls (unlit emissive glow — zero extra PointLights!)
+    for (const gz of [-18, -10, -2, 20, 28, 34]) {
+      for (const gx of [-15.9, 15.9]) {
+        if (gx < 0 && gz < 8) continue; // keep clear of west trench
+        const vent = box(this.group, [0.16, 1.5, 1.2], this.materials.moltenGlow, [gx, 2.2, gz], [0, 0, 0], false);
+        vent.receiveShadow = false;
+        for (const bar of [-0.36, 0, 0.36]) box(this.group, [0.22, 1.6, 0.08], this.materials.iron, [gx, 2.2, gz + bar]);
+      }
+    }
+    // Colossal swung foundry ladle crane towering over the west wall (engineered riveted truss + diagonal brace!)
+    const crX = -20.5, crZ = -6.0;
+    box(this.group, [1.4, 14.5, 1.4], this.materials.rustedIron, [crX, 7.25, crZ]);
+    box(this.group, [9.5, 0.85, 0.85], this.materials.rustedIron, [crX + 4.4, 14.2, crZ], [0, 0, 0.08]);
+    box(this.group, [0.55, 5.4, 0.55], this.materials.rustedIron, [crX + 2.1, 11.8, crZ], [0, 0, -0.78]);
+    cylinder(this.group, 0.12, 0.12, 5.2, 6, this.materials.iron, [crX + 8.6, 11.9, crZ]);
+    cylinder(this.group, 1.25, 0.95, 1.85, 10, this.materials.rustedIron, [crX + 8.6, 8.6, crZ]);
+    const ladleGlow = cylinder(this.group, 1.1, 1.1, 0.25, 10, this.materials.moltenGlow, [crX + 8.6, 9.52, crZ], [0, 0, 0], false);
+    ladleGlow.receiveShadow = false;
     this.#castingYard(batch, rand);
     const { flames, glows } = drawWorldProps(batch, rand, BLACKBELL_FOUNDRY.props);
     for (const [name, builder] of Object.entries(batch)) {
@@ -401,23 +419,36 @@ export class BlackbellFoundryRenderer {
   }
 
   #buildGreatBell() {
-    // --- 1. Stationary Overhead Roof Truss & Bearing Brackets ---
+    // --- 1. Grounded Iron-and-Brick Belfry Tower Supporting the Great Bell (zero floating beams!) ---
     const stationary = new THREE.Group();
 
-    // Massive timber tie-beam spanning across the furnace hall
-    box(stationary, [18, 0.85, 0.85], this.materials.timber, [0, 11.2, 26]);
-    box(stationary, [16, 0.22, 0.7], this.materials.iron, [0, 11.75, 26]); // top iron cap plate
-    // Kingpost timber braces anchoring into high roof masonry
-    box(stationary, [0.42, 4.4, 0.42], this.materials.timber, [-5.8, 12.6, 26], [0, 0, -0.42]);
-    box(stationary, [0.42, 4.4, 0.42], this.materials.timber, [5.8, 12.6, 26], [0, 0, 0.42]);
+    // Four massive riveted brick-and-iron piers rising solidly from y = 0 up to the bell crown truss (y = 11.2)
+    for (const [px, pz] of [[-7.2, 23.0], [7.2, 23.0], [-7.2, 29.0], [7.2, 29.0]]) {
+      box(stationary, [1.25, 11.4, 1.25], this.materials.brick, [px, 5.7, pz]);
+      box(stationary, [1.55, 1.0, 1.55], this.materials.iron, [px, 0.5, pz]);
+      for (const by of [3.8, 7.6, 11.2]) box(stationary, [1.45, 0.28, 1.45], this.materials.iron, [px, by, pz]);
+    }
+    // Side tie beams & diagonal iron X-bracing framing the Great Bell belfry
+    for (const sx of [-7.2, 7.2]) {
+      box(stationary, [0.55, 0.72, 6.8], this.materials.iron, [sx, 11.2, 26]);
+      box(stationary, [0.35, 0.35, 7.2], this.materials.rustedIron, [sx, 9.6, 26], [0.42, 0, 0]);
+      box(stationary, [0.35, 0.35, 7.2], this.materials.rustedIron, [sx, 9.6, 26], [-0.42, 0, 0]);
+    }
+    // Massive timber-and-iron tie-beam spanning cleanly between the grounded belfry piers
+    box(stationary, [15.8, 0.88, 0.88], this.materials.timber, [0, 11.2, 26]);
+    box(stationary, [15.8, 0.24, 0.76], this.materials.iron, [0, 11.76, 26]);
+    // Iron-capped hipped belfry gable braces resting squarely on top of the piers
+    box(stationary, [0.42, 4.4, 0.42], this.materials.timber, [-5.2, 12.6, 26], [0, 0, -0.58]);
+    box(stationary, [0.42, 4.4, 0.42], this.materials.timber, [5.2, 12.6, 26], [0, 0, 0.58]);
+    box(stationary, [9.2, 0.45, 0.45], this.materials.iron, [0, 14.2, 26]);
 
     // Pillow block journal bearings beneath the beam
     box(stationary, [0.95, 0.7, 0.8], this.materials.iron, [-2.6, 10.4, 26]);
     box(stationary, [0.95, 0.7, 0.8], this.materials.iron, [2.6, 10.4, 26]);
 
-    // Heavy vertical iron suspension rods reaching into roof rafters
-    cylinder(stationary, 0.09, 0.09, 3.5, 8, this.materials.iron, [-2.6, 12.2, 26]);
-    cylinder(stationary, 0.09, 0.09, 3.5, 8, this.materials.iron, [2.6, 12.2, 26]);
+    // Vertical iron suspension rods joining the crown beam cleanly to the tie-beam
+    cylinder(stationary, 0.09, 0.09, 2.8, 8, this.materials.iron, [-2.6, 12.8, 26]);
+    cylinder(stationary, 0.09, 0.09, 2.8, 8, this.materials.iron, [2.6, 12.8, 26]);
     this.group.add(stationary);
 
     // --- 2. Articulated Hanging Bell Assembly (Pivots at Axle: y = 10.2) ---
