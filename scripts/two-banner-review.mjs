@@ -56,18 +56,44 @@ async function inspect(section,expected){
  }
  return value;
 }
+// The Herald's film: its picture first on the sheet, YouTube asked for nothing until it is played, the player inside the
+// sheet, and gone when the sheet is folded away. (YouTube itself is kept out: this is the game's side of it.)
+const youtube=[];
+async function reviewHerald(label){
+  await evaluate("[...document.querySelectorAll('[data-open-herald]')].find(b=>b.getClientRects().length).click()");
+  await waitFor(()=>evaluate("(()=>{const i=document.querySelector('.herald-film-play img');return Boolean(i?.complete&&i.naturalWidth)&&document.querySelector('#herald').getAnimations().every(a=>a.playState==='finished')})()"),label+' film picture');
+  await sleep(300);
+  await capture(label);
+  assert.deepEqual(youtube,[],label+': nothing asked of YouTube before the film is played');
+  await evaluate("document.querySelector('[data-herald-play]').click()");
+  const played=await evaluate(`(() => {
+    const box=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}};
+    return {sheet:box(document.querySelector('.herald-body')),player:box(document.querySelector('.herald-film-player'))};
+  })()`);
+  evidence[label]=played;
+  const {sheet,player}=played;
+  assert.ok(player.w>=200&&player.h>=200,label+': the player is at least the size YouTube asks for '+JSON.stringify(player));
+  assert.ok(player.x>=sheet.x&&player.x+player.w<=sheet.x+sheet.w+1&&player.y>=sheet.y-1&&player.y+player.h<=sheet.y+sheet.h+1,label+': the whole player is on the sheet '+JSON.stringify(played));
+  await capture(label+'-playing');
+  await evaluate("document.querySelector('[data-herald-close]').click()");
+  assert.equal(await evaluate("document.querySelector('.herald-film-player')"),null,label+': the film stops as the sheet folds away');
+  youtube.length=0;
+  await sleep(300);
+}
 try{
   const page=await waitFor(async()=>{const res=await fetch('http://127.0.0.1:'+port+'/json/list');
     return (await res.json()).find(p=>p.type==='page');},'Chrome debugging target',400);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
   ws.onmessage=event=>{const packet=JSON.parse(String(event.data));
+    if(packet.method==='Network.requestWillBeSent'&&/youtube|ytimg/.test(packet.params.request.url))youtube.push(packet.params.request.url);
     if(packet.method==='Runtime.exceptionThrown')errors.push(packet.params?.exceptionDetails?.text??'unknown');
     const task=pending.get(packet.id);if(!task)return;
     pending.delete(packet.id);
     if(packet.error)task.reject(Error(packet.error.message));else task.resolve(packet.result);
   };
   await send('Page.enable');await send('Runtime.enable');
+  await send('Network.enable');await send('Network.setBlockedURLs',{urls:['*youtube*','*ytimg*']});
   await send('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
   await send('Page.navigate',{url});
   await waitFor(()=>evaluate("document.querySelector('#tutorial-onboarding')?.hidden===false"), 'first visit tutorial offer');
@@ -114,6 +140,7 @@ try{
   // creating any room. These are full-browser screenshots, not a mockup.
   await evaluate("document.querySelector('#player-name').value='Banner Observer'");
   await capture('00a-desktop-front-door');
+  await reviewHerald('00h-desktop-herald');
   await evaluate("document.querySelector('#duel-button').click()");
   await waitFor(()=>evaluate("document.querySelector('#solo-menu').dataset.purpose==='duel' && !document.querySelector('#solo-menu').classList.contains('hidden')"),'Duel desktop');
   await inspect('#solo-menu','duel-desktop');
@@ -124,6 +151,7 @@ try{
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true,screenWidth:390,screenHeight:844});
   await sleep(500);
   await capture('00c-mobile-front-door');
+  await reviewHerald('00i-mobile-herald');
   await evaluate("document.querySelector('#duel-button').click()");
   await sleep(300);
   await inspect('#solo-menu','duel-mobile-list');
@@ -146,6 +174,7 @@ try{
   if(cue.remaining>6)assert.ok(cue.visible&&cue.footerOutside,'overflow cue has its own footer and does not cover commands');
   evidence['duel-landscape-front-door']=cue;
   await capture('00f-landscape-front-door');
+  await reviewHerald('00j-landscape-herald');
   if(cue.visible){
     await evaluate("document.querySelector('#menu-more').click()");
     // a smooth scroll: CI's slower Chrome may not have begun it in a fixed 650 ms, so wait for it (up to 4.5 s)

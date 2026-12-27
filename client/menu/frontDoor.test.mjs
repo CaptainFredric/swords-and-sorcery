@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { MENU_SHOTS, aimAt } from './menuShots.mjs';
 import { FIGHT_SHOT, mixClear } from './tour/tourCamera.mjs';
 import { HERALD_NOTICES, heraldDate } from '../ui/heraldNotices.mjs';
-import { heraldMarkup } from '../ui/HeraldPanel.mjs';
+import { heraldMarkup, playsFilmsHere } from '../ui/HeraldPanel.mjs';
 
 // The front door's Observation View, its idle yield, the Herald and the banner's foot: the camera given the whole stage
 // by the same director, the round never touched, nothing hidden left reachable, Escape in its order.
@@ -186,4 +186,26 @@ test('the Herald\'s engineers: each machine a photograph of its own model, pinne
   assert.match(odd, /<h5>&lt;i&gt;<\/h5><p>a &amp; b<\/p>/);
   assert.match(odd, /alt="&quot;a&quot;"/);
   assert.doesNotMatch(heraldMarkup({ changes: [] }), /herald-engineers/);
+});
+
+test('the Herald\'s film: first on the sheet, its picture the game\'s own, nothing asked of YouTube until it is played', async () => {
+  const { existsSync } = await import('node:fs');
+  const { film } = HERALD_NOTICES;
+  assert.ok(existsSync(new URL(`../..${film.image}`, import.meta.url)), film.image);
+  assert.ok(film.alt.length > 20 && film.text.length < 80);
+  const markup = heraldMarkup();
+  assert.ok(markup.indexOf('herald-film') < markup.indexOf('herald-latest'));
+  // the picture and the words both lead to the film's own page, wherever the player cannot run
+  assert.equal(markup.split(`href="https://www.youtube.com/shorts/${film.id}" target="_blank" rel="noopener"`).length, 3);
+  assert.doesNotMatch(markup, /<iframe|<script|src="[^"]*(?:youtube|ytimg)/);
+  assert.match(source('../ui/HeraldPanel.mjs'), /close\(\{ restore = true \} = \{\}\) \{[\s\S]{0,200}this\.#stopFilm\(\);/);
+  assert.match(main, /onFilm: \(playing\) => sound\.hold\(playing\)/);
+  // (the desktop app's own address is no website: YouTube's player refuses it, and the link opens the browser instead)
+  assert.equal(playsFilmsHere({ protocol: 'https:' }), true);
+  assert.equal(playsFilmsHere({ protocol: 'stabborn:' }), false);
+  // drawn safely, and absent when there is none or its id is not one
+  const odd = heraldMarkup({ film: { id: 'abcdefghijk', title: '<i>', image: '/x.webp', alt: '"a"', width: 1, height: 1, text: 'a & b' } });
+  assert.match(odd, /<h3>&lt;i&gt;<\/h3><p>a &amp; b<\/p>/);
+  assert.doesNotMatch(heraldMarkup({ film: { id: '"><script>', title: 'x', image: '/x.webp', alt: 'x', text: 'x' } }), /herald-film/);
+  assert.doesNotMatch(heraldMarkup({ changes: [] }), /herald-film/);
 });
