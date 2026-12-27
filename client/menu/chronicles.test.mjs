@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { CHRONICLE_CHAPTERS, CHRONICLE_ENTRIES, CHRONICLE_SHEET, besideEntry, chapterEntries, chapterOf, chronicleEntry, linkName, seeAlso, sheetPosition } from './chronicles.mjs';
-import { PICTURE, PICTURED } from './chronicleSheet.mjs';
+import { chroniclePictureInputs } from '../../scripts/lib/chroniclePictureInputs.mjs';
+import { PICTURE, PICTURED, PICTURE_INPUTS } from './chronicleSheet.mjs';
 import { buildPlaceModel } from './placeModel.mjs';
 import { MODE_HERALDRY } from './modeHeraldry.mjs';
 import { AFFLICTIONS } from '../ui/afflictionView.mjs';
@@ -50,13 +51,14 @@ test('stepping along a chapter goes round it, and never out of it', () => {
 test('each has its own place on the sheet of pictures, and the sheet is there', () => {
   assert.ok(CHRONICLE_ENTRIES.length <= CHRONICLE_SHEET.columns * CHRONICLE_SHEET.rows);
   assert.equal(new Set(CHRONICLE_ENTRIES.map((e) => JSON.stringify(sheetPosition(e.id)))).size, CHRONICLE_ENTRIES.length);
-  assert.match(source('../chronicles.css'), new RegExp(`chronicle-objects\\.webp'\\) 0 0 / ${CHRONICLE_SHEET.columns * 100}% ${CHRONICLE_SHEET.rows * 100}%`));
+  assert.match(source('../chronicles.css'), new RegExp(`var\\(--chronicle-sheet\\) 0 0 / ${CHRONICLE_SHEET.columns * 100}% ${CHRONICLE_SHEET.rows * 100}%`));
   assert.ok(readFileSync(new URL('../assets/menu-commands/chronicle-objects.webp', import.meta.url)).length > 20000);
 });
 
 test('the pictures on the sheet are of what is in the Chronicles now', () => {
   const again = 'run: node scripts/render-chronicle-objects.mjs';
-  assert.deepEqual([...PICTURED].sort(), CHRONICLE_ENTRIES.map((e) => e.id).sort(), `something has no picture, or a picture nothing to go with: ${again}`);
+  assert.equal(PICTURE_INPUTS, chroniclePictureInputs(), `Chronicles artwork inputs have changed: ${again}`);
+  assert.deepEqual(PICTURED, CHRONICLE_ENTRIES.map((e) => e.id), `something has no picture, or a picture nothing to go with: ${again}`);
   const drawn = createHash('sha256').update(readFileSync(new URL('../assets/menu-commands/chronicle-objects.webp', import.meta.url))).digest('hex').slice(0, 16);
   assert.equal(drawn, PICTURE, `chronicleSheet.mjs is the record of another sheet: ${again}`);
 });

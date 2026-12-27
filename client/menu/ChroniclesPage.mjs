@@ -1,6 +1,8 @@
 // Castle Chronicles' page: its chapters under one another's tabs, the objects of each as a shelf of small pictures, and
 // for the one chosen a placard at the foot of the screen, under where it stands (chronicleStand.mjs shows it there).
 // What there is and what is said of it is chronicles.mjs's.
+import { appUrl } from '../appUrl.mjs';
+import { PICTURE } from './chronicleSheet.mjs';
 import { AFFLICTIONS } from '../ui/afflictionView.mjs';
 import { CHRONICLE_CHAPTERS, besideEntry, chapterOf, chronicleEntry, linkName, seeAlso, sheetPosition } from './chronicles.mjs';
 
@@ -12,6 +14,8 @@ export class ChroniclesPage {
   /** show(entry | null, clear): stands it beside the page, resolving with whether it could; onChapter(id): turned to; onAffliction(id): one looked up. */
   constructor(panel, { show, onChapter = () => {}, onAffliction = () => {} }) {
     Object.assign(this, { panel, show, onChapter, onAffliction });
+    const sheet = appUrl(`/client/assets/menu-commands/chronicle-objects.webp?v=${PICTURE}`);
+    panel.style.setProperty('--chronicle-sheet', `url("${sheet}")`);
     this.tabs = panel.querySelector('.chronicles-tabs');
     this.scroll = panel.querySelector('.manual-scroll');
     this.placard = panel.querySelector('.chronicle-placard');
