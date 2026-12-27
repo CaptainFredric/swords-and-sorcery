@@ -80,7 +80,7 @@ function loopPlan(m, now, spray, surface) {
   const pressure = m.brimming?.active || m.retainedOverpressureHeat || (m.heat ?? 0) >= warningHeat;
   let main, secondary;
   if (m.rite?.active) {
-    const age = clamp01((now - m.rite.startedAt) / DRAG_OON_TUNING.rite.maxFlightSec);
+    const age = clamp01((now - m.rite.startedAt) / DRAG_OON_TUNING.riteOfAscension.maxFlightSec);
     main = ['rite', .58 + .21 * age, .91 + .19 * age];
   } else if (flight) {
     main = ['thruster', .57 + .11 * heat, .90 + .13 * heat];

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DragOonSound, dragOonLandingStrength } from './DragOonSound.mjs';
+import { DRAG_OON_TUNING } from '../../../shared/src/dragOonConfig.mjs';
 import { dragOonLoopSamples, dragOonRecipe } from './dragOonSoundRecipes.mjs';
 
 const options = (now = 5, more = {}) => ({ now, room: 'yard', active: true,
@@ -105,6 +106,22 @@ test('Flight Like Hell has ignition, pause and restart separate from Spray and s
   sound.update([{ ...m, grounded: true }], options(7));
   assert.ok(!slots(m.id).includes('thruster'));
   assert.deepEqual(tags(), ['flightIgnite','flightPause','flightResume']);
+});
+
+test('the Rite of Ascension roars for its whole flight, rising as it goes, then ruptures', () => {
+  const { sound, send, tags, buffers, slots } = fixture();
+  const m = machine('oven', { grounded: false, velocity: { x: 0, y: 16, z: 0 }, rite: { active: true, startedAt: 5 } });
+  send('dragOonRiteAscended', {}, m);
+  sound.update([m], options());
+  assert.deepEqual(slots(m.id), ['rite']);
+  const roar = buffers.at(-1);
+  const end = 5 + DRAG_OON_TUNING.riteOfAscension.maxFlightSec;
+  sound.update([m], options(end));
+  const last = roar.cue.mix.at(-1);
+  assert.ok(last.gain > roar.mix.gain * 1.2 && last.rate > roar.mix.rate + .1);
+  send('dragOonDestroyed', { isRiteOfAscension: true }, m, end);
+  assert.deepEqual(tags(), ['riteAscend', 'riteRupture']);
+  assert.ok(roar.cue.fades.length);
 });
 
 test('steam intensity tracks heat and extinguishing Camp Fire leaves its sealed furnace running', () => {

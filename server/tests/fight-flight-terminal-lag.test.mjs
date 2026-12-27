@@ -35,6 +35,37 @@ test('One ordinary 30Hz host tick remains one physical step; stalls never spawn 
   assert.equal(terminalFlightSteps(m.terminalDive,8.5+1/30,1/30),1);
 });
 
+test('A jittery timer flies the dive at its real speed, neither faster nor slower',()=>{
+  const dt=1/30;
+  // wall seconds between ticks: a hair late, alternately late and early, and hosts too slow for 30Hz
+  const timers={late:()=>dt+.0005,uneven:i=>dt+(i%2?-.009:.009),slow25Hz:()=>.04,slow20Hz:()=>.05};
+  for(const [name,gap] of Object.entries(timers)){
+    const {m}=startDive();
+    let now=2.08,steps=0;
+    for(let i=0;i<150;i++){
+      now+=gap(i);
+      const due=terminalFlightSteps(m.terminalDive,now,dt);
+      assert.ok(due<=2,name+': no burst from an ordinary tick');
+      steps+=due;
+    }
+    const wall=now-2.08;
+    assert.ok(Math.abs(steps*dt-wall)<=2*dt,`${name}: ${(steps*dt).toFixed(3)}s flown in ${wall.toFixed(3)}s`);
+  }
+});
+
+test('A dive on a jittery timer covers the same ground as one on an exact 30Hz timer',()=>{
+  const fly=gap=>{
+    const {room,m}=startDive({floor:false,altitude:250});
+    const from={x:m.x,y:m.y,z:m.z};
+    let now=2.08;
+    for(let i=0;i<60;i++){now+=gap(i);stepRoom(room,1/30,now,room.world);}
+    return Math.hypot(m.x-from.x,m.y-from.y,m.z-from.z);
+  };
+  const exact=fly(()=>1/30),jittery=fly(i=>1/30+(i%2?-.004:.004));
+  assert.ok(exact>20,'the dive is really flying');
+  assert.ok(Math.abs(jittery/exact-1)<.03,`${jittery.toFixed(1)}m against ${exact.toFixed(1)}m`);
+});
+
 test('A wall-clock stall advances physical motion but cannot trigger an airborne fuse',()=>{
   const {room,m}=startDive({altitude:12});
   room.world.floors[0].size=[1000,.2,1000]; // keep off-map loss independent of real ground impact

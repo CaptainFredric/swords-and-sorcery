@@ -94,7 +94,7 @@ function commitTerminalDive(room,m,p,now){
   // LocalHost may deliver fewer than 30 callbacks per wall-clock second in a
   // saturated browser. The dive's finite TIMEOUT must represent simulated
   // travel, not expire while its chassis has barely moved.
-  simulatedSec:0,lastWallStepAt:now,launchedFromGround:Boolean(m.grounded)};
+  simulatedSec:0,steppedUntil:now,launchedFromGround:Boolean(m.grounded)};
  const launchedFromGround=Boolean(m.grounded);
  m.flightUltimateHeld=false;m.flightDashHeld=false;m.offensiveRun=false;
  m.runGroundPhase=null;m.runGroundLaunchReady=false;m.runStopRequested=false;
@@ -122,12 +122,20 @@ export function requestTerminalRitual(room,m,p,now){
  if(!operator(room,m,p)||!ready(room,m,p,now))return false;
  return commitTerminalDive(room,m,p,now);
 }
+const MAX_CATCHUP_STEPS=45; // 1.5 s at 30 Hz
 export function terminalFlightSteps(dive,now,dt){
  // Preserve real 30 Hz physics under a throttled solo/browser host without
  // an unbounded catch-up loop. Other room actors still advance normally.
- const elapsed=Math.max(dt,now-(dive.lastWallStepAt??dive.startedAt));
- dive.lastWallStepAt=now;
- return Math.max(1,Math.min(45,Math.ceil(Math.min(1.5,elapsed)/dt)));
+ // steppedUntil is the wall time the dive has already flown, not the time of
+ // the last tick: a tick that comes a hair late leaves its remainder owing,
+ // and only a whole step owed is caught up. (Rounding each tick up on its own
+ // flew the dive at up to twice its speed on an ordinary jittery timer.)
+ const until=dive.steppedUntil??dive.startedAt;
+ const owed=Math.floor((now-until)/dt+1e-6);
+ const steps=Math.max(1,Math.min(MAX_CATCHUP_STEPS,owed));
+ // Beyond the bound the rest is dropped. Early ticks may bank one step, no more.
+ dive.steppedUntil=owed>MAX_CATCHUP_STEPS?now:Math.min(now+dt,until+steps*dt);
+ return steps;
 }
 export function advanceTerminalFlight(room,m,dt,now){
  const dive=m?.terminalDive;if(!dive||dive.resolved)return;
