@@ -9,7 +9,7 @@ import { buildPlaceModel } from './placeModel.mjs';
 import { MODE_HERALDRY } from './modeHeraldry.mjs';
 import { AFFLICTIONS } from '../ui/afflictionView.mjs';
 import { GAME_MODES, arenasForMode } from '../../shared/src/modes.mjs';
-import { SHOWN_AT, standShot } from './chronicleStand.mjs';
+import { ChronicleStand, SHOWN_AT, standShot } from './chronicleStand.mjs';
 import { EDGE_FINDS } from '../../shared/src/edgeFinds.mjs';
 import { armoryView } from './armoryView.mjs';
 import { siegeArmoryView } from './siegeArmoryView.mjs';
@@ -106,4 +106,43 @@ test('whatever a page leads to is there, and leads back', () => {
   }
   for (const id of Object.keys(AFFLICTIONS)) assert.ok(seeAlso(`affliction:${id}`).length, `${id} comes from something`);
   assert.equal(linkName('frostfire'), 'Frostfire');
+});
+
+test('the revised find titles and subtitles reach the page', () => {
+  for (const [id, name, note] of [
+    ['rigid_riposte', 'Excuse You?', 'You may pass instead.'],
+    ['coreflagration', 'Hardcore', 'You might want to look twice.'],
+    ['gale', 'Winding Trail', 'The pages are bent.'],
+    ['vortex', 'The Unsnufferable Candle', 'We’ve asked it to stop, but it keeps going.'],
+    ['steel', 'Thick Skin for Sensitive Knights', 'A heavy read.'],
+    ['sunder', 'A Pound of Feathers', 'Weight a minute…'],
+    ['pillow', 'A Pillow', 'What’s that doing here? You should probably use it…'],
+  ]) {
+    assert.equal(chronicleEntry(id).name, name);
+    assert.equal(chronicleEntry(id).note, note);
+  }
+  assert.deepEqual(chronicleEntry('pillow').body, ["It's good for a quick nap. Afterward, it becomes warm. Warm pillows are not comfortable."]);
+});
+
+test('the candle keeps flipping through a drag and release, but respects reduced motion', async () => {
+  const stand = new ChronicleStand(new THREE.Group(), {}), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  try {
+    await stand.show(chronicleEntry('vortex'));
+    const spin = stand.exhibit.body.children[0];
+    stand.hold();
+    stand.turn(0.4, 0.1);
+    stand.update(0.4, camera);
+    assert.ok(spin.rotation.x > 0 && spin.rotation.y > 0);
+    assert.equal(spin.rotation.z, 0);
+    stand.letGo();
+    stand.update(1.6, camera);
+    assert.ok(spin.rotation.z > 0);
+    const before = spin.quaternion.clone();
+    stand.update(0.5, camera, { still: true });
+    assert.ok(spin.quaternion.equals(before));
+    assert.equal(stand.time, 2);
+  } finally {
+    stand.dispose();
+  }
 });

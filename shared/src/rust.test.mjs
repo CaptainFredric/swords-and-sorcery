@@ -34,11 +34,19 @@ test('it has no floor: every blow wears him further, by less and less, and never
   assert.equal(wornDown(100, 20, 100, 0.35), 80);
 });
 
-test('struck too often and still standing, the Dash button breaks off, once, until a new life', () => {
+test('button losses use the greatest integrity loss while crack scaling stays at 3.5', () => {
+  for (const [loss, dash, technique] of [[0.329,false,false], [0.33,true,false], [0.659,true,false], [0.66,true,true]]) {
+    for (const rust of [{ worn: loss * 3.5 }, { health: loss * 75 }, { guard: loss * 90 }]) {
+      assert.equal(brokenOff({ rust }, 'dash'), dash);
+      assert.equal(brokenOff({ rust }, 'technique'), technique);
+    }
+  }
+});
+
+test('Dash and Technique each break once until a new life', () => {
   const k = knight(), broke = []; for (let i = 0; i < 6; i += 1) broke.push(rust(k, { paid: 20, taken: 5, part: 'slam' }).broke ?? null);
-  assert.deepEqual(broke.filter(Boolean), ['dash']); assert.equal(broke.indexOf('dash'), 3);
-  assert.ok(!brokenOff(k, 'technique'));
-  assert.equal(rust(k, { taken: 5, part: 'slam' }).broke, 'technique', 'and, far further on, the Technique'); assert.ok(brokenOff(k, 'technique'));
+  assert.deepEqual(broke.filter(Boolean), ['dash', 'technique']);
+  assert.equal(broke.indexOf('dash'), 1); assert.equal(broke.indexOf('technique'), 2);
   assert.ok(brokenOff(k, 'dash') && !brokenOff(k, 'spell') && lackingIntegrity(k) === 1);
   cleanRust(k); assert.ok(!brokenOff(k, 'dash') && lackingIntegrity(k) === 0);
 });

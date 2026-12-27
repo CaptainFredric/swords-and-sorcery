@@ -3,7 +3,7 @@
 // guard and balance bars lose their far ends; the glass he looks through cracks in from its edges and drops shards. And
 // felled lacking integrity, the whole of it breaks up and falls. Pure DOM, driven by the knight's own state
 // (shared/src/rust.mjs).
-import { RUST, brokenOff, lackingFor, rustCracks } from '../../shared/src/rust.mjs';
+import { RUST, brokenOff, lackingFor, lackingIntegrity, rustCracks } from '../../shared/src/rust.mjs';
 
 const FLAKES = 7;
 
@@ -183,7 +183,7 @@ export class CrackedGlass {
 /** How far gone one button is: the cracks they all have, and one more for the Technique's once it is next to go. */
 export function cracksOn(player, ability) {
   const cracks = rustCracks(player);
-  return cracks === 3 && ability === 'technique' && (player.rust.worn ?? 0) >= (RUST.breaks.dash + RUST.breaks.technique) / 2 ? 4 : cracks;
+  return cracks === 3 && ability === 'technique' && lackingIntegrity(player) >= (RUST.breaks.dash + RUST.breaks.technique) / 2 ? 4 : cracks;
 }
 
 function shedFlakes(wear) {

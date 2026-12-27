@@ -19,7 +19,7 @@ Only the airborne Lightning hold is selected for the new authored animation path
 
 ## Sword techniques and ordinary attacks
 
-Rigid Riposte and Whirl Like the Wind have a server side simulation prototype. It samples the actual endpoints supplied by an authored blade track, checks a physical Riposte crossing during the brace, uses the existing Dash clock for an airborne start, steps through all intermediate Whirl frames and carries a victim set through any extra turn. Wall and floor contact end the sweep. Test track dimensions, timings, cooldown and Prowess cost are fixtures.
+Rigid Riposte and Cutting Corners have a server side simulation prototype. It samples the actual endpoints supplied by an authored blade track, checks a physical Riposte crossing during the brace, uses the existing Dash clock for an airborne start, steps through all intermediate Whirl frames and carries a victim set through any extra turn. Wall and floor contact end the sweep. Test track dimensions, timings, cooldown and Prowess cost are fixtures.
 
 The room and Armory do not enable either technique yet. Supply approved blade base and tip tracks with bind transforms, authored brace and contact windows, committed facing, entry and recovery poses, and FP and TP alignment. Then connect the room adapter to normal Guard, stamina, Steel, Stagger, team and spawn rules. That adapter also needs to suppress Whirl's passive Stagger recovery during sustain and route any airborne motion through actual Gale. Verify interruption, held input, remote playback and controlled release in the game before exposing the slot.
 

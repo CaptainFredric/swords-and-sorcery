@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
-import { applyDamage, beginAttack, stepRoom } from '../../shared/sim/combat.mjs';
+import { applyDamage, beginAttack, stepRoom, tryDash } from '../../shared/sim/combat.mjs';
 import { requestSwordTechnique } from '../../shared/sim/swordTechniqueLive.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
@@ -43,7 +43,7 @@ test('the chain says how slow it is, only when it is', () => {
 });
 
 test('once his Technique has broken off, there is none', () => {
-  const { room, a } = duel(); a.technique = 'rigid_riposte'; wear(a, Math.ceil(RUST.breaks.technique));
+  const { room, a } = duel(); a.technique = 'rigid_riposte'; wear(a, Math.ceil(RUST.fullCracks * RUST.breaks.technique));
   assert.equal(requestSwordTechnique(room, 'a', true, 10), false);
   const whole = duel(); whole.a.technique = 'rigid_riposte';
   assert.ok(requestSwordTechnique(whole.room, 'a', true, 10));
@@ -57,4 +57,15 @@ test('felled lacking integrity he goes to dust, by whatever it was; felled whole
   };
   assert.equal(fall(1, 'sword'), true); assert.equal(fall(0, 'sword'), false); assert.equal(fall(0, 'rupture'), true);
   assert.equal(fall(2, 'fireball'), false, 'fire has a death of its own');
+});
+
+test('the room enforces both integrity thresholds on actual action requests', () => {
+  for (const [loss, dash, technique] of [[0.329, true, true], [0.33, false, true], [0.659, false, true], [0.66, false, false]]) {
+    const { room, a } = duel(), other = duel();
+    a.rust = { health: loss * 75 };
+    other.a.rust = { worn: loss * 3.5 };
+    other.a.technique = 'rigid_riposte';
+    assert.equal(tryDash(room, 'a', { x: 1, z: 0 }, 10), dash);
+    assert.equal(Boolean(requestSwordTechnique(other.room, 'a', true, 10)), technique);
+  }
 });

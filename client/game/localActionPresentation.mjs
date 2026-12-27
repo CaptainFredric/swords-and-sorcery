@@ -27,7 +27,7 @@ export function isNonFlightSiegeRider(auth) {
  */
 export function canPresentLocalAction(action, auth, localState, nowSec, { practice = false, gate = null, spell = auth?.spell } = {}) {
   if (!auth?.alive || !Number.isFinite(nowSec)) return false;
-  if ((action === 'attack' || action === 'guard' || action === 'dash') && isNonFlightSiegeRider(auth)) return false;
+  if ((action === 'attack' || action === 'guard' || action === 'dash' || action === 'technique') && isNonFlightSiegeRider(auth)) return false;
   if (action === 'cast' && auth?.medescisionPatientOf) return false;
   if ((auth.staggerUntil ?? -Infinity) > nowSec) return false;
   // both hands are the Vortex's from its startup to the end of its recovery: nothing else is shown in them
@@ -43,7 +43,8 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
   if (action === 'dash' && brokenOff(auth, 'dash')) return false;
   if (action === 'dash') return Boolean(localState) && recastReady({ dashReadyAt: localState.dashReadyAt ?? Infinity, practiceGate: gates('dash') }, 'dash', nowSec, practice);
   // (a Technique under way has the sword: the host keeps the press for after it, or takes none)
-  if (action === 'attack') return !auth.swordTechnique || auth.swordTechnique.phase === 'interrupted';
+  if (action === 'technique' && (auth.operatingFightFlightId || brokenOff(auth, 'technique'))) return false;
+  if (action === 'attack' || action === 'technique') return !auth.swordTechnique || auth.swordTechnique.phase === 'interrupted';
   // the spell answers the moment it is ready again (the server keeps the true cooldown)
   if (action === 'cast' && combatActionPolicy(auth, nowSec).concurrent) {
     const selected = spellFor(spell);
