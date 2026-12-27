@@ -4,7 +4,7 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { applyRoomCommand, serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { stepRoom } from '../../shared/sim/combat.mjs';
 import { movePlayer, MOVEMENT } from '../../shared/src/movement.mjs';
-import { SWORD_TECHNIQUE_CONTRACTS as TECH } from '../../shared/src/swordTechniqueContracts.mjs';
+import { SWORD_TECHNIQUE_CONTRACTS as TECH, galeWhirlLiftSpeed } from '../../shared/src/swordTechniqueContracts.mjs';
 import { interruptSwordTechnique, stepSwordTechnique } from '../../shared/sim/swordTechnique.mjs';
 import { applySavedLoadout } from '../src/savedLoadout.mjs';
 
@@ -64,20 +64,17 @@ test('aerial Riposte consumes native Dash cooldown and starts a cooldown when in
   assert.equal(a.swordTechnique,null);
 });
 
-test('aerial Whirl requires Gale; grounded Whirl remains legal without Gale',()=>{
-  const {room,a}=roomWithPlayers('whirl_wind');
-  a.grounded=false;
-  a.spell='fireball';
-  command(room,a,'technique',true,12);
-  assert.equal(a.swordTechnique,null);
-  a.spell='gale';
-  command(room,a,'technique',true,12.1);
-  assert.equal(a.swordTechnique?.id,'whirl_wind');
-  interruptSwordTechnique(a,12.2);
-  a.swordTechniqueReadyAt=0;
-  a.grounded=true;a.spell='fireball';
-  command(room,a,'technique',true,13);
-  assert.equal(a.swordTechnique?.id,'whirl_wind');
+test('Cutting Corners works in the air and on the ground, but only Gale lifts a held jump',()=>{
+  for(const [grounded,spell] of [[false,'fireball'],[false,'gale'],[true,'fireball']]){
+    const {room,a}=roomWithPlayers('whirl_wind');
+    Object.assign(a,{grounded,spell});
+    command(room,a,'technique',true,12);
+    assert.equal(a.swordTechnique?.id,'whirl_wind');
+    const lift=galeWhirlLiftSpeed(a.swordTechnique,spell,true);
+    if(spell==='gale') assert.ok(lift>0);
+    else assert.equal(lift,null);
+    assert.equal(galeWhirlLiftSpeed(a.swordTechnique,spell,false),null);
+  }
 });
 
 test('Whirl spends its Prowess once for each extra revolution, not per tick',()=>{

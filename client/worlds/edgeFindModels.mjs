@@ -63,6 +63,33 @@ const outline = (cut, w = W, h = H) => { const s = new THREE.Shape(), [x, y] = [
 const boardGeometry = (cut) => new THREE.ExtrudeGeometry(outline(cut), { depth: 0.022, bevelEnabled: false });
 const faceGeometry = (cut) => { const g = new THREE.ShapeGeometry(outline(cut)), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i += 1) uv.setXY(i, p.getX(i) / W + 0.5, p.getY(i) / H + 0.5); return g; };
 
+function flameGeometry(kit) {
+  return kit.geometry('flame', () => { const g = new THREE.SphereGeometry(0.07, 10, 8), p = g.attributes.position; for (let i = 0; i < p.count; i += 1) { const y = p.getY(i) / 0.07, k = y > 0 ? 1 - y * 0.85 : 1; p.setXYZ(i, p.getX(i) * k, y > 0 ? y * 0.2 : y * 0.06, p.getZ(i) * k); } g.translate(0, 0.06, 0); return g; });
+}
+
+function singedCorner(kit, spin) {
+  const drop = flameGeometry(kit), spark = kit.geometry('ember', () => new THREE.OctahedronGeometry(0.011));
+  const tongues = [0, 1, 2].map((i) => {
+    const x = W / 2 - [0.115, 0.036, 0][i], y = H / 2 - [0.012, 0.008, 0.09][i];
+    const flame = mesh(drop, kit.glow('singed', 0xff7216, 0.9), spin, [x, y, D / 2]);
+    const ember = mesh(spark, kit.glow('ember', 0xffbd47), spin);
+    flame.castShadow = flame.receiveShadow = ember.castShadow = ember.receiveShadow = false;
+    return { flame, ember };
+  });
+  return (t) => {
+    spin.rotation.y = 0.65 * Math.sin(t * 0.7);
+    tongues.forEach(({ flame, ember }, i) => {
+      const phase = t * (13 + i) + i * 2, rise = (t * 0.95 + i / 3) % 1;
+      flame.scale.set(0.48, (i === 1 ? 0.58 : 0.38) + 0.1 * Math.sin(phase) + 0.045 * Math.sin(phase * 2.4), 0.5);
+      flame.rotation.z = 0.2 * Math.sin(phase * 0.6) - 0.14;
+      ember.position.copy(flame.position);
+      ember.position.x += 0.04 * Math.sin(phase * 0.37) * rise;
+      ember.position.y += 0.05 + rise * 0.21;
+      ember.scale.setScalar(Math.sin(Math.PI * rise));
+    });
+  };
+}
+
 function book(kit, what, root) {
   const technique = edgeFind(what).kind === 'technique', cut = what === 'whirl_wind' ? 0.12 : 0.012;
   const face = kit.picture(`cover:${what}`, () => coverTexture(what, technique ? 'a Technique' : 'a spell'));
@@ -71,16 +98,23 @@ function book(kit, what, root) {
   const boards = kit.geometry(`board:${cut}`, () => boardGeometry(cut)), faces = kit.geometry(`face:${cut}`, () => faceGeometry(cut));
   const pages = kit.geometry(`pages:${cut}`, () => new THREE.ExtrudeGeometry(outline(cut, W - 0.05, H - 0.05), { depth: D - 0.03, bevelEnabled: false }));
   const back = mesh(boards, leather, spin, [0, 0, -D / 2 - 0.011]), front = new THREE.Group(); spin.add(front);
-  front.position.set(-W / 2, 0, D / 2 - 0.011);
-  mesh(boards, leather, front, [W / 2, 0, 0]);
-  mesh(faces, face, front, [W / 2, 0, 0.0235]);
-  const rear = mesh(faces, face, back, [0, 0, -0.0015]); rear.rotation.y = Math.PI;
-  mesh(pages, kit.picture('paper', () => null, { color: 0xe9dfc4, map: null, roughness: 0.95 }), spin, [0.012, 0, -D / 2 + 0.012]);
-  mesh(kit.facet('spine', (b, rand) => { b.block({ cx: 0, cy: -H / 2, cz: 0, sx: 0.03, sy: H, sz: D + 0.024, chamfer: 0.008, jitter: 0, color: 0xffffff, rand, shade: 0 }); }), leather, spin, [-W / 2, 0, 0]);
+  const hinge = what === 'rigid_riposte' ? W / 2 : -W / 2;
+  front.position.set(hinge, 0, D / 2 - 0.011);
+  mesh(boards, leather, front, [-hinge, 0, 0]);
+  mesh(faces, face, front, [-hinge, 0, 0.0235]);
+  const rear = mesh(faces, leather, back, [0, 0, -0.0015]); rear.rotation.y = Math.PI;
+  mesh(pages, kit.picture('paper', () => null, { color: 0xe9dfc4, map: null, roughness: 0.95 }), spin, [what === 'rigid_riposte' ? -0.012 : 0.012, 0, -D / 2 + 0.012]);
+  mesh(kit.facet('spine', (b, rand) => { b.block({ cx: 0, cy: -H / 2, cz: 0, sx: 0.03, sy: H, sz: D + 0.024, chamfer: 0.008, jitter: 0, color: 0xffffff, rand, shade: 0 }); }), leather, spin, [hinge, 0, 0]);
+  if (what === 'fireball') return singedCorner(kit, spin);
   if (what === 'steel') mesh(kit.facet('straps', (b, rand) => { for (const y of [-0.235, 0.265]) { b.block({ cx: 0, cy: y - 0.035, cz: 0, sx: W + 0.05, sy: 0.07, sz: D + 0.06, chamfer: 0.008, jitter: 0, color: 0x9aa1a6, rand }); for (const x of [-0.16, 0.16]) b.block({ cx: x, cy: y - 0.018, cz: 0, sx: 0.036, sy: 0.036, sz: D + 0.085, chamfer: 0.008, jitter: 0, color: 0xc8cdd0, rand }); } b.block({ cx: W / 2 + 0.02, cy: -0.05, cz: 0, sx: 0.05, sy: 0.11, sz: 0.1, chamfer: 0.01, jitter: 0, color: 0x6b7176, rand }); }), kit.metal(), spin);
   // each keeps still in its own way
   const settle = { to_the_point: (t) => { spin.rotation.z = -t * 1.9; spin.rotation.y = 0.35 * Math.sin(t * 0.5); spin.position.y = 0.06 * Math.sin(t * 1.9); },
-    rigid_riposte: (t) => { const u = (t % 5) / 5; spin.rotation.y = 0.5 * Math.sin(t * 0.4); spin.rotation.x = u < 0.3 ? Math.sin(u / 0.3 * Math.PI) * 0.75 : 0; },
+    rigid_riposte: (t) => {
+      const u = (t % 5) / 5, bow = u < 0.3 ? Math.sin(u / 0.3 * Math.PI) : 0;
+      spin.rotation.y = 0.5 * Math.sin(t * 0.4);
+      spin.rotation.x = bow * 0.75;
+      front.rotation.y = bow * 0.72;
+    },
     whirl_wind: (t) => { spin.rotation.y = t * 1.5 + Math.sin(t * 1.5) * 0.7; },
     steel: () => { spin.position.y = -0.36; spin.rotation.set(-0.12, 0, 0); },
     gale: (t) => { front.rotation.y = -0.35 - 0.3 * Math.abs(Math.sin(t * 2.3)) - 0.12 * Math.sin(t * 9); spin.rotation.y = 0.45 * Math.sin(t * 0.7); spin.rotation.z = 0.1 * Math.sin(t * 1.3); },
@@ -104,10 +138,18 @@ function candle(kit, root) {
     for (let i = 0; i < 5; i += 1) { const a = i * 1.26; b.lump({ cx: Math.cos(a) * 0.068, cy: 0.16 - i * 0.045, cz: Math.sin(a) * 0.068, rx: 0.036, ry: 0.05 + i * 0.012, rz: 0.036, color: 0xf6eed6, rand }); }
     b.block({ cx: 0, cy: 0.22, cz: 0, sx: 0.012, sy: 0.05, sz: 0.012, chamfer: 0.002, jitter: 0, color: 0x2a211b, rand });
   }), kit.matte(), spin);
-  const drop = kit.geometry('flame', () => { const g = new THREE.SphereGeometry(0.07, 10, 8), p = g.attributes.position; for (let i = 0; i < p.count; i += 1) { const y = p.getY(i) / 0.07, k = y > 0 ? 1 - y * 0.85 : 1; p.setXYZ(i, p.getX(i) * k, y > 0 ? y * 0.2 : y * 0.06, p.getZ(i) * k); } g.translate(0, 0.06, 0); return g; });
+  const drop = flameGeometry(kit);
   const flame = new THREE.Group(); flame.position.y = 0.25; spin.add(flame);
   for (const [key, color, k] of [['outer', 0xff7a1e, 1], ['inner', 0xffd98a, 0.6]]) { const m = mesh(drop, kit.glow(key, color, 0.95), flame); m.scale.setScalar(k); m.castShadow = m.receiveShadow = false; }
-  return (t) => { spin.rotation.y = t * 9; spin.position.y = 0.05 * Math.sin(t * 1.6); spin.rotation.z = 0.07 * Math.sin(t * 2.1); flame.rotation.x = 0.55 + 0.1 * Math.sin(t * 17); flame.scale.y = 1 + 0.12 * Math.sin(t * 23); };
+  const flip = (u) => 2 * Math.PI * THREE.MathUtils.smoothstep(u, 0, 1);
+  return (t) => {
+    // Complete a turn about one axis before the next takes over, easing through the handoff.
+    const phase = (t / 1.6) % 2;
+    spin.rotation.set(flip(phase), t * 9, flip(phase - 1), 'YXZ');
+    spin.position.y = 0.05 * Math.sin(t * 1.6);
+    flame.rotation.x = 0.55 + 0.1 * Math.sin(t * 17);
+    flame.scale.y = 1 + 0.12 * Math.sin(t * 23);
+  };
 }
 
 function scales(kit, root) {
@@ -231,6 +273,7 @@ export function makeFind(kit, what) {
     ring.castShadow = false;
   }
   return { group, what, top: { book: 1.45, shield: 1.6, candle: 1.62, scales: 1.55, painting: 1.85, chalkboard: 1.62, pillow: 0.55 }[found.form], update: settle,
+    unstoppable: what === 'vortex',
     legged: ['scales', 'painting', 'chalkboard'].includes(found.form),
     /** Whoever is reading it is `way` off (a yaw): a book keeps its cover to them, since the title is the best part. */
     face: found.form === 'book' ? (way, dt) => { const off = way - body.rotation.y; body.rotation.y += Math.atan2(Math.sin(off), Math.cos(off)) * Math.min(1, dt * 4); } : null, dispose() { shield?.dispose(); } };

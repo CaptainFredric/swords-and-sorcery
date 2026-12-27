@@ -1,4 +1,5 @@
 // What the challenger countdown card and the arena gate say for a match.
+import { MODE_HERALDRY } from './modeHeraldry.mjs';
 import { WORLD_NAMES } from './lobbyView.mjs';
 
 function worldName(worldId) {
@@ -57,7 +58,7 @@ export function challengeCopy({ mode, players = [], localId = null, worldId = 'c
     const squires = allies ? '& ' + allies + ' ' + (allies === 1 ? 'SQUIRE' : 'SQUIRES') : '';
     const size = ' (' + teamSize + 'v' + teamSize + ')';
     if (mode === 'SIEGE_BLADES')
-      return { kicker: 'SIEGE BLADES · MACHINE AGAINST MACHINE', you: me.name || 'YOU', squires, foe: MODE_FOES.SIEGE_BLADES, foeName: rivalNames(rivals), copy: world + ' · Siege Blades' + size };
+      return { kicker: `SIEGE BLADES · ${MODE_HERALDRY.SIEGE_BLADES.facts.toUpperCase()}`, you: me.name || 'YOU', squires, foe: MODE_FOES.SIEGE_BLADES, foeName: rivalNames(rivals), copy: world + ' · Siege Blades' + size };
     const objective = mode === 'BREAKTHROUGH'
       ? (defending ? 'Defend' : 'Capture') + ' ' +
         (worldId === 'bastion-breach' ? 'the Outer Gate' : 'the first objective')

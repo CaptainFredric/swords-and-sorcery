@@ -56,10 +56,27 @@ test('Riposte intercepts one actual crossing during brace and thrusts only along
   assert.equal(beginSwordTechnique(player,riposte,9.99),null);
 });
 
+test('Cutting Corners starts in midair with or without Gale and leaves Dash alone',()=>{
+  for(const spell of ['gale','fireball','steel']){
+    const player=fighter({grounded:false,spell,dashReadyAt:8});
+    assert.ok(beginSwordTechnique(player,whirl,3));
+    assert.equal(player.dashReadyAt,8);
+  }
+});
+
+test('DRAG-OON and Medescision seats block both sword techniques before spending Dash',()=>{
+  for(const seat of ['operatingDragOonId','aboardDragOonId','operatingMedescisionId','medescisionPatientOf']){
+    for(const contract of [riposte,whirl]){
+      const player=fighter({[seat]:'machine',grounded:false});
+      assert.equal(beginSwordTechnique(player,contract,3),null,seat);
+      assert.equal(player.dashReadyAt,0);
+    }
+  }
+});
+
 test('airborne Riposte spends the existing Dash clock and a Stagger break ends its action',()=>{
   const player=fighter({grounded:false,dashReadyAt:3});
   assert.equal(beginSwordTechnique(player,riposte,2.99),null);
-  assert.equal(beginSwordTechnique(player,whirl,3),null);
   assert.ok(beginSwordTechnique(player,riposte,3));
   assert.equal(player.dashReadyAt,3+MOVEMENT.dashCooldown);
   assert.equal(player.dashUntil,undefined);

@@ -19,7 +19,7 @@ const entry = (id, shows, name, tag, note, body, lore = null) => Object.freeze({
 
 const KIND = Object.freeze({ technique: 'TECHNIQUE', spell: 'SPELL', ultimate: 'ULTIMATE' });
 const finds = (wanted) => Object.values(EDGE_FINDS).filter(wanted).map((found) => {
-  if (found.kind === 'rest') return entry(found.what, 'find', found.title, 'FOR LYING DOWN', found.note, ['Lie down on it and it heals you, a little at a time. It is good for one rest. After that it is a pillowcase.']);
+  if (found.kind === 'rest') return entry(found.what, 'find', found.title, 'FOR LYING DOWN', found.note, ["It's good for a quick nap. Afterward, it becomes warm. Warm pillows are not comfortable."]);
   const words = wordsFor(found.what), kind = found.form === 'shield' ? 'IN PLACE OF A SPELL' : KIND[found.kind];
   return entry(found.what, 'find', found.title, found.form === 'shield' ? kind : `${kind} · ${found.gives.toUpperCase()}`, found.note, [words.line], words.lore);
 });

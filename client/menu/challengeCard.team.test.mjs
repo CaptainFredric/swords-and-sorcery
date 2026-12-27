@@ -54,7 +54,7 @@ test('Siege Blades: VS. MACHINE, its real rival named small underneath', () => {
   const c = challengeCopy({ mode: 'SIEGE_BLADES', localId: 'me', players, teamSize: 1, worldId: 'high-grounds' });
   assert.equal(c.foe, 'VS. MACHINE');
   assert.equal(c.foeName, '(Bryn)');
-  assert.match(c.kicker, /SIEGE BLADES/);
+  assert.equal(c.kicker, 'SIEGE BLADES · MAN-MADE MACHINE VS MACHINE MAN MADE');
   assert.doesNotMatch(c.kicker + c.copy, /HIGH GROUNDS · TAKE|outposts/, 'no longer the High Grounds wording');
   const vsBot = challengeCopy({ mode: 'SIEGE_BLADES', localId: 'me', players: [players[0], { id: 'b', name: 'Bot', team: 'DEFENDERS', actorKind: 'bot' }], teamSize: 1 });
   assert.equal(vsBot.foe, 'VS. MACHINE');

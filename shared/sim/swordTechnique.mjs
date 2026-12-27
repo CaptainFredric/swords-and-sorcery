@@ -93,13 +93,12 @@ export function beginSwordTechnique(player, contract, nowSec, { practice = false
   const hurled=contract?.kind==='throw'&&sundering(player,nowSec)&&!player.pendingSpell;
   if(!contract || !player.alive || player.swordTechnique || !recastReady(player,'technique',nowSec,practice) ||
      nowSec<(player.staggerUntil??0) || (!free && !hurled && (player.ultimateState || player.attackActive || player.attackSweep ||
-     player.pendingSpell || (player.guarding && contract.kind!=='throw'))) || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId) return null;
-  if(!player.grounded){
-    if(contract.kind==='riposte') {
-      if(!recastReady(player,'dash',nowSec,practice))return null;
-      // Consume the ordinary Dash clock without a second instantaneous Dash.
-      recordUse(player,'dash',nowSec,MOVEMENT.dashCooldown,practice);
-    } else if(contract.kind==='whirl'&&player.spell!=='gale')return null;
+     player.pendingSpell || (player.guarding && contract.kind!=='throw'))) || player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId ||
+     player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf) return null;
+  if(!player.grounded && contract.kind==='riposte'){
+    if(!recastReady(player,'dash',nowSec,practice))return null;
+    // Consume the ordinary Dash clock without a second instantaneous Dash.
+    recordUse(player,'dash',nowSec,MOVEMENT.dashCooldown,practice);
   }
   if(contract.kind==='throw'&&!free)player.guarding=false;
   player.swordTechniqueHeld=true;

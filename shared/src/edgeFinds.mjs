@@ -10,24 +10,24 @@ export const EDGE_FINDS = Object.freeze({
   // Techniques are books
   to_the_point: find('technique', 'to_the_point', 'book', 'How to Throw', 'To the Point', 'Chapter one: letting go.'),
   whirl_wind: find('technique', 'whirl_wind', 'book', 'Save Time and Cut Everything', 'Cutting Corners', 'The corners are missing.'),
-  rigid_riposte: find('technique', 'rigid_riposte', 'book', 'No, After You', 'Rigid Riposte', 'A guide to manners, with a sword.'),
+  rigid_riposte: find('technique', 'rigid_riposte', 'book', 'Excuse You?', 'Rigid Riposte', 'You may pass instead.'),
   // spells are books too, each worn by its own element
   fireball: find('spell', 'fireball', 'book', 'Warming Up to People', 'Fireball', 'Slightly singed.'),
-  coreflagration: find('spell', 'coreflagration', 'book', 'Getting to the Core of It', 'Coreflagration', 'Do not leave open.'),
+  coreflagration: find('spell', 'coreflagration', 'book', 'Hardcore', 'Coreflagration', 'You might want to look twice.'),
   frostfire: find('spell', 'frostfire', 'book', 'Breaking the Ice', 'Frostfire', 'For parties of two or more.'),
-  gale: find('spell', 'gale', 'book', 'Long-Winded', 'Gale', 'Unabridged.'),
-  steel: find('spell', 'steel', 'book', 'Thick Skin for Sensitive Knights', 'Sheathe in Steel', 'Bound in iron. Heavy reading.'),
+  gale: find('spell', 'gale', 'book', 'Winding Trail', 'Gale', 'The pages are bent.'),
+  steel: find('spell', 'steel', 'book', 'Thick Skin for Sensitive Knights', 'Sheathe in Steel', 'A heavy read.'),
   line_of_conduct: find('spell', 'line_of_conduct', 'book', 'A Knight\u2019s Code of Conductivity', 'Line of Conduct', 'Read with dry hands.'),
   more_prowess: find('spell', 'more_prowess', 'book', 'How to Take a Compliment', 'More Prowess to You', 'And everything else.'),
   heater: find('spell', 'heater', 'shield', 'A Heater Shield', 'Heater shield', 'One previous owner.'),
   pavise: find('spell', 'pavise', 'shield', 'A Pavise', 'Pavise', 'Technically a door.'),
   // ultimates are things that bring one back to mind
-  vortex: find('ultimate', 'vortex', 'candle', 'The Unsnufferable Candle', 'Blister Ballet', 'It has been asked to stop.'),
-  sunder: find('ultimate', 'sunder', 'scales', 'A Pound of Feathers', 'Sunder All That Rusts', 'The sword disagrees.'),
+  vortex: find('ultimate', 'vortex', 'candle', 'The Unsnufferable Candle', 'Blister Ballet', 'We’ve asked it to stop, but it keeps going.'),
+  sunder: find('ultimate', 'sunder', 'scales', 'A Pound of Feathers', 'Sunder All That Rusts', 'Weight a minute…'),
   one_hit_of_wonders: find('ultimate', 'one_hit_of_wonders', 'painting', 'One Hit of Wonders', 'All-Natural Disaster', 'You get hit with a sense of wonder.'),
   chivalry: find('ultimate', 'chivalry', 'chalkboard', 'An Unfinished Sum', 'Spells & Chivalry', 'Nobody has checked the working.'),
   // and one is for lying down
-  pillow: find('rest', 'pillow', 'pillow', 'A Pillow', 'Heals while you lie on it', 'Just for a moment.'),
+  pillow: find('rest', 'pillow', 'pillow', 'A Pillow', 'Heals while you lie on it', 'What’s that doing here? You should probably use it…'),
 });
 
 export const edgeFind = (what) => (Object.hasOwn(EDGE_FINDS, String(what)) ? EDGE_FINDS[what] : null);

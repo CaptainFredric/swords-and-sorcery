@@ -150,6 +150,7 @@ test('all non-Flight siege seats suppress personal sword/guard/dash presentation
     assert.equal(isNonFlightSiegeRider(seat), true);
     assert.equal(canPresentLocalAction('attack', seat, { dashReadyAt: 0 }, 10), false);
     assert.equal(canPresentLocalAction('guard', seat, { dashReadyAt: 0 }, 10), false);
+    assert.equal(canPresentLocalAction('technique', seat, null, 10), false);
     assert.equal(canPresentLocalAction('dash', seat, { dashReadyAt: 0 }, 10), false);
     assert.deepEqual(localWeaponReleaseForSnapshot(seat, 10), { attack: true, guard: true });
   }
@@ -158,4 +159,18 @@ test('all non-Flight siege seats suppress personal sword/guard/dash presentation
   assert.equal(isNonFlightSiegeRider(flight), false);
   assert.equal(canPresentLocalAction('attack', flight, null, 10), true);
   assert.equal(canPresentLocalAction('guard', flight, null, 10), true);
+  assert.equal(canPresentLocalAction('technique', flight, null, 10), false);
+});
+
+test('integrity gates local Dash and Technique independently of ordinary attacks', () => {
+  for (const [loss, dash, technique] of [[0.329, true, true], [0.33, false, true], [0.659, false, true], [0.66, false, false]]) {
+    const show = (action, phase) => canPresentLocalAction(action, {
+      alive: true, rust: { guard: loss * 90 }, swordTechnique: phase && { phase },
+    }, { dashReadyAt: 0 }, 10);
+    assert.equal(show('dash'), dash);
+    assert.equal(show('technique'), technique);
+    assert.equal(show('technique', 'interrupted'), technique);
+    assert.equal(show('technique', 'active'), false);
+    assert.equal(show('attack'), true);
+  }
 });

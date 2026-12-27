@@ -50,7 +50,7 @@ export async function buildExhibit(entry, { kit, machine, knight }) {
     const isShield = entry.id === 'heater' || entry.id === 'pavise';
     // (a shield's plate comes in a moment after its group)
     if (isShield) await new Promise((resolve) => { setTimeout(resolve, 0); });
-    return { object: find.group, body: find.group.children[0], update: isShield ? null : find.update, turns: isShield, faces: isShield ? Math.PI : 0, dispose: () => find.dispose() };
+    return { object: find.group, body: find.group.children[0], unstoppable: find.unstoppable, update: isShield ? null : find.update, turns: isShield, faces: isShield ? Math.PI : 0, dispose: () => find.dispose() };
   }
   if (entry.shows === 'sword') {
     const shape = swordFrom(knight?.());
@@ -184,7 +184,7 @@ export class ChronicleStand {
     if (this.exhibit.turns) this.yaw += own * dt * 0.38;
     // (and what has a front goes back to showing it: a book is known by its title)
     else this.yaw += Math.atan2(Math.sin(this.exhibit.faces - this.yaw), Math.cos(this.exhibit.faces - this.yaw)) * (1 - Math.exp(-dt * 1.6 * own));
-    this.time += dt * own;
+    this.time += dt * (this.exhibit.unstoppable && !still ? 1 : own);
     if (this.idle > LEFT_ALONE) { const rest = this.exhibit.leans ?? 0; this.tip = rest + (this.tip - rest) * Math.exp(-dt * 0.9 * own); }
     this.exhibit.update?.(this.time);
     // (tipped toward whoever is looking, whichever way round it has been turned)

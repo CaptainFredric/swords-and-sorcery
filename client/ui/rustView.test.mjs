@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TILE_PIECES, cracksOn, glassCracks } from './rustView.mjs';
+import { TILE_PIECES, cracksOn, glassCracks, showRust } from './rustView.mjs';
 import { resolveSpellbladeState } from '../game/spellbladePose.mjs';
 import { resolveSpellbladeAnimationPlan } from '../game/spellbladeAnimationPlan.mjs';
 import { canPresentLocalAction } from '../game/localActionPresentation.mjs';
@@ -44,7 +44,20 @@ test('the glass cracks in from its edges a little at a time, and never as far as
 test('the Technique\'s tile hangs by a thread once it is next to go', () => {
   const player = (worn) => ({ rust: { health: 0, guard: 0, balance: 0, skills: Math.min(3, worn), worn } });
   assert.equal(cracksOn(player(2), 'technique'), 2);
-  assert.equal(cracksOn(player(4), 'technique'), 3);
+  assert.equal(cracksOn(player(2.25), 'technique'), 4);
   assert.equal(cracksOn(player(5.5), 'technique'), 4);
   assert.equal(cracksOn(player(5.5), 'spell'), 3);
+});
+
+test('the HUD drops each button at its own loss threshold', () => {
+  const tile = () => ({ dataset: {}, classList: {
+    contains() { return false; },
+    toggle(name, value) { if (name === 'broken-off') this.broken = value; },
+  } });
+  for (const [loss, dash, technique] of [[0.329, false, false], [0.33, true, false], [0.659, true, false], [0.66, true, true]]) {
+    const tiles = { dash: tile(), technique: tile() };
+    showRust({ rust: { health: loss * 75 } }, { tiles });
+    assert.equal(Boolean(tiles.dash.classList.broken), dash);
+    assert.equal(Boolean(tiles.technique.classList.broken), technique);
+  }
 });

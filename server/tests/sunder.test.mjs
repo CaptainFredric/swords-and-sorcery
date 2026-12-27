@@ -1,3 +1,4 @@
+import { brokenOff } from '../../shared/src/rust.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -819,9 +820,10 @@ test('struck by it, a knight reels for a moment: what they were doing is over an
   assert.equal(tryCastSpell(room, 'b', { x: -1, y: 0, z: 0 }, during), false, 'no spell');
   assert.equal(tryDash(room, 'b', { x: 0, z: 1 }, during), false, 'no dash');
   assert.equal(tryGauntletStrike(room, 'b', during), false, 'no fist');
-  // a quarter of a second, not a stun: then all of it again
+  // The reel ends, but this blow has already taken Dash for the rest of this life.
   const after = hit.at + ULTIMATES.sunder.reelSec + 0.02;
-  assert.equal(tryDash(room, 'b', { x: 0, z: 1 }, after), true);
+  assert.ok(brokenOff(b, 'dash'));
+  assert.equal(tryDash(room, 'b', { x: 0, z: 1 }, after), false);
   assert.equal(beginAttack(room, 'b', after), true);
   // a knight whose own ultimate is committed reels too (their Sunder is not taken from them)
   const both = duel();

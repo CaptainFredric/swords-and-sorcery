@@ -24,7 +24,7 @@ export const MODE_HERALDRY = Object.freeze({
   // the sun going down behind the wall
   RESTLESS_DAY: { name: 'RESTLESS DAY', facts: 'Five against five · before sundown',
     emblem: '<path d="M12.5 29a11.5 11.5 0 0 1 23 0z" fill="currentColor" fill-opacity=".85"/><path d="M24 12V5M12.5 16.5 8 11.500M35.5 16.500l4.5-5M7.5 25.500H2.500M45.5 25.500h-5" stroke-width="2.6"/><path d="M4 44V30h6v4h5v-4h6v4h6v-4h6v4h5v-4h6v14z" fill="currentColor" fill-opacity=".3" stroke-width="2.2"/>' },
-  SIEGE_BLADES: { name: 'SIEGE BLADES', facts: 'Machine against machine',
+  SIEGE_BLADES: { name: 'SIEGE BLADES', facts: 'Man-Made machine vs Machine Man Made',
     emblem: `<circle cx="24" cy="29" r="14" stroke-width="3"/><circle cx="24" cy="29" r="3.5" fill="currentColor"/><path d="M24 15v28M10 29h28M14 19l20 20M34 19 14 39" stroke-width="1.8"/><g transform="translate(4.8 -2) scale(.8)">${SWORD}</g>` },
   DUEL: { name: 'DUEL', facts: 'One rival', emblem: CROSSED },
   BOT_DUEL: { name: 'BOT DUEL', facts: 'One rival', emblem: CROSSED },
