@@ -4,7 +4,7 @@
 // encounters on the Spellblade's round are not named or described: finding them is the point.
 //
 //   film: a video from the game's own YouTube channel, first on the sheet ({ id: its YouTube id, title, image: a still of
-//     it kept with the game, alt, width, height, text }). Only ever one that is public there: a private one plays for nobody
+//     it kept with the game, alt, width, height, text }). Public or unlisted there: a private one plays for nobody
 //   latest: the notice that welcomes the reader ({ title, text: [paragraphs] })
 //   engineers: [{ title, image, alt, width, height, pin: [x%, y%] where the pin goes through it, text }]: the machines out of the workshops, each a photograph (a
 //     render of the machine's own game model, cut out: scripts/render-menu-cutouts.mjs) pinned to a slip of parchment
