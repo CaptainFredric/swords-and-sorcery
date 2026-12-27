@@ -79,7 +79,7 @@ test('a choice on the front door gets a brief reaction: in quickly, held, eased 
 test('the challenge card names the duel, the melee and the arena', async () => {
   const { arenaGateCopy, challengeCopy, countdownSeconds } = await import('./challengeCard.mjs');
   const duel = challengeCopy({ mode: 'BOT_DUEL', localId: 'me', players: [{ id: 'me', name: 'Aldric' }, { id: 'bot', name: 'Rival Spellblade', actorKind: 'bot' }] });
-  assert.deepEqual(duel, { kicker: 'THE TRIAL AWAITS', you: 'Aldric', foe: 'VS. YOUR RIVAL', copy: 'Castleward · first to 10' });
+  assert.deepEqual(duel, { kicker: 'THE TRIAL AWAITS', you: 'Aldric', foe: 'VS. YOUR RIVAL', copy: 'Decideyard · first to 10' });
   const melee = challengeCopy({ mode: 'FFA', localId: 'me', players: [{ id: 'me', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }] });
   assert.equal(melee.kicker, 'THE MELEE BEGINS');
   assert.equal(melee.foe, 'VS. EVERYONE');
@@ -88,7 +88,7 @@ test('the challenge card names the duel, the melee and the arena', async () => {
   assert.equal(countdownSeconds(10.01, 10.5), 1);
   assert.equal(countdownSeconds(undefined, 1), null);
   assert.equal(arenaGateCopy({ mode: 'PRACTICE' }).sub, 'PRACTICE YARD · UNTIMED');
-  assert.equal(arenaGateCopy({ mode: 'FFA' }).title, 'CASTLEWARD');
+  assert.equal(arenaGateCopy({ mode: 'FFA' }).title, 'DECIDEYARD');
   const { romanCount } = await import('./challengeCard.mjs');
   assert.deepEqual([3, 2, 1].map(romanCount), ['III', 'II', 'I']);
 });
