@@ -12,6 +12,7 @@ const POSED = { longsword: [0.5, 0, -0.7], heater: [-0.35, 0.1, 0], pavise: [-0.
 
 export async function paint() {
   const { columns, rows, cell } = CHRONICLE_SHEET, renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  if (CHRONICLE_ENTRIES.length > columns * rows) throw new Error('Chronicles shelf has run out of cells');
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setPixelRatio(1);
   renderer.setSize(cell * 2, cell * 2);
@@ -37,6 +38,7 @@ export async function paint() {
     const from = document.createElement('canvas'); from.width = from.height = cell * 2; const f = from.getContext('2d', { willReadFrequently: true }); f.drawImage(renderer.domElement, 0, 0);
     const { data } = f.getImageData(0, 0, cell * 2, cell * 2); let [x0, y0, x1, y1] = [cell * 2, cell * 2, 0, 0];
     for (let y = 0; y < cell * 2; y += 1) for (let x = 0; x < cell * 2; x += 1) if (data[(y * cell * 2 + x) * 4 + 3] > 20) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 < x0 || y1 < y0) throw new Error(`Blank Chronicles icon: ${entry.id}`);
     const side = Math.max(x1 - x0, y1 - y0, 40) + 14, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     g.imageSmoothingQuality = 'high';
     g.drawImage(from, cx - side / 2, cy - side / 2, side, side, (i % columns) * cell, Math.floor(i / columns) * cell, cell, cell);
