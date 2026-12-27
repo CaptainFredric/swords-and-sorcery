@@ -3,7 +3,7 @@
 import { rivalTitle } from '../progression/soloRecord.mjs';
 
 export const WORLD_NAMES = Object.freeze({
-  castleward: 'The Frontyard',
+  castleward: 'Decideyard',
   'ruined-keep': 'The Ruined Keep',
   'standing-ground': 'The Standing Ground',
   'cold-shoulder': 'The Cold Shoulder',

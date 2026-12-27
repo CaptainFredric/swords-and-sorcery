@@ -47,7 +47,7 @@ function nav(id, x, y, z) {
 
 export const CASTLEWARD = Object.freeze({
   id: 'castleward',
-  name: 'The Frontyard',
+  name: 'Decideyard',
   zones: Object.freeze([
     { id: 'town-green', name: 'Town Green', center: [0, 0, 0], radius: 9 },
     { id: 'castle-bailey', name: 'Castle Bailey', center: [0, 2.5, 21.5], radius: 9 },
