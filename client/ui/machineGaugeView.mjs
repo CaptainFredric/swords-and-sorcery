@@ -3,6 +3,7 @@ import { soFistTiming } from '../../shared/sim/soFistGeometry.mjs';
 import { FIGHT_FLIGHT } from '../../shared/sim/fightFlight.mjs';
 import {BI_BYE_COMPONENTS} from '../../shared/sim/biByeComponents.mjs';
 import {steelStrength} from '../../shared/src/steel.mjs';
+import { machineAttackScale, machineLackingIntegrity } from '../../shared/src/rust.mjs';
 import { dragOonDeckView } from './dragOonHudView.mjs';
 import { medescisionLoads } from './mountedSiegeSkillTile.mjs';
 const positive = value => Number.isFinite(value) && value > 0;
@@ -48,9 +49,17 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
   const health = amount(machine.health);
   if (machine.retired || machine.mode === 'DESTROYED' || health <= 0) return null;
   const maxHealth = positive(machine.maxHealth) ? machine.maxHealth : Math.max(1, health);
+  const baseMaxHealth = positive(machine.baseMaxHealth) ? Math.max(maxHealth, machine.baseMaxHealth) : maxHealth;
+  const corrodedPct = baseMaxHealth > maxHealth ? Math.min(95, (1 - maxHealth / baseMaxHealth) * 100) : 0;
+  const lacking = machineLackingIntegrity(machine);
+  const attackScale = machineAttackScale(machine, kind === 'ballista' ? 'winch' : kind === 'flight' ? 'repeater' : 'melee');
+  const corroded = corrodedPct > 0.1 || lacking > 0.005;
   const view = {
     id: machine.id, kind, title,
-    health, maxHealth, percent: fraction(health, maxHealth),
+    health, maxHealth, baseMaxHealth,
+    percent: fraction(health, maxHealth),
+    barPercent: fraction(health, baseMaxHealth),
+    corroded, corrodedPct, attackPct: Math.round(attackScale * 100),
     component: null, pressure: null, pitch: null, piston: '', context: '', braces: null, reserves: null,
   };
   if (kind === 'ram') {
@@ -163,6 +172,9 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
       overheated,
     };
     view.deck = dragOonDeckView(local, snapshot, now, options);
+  }
+  if (view.corroded && !view.context && kind !== 'dragoon') {
+    view.context = `CORRODED · ${view.attackPct}% DMG`;
   }
   return view;
 }

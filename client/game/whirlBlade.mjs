@@ -230,6 +230,7 @@ export function createWhirlBlade(
   return {
     mesh,
     set,
+    setLine(foot, tip) { baseLocal.copy(foot); tipLocal.copy(tip); },
     flare() { lit = 1; },
     /** Another light than the wind's (Spells & Chivalry's ribbons): { tip, base, wake } colours. */
     tint({ tip, base, wake }) { material.toneMapped = false; tipLight.setHex(tip); baseLight.setHex(base); wakeLight.setHex(wake); },

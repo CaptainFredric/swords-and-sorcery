@@ -3,6 +3,7 @@ import { keyLabel, registry } from '../settings/settingsRegistry.mjs';
 import { DRAG_OON_ELEMENTS, DRAG_OON_GEOMETRY, DRAG_OON_TUNING } from '../../shared/src/dragOonConfig.mjs';
 import { elementForSpell } from '../../shared/src/oneHitInfusions.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
+import { machineAttackScale, machineLackingIntegrity } from '../../shared/src/rust.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const SEAT_IDS = Object.freeze(['L1', 'R1', 'L2', 'R2']);
@@ -67,7 +68,11 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
 
   // 1. Hull
   const hullMax = Math.max(1, d.maxHealth ?? DRAG_OON_TUNING.maxHealth);
+  const hullBaseMax = Math.max(hullMax, d.baseMaxHealth ?? hullMax);
   const hullHp = clamp(d.health ?? 0, 0, hullMax);
+  const hullCorrodedPct = hullBaseMax > hullMax ? Math.min(95, (1 - hullMax / hullBaseMax) * 100) : 0;
+  const hullCorroded = hullCorrodedPct > 0.1 || machineLackingIntegrity(d) > 0.005;
+  const hullAttackPct = Math.round(machineAttackScale(d, 'melee') * 100);
 
   // 2. Fuel (explicit filled vs available-empty vs hatched-disabled-penalty)
   const fuelMax = Math.max(1, d.fuelMax ?? DRAG_OON_TUNING.fuelMax);
@@ -165,7 +170,7 @@ export function dragOonDeckView(local, snapshot, now = 0, { bindings = registry.
     stationIndex: isPax ? (local.dragOonStation ?? 0) : null,
     stationLabel: isPax ? (SEAT_IDS[local.dragOonStation ?? 0] ?? 'L1') : 'PILOT',
     sealed: Boolean(d.campFire?.sealed),
-    hull: { value: hullHp, max: hullMax, pct: (hullHp / hullMax) * 100 },
+    hull: { value: hullHp, max: hullMax, baseMax: hullBaseMax, pct: (hullHp / hullBaseMax) * 100, corrodedPct: hullCorrodedPct, corroded: hullCorroded, attackPct: hullAttackPct },
     fuel: {
       value: fuelVal,
       effectiveMax: effectiveCap,

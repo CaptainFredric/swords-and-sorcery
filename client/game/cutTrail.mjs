@@ -5,6 +5,8 @@
 // (Spells & Chivalry's strikes have lights of their own: chivalryBlade.mjs.)
 import * as THREE from 'three';
 import { CHIVALRY_CHAIN, SWORD_STRIKE_TIMES, strikeKind } from '../../shared/src/combat.mjs';
+import { BLADE } from '../../shared/src/blade.mjs';
+import { RUST } from '../../shared/src/rust.mjs';
 import { drawnBlade } from './chivalryBlade.mjs';
 import { VORTEX_BLADES } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
@@ -32,22 +34,31 @@ export function cutDrawn(elapsed, { strikes = Infinity, variant = 0 } = {}) {
 export function createCutTrail(instance, { blade = VORTEX_BLADES.thirdPerson, trailParent } = {}) {
   const socket = instance?.sockets?.sword ?? instance?.root?.getObjectByName?.('HeroSword') ?? null;
   const { foot, tip } = drawnBlade(instance, socket, blade);
+  const stubFrac = (RUST.bladeTipTo - BLADE.from) / (BLADE.to - BLADE.from);
+  const stubTip = new THREE.Vector3().lerpVectors(foot, tip, stubFrac);
   const ribbons = Object.fromEntries(['light', 'heavy'].map((kind) => {
     const { share, strength } = CUT_TRAIL[kind];
-    const ribbon = createWhirlBlade(instance, { blade, trailParent, fadeSeconds: CUT_TRAIL.fadeSec, strength, line: { foot: new THREE.Vector3().lerpVectors(tip, foot, share), tip } });
+    const full = { foot: new THREE.Vector3().lerpVectors(tip, foot, share), tip };
+    const snapped = { foot: new THREE.Vector3().lerpVectors(stubTip, foot, share), tip: stubTip };
+    const ribbon = createWhirlBlade(instance, { blade, trailParent, fadeSeconds: CUT_TRAIL.fadeSec, strength, line: full });
     ribbon.mesh.name = 'CutTrail';
-    return [kind, ribbon];
+    return [kind, { ribbon, full, snapped, wasSnapped: false }];
   }));
   return {
-    meshes: Object.values(ribbons).map((ribbon) => ribbon.mesh),
-    /** kind: the cut being drawn now (cutDrawn), or null; hot: the sword is Sundering. broken: gone at once (a fall). */
-    set(kind, timeSec, { dt = null, hot = false, broken = false } = {}) {
-      for (const [name, ribbon] of Object.entries(ribbons)) {
-        if (name === kind) ribbon.tint(hot ? SUNDER_LIGHT : STEEL_LIGHT);
-        ribbon.set(name === kind, timeSec, { dt, interrupted: broken });
+    meshes: Object.values(ribbons).map((r) => r.ribbon.mesh),
+    /** kind: the cut being drawn now (cutDrawn), or null; hot: the sword is Sundering. broken: gone at once (a fall). snapped: blade tip broken off. */
+    set(kind, timeSec, { dt = null, hot = false, broken = false, snapped = false } = {}) {
+      for (const [name, entry] of Object.entries(ribbons)) {
+        if (entry.wasSnapped !== snapped) {
+          entry.wasSnapped = snapped;
+          const line = snapped ? entry.snapped : entry.full;
+          entry.ribbon.setLine?.(line.foot, line.tip);
+        }
+        if (name === kind) entry.ribbon.tint(hot ? SUNDER_LIGHT : STEEL_LIGHT);
+        entry.ribbon.set(name === kind, timeSec, { dt, interrupted: broken });
       }
     },
-    reset() { for (const ribbon of Object.values(ribbons)) ribbon.reset(); },
-    dispose() { for (const ribbon of Object.values(ribbons)) ribbon.dispose(); },
+    reset() { for (const entry of Object.values(ribbons)) entry.ribbon.reset(); },
+    dispose() { for (const entry of Object.values(ribbons)) entry.ribbon.dispose(); },
   };
 }

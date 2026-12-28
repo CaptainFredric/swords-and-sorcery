@@ -24,6 +24,15 @@
   background: linear-gradient(#f7db70 0%, #d7aa35 52%, #98711b 100%);
   box-shadow: inset 0 1px #fff3a7a8, 0 0 7px #edbb4877;
 }
+.machine-health-corroded, .dragoon-hull-corroded {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 0; pointer-events: none;
+  background: repeating-linear-gradient(-45deg, #5d2b12 0 4px, #3b1a0b 4px 8px);
+  box-shadow: inset 2px 0 0 #b86c34, inset 0 0 4px rgba(0, 0, 0, .65);
+  transition: width .18s ease-out;
+}
+.machine-gauge.corroded .machine-health-main { border-color: #a45b2b; }
+.machine-gauge.corroded .machine-gauge-context { color: #f0a770; }
+.dragoon-deck.is-corroded [data-dg-hull-val] { color: #f0a770; }
 .machine-gauge[data-kind="flight"] .machine-health-main { border-color: #a09373; }
 .machine-gauge[data-kind="ballista"] .machine-health-main { border-color: #8b7353; }
 .machine-component {

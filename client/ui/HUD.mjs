@@ -494,7 +494,7 @@ export class HUD {
           '<div class="dragoon-inf-strip" data-dragoon-infusions></div>' +
         '</div>' +
         '<div class="dragoon-bars">' +
-          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>HULL</span><output data-dg-hull-val></output></div><div class="dragoon-track"><div class="dragoon-fill is-hull" data-dg-hull-fill></div></div></div>' +
+          '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>HULL</span><output data-dg-hull-val></output></div><div class="dragoon-track"><div class="dragoon-fill is-hull" data-dg-hull-fill></div><div class="dragoon-hull-corroded" data-dg-hull-corroded></div></div></div>' +
           '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FUEL</span><output data-dg-fuel-val></output></div><div class="dragoon-track is-fuel"><div class="dragoon-fill is-fuel" data-dg-fuel-fill></div><div class="dragoon-fuel-disabled" data-dg-fuel-disabled></div></div></div>' +
           '<div class="dragoon-bar-row"><div class="dragoon-bar-head"><span>FURNACE</span><output data-dg-heat-val></output></div><div class="dragoon-track is-heat"><div class="dragoon-heat-overzone" data-dg-heat-overzone></div><div class="dragoon-fill is-heat" data-dg-heat-fill></div><div class="dragoon-fill is-heat-over" data-dg-heat-overfill></div><i class="dragoon-heat-danger-tick" data-dg-heat-tick></i></div></div>' +
           '<div class="dragoon-comp-strip" data-dragoon-comps></div>' +
@@ -506,7 +506,7 @@ export class HUD {
       '<div class="machine-health-assembly">'+
         flightBrace('left','L')+
         '<div class="machine-health-main"><div class="machine-health-head"><b data-machine-name></b><output data-machine-hp></output></div>'+
-        '<div class="machine-health-track"><div class="machine-health-fill" data-machine-fill></div></div>'+
+        '<div class="machine-health-track"><div class="machine-health-fill" data-machine-fill></div><div class="machine-health-corroded" data-machine-corroded></div></div>'+
         '<div class="flight-rotor-mini"><span>ROTOR <output data-flight-rotor-hp>100/100</output></span><div class="flight-rotor-track"><i data-flight-rotor-fill></i></div></div>'+
         '<div class="machine-reserves" data-machine-reserves>'+
           [0,1].map(i=>'<div class="machine-reserve" data-reserve="'+i+'"><span><b data-reserve-name></b> <output data-reserve-value></output></span><div class="machine-reserve-track"><i data-reserve-fill></i></div></div>').join('')+
@@ -701,13 +701,16 @@ export class HUD {
     if (gauge) {
       const el = this.machineGauge;
       el.classList.toggle('gauge-new', el.dataset.machineId !== String(gauge.id));
+      el.classList.toggle('corroded', Boolean(gauge.corroded));
       el.dataset.kind = gauge.kind;
       el.dataset.machineId = String(gauge.id);
       el.dataset.component = gauge.component ? gauge.component.label : 'none';
       el.dataset.componentState = gauge.component?.state ?? 'none';
       say(el.querySelector('[data-machine-name]'), gauge.title);
       say(el.querySelector('[data-machine-hp]'), machineGaugeNumber(gauge.health) + '/' + machineGaugeNumber(gauge.maxHealth));
-      el.querySelector('[data-machine-fill]').style.width = gauge.percent.toFixed(2) + '%';
+      el.querySelector('[data-machine-fill]').style.width = (gauge.corroded ? gauge.barPercent : gauge.percent).toFixed(2) + '%';
+      const corEl = el.querySelector('[data-machine-corroded]');
+      if (corEl) corEl.style.width = (gauge.corrodedPct ?? 0).toFixed(2) + '%';
       say(el.querySelector('[data-machine-context]'), gauge.context);
       say(el.querySelector('[data-machine-piston]'), gauge.piston);
       el.setAttribute('aria-valuemin', '0');
@@ -1710,8 +1713,13 @@ export class HUD {
     deckEl.classList.toggle('is-sealed', Boolean(d.sealed));
 
     // Hull, Fuel (filled + available + hatched disabled penalty), & Heat (64% normal / 36% overpressure)
-    deckEl.querySelector('[data-dg-hull-val]').textContent = `${Math.ceil(d.hull.value)}/${d.hull.max}`;
+    deckEl.classList.toggle('is-corroded', Boolean(d.hull.corroded));
+    deckEl.querySelector('[data-dg-hull-val]').textContent = d.hull.corroded
+      ? `${Math.ceil(d.hull.value)}/${d.hull.max} · ${d.hull.attackPct}%`
+      : `${Math.ceil(d.hull.value)}/${d.hull.max}`;
     deckEl.querySelector('[data-dg-hull-fill]').style.width = `${d.hull.pct.toFixed(2)}%`;
+    const dgCor = deckEl.querySelector('[data-dg-hull-corroded]');
+    if (dgCor) dgCor.style.width = `${(d.hull.corrodedPct ?? 0).toFixed(2)}%`;
 
     deckEl.querySelector('[data-dg-fuel-val]').textContent = d.fuel.overheated
       ? `${Math.round(d.fuel.value)}/${Math.round(d.fuel.effectiveMax)} (${d.fuel.max})`

@@ -69,6 +69,7 @@ import { drawArm, emptyHand, emptyOffHand, rightFist } from './thrownSwordView.m
 import { fistHand, throwDraw } from '../../shared/src/thrownSword.mjs';
 import { createSteelSheen } from './steelSheen.mjs';
 import { KnightIntegrity } from './rustWear.mjs';
+import { RUST, bladeSnapped } from '../../shared/src/rust.mjs';
 import { easeSpellHand, spellHandTurns } from './spellHand.mjs';
 import { createGaleOrb } from './galeOrb.mjs';
 
@@ -1299,7 +1300,7 @@ export class WeaponView {
           this.cutTrailOf = this.productionInstance;
           for (const mesh of this.cutTrail.meshes) onViewLayer(mesh);
         }
-        this.cutTrail.set(cutting, timeSec, { dt, hot: Boolean(this.sunderActive), broken: this.combatPlayer?.alive === false });
+        this.cutTrail.set(cutting, timeSec, { dt, hot: Boolean(this.sunderActive), broken: this.combatPlayer?.alive === false, snapped: this.rusted >= RUST.breaks.bladeTip - 1e-9 || bladeSnapped(this.combatPlayer) });
       }
       // dizzy: the view rocks, slowly, and settles (roll only: the aim is where it was)
       const dizzy = this.dizzy ?? 0;

@@ -29,7 +29,7 @@ import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { KnightIntegrity } from './rustWear.mjs';
 import { RustedToDust } from './rustedToDust.mjs';
 import { AscendedToLight, ascentRise, ascentTurns } from './ascent.mjs';
-import { lackingIntegrity } from '../../shared/src/rust.mjs';
+import { bladeSnapped, lackingIntegrity } from '../../shared/src/rust.mjs';
 import { joinPlates } from './knightDraws.mjs';
 import { PLUNGE } from '../../shared/src/plunge.mjs';
 import { createSunderBlade } from './sunderBlade.mjs';
@@ -1565,7 +1565,7 @@ export class RemotePlayers {
           shell.cutTrail = createCutTrail(shell.visualInstance, { trailParent: this.scene });
           shell.cutTrailOf = shell.visualInstance;
         }
-        shell.cutTrail.set(cut, nowMs / 1000, { dt, hot: Boolean(sunder), broken: !pb.alive });
+        shell.cutTrail.set(cut, nowMs / 1000, { dt, hot: Boolean(sunder), broken: !pb.alive, snapped: bladeSnapped(pb) });
       }
       // Badly off balance / dizzy sway never rocks occupants into the 5.4 cm cockpit neighbor corridor
       const unsteady = inDragOon ? 0 : Math.max(0, ((pb.stagger?.level ?? 0) - 45) / 55);

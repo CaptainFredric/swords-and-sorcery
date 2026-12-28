@@ -105,3 +105,28 @@ test('ballista has actual independent HP indicators for all six wheels and four 
  assert.equal(g.parts.wheels.find(p=>p.id==='Wheel_RL').health,20,
   'old presentation snapshot remains independent and cannot heal/break other wheels');
 });
+
+test('machine gauge surfaces Sunder corrosion, missing max HP tail, and scaled attack percent', () => {
+  const b = { id: 'bb', health: 300, maxHealth: 520, baseMaxHealth: 650, mode: 'MOBILE', rust: { health: 130, worn: 3.5, componentShare: 0 } };
+  const g = machineGaugeView({ alive: true, operatingBallistaId: 'bb' }, { bibyeBallista: b });
+  assert.equal(g.corroded, true);
+  assert.equal(g.baseMaxHealth, 650);
+  assert.ok(Math.abs(g.corrodedPct - 20) < 0.01);
+  assert.ok(Math.abs(g.barPercent - (300 / 650) * 100) < 0.01);
+  assert.equal(g.attackPct, 68);
+  assert.equal(g.context, 'CORRODED · 68% DMG');
+
+  // Fight & Flight repeater stays more resistant at full wear
+  const f = { id: 'ff', health: 200, maxHealth: 225, baseMaxHealth: 250, rotorHP: 90, rust: { health: 25, worn: 3.5, componentShare: 0 } };
+  const fg = machineGaugeView({ alive: true, operatingFightFlightId: 'ff' }, { fightFlight: f });
+  assert.equal(fg.corroded, true);
+  assert.equal(fg.attackPct, 82);
+  assert.equal(fg.context, 'CORRODED · 82% DMG');
+
+  // Whole machine shows no corrosion strip or label
+  const whole = { id: 'bb2', health: 650, maxHealth: 650, mode: 'MOBILE' };
+  const wg = machineGaugeView({ alive: true, operatingBallistaId: 'bb2' }, { bibyeBallista: whole });
+  assert.equal(wg.corroded, false);
+  assert.equal(wg.corrodedPct, 0);
+  assert.equal(wg.context, '');
+});
