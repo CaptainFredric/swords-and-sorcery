@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { withMotionClips } from './spellbladeClipInventory.mjs';
 import { joinSwordWrist } from './swordWrist.mjs';
 import { createClothDye } from './clothDye.mjs';
@@ -173,6 +174,8 @@ function cloneMutableMaterials(root, names) {
   };
 }
 
+const WHOLE_KNIGHT = 3;             // metres, from his middle: his blade at arm's length, and as far as a fall throws him
+
 export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl = DEFAULT_MANIFEST_URL } = {}) {
   const manifest = await loadManifest(manifestUrl);
   if (manifest.enabled === false) return null;
@@ -189,6 +192,9 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
   root.userData.assetKind = kind;
   // (the arms in view: the sword arm's vambrace joined to its fist, in the shared rest shape, once)
   if (kind === 'firstPerson') joinSwordWrist(root);
+  // (three.js measures a skinned mesh once, in its first frame's pose, and culls it by that ever after: an arm swung up
+  // near the edge of the screen lost its gauntlet. Every piece of him goes by the whole of him, wherever a clip takes it.)
+  else root.traverse((object) => { if (object.isSkinnedMesh) object.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), WHOLE_KNIGHT); });
 
   const mutableNames = kind === 'firstPerson'
     ? manifest.firstPersonMutableMaterials

@@ -7,9 +7,10 @@
 // painted ones do not stand being looked at from half a metre). Each vertex is carried from the third-person rest into the
 // first-person one:
 // - each fist, whole, by one scaled turn. The spell hand's lands every finger bone on its first-person counterpart (they
-//   agree to a tenth of a millimetre). The sword hand's lands its finger plates on the old first-person fist's (within
-//   3 mm): that fist was moved up the first-person grip after its finger bones were set, and they were left behind, so
-//   the sword hand's plates also ride the hand itself, closed on the grip, and never swing on those stranded bones;
+//   agree to a tenth of a millimetre). The sword hand's is fixed (SWORD_FIST): it landed the finger plates of the fist as
+//   it was first built on the old first-person fist's (within 3 mm), which was moved up the first-person grip after its
+//   finger bones were set; they were left behind, so the sword hand's plates also ride the hand itself, closed on the
+//   grip, and never swing on those stranded bones;
 // - the upper arm and the forearm bone to bone: that same scale across, stretched along to the first-person lengths. The
 //   sword's forearm is then aimed at its fist, which the first-person rig holds turned and set off from the wrist bone.
 //
@@ -28,7 +29,8 @@ import { Builder, compact, encode, inverseBinds, jointNames, parse, read } from 
 const DIR = 'client/assets/characters/spellblade/';
 const BODY_MATERIAL = 'GameBody';
 const FINGER = /^(finger_|thumb_)/;
-const FITTED = { L: 0.001, R: 0.004 };   // metres a finger may miss its counterpart by before the two hands are not one design
+const FITTED = 0.001;                    // metres a spell-hand finger may miss its counterpart by before the two hands are not one design
+const SWORD_FIST = [0.70296, -0.354322, 0.243369, 0, -0.382355, -0.728575, 0.043678, 0, 0.196411, -0.150196, -0.785995, 0, 0.29918, 0.62141, -0.945426, 1];
 const POMMEL = { below: 0.12, up: 0.085 };   // metres from the pommel's end: what of the sword moves up its handle, and by how much
 const WRIST = 0.068;                     // metres: how far the padded wrist stands off its middle
 const leadJoint = (J, W, i) => J[i * 4 + [0, 1, 2, 3].reduce((x, c) => (W[i * 4 + c] > W[i * 4 + x] ? c : x), 0)];
@@ -58,27 +60,13 @@ export function similarity(P, Q) {
   return { matrix, scale, worst: Math.max(...P.map((p, i) => p.clone().applyMatrix4(matrix).distanceTo(Q[i]))) };
 }
 
-/** The middle of each finger bone's plates (by area) in a mesh, by bone. */
-function plates(g, name) {
-  const [p] = g.doc.meshes[g.doc.nodes.find((n) => n.name === name && n.mesh !== undefined).mesh].primitives, names = jointNames(g, g.doc.skins[0]);
-  const P = read(g, p.attributes.POSITION), J = read(g, p.attributes.JOINTS_0), W = read(g, p.attributes.WEIGHTS_0), index = read(g, p.indices), found = new Map();
-  for (let f = 0; f < index.length; f += 3) {
-    const bone = names[leadJoint(J, W, index[f])];
-    if (!FINGER.test(bone)) continue;
-    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromArray(P, index[f + k] * 3));
-    const area = b.clone().sub(a).cross(c.clone().sub(a)).length(), so = found.get(bone) ?? found.set(bone, { sum: new THREE.Vector3(), area: 0 }).get(bone);
-    so.sum.addScaledVector(a.add(b).add(c), area / 3); so.area += area;
-  }
-  return new Map([...found].map(([bone, { sum, area }]) => [bone, sum.divideScalar(area)]));
-}
-
 /** For one side, the matrix that carries each of its bones' vertices from the third-person rest to the first-person one. */
-function carries(tp, fp, side, body, base) {
+function carries(tp, fp, side) {
   const fingers = [...tp.keys()].filter((bone) => FINGER.test(bone) && bone.endsWith(`.${side}`));
-  const theirs = side === 'R' ? plates(body, 'Gauntlet.R') : null, ours = side === 'R' ? plates(base, 'Arm.R') : null;
-  const fist = side === 'R' ? similarity(fingers.map((bone) => theirs.get(bone)), fingers.map((bone) => ours.get(bone)))
+  const grip = new THREE.Matrix4().fromArray(SWORD_FIST);
+  const fist = side === 'R' ? { matrix: grip, scale: grip.getMaxScaleOnAxis(), worst: 0 }
     : similarity(fingers.map((bone) => head(tp, bone)), fingers.map((bone) => head(fp, bone)));
-  if (fist.worst > FITTED[side]) throw Error(`The two ${side} hands are not one design: a finger bone is ${(fist.worst * 1000).toFixed(1)} mm off`);
+  if (fist.worst > FITTED) throw Error(`The two spell hands are not one design: a finger bone is ${(fist.worst * 1000).toFixed(1)} mm off`);
   const out = new Map([`hand.${side}`, ...fingers].map((bone) => [bone, fist.matrix]));
   const limb = (bone, next) => {
     const along = head(fp, bone).distanceTo(head(fp, next)) / head(tp, bone).distanceTo(head(tp, next));
@@ -133,7 +121,7 @@ const wearsTexel = (U, i, [u, v]) => Math.abs(U[i * 2] - u) < 1e-4 && Math.abs(U
 export function spliceArms(baseRaw, bodyRaw) {
   const base = parse(baseRaw, 'base'), body = parse(bodyRaw, 'third person');
   const b = new Builder(base), doc = b.doc;
-  const names = jointNames(base, base.doc.skins[0]), theirs = jointNames(body, body.doc.skins[0]);
+  const names = jointNames(base, base.doc.skins[0]), theirs = jointNames(body, body.doc.skins[0]).map((bone) => (bone === 'fist.R' ? 'hand.R' : bone));   // (there the fist slides on the grip: lib/spellbladeFist.mjs)
   const tp = rests(body), fp = rests(base);
   const prims = (name) => body.doc.meshes[body.doc.nodes.find((n) => n.name === name && n.mesh !== undefined).mesh].primitives;
 
@@ -155,7 +143,7 @@ export function spliceArms(baseRaw, bodyRaw) {
 
   const report = {};
   for (const side of ['L', 'R']) {
-    const { matrices, limb, fit } = carries(tp, fp, side, body, base);
+    const { matrices, limb, fit } = carries(tp, fp, side);
     const P = [], M = [], U = [], J = [], W = [], I = [], rim = [], padding = [];
     for (const [name, sleeve] of [[`Gauntlet.${side}`, false], ['Undersuit', true]]) for (const p of prims(name)) {
       const A = Object.fromEntries(Object.entries(p.attributes).map(([k, i]) => [k, read(body, i)])), index = read(body, p.indices);

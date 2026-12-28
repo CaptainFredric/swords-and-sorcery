@@ -14,6 +14,7 @@ import { loadGlb, localPose, worldMatrices, multiply, apply } from './glbPose.mj
 import { readAccessor } from './glbSkin.mjs';
 import { facingPitch, LEVELLED } from './spellbladeHeadLevel.mjs';
 import { pauldronFollow } from '../../client/game/pauldronFollow.mjs';
+import { cuffAngle } from '../../client/game/swordFist.mjs';
 
 // the game sets each pauldron itself every frame (SpellbladeAnimator #followPauldrons): its upper arm's rest turn, slerped
 // toward the arm's turn by pauldronFollow, at the arm's position; the clips' own pauldron keys are never seen
@@ -32,6 +33,17 @@ function gamePauldrons(model, pose) {
     const turn = (2 * Math.acos(Math.min(1, Math.abs(rest.reduce((x, v, i) => x + v * q[i], 0))))) * 180 / Math.PI;
     pose[p] = { ...pose[p], r: slerp(rest, q, pauldronFollow(turn)), t: pose[u].t };
   }
+  return pose;
+}
+
+// and the sword fist slid round its grip to the cuff, the same way (client/game/swordFist.mjs)
+function gameFist(model, pose) {
+  const { nodes } = model.gltf, ix = (name) => nodes.findIndex((n) => n.name === name), f = ix('fist.R');
+  if (f < 0) return pose;
+  const { axis, zero, cuff } = nodes[f].extras, world = worldMatrices(model, pose), hand = world[ix('hand.R')];
+  const p = apply(world[ix('forearm.R')], cuff).map((x, i) => x - hand[12 + i]);
+  const { angle } = cuffAngle([0, 1, 2].map((c) => hand[c * 4] * p[0] + hand[c * 4 + 1] * p[1] + hand[c * 4 + 2] * p[2]), { centre: nodes[f].translation, axis, zero });
+  pose[f] = { ...pose[f], r: [...axis.map((x) => x * Math.sin(angle / 2)), Math.cos(angle / 2)] };
   return pose;
 }
 
@@ -208,7 +220,7 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES, ed
     if (!c) continue;
     for (let f = 0; f < frames; f += 1) {
       const time = (c.duration * f) / (frames - 1);
-      const world = worldMatrices(model, gamePauldrons(model, localPose(model, [{ clip, time, weight: 1 }])));
+      const world = worldMatrices(model, gameFist(model, gamePauldrons(model, localPose(model, [{ clip, time, weight: 1 }]))));
       const palette = skinDef.joints.map((node, k) => multiply(world[node], Array.from(ibm.subarray(k * 16, k * 16 + 16))));
       const posed = parts.map((part) => skin(part, palette));
       // tears
