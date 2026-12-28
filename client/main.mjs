@@ -571,6 +571,10 @@ function syncSoundscape() {
   const overridePiece = (soundtrack && soundtrack !== 'adaptive' &&
     soundtrack !== 'valkyrie' && PIECES[soundtrack]) ? soundtrack : null;
 
+  // (a song picked by hand plays as it was written; one that comes with the match saves its climax for the end of it)
+  music.setMoment(overridePiece ? { whole: true } : inArena && runtime ? runtime.musicMoment() : null);
+  if (inArena) music.prepare('battle');
+
   if (!challengeCard.classList.contains('hidden')) {
     music.play(null);
     ambience.setScene(inArena ? 'arena' : 'menu');
@@ -3837,7 +3841,7 @@ function renderSoundToggles() {
 renderSoundToggles();
 const SOUNDTRACK_CHOICES = [
   { value: 'adaptive', label: 'Adaptive' },
-  { value: 'battle', label: 'Steel at the Gate' },
+  { value: 'battle', label: 'Sheer Stabbornness' },
   { value: 'march', label: 'The Keep Holds' },
   { value: 'vigil', label: "Sunderer's Vigil" },
   { value: 'drums', label: 'Drums of Iron' },

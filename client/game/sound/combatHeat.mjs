@@ -36,6 +36,21 @@ export function matchClosing(snapshot, serverNow) {
   return false;
 }
 
+/**
+ * About how long the match has left: until its clock runs out or, once someone is past halfway to winning, until they
+ * would win at the pace they have kept, whichever is sooner. Infinity where neither can be told.
+ */
+export function matchSecondsLeft(snapshot, serverNow) {
+  if (snapshot?.roomState !== 'PLAYING' || snapshot.mode === 'PRACTICE') return Infinity;
+  if (!Number.isFinite(snapshot.matchStartedAt)) return Infinity;
+  const elapsed = Math.max(0, serverNow - snapshot.matchStartedAt);
+  const clock = Number.isFinite(snapshot.matchSeconds) ? snapshot.matchSeconds - elapsed : Infinity;
+  const goal = snapshot.scoreToWin;
+  const most = Math.max(0, ...(snapshot.players ?? []).map((p) => p.kills ?? 0));
+  const pace = Number.isFinite(goal) && most > goal / 2 ? (goal - most) * (elapsed / most) : Infinity;
+  return Math.max(0, Math.min(clock, pace));
+}
+
 /** Distance to the nearest living Spellblade who can fight back (training dummies do not count). */
 export function nearestFoe(me, players = []) {
   if (!me?.position) return Infinity;
