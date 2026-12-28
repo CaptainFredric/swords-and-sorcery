@@ -9,7 +9,8 @@ import {biByeSweepActive,requestBiByeSweepStop,finishBiByeSweep,stepBiByeSweep} 
 import {endSiegeSkill} from './siegeSkills.mjs';
 import {earliestFrostProximity} from './biByeProximity.mjs';
 import {SIEGE_IMPACT} from './siegeImpact.mjs';
-import {mitigateSiegeSteel,endSiegeSteel} from './siegeSteel.mjs';
+import { mitigateSiegeSteel, endSiegeSteel } from './siegeSteel.mjs';
+import { rustMachine, rustedMachineDamage, machineAttackScale } from '../src/rust.mjs';
 import {frostGuardFaces,frostParryContact} from './biByeFrostGuard.mjs';
 import {chivalryParries,payAutomaticParry} from '../src/ultimates.mjs';
 import { structureWorld, damageStructureSolid } from './structures.mjs';
@@ -566,7 +567,7 @@ export function biByeCanDamage(room, ballista, attackerId) {
   return !(team && attacker?.team === team);
 }
 
-export function damageBiByeLlista(room, ballista, amount, attackerId, source, nowSec, { componentId = 'hull', point = null, steelMinimum = null, material = componentId.startsWith('Stabilizer') ? 'metal' : 'timber' } = {}) {
+export function damageBiByeLlista(room, ballista, amount, attackerId, source, nowSec, { componentId = 'hull', point = null, steelMinimum = null, material = componentId.startsWith('Stabilizer') ? 'metal' : 'timber', rust: rustInfo = null } = {}) {
   if (!biByeCanDamage(room, ballista, attackerId) || !Number.isFinite(amount) || !(amount > 0)) return false;
   const component = componentId === 'hull' ? ballista : ballista.components?.[componentId];
   if (!component || component.health <= 0) return false;
@@ -576,8 +577,16 @@ export function damageBiByeLlista(room, ballista, amount, attackerId, source, no
   const dealt=Math.min(ward.amount,component.health);
   component.health -= dealt;
   component.lastHitAt = nowSec;
+  if (rustInfo && dealt > 0 && ballista.health > 0 && !((ward.strength ?? 0) > 0.005)) {
+    const lost = rustMachine(ballista, {
+      taken: dealt,
+      part: rustInfo.part ?? 'slam',
+      ...(componentId !== 'hull' ? { component, compKey: 'health' } : {}),
+    });
+    if (lost) room.events?.push({ type: 'machineRusted', machineId: ballista.id, kind: 'ballista', componentId, by: rustInfo.by ?? attackerId, part: rustInfo.part ?? 'slam', ...lost, point: point ?? { x: ballista.x, y: ballista.y + 1, z: ballista.z }, at: nowSec });
+  }
   room.events?.push({ type: 'bibyeDamaged', ballistaId: ballista.id, componentId, amount: dealt,
-    health: component.health, steel: ward.strength ?? 0, attackerId, source, material, point: point ?? {x:ballista.x,y:ballista.y+1,z:ballista.z}, at: nowSec });
+    health: component.health, maxHealth: component.maxHealth ?? ballista.maxHealth, steel: ward.strength ?? 0, attackerId, source, material, point: point ?? {x:ballista.x,y:ballista.y+1,z:ballista.z}, at: nowSec });
   if (componentId !== 'hull' && component.health === 0) {
     component.failedAt = nowSec;
     room.events?.push({type:'bibyeComponentFailed',ballistaId:ballista.id,componentId,point,at:nowSec});
@@ -741,8 +750,8 @@ function spawnShotI(room, ballista, aim, nowSec, ownerId = ballista.firingOperat
     proximityFrost:ballista.skill?.id==='coldHowTouching'&&ballista.skill.phase==='active',
     radius: cfg.radius,
     blastRadius: cfg.blastRadius,
-    directDamage: cfg.directDamage,
-    edgeDamage: cfg.edgeDamage,
+    directDamage: rustedMachineDamage(ballista, cfg.directDamage, 'winch'),
+    edgeDamage: rustedMachineDamage(ballista, cfg.edgeDamage, 'winch'),
     maxStaminaDrain: cfg.maxStaminaDrain,
   };
 
@@ -773,7 +782,8 @@ function spawnShotII(room, ballista, aim, nowSec) {
     velocity: { x: dir.x * cfg.speed, y: dir.y * cfg.speed, z: dir.z * cfg.speed },
     bornAt: nowSec,
     radius: cfg.radius,
-    directDamage: cfg.directDamage,
+    directDamage: rustedMachineDamage(ballista, cfg.directDamage, 'winch'),
+    shockwaveScale: machineAttackScale(ballista, 'winch'),
     pierceMaxTargets: cfg.pierceMaxTargets,
     pierceCount: 0,
     piercedVictimIds: [],
@@ -1250,7 +1260,9 @@ export function stepBiByeProjectiles(room, dt, nowSec, world = room.world, { fil
           else if (hit.kind === 'ram' && room.soFistication?.id) excludedMachines.push(room.soFistication.id);
           else if (hit.kind === 'flight' && room.fightFlight?.id) excludedMachines.push(room.fightFlight.id);
           else if (hit.kind === 'machine' && room.biByeLlista?.id) excludedMachines.push(room.biByeLlista.id);
-          blastFleet(room,{point:hit.point,radius:BI_BYE_LLISTA_CONFIG.shotII.shockwave.radius,damage:BI_BYE_LLISTA_CONFIG.shotII.shockwave.centerDamage},projectile.ownerId,'bibye-shockwave',nowSec,excludedMachines);
+          const waveScale = projectile.shockwaveScale ?? 1;
+          const waveDmg = Math.max(1, Math.round(BI_BYE_LLISTA_CONFIG.shotII.shockwave.centerDamage * waveScale));
+          blastFleet(room,{point:hit.point,radius:BI_BYE_LLISTA_CONFIG.shotII.shockwave.radius,damage:waveDmg},projectile.ownerId,'bibye-shockwave',nowSec,excludedMachines);
           room.bibyeProjectiles.delete(projectile.id);
           projectileTerminated = true;
 
@@ -1581,8 +1593,8 @@ function detonateSiegeShockwave(room, projectile, point, excludedVictimIds, nowS
       if (occluded) continue;
     }
 
-    const exposure = Math.max(0, 1 - dist / radius);
-    const rawDamage = Math.round(cfg.edgeDamage + (cfg.centerDamage - cfg.edgeDamage) * exposure);
+    const waveScale = projectile.shockwaveScale ?? 1;
+    const rawDamage = Math.max(1, Math.round((cfg.edgeDamage + (cfg.centerDamage - cfg.edgeDamage) * exposure) * waveScale));
     const pushDist = cfg.edgePush + (cfg.centerPush - cfg.edgePush) * exposure;
 
     const dx = targetCenter.x - point.x;
@@ -1595,7 +1607,7 @@ function detonateSiegeShockwave(room, projectile, point, excludedVictimIds, nowS
     };
 
     applyDamage(room, projectile.ownerId, victim.id, rawDamage, 'bibye-shockwave', nowSec, push, {
-      minDamage: cfg.edgeDamage,
+      minDamage: Math.max(1, Math.round(cfg.edgeDamage * waveScale)),
     });
   }
 }

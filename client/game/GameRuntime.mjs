@@ -2606,6 +2606,7 @@ export class GameRuntime {
       }
       if (event.type === 'swordHit') this.#swordHit(event);
       if (event.type === 'rusted') this.#rusted(event);
+      if (event.type === 'machineRusted') this.#machineRusted(event);
       if (event.type === 'elementalSlash' || event.type === 'elementalArc') this.#elementalCut(event);
       // (Spells & Chivalry turning aside what is not a sword: a bolt, a core, a rotor)
       if (event.automatic && event.type !== 'parry') this.#automaticParry(event);
@@ -4678,6 +4679,27 @@ export class GameRuntime {
     if (mine && !this.remotePlayers.self && this.localAuth) this.remotePlayers.showSelf(this.localAuth, null, this.socket.serverNow(), performance.now(), 1 / 60, false);
     if (mine && event.broke) this.hud.flashText(event.broke === 'technique' ? 'TECHNIQUE BROKE OFF' : 'DASH BROKE OFF', 'danger', 2200, 'YOU ARE LACKING INTEGRITY · A NEW LIFE RESTORES IT');
     else if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('LACKING INTEGRITY', 'sunder', 1500, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS · WEAKER BLOWS');
+  }
+
+  #machineRusted(event) {
+    const point = event.point ? { x: event.point.x, y: event.point.y, z: event.point.z } : null;
+    if (point) this.effects.rustFlakes(point, Math.min(1, 0.35 + (event.lacking ?? 0) * 0.65));
+    const auth = this.localAuth;
+    const riding = auth && [
+      auth.operatingBallistaId,
+      auth.operatingRamId,
+      auth.operatingFightFlightId,
+      auth.operatingDragOonId,
+      auth.aboardDragOonId,
+      auth.operatingMedescisionId,
+    ].includes(event.machineId);
+    if (riding) {
+      const seen = (this.rustedMachineNotices ??= new Set());
+      if (!seen.has(event.machineId)) {
+        seen.add(event.machineId);
+        this.hud.flashText('HULL LACKING INTEGRITY', 'sunder', 1800, 'LOWER MAX HP & DAMAGE');
+      }
+    }
   }
 
   #swordHit(event) {

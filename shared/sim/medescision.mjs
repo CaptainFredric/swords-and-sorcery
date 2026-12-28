@@ -30,6 +30,7 @@ import { noteFlung, noteHarpooned, noteLetGo, noteStruck, noteTreatmentOver, ste
 import { ROPE, anchorFor, bodyOf, routeRope, solveRope, ropeShape, ropePath, spinMachines } from './medescisionRope.mjs';
 import { FLIGHT_TETHER, flightHopsFree, flightWinchSpeed, holdFlightTether } from './flightTether.mjs';
 import { PRACTICE_SIEGE, practiceSiege, practiceSiegeOpen, practiceSiegeUse, practiceSiegeRefills, siegeReady } from '../src/practiceRecast.mjs';
+import { rustMachine, rustedMachineDamage } from '../src/rust.mjs';
 
 export const MEDESCISION_ID = 'medescision';
 export const MEDESCISION_SKILLS = Object.freeze(['dontTakeItOut', 'spearerOfBadNews', 'infucision']);
@@ -556,7 +557,7 @@ export function stepMedescision(room, dt, nowSec, world = room.world, deps = {})
 function stepOneMedescision(room, m, dt, nowSec, world, deps) {
   const operator = m.operatorId ? room.players.get(m.operatorId) : null;
   if (m.operatorId && !operator?.alive) { if (operator) operator.operatingMedescisionId = null; m.operatorId = null; }
-  if (m.launcherDownUntil && nowSec >= m.launcherDownUntil) { m.launcherDownUntil = 0; m.launcherHealth = Math.round(MEDESCISION.launcherHealth / 2); m.launcherSteel = permanentSteel(nowSec); push(room, m, 'launcherRestored', nowSec, {}); }
+  if (m.launcherDownUntil && nowSec >= m.launcherDownUntil) { m.launcherDownUntil = 0; m.launcherHealth = Math.round((m.launcherMaxHealth ?? MEDESCISION.launcherHealth) / 2); m.launcherSteel = permanentSteel(nowSec); push(room, m, 'launcherRestored', nowSec, {}); }
   const g = geomOf(m), h = m.harpoon, sp = m.spearer;
   // Spearer of Bad News: thrusting while its Skill is held (or Attack, as any weapon), intercepting otherwise
   if (sp.active) spearerMode(sp, operator && (m.controls.fireHeld || (sp.pressedAt != null && nowSec - sp.pressedAt >= MEDESCISION.spearer.holdSec - 1e-9)) ? 'thrust' : 'intercept', nowSec);
@@ -983,7 +984,8 @@ function strike(room, m, hit, nowSec, deps, findMachine = null) {
     // the payload's outward effects resolve before the harpoon's own wound (an explosion goes off where it lands)
     const blown = !ally && !h.loose && Boolean(h.payload?.loads?.includes('gale'));
     if (h.payload) deliverPayload(room, m, p, ally, h.payload, nowSec, deps);
-    const wound = ally && paceOf(m).allySpared ? Math.min(MEDESCISION.harpoonDamage, Math.max(0, p.health - 1)) : MEDESCISION.harpoonDamage;
+    const baseHarpoon = rustedMachineDamage(m, MEDESCISION.harpoonDamage, 'melee');
+    const wound = ally && paceOf(m).allySpared ? Math.min(baseHarpoon, Math.max(0, p.health - 1)) : baseHarpoon;
     if (wound > 0) deps.applyDamage?.(room, m.operatorId, p.id, wound, 'medescision-harpoon', nowSec, null, { allyHarm: true });
     push(room, m, 'harpoonEmbedded', nowSec, { targetKind: 'player', targetId: p.id, ally, payload: Boolean(h.payload), loose: h.loose, ...(steel > 0.05 ? { steel } : {}) });
     h.payload = null;
@@ -999,7 +1001,7 @@ function strike(room, m, hit, nowSec, deps, findMachine = null) {
     const machine = hit.kind === 'machine' ? resolveMachine(hit.id) : null;
     const steel = machine ? Math.round(machineSteelStrength(machine, hit.componentId, nowSec) * 100) / 100 : 0;
     if (machine) {
-      deps.damageFleetMachine?.(room, machine, MEDESCISION.harpoonDamage, m.operatorId, 'medescision-harpoon', nowSec, {
+      deps.damageFleetMachine?.(room, machine, rustedMachineDamage(m, MEDESCISION.harpoonDamage, 'melee'), m.operatorId, 'medescision-harpoon', nowSec, {
         componentId: hit.componentId ?? 'hull',
         point: hit.point,
       });
@@ -1562,9 +1564,10 @@ function thrust(room, m, nowSec, deps) {
   // the thrusts are passing either side of) that is anywhere in it
   let amount = 0;
   const gore = (hit, at) => {
-    sp.hits += 1; amount = Math.max(amount, spearerThrustDamage(at, 'machine'));
+    const thrustDmg = rustedMachineDamage(m, spearerThrustDamage(at, 'machine'), 'melee');
+    sp.hits += 1; amount = Math.max(amount, thrustDmg);
     const compId = hit.componentId ?? hit.box?.componentId ?? 'hull';
-    deps.damageFleetMachine?.(room, hit.targetMachine, spearerThrustDamage(at, 'machine'), m.operatorId, 'medescision-thrust', nowSec, {
+    deps.damageFleetMachine?.(room, hit.targetMachine, thrustDmg, m.operatorId, 'medescision-thrust', nowSec, {
       componentId: compId, point: hit.point });
     const ms = machineSteelStrength(hit.targetMachine, compId, nowSec);
     if (ms > 0.05 && on !== 'player') { surface = 'steel'; steelHit = Math.max(steelHit, ms); }
@@ -1585,7 +1588,7 @@ function thrust(room, m, nowSec, deps) {
       if (!p.alive || p.id === m.operatorId || p.id === m.patient?.id || medescisionAllies(room, m.operatorId, p.id)) continue;
       const at = spearerAreaReach(m, p.position, clear);
       if (at == null) continue;
-      const whole = spearerThrustDamage(at), steel = steelStrength(p.steel, nowSec) > 0.05, k = whole / T.damage.max * (steel ? T.steelTurns : 1);
+      const whole = rustedMachineDamage(m, spearerThrustDamage(at), 'melee'), steel = steelStrength(p.steel, nowSec) > 0.05, k = whole / T.damage.max * (steel ? T.steelTurns : 1);
       const guarded = Boolean(p.guarding && p.guardStamina > 0 && deps.isInGuardCone?.(p, { position: from }, nowSec));
       const hurt = whole * (guarded ? T.guarded.lets : 1), push = T.shove * k * (guarded ? T.guarded.shove : 1);
       const ax = p.position.x - from.x, az = p.position.z - from.z, flat = Math.hypot(ax, az) || 1;
@@ -1885,7 +1888,7 @@ export function medescisionFirstHit(m, start, end, grow = 0, room = null) {
  * A hit on the carriage, routed by what it met: the hull (body, wheels), the launcher, the rope or the harpoon. Its
  * crew and their allies cannot hurt it; the Spearer barrage guards what it is attacking. Returns whether it took the hit.
  */
-export function damageMedescision(room, m, amount, attackerId, source, nowSec, { componentId = 'body', point = null, crash = false } = {}) {
+export function damageMedescision(room, m, amount, attackerId, source, nowSec, { componentId = 'body', point = null, crash = false, rust: rustInfo = null } = {}) {
   if (!m || m.mode === 'DESTROYED' || !(amount > 0)) return false;
   if (attackerId && (attackerId === m.operatorId || attackerId === m.patient?.id || medescisionAllies(room, m.operatorId, attackerId))) return false;
   if (!crash && attackerId) noteStruck(room.players.get(attackerId), m, nowSec);
@@ -1894,8 +1897,8 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
     if (shield === 'parry') { parried(room, m, attackerId, nowSec); return false; }
     if (shield === 'block') amount *= MEDESCISION.spearer.guard.blockShare;
   }
-  if (componentId === 'rope') return damageRope(room, m, amount, attackerId, nowSec, source, point);
-  if (componentId === 'harpoon') return damageHarpoon(room, m, amount, attackerId, source, nowSec, point);
+  if (componentId === 'rope') return damageRope(room, m, amount, attackerId, nowSec, source, point, rustInfo);
+  if (componentId === 'harpoon') return damageHarpoon(room, m, amount, attackerId, source, nowSec, point, rustInfo);
   if (componentId === 'launcher') {
     if (m.launcherDownUntil) return false;
     const launcherSteel = m.launcherSteel?.permanent ? m.launcherSteel : permanentSteel(nowSec);
@@ -1903,7 +1906,16 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
     if (mit.turned > 0) m.launcherSteel = steelTakes(launcherSteel, nowSec);
     const dealt = Math.max(0, mit.amount);
     m.launcherHealth = Math.max(0, m.launcherHealth - dealt); m.hullHitAt = nowSec;
-    push(room, m, 'launcherHit', nowSec, { attackerId, source, componentId: 'launcher', damage: Math.round(dealt), turned: Math.round(mit.turned), steel: mit.strength ?? 0, health: Math.round(m.launcherHealth), point });
+    if (rustInfo && dealt > 0 && m.health > 0) {
+      const lost = rustMachine(m, {
+        taken: dealt,
+        part: rustInfo.part ?? 'slam',
+        component: { owner: m, key: 'launcherHealth', maxKey: 'launcherMaxHealth', baseMaxKey: 'launcherBaseMaxHealth' },
+        baseCompMax: MEDESCISION.launcherHealth,
+      });
+      if (lost) room.events?.push({ type: 'machineRusted', machineId: m.id, kind: 'medescision', componentId: 'launcher', by: rustInfo.by ?? attackerId, part: rustInfo.part ?? 'slam', ...lost, point: point ?? { x: m.x, y: m.y + 1, z: m.z }, at: nowSec });
+    }
+    push(room, m, 'launcherHit', nowSec, { attackerId, source, componentId: 'launcher', damage: Math.round(dealt), turned: Math.round(mit.turned), steel: mit.strength ?? 0, health: Math.round(m.launcherHealth), maxHealth: m.launcherMaxHealth ?? MEDESCISION.launcherHealth, point });
     if (m.launcherHealth <= 0) {
       // the launcher is put out of action: the harpoon cannot be fired or wound in until it is set right
       m.launcherDownUntil = nowSec + MEDESCISION.reload.launcherDown;
@@ -1914,28 +1926,52 @@ export function damageMedescision(room, m, amount, attackerId, source, nowSec, {
   }
   const actual = Math.min(m.health, amount);
   m.health -= actual; m.hullHitAt = nowSec;
-  push(room, m, 'hullHit', nowSec, { attackerId, source, componentId, damage: Math.round(actual), health: Math.round(m.health), point });
+  if (rustInfo && actual > 0 && m.health > 0) {
+    const lost = rustMachine(m, { taken: actual, part: rustInfo.part ?? 'slam' });
+    if (lost) room.events?.push({ type: 'machineRusted', machineId: m.id, kind: 'medescision', componentId, by: rustInfo.by ?? attackerId, part: rustInfo.part ?? 'slam', ...lost, point: point ?? { x: m.x, y: m.y + 1, z: m.z }, at: nowSec });
+  }
+  push(room, m, 'hullHit', nowSec, { attackerId, source, componentId, damage: Math.round(actual), health: Math.round(m.health), maxHealth: m.maxHealth, point });
   if (m.health <= 0) wreckMedescision(room, m, nowSec, attackerId);
   return true;
 }
-function damageRope(room, m, amount, attackerId, nowSec, source, point = null) {
+function damageRope(room, m, amount, attackerId, nowSec, source, point = null, rustInfo = null) {
   const h = m.harpoon;
   if (!['embedded', 'launched', 'retracting'].includes(h.state) || h.loose) return false;
+  const dealt = Math.min(h.ropeHealth, amount);
   h.ropeHealth = Math.max(0, h.ropeHealth - amount);
-  push(room, m, 'ropeHit', nowSec, { attackerId, source, damage: Math.round(amount * 10) / 10, health: Math.round(h.ropeHealth), point });
+  if (rustInfo && dealt > 0 && m.health > 0) {
+    const lost = rustMachine(m, {
+      taken: dealt,
+      part: rustInfo.part ?? 'slam',
+      component: { owner: h, key: 'ropeHealth', maxKey: 'ropeMaxHealth', baseMaxKey: 'ropeBaseMaxHealth' },
+      baseCompMax: MEDESCISION.ropeHealth,
+    });
+    if (lost) room.events?.push({ type: 'machineRusted', machineId: m.id, kind: 'medescision', componentId: 'rope', by: rustInfo.by ?? attackerId, part: rustInfo.part ?? 'slam', ...lost, point: point ?? { x: m.x, y: m.y + 1, z: m.z }, at: nowSec });
+  }
+  push(room, m, 'ropeHit', nowSec, { attackerId, source, damage: Math.round(amount * 10) / 10, health: Math.round(h.ropeHealth), maxHealth: h.ropeMaxHealth ?? MEDESCISION.ropeHealth, point });
   if (h.ropeHealth <= 0) {
     if (h.state === 'embedded') severTether(room, m, nowSec, 'cut', attackerId);
     else { push(room, m, 'tetherSevered', nowSec, { reason: 'cut' }); h.payload = null; startReload(h, 'severed', nowSec); }
   }
   return true;
 }
-function damageHarpoon(room, m, amount, attackerId, source, nowSec, point = null) {
+function damageHarpoon(room, m, amount, attackerId, source, nowSec, point = null, rustInfo = null) {
   const h = m.harpoon;
   // the harpoon is naturally Sheathed in Steel (the instrument, not the carriage or its rope)
   const mit = steelMitigate(h.steel, amount, source, nowSec);
   if (mit.turned > 0) h.steel = steelTakes(h.steel, nowSec);
+  const dealt = Math.min(h.health, Math.max(0, mit.amount));
   h.health = Math.max(0, h.health - mit.amount);
-  push(room, m, 'harpoonHit', nowSec, { attackerId, source, damage: Math.round(mit.amount), turned: Math.round(mit.turned), steel: mit.strength ?? 0, health: Math.round(h.health), point });
+  if (rustInfo && dealt > 0 && m.health > 0) {
+    const lost = rustMachine(m, {
+      taken: dealt,
+      part: rustInfo.part ?? 'slam',
+      component: { owner: h, key: 'health', maxKey: 'maxHealth', baseMaxKey: 'baseMaxHealth' },
+      baseCompMax: MEDESCISION.harpoonHealth,
+    });
+    if (lost) room.events?.push({ type: 'machineRusted', machineId: m.id, kind: 'medescision', componentId: 'harpoon', by: rustInfo.by ?? attackerId, part: rustInfo.part ?? 'slam', ...lost, point: point ?? { x: m.x, y: m.y + 1, z: m.z }, at: nowSec });
+  }
+  push(room, m, 'harpoonHit', nowSec, { attackerId, source, damage: Math.round(mit.amount), turned: Math.round(mit.turned), steel: mit.strength ?? 0, health: Math.round(h.health), maxHealth: h.maxHealth ?? MEDESCISION.harpoonHealth, point });
   if (h.health <= 0) destroyHarpoon(room, m, nowSec, attackerId);
   return true;
 }
@@ -1976,8 +2012,13 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
   return {
     id: m.id, type: m.type, team: m.team ?? null, x: r2(m.x), y: r2(m.y), z: r2(m.z), heading: r2(m.heading), yawRate: r2(m.yawRate ?? 0), speed: r2(m.speed), steer: r2(m.steer),
     velocity: p3(m.velocity), grounded: m.grounded, sliding: Boolean(m.sliding), handbrake: Boolean(m.handbrake), leapIn: r2(Math.max(0, (m.leapReadyAt ?? 0) - nowSec)), leapTotal: MEDESCISION.leap.cooldown, pitch: r2(m.pitch ?? 0), roll: r2(m.roll ?? 0), lift: r2(m.lift ?? 0), groundPitch: r2(m.groundPitch ?? 0), groundRoll: r2(m.groundRoll ?? 0), overturned: Boolean(m.overturned), pitchRate: r2(m.pitchRate ?? 0), rollRate: r2(m.rollRate ?? 0),
-    wheelRoll: r2(m.wheelRoll), health: Math.round(m.health), maxHealth: m.maxHealth, mode: m.mode,
-    launcher: { health: Math.round(m.launcherHealth), max: MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
+    wheelRoll: r2(m.wheelRoll), health: Math.round(m.health), maxHealth: m.maxHealth,
+    ...(m.rust ? {
+      baseMaxHealth: m.baseMaxHealth ?? m.maxHealth,
+      rust: { health: r2(m.rust.health), worn: r2(m.rust.worn), componentShare: r2(m.rust.componentShare) },
+    } : {}),
+    mode: m.mode,
+    launcher: { health: Math.round(m.launcherHealth), max: m.launcherMaxHealth ?? MEDESCISION.launcherHealth, downFor: m.launcherDownUntil ? r2(Math.max(0, m.launcherDownUntil - nowSec)) : 0 },
     operatorId: m.operatorId, aim: { yaw: r2(m.aim.yaw), pitch: r2(m.aim.pitch) },
     supply: Math.round(m.supply), supplyMax: MEDESCISION.bed.supplyMax, charge: Math.round(m.charge), chargeMax: MEDESCISION.spearer.chargeMax, overwind: Boolean(m.overwind),
     skillId: m.skillId, prepared: m.prepared ? { properties: [...(m.prepared.loads ?? [])], tethered: m.prepared.tethered !== false } : null,
@@ -1992,8 +2033,8 @@ export function serializeMedescision(room, nowSec, m = room?.medescision) {
       retrieving: Boolean(h.state === 'embedded' && h.attach?.kind === 'player' && !h.entrenched),
       attach: h.attach ? { kind: h.attach.kind, id: h.attach.id ?? null } : null,
       reloadIn: Math.max(0, r2(h.reloadUntil - nowSec)), reloadTotal: r2(h.reloadTotal), reloadKind: h.state === 'reloading' ? h.reloadKind : null,
-      payload: Boolean(h.payload), ...(h.payload?.loads?.length ? { loads: [...h.payload.loads] } : {}), ropeHealth: Math.round(h.ropeHealth), ropeMax: MEDESCISION.ropeHealth,
-      health: Math.round(h.health), healthMax: MEDESCISION.harpoonHealth,
+      payload: Boolean(h.payload), ...(h.payload?.loads?.length ? { loads: [...h.payload.loads] } : {}), ropeHealth: Math.round(h.ropeHealth), ropeMax: h.ropeMaxHealth ?? MEDESCISION.ropeHealth,
+      health: Math.round(h.health), healthMax: h.maxHealth ?? MEDESCISION.harpoonHealth,
       rope: medescisionRopeShape(room, m)?.map(p3) ?? null },
     model: m.model, pace: m.pace, hullHitAt: m.hullHitAt != null && nowSec - m.hullHitAt < 0.4 ? r2(m.hullHitAt) : null,
     patient: m.patient ? { id: m.patient.id, healed: Math.round(m.patient.healed), session: paceOf(m).sessionCap ?? null,

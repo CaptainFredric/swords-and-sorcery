@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUST, brokenOff, lackingFor, lackingIntegrity, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedBlow, rustedCooldown, rustedSwing, rustedTurn, wornDown } from './rust.mjs';
+import { RUST, MACHINE_RUST, brokenOff, lackingFor, lackingIntegrity, machineLackingFor, machineLackingIntegrity, machineAttackScale, rustedMachineDamage, rustMachine, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedBlow, rustedCooldown, rustedSwing, rustedTurn, wornDown } from './rust.mjs';
 import { STAGGER, addStagger, freshStagger } from './stagger.mjs';
 import { recordUse } from './practiceRecast.mjs';
 
@@ -57,4 +57,45 @@ test('a rusted balance breaks sooner, and rusted skills come back later', () => 
   recordUse(k, 'dash', 10, 2, false);
   assert.ok(Math.abs(k.dashReadyAt - (10 + 2 * rustedCooldown(k))) < 1e-9);
   cleanRust(k); recordUse(k, 'dash', 20, 2, false); assert.equal(k.dashReadyAt, 22);
+});
+
+test('siege machine rust cuts hull and component caps without ever hitting zero', () => {
+  const m = { health: 650, maxHealth: 650, components: { Winch: { health: 150, maxHealth: 150 } } };
+  const first = rustMachine(m, { taken: 45, part: 'slam', component: m.components.Winch, compKey: 'health' });
+  assert.ok(first.healthLost > 0 && first.componentLost > 0);
+  assert.equal(m.baseMaxHealth, 650);
+  assert.ok(m.maxHealth < 650 && m.maxHealth >= 1);
+  assert.ok(m.components.Winch.maxHealth < 150 && m.components.Winch.maxHealth >= 1);
+  assert.ok(m.components.Winch.health <= m.components.Winch.maxHealth);
+  for (let i = 0; i < 40; i += 1) {
+    rustMachine(m, { taken: 90, part: 'slam', component: m.components.Winch, compKey: 'health' });
+  }
+  assert.ok(m.maxHealth >= 1 && m.components.Winch.maxHealth >= 1);
+  assert.equal(machineLackingIntegrity(m), 1);
+  assert.ok(machineLackingFor(m) > 1);
+});
+
+test('machine weapon rust scales smoothly across melee, winch ballista, and resistant repeater', () => {
+  const whole = {};
+  assert.equal(rustedMachineDamage(whole, 18, 'winch'), 18);
+  assert.equal(rustedMachineDamage(whole, 4, 'repeater', { min: 2 }), 4);
+
+  // At full wear (lack = 1): melee -35%, winch -32%, repeater -18%
+  const full = { maxHealth: 650, baseMaxHealth: 650, rust: { health: 0, worn: MACHINE_RUST.fullCracks, componentShare: 0 } };
+  assert.ok(Math.abs(machineAttackScale(full, 'melee') - 0.65) < 1e-9);
+  assert.ok(Math.abs(machineAttackScale(full, 'winch') - 0.68) < 1e-9);
+  assert.ok(Math.abs(machineAttackScale(full, 'repeater') - 0.82) < 1e-9);
+
+  assert.equal(rustedMachineDamage(full, 18, 'winch'), 12);
+  assert.equal(rustedMachineDamage(full, 12, 'winch'), 8);
+  assert.equal(rustedMachineDamage(full, 85, 'winch'), 58);
+  // Fight & Flight repeater resists rust at full wear (4*0.82=3.28->3, 2*0.82=1.64->2)
+  assert.equal(rustedMachineDamage(full, 4, 'repeater', { min: 2 }), 3);
+  assert.equal(rustedMachineDamage(full, 2, 'repeater', { min: 1 }), 2);
+
+  // Even heavily worn past fullCracks, repeater stays >= min and winch stays >= 1
+  const heavy = { maxHealth: 650, baseMaxHealth: 650, rust: { health: 0, worn: MACHINE_RUST.fullCracks * 6, componentShare: 0 } };
+  assert.equal(rustedMachineDamage(heavy, 4, 'repeater', { min: 2 }), 2);
+  assert.equal(rustedMachineDamage(heavy, 2, 'repeater', { min: 1 }), 1);
+  assert.ok(rustedMachineDamage(heavy, 85, 'winch') >= 1 && rustedMachineDamage(heavy, 85, 'winch') < 58);
 });

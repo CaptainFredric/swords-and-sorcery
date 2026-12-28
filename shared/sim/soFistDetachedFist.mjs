@@ -13,6 +13,7 @@ import {biByeHitVolumes} from './biByeComponents.mjs';
 import {fightFlightFirstHit,damageFightFlight} from './fightFlightComponents.mjs';
 import {damageSoFistication} from './soFistication.mjs';
 import {getFleetMachines,getAllSiegeMachines,getMachineHitVolumes,getMachineKind,damageFleetMachine,machineIsAllyOf} from './fleetGeometry.mjs';
+import {rustedMachineDamage} from '../src/rust.mjs';
 import {applyMachineImpact} from './siegeImpact.mjs';
 import {orientedBoxHit} from '../src/orientedBox.mjs';
 import {skillOperator} from './siegeSkills.mjs';
@@ -184,7 +185,7 @@ function projectileImpact(room,b,f,hit,now){
    Math.round(normalDamage*85/RAM_FIST.closeDamage):normalDamage;
  // A rolling gauntlet remains a collision hazard but cannot reproduce its
  // full launch impact indefinitely on the ground.
- const damage=f.state==='rolling'?Math.round(normalHit*.22):normalHit;
+ const damage=rustedMachineDamage(b,f.state==='rolling'?Math.round(normalHit*.22):normalHit,'melee');
  if(hit.kind==='actor'){
   f.hitVictims??=[];
   if(f.hitVictims.includes(hit.victim.id))return;

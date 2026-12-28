@@ -125,6 +125,14 @@ export function serializeFightFlight(m) {
     position: { x: m.x, y: m.y, z: m.z },
     class: 'fight-and-flight',
     kind: 'flight',
+    ...(m.rust ? {
+      baseMaxHealth: m.baseMaxHealth ?? m.maxHealth,
+      rust: {
+        health: Math.round(m.rust.health * 100) / 100,
+        worn: Math.round(m.rust.worn * 100) / 100,
+        componentShare: Math.round(m.rust.componentShare * 100) / 100,
+      },
+    } : {}),
   };
 }
 
@@ -142,6 +150,14 @@ export function serializeSoFistication(m) {
       : m.detachedFist?.state ?? (m.fistMounted ? 'attached' : 'absent'),
     drivePressure: m.pressure,
     reverseChargeAvailable: soFistReverseChargeAvailable(m),
+    ...(m.rust ? {
+      baseMaxHealth: m.baseMaxHealth ?? m.maxHealth,
+      rust: {
+        health: Math.round(m.rust.health * 100) / 100,
+        worn: Math.round(m.rust.worn * 100) / 100,
+        componentShare: Math.round(m.rust.componentShare * 100) / 100,
+      },
+    } : {}),
     contacts: undefined, bodyEpisodes: undefined, recentVictims: undefined,
     wheelContactAt: undefined, strokeVictims: undefined, strokeMachines: undefined,
   };
@@ -199,6 +215,14 @@ export function serializeBiByeLlista(m, nowSec = 0) {
     health: m.health,
     lastHitAt: m.lastHitAt,
     maxHealth: m.maxHealth,
+    ...(m.rust ? {
+      baseMaxHealth: m.baseMaxHealth ?? m.maxHealth,
+      rust: {
+        health: Math.round(m.rust.health * 100) / 100,
+        worn: Math.round(m.rust.worn * 100) / 100,
+        componentShare: Math.round(m.rust.componentShare * 100) / 100,
+      },
+    } : {}),
     state: m.state,
     operatorId: m.operatorId,
     firedAt: Number.isFinite(m.firedAt) ? m.firedAt : null,
@@ -249,6 +273,14 @@ export function serializeDragOon(m, nowSec = 0) {
     wheelRolls: [...(m.wheelRolls ?? [])],
     health: m.health,
     maxHealth: m.maxHealth,
+    ...(m.rust ? {
+      baseMaxHealth: m.baseMaxHealth ?? m.maxHealth,
+      rust: {
+        health: Math.round(m.rust.health * 100) / 100,
+        worn: Math.round(m.rust.worn * 100) / 100,
+        componentShare: Math.round(m.rust.componentShare * 100) / 100,
+      },
+    } : {}),
     fuel: m.fuel,
     fuelMax: m.fuelMax,
     effectiveFuelMax: effectiveFuelCapacity(m),

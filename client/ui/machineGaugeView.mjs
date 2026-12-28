@@ -107,7 +107,8 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
     };
   } else if (kind === 'flight' && Number.isFinite(machine.rotorHP)) {
     // Read the component cap from transmitted state or the simulation config.
-    const maxRotor = positive(machine.maxRotorHP) ? machine.maxRotorHP : FIGHT_FLIGHT.rotorHP;
+    const maxRotor = positive(machine.componentMaxHealth?.rotor) ? machine.componentMaxHealth.rotor
+      : positive(machine.maxRotorHP) ? machine.maxRotorHP : FIGHT_FLIGHT.rotorHP;
     const rotorHealth = amount(machine.rotorHP);
     view.component = { label: 'ROTOR', health: rotorHealth, maxHealth: maxRotor,
       percent: fraction(rotorHealth, maxRotor), state: rotorHealth <= 0 ? 'destroyed' : 'attached' };
@@ -116,8 +117,9 @@ export function machineGaugeView(local, snapshot, now = 0, options = {}) {
     const ward=steelStrength(machine.siegeSteel?.steel,now);
     const brace=(hpKey,id,label)=>{
       const hp=amount(machine[hpKey]);
-      return {id,label,health:hp,maxHealth:FIGHT_FLIGHT.braceHP,
-        percent:fraction(hp,FIGHT_FLIGHT.braceHP),state:hp<=0?'destroyed':'attached',
+      const maxHp=positive(machine.componentMaxHealth?.[id])?machine.componentMaxHealth[id]:FIGHT_FLIGHT.braceHP;
+      return {id,label,health:hp,maxHealth:maxHp,
+        percent:fraction(hp,maxHp),state:hp<=0?'destroyed':'attached',
         steel:Math.max(ward,steelStrength(machine.componentSteel?.[id],now))};
     };
     view.braces={left:brace('braceLHP','braceL','LEFT BRACE'),

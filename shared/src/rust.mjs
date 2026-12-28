@@ -115,3 +115,115 @@ export function cleanRust(player) {
   player.rust = null;
   if (player.stagger) delete player.stagger.max;
 }
+
+// --- Siege machine rust ---------------------------------------------------------------------------------------------
+// Machines use the same asymptotic wornDown() curve as Spellblades, scaled proportionally to each machine's own
+// baseMaxHealth so light frames and armored hulls degrade on one coherent spectrum without ever hitting 0 from rust.
+export const MACHINE_RUST = Object.freeze({
+  health: Object.freeze({ eases: 0.35 }),
+  component: Object.freeze({ eases: 0.45 }),
+  part: Object.freeze({ slam: 1, core: 0.5, trail: 0.25 }),
+  fullHealthShare: 0.55,
+  fullComponentShare: 0.65,
+  fullCracks: 3.5,
+  attack: Object.freeze({
+    melee: 0.35,     // Ram fist/charge, Drag-oon fire/slam, Medescision harpoon/thrust
+    winch: 0.32,     // Bi-Bye-llista winch-drawn bolts & shockwaves
+    repeater: 0.18,  // Fight-and-Flight repeating crossbow (more resistant; 2-4 base damage)
+  }),
+});
+
+/** How much integrity a siege machine is lacking: 0 whole, 1 at full wear, continuing smoothly beyond 1. */
+export function machineLackingFor(machine) {
+  const r = machine?.rust;
+  if (!r) return 0;
+  const baseMax = Math.max(1, machine.baseMaxHealth ?? machine.maxHealth ?? 1);
+  return Math.max(
+    (r.worn ?? 0) / MACHINE_RUST.fullCracks,
+    ((r.health ?? 0) / baseMax) / MACHINE_RUST.fullHealthShare,
+    (r.componentShare ?? 0) / MACHINE_RUST.fullComponentShare,
+  );
+}
+
+/** Clamped 0..1 integrity loss for machine HUD & visuals. */
+export const machineLackingIntegrity = (machine) => Math.min(1, machineLackingFor(machine));
+
+/** Outgoing damage multiplier for a siege machine (`kind`: 'melee' | 'winch' | 'repeater'). */
+export function machineAttackScale(machine, kind = 'melee') {
+  const lack = machineLackingFor(machine);
+  if (!(lack > 0)) return 1;
+  const k = MACHINE_RUST.attack[kind] ?? MACHINE_RUST.attack.melee;
+  const left = 1 - k;
+  return lack <= 1 ? 1 - k * lack : left / (1 + ((lack - 1) * k) / left);
+}
+
+/** Rounded outgoing weapon damage for a siege machine, clamped cleanly to [min, base]. */
+export function rustedMachineDamage(machine, base, kind = 'melee', { min = 1 } = {}) {
+  if (!Number.isFinite(base) || !(base > 0) || !machine?.rust) return base;
+  const floor = Math.min(base, Math.max(0, min));
+  return Math.max(floor, Math.min(base, Math.round(base * machineAttackScale(machine, kind))));
+}
+
+/**
+ * Rust a siege machine's maximum HP (and optionally the hit component's maximum HP) from a Sundering blow.
+ * Never reduces HP caps to zero. Returns loss details or null when unchanged.
+ */
+export function rustMachine(machine, { taken = 0, part = 'slam', component = null, baseMaxHealth = null, compKey = null, baseCompMax = null } = {}) {
+  if (!machine || machine.retired || machine.mode === 'DESTROYED') return null;
+  const amt = Math.max(0, Number.isFinite(taken) ? taken : 0);
+  const crackGain = MACHINE_RUST.part[part] ?? MACHINE_RUST.part.slam;
+  const whole = Math.max(1, machine.baseMaxHealth ?? baseMaxHealth ?? machine.maxHealth ?? machine.health ?? 1);
+  const curMax = Math.max(1, machine.maxHealth ?? whole);
+  const nextMax = amt > 0 ? Math.max(1, wornDown(curMax, amt, whole, MACHINE_RUST.health.eases)) : curMax;
+  const healthLost = Math.max(0, curMax - nextMax);
+  if (healthLost > 0) {
+    machine.baseMaxHealth = whole;
+    machine.maxHealth = nextMax;
+    if (Number.isFinite(machine.health)) machine.health = Math.min(machine.health, nextMax);
+  }
+
+  let componentLost = 0;
+  let componentShare = machine.rust?.componentShare ?? 0;
+  if (component && amt > 0) {
+    if (component.owner && component.key && component.maxKey) {
+      const cWhole = Math.max(1, component.owner[component.baseMaxKey] ?? baseCompMax ?? component.owner[component.maxKey] ?? 1);
+      const cCurMax = Math.max(1, component.owner[component.maxKey] ?? cWhole);
+      const cNextMax = Math.max(1, wornDown(cCurMax, amt, cWhole, MACHINE_RUST.component.eases));
+      componentLost = Math.max(0, cCurMax - cNextMax);
+      if (componentLost > 0) {
+        if (component.baseMaxKey) component.owner[component.baseMaxKey] = cWhole;
+        component.owner[component.maxKey] = cNextMax;
+        if (Number.isFinite(component.owner[component.key])) {
+          component.owner[component.key] = Math.min(component.owner[component.key], cNextMax);
+        }
+        componentShare = Math.max(componentShare, (cWhole - cNextMax) / cWhole);
+      }
+    } else if (compKey && Number.isFinite(component[compKey])) {
+      const cWhole = Math.max(1, component.baseMaxHealth ?? baseCompMax ?? component.maxHealth ?? 1);
+      const cCurMax = Math.max(1, component.maxHealth ?? cWhole);
+      const cNextMax = Math.max(1, wornDown(cCurMax, amt, cWhole, MACHINE_RUST.component.eases));
+      componentLost = Math.max(0, cCurMax - cNextMax);
+      if (componentLost > 0) {
+        component.baseMaxHealth = cWhole;
+        component.maxHealth = cNextMax;
+        component[compKey] = Math.min(component[compKey], cNextMax);
+        componentShare = Math.max(componentShare, (cWhole - cNextMax) / cWhole);
+      }
+    }
+  }
+
+  const was = machine.rust ?? { health: 0, worn: 0, componentShare: 0, hits: 0 };
+  const next = {
+    health: was.health + healthLost,
+    worn: was.worn + crackGain,
+    componentShare,
+    hits: was.hits + 1,
+  };
+  machine.rust = next;
+  return {
+    healthLost,
+    componentLost,
+    lacking: machineLackingIntegrity(machine),
+    worn: next.worn,
+  };
+}

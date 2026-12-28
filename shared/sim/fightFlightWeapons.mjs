@@ -17,6 +17,7 @@ import {combatActionPolicy} from '../src/combatActionPolicy.mjs';
 import {fightFlightSkillActive,endFightFlightSkill,FIRE_AWAY,NARROW_TO_ONE,ASCENSION} from './fightFlightSkill.mjs';
 import {updateNarrowTracking,narrowCommitLock} from './fightFlightTracking.mjs';
 import {practiceSiege,practiceSiegeUse,practiceSiegeRefills} from '../src/practiceRecast.mjs';
+import {rustedMachineDamage} from '../src/rust.mjs';
 
 import {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
 export {FLIGHT_REPEATER,flightMuzzle,flightDirection,flightRepeaterAim} from '../src/flightRepeaterAim.mjs';
@@ -89,6 +90,8 @@ function release(room,m,p,now){
   const id=m.id+'-quarrel-'+m.shotSeq;
   room.fightFlightProjectiles.set(id,{id,machineId:m.id,ownerId:p.id,position:origin,
     velocity:{x:unit.x*FLIGHT_REPEATER.speed,y:unit.y*FLIGHT_REPEATER.speed,z:unit.z*FLIGHT_REPEATER.speed},
+    closeDamage:rustedMachineDamage(m,FLIGHT_REPEATER.closeDamage,'repeater',{min:2}),
+    farDamage:rustedMachineDamage(m,FLIGHT_REPEATER.farDamage,'repeater',{min:1}),
     bornAt:now,dist:0,radius:FLIGHT_REPEATER.radius});
   room.events.push({type:'fightFlightBoltReleased',machineId:m.id,projectileId:id,operatorId:p.id,
     point:origin,ammo:m.ammo,borrowed:false,ammoDebt:m.ammoDebt??0,
@@ -153,7 +156,8 @@ export function stepFightFlightProjectiles(room,dt,now,world=room.world,{filterO
     hits.sort((x,y)=>x.t-y.t);
     const first=hits[0];
     if(first){
-      const point=first.point,damage=q.dist+delta*first.t<=FLIGHT_REPEATER.falloff?FLIGHT_REPEATER.closeDamage:FLIGHT_REPEATER.farDamage;
+      const closeDmg=q.closeDamage??FLIGHT_REPEATER.closeDamage,farDmg=q.farDamage??FLIGHT_REPEATER.farDamage;
+      const point=first.point,damage=q.dist+delta*first.t<=FLIGHT_REPEATER.falloff?closeDmg:farDmg;
       if(first.kind==='player'){
         const p=first.player,healthBefore=p.health;
         // A real frontal/vertical guard zone, not a spherical immunity bubble.
@@ -169,7 +173,7 @@ export function stepFightFlightProjectiles(room,dt,now,world=room.world,{filterO
           p.lastGuardDrainAt=now;
           if(p.guardStamina<=0)breakGuard(p,GAME.guardBreakStaggerMs/1000,now);
         }else applyDamage(room,q.ownerId,p.id,damage,'fight-flight-repeater',now,null,
-          {minDamage:FLIGHT_REPEATER.farDamage});
+          {minDamage:farDmg});
         room.events.push({type:'fightFlightBoltImpact',machineId:q.machineId,projectileId:q.id,
           attackerId:q.ownerId,
           victimId:p.id,point,hitKind:parried?'parry':defended?'guard':'player',

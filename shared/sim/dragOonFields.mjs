@@ -11,6 +11,7 @@ import { DRAG_OON_TUNING } from '../src/dragOonConfig.mjs';
 import { applyDamage, isInGuardCone } from './combat.mjs';
 import { launchBody, shoveBody } from '../src/movement.mjs';
 import { getFleetMachines, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
+import { machineAttackScale } from '../src/rust.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -448,7 +449,7 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
         if (nowSec - lastAt < DRAG_OON_TUNING.spray.damageTickIntervalSec - 1e-6) continue;
         const prevBest = bestPlayerHits.get(key);
         if (!prevBest || candDps > prevBest.dps) {
-          bestPlayerHits.set(key, { seg, target, cycleMap, dps: candDps, guarded });
+          bestPlayerHits.set(key, { seg, target, sourceMachine, cycleMap, dps: candDps, guarded });
         }
       }
 
@@ -472,9 +473,9 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
     }
 
     for (const hit of bestPlayerHits.values()) {
-      const { seg, target, cycleMap, dps, guarded } = hit;
+      const { seg, target, sourceMachine, cycleMap, dps, guarded } = hit;
       cycleMap[target.id] = nowSec;
-      const dmg = dps * DRAG_OON_TUNING.spray.damageTickIntervalSec;
+      const dmg = dps * DRAG_OON_TUNING.spray.damageTickIntervalSec * machineAttackScale(sourceMachine, 'melee');
       if (guarded) {
         target.guardStamina = Math.max(0, (target.guardStamina ?? 0) - dmg * 0.75);
         target.lastGuardDrainAt = nowSec;
@@ -490,7 +491,7 @@ export function stepDragOonFields(room, dt, nowSec, world = room.world) {
     for (const hit of bestMachineHits.values()) {
       const { seg, other, sourceMachine, dps } = hit;
       sourceMachine.sprayMachineCadence[other.id] = nowSec;
-      const dmg = dps * DRAG_OON_TUNING.spray.damageTickIntervalSec;
+      const dmg = dps * DRAG_OON_TUNING.spray.damageTickIntervalSec * machineAttackScale(sourceMachine, 'melee');
       damageFleetMachine(room, other, dmg, seg.ownerId, 'dragoon-flame', nowSec, { point: seg.position });
     }
     room.dragOonFlames = aliveFlames;

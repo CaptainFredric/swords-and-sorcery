@@ -1,5 +1,5 @@
 import { queueDefeatVoice, stepDefeatVoices } from './defeatChorus.mjs';
-import { getFleetMachines, getFleetSolids, getFleetHitVolumes, getMachineHitVolumes, raycastFleet, blastFleet, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
+import { getFleetMachines, getAllSiegeMachines, machineIsAllyOf, getFleetSolids, getFleetHitVolumes, getMachineHitVolumes, raycastFleet, blastFleet, getMachineKind, damageFleetMachine } from './fleetGeometry.mjs';
 import { stepDragOon, blastDragOon } from './dragOon.mjs';
 import { stepDragOonFields, isPointSuppressedByDragOon, dragOonProjectileAttenuation, applyDragOonBarricadeResistance } from './dragOonFields.mjs';
 import { dragOonOperatorPose, dragOonPassengerStationPose, clampDragOonPassengerAim, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
@@ -1350,6 +1350,7 @@ function sweepStrike(room, player, nowSec, world) {
         if (targetMachine) {
           damageFleetMachine(room, targetMachine, damage, player.id, 'sword', nowSec, {
             componentId: met.solid.componentId, point: met.point, material: met.solid.material,
+            ...(live.ruptures ? { rust: { part: 'slam', by: player.id } } : {}),
           });
         }
       }
@@ -4577,6 +4578,36 @@ function stepRuptures(room, nowSec) {
         applyOneHitShaken(target, nowSec, ONE_HIT_STEEL.fissureShaken[part]);
         room.events.push({ type: 'oneHitFissure', playerId: target.id, ownerId: rupture.ownerId, ruptureId: rupture.id, part, at: nowSec });
       }
+    }
+    for (const machine of getAllSiegeMachines(room)) {
+      if (!machine || machine.retired || machine.mode === 'DESTROYED' || !(machine.health > 0)) continue;
+      const key = `machine:${machine.id}`;
+      if (rupture.caught.includes(key) || machineIsAllyOf(room, rupture.ownerId, machine)) continue;
+      const my = machine.y ?? 0;
+      if (Math.abs(my - rupture.origin.y) > 2.4) continue;
+      let hit = null;
+      const samples = [
+        { x: machine.x, y: my, z: machine.z },
+        { x: machine.x + 1, y: my, z: machine.z },
+        { x: machine.x - 1, y: my, z: machine.z },
+        { x: machine.x, y: my, z: machine.z + 1 },
+        { x: machine.x, y: my, z: machine.z - 1 },
+      ];
+      for (const pos of samples) {
+        for (const fissure of rupture.fissures) {
+          const part = fissureHit(rupture.origin, fissure, rupture.reached, reached, pos);
+          if (part === 'core') { hit = 'core'; break; }
+          hit ??= part;
+        }
+        if (hit === 'core') break;
+      }
+      if (!hit) continue;
+      rupture.caught.push(key);
+      const core = hit === 'core';
+      damageFleetMachine(room, machine, core ? RUPTURE.damage : RUPTURE.trailDamage, rupture.ownerId, 'rupture', nowSec, {
+        point: { x: machine.x, y: my + 0.6, z: machine.z },
+        ...(rupture.rusts ? { rust: { part: core ? 'core' : 'trail', by: rupture.ownerId } } : {}),
+      });
     }
     rupture.reached = reached;
     // its fissures have stopped: the ground stays torn a while (markTornGround), then it is only ground again

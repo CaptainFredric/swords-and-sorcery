@@ -16,6 +16,7 @@ import { addSuppressionZone, createRazeField, dropHellEmbers, hellScorchFrom } f
 import { dragOonCannonRays, dragOonFootprintMetrics } from './dragOonGeometry.mjs';
 import { dragOonOccupantIds, cancelCrewTransitionsForPlayer } from './dragOonCrew.mjs';
 import { practiceSiege, siegeReady } from '../src/practiceRecast.mjs';
+import { machineAttackScale } from '../src/rust.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -145,7 +146,7 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
       target.guardStamina = Math.max(0, (target.guardStamina ?? 0) - guardDrainPerSec * tickInterval);
       target.lastGuardDrainAt = now;
     }
-    const rawDmg = sampleDps(dist3) * tickInterval;
+    const rawDmg = sampleDps(dist3) * tickInterval * machineAttackScale(m, 'melee');
     const actualDmg = rawDmg * (target.guarding && target.guardStamina > 0 ? 0.65 : 1);
     const beforeHp = target.health;
     const hitAccepted = applyDamage(room, m.operatorId, target.id, actualDmg, source, now, null, {
@@ -191,7 +192,7 @@ export function stepDragOonInfernoCone(room, m, tracker, now, world = room?.worl
       segmentAabbHit([apex.x, apex.y, apex.z], [chest.x, chest.y, chest.z], s)
     );
     if (!blocked) {
-      const machineRaw = sampleDps(dist3) * tickInterval;
+      const machineRaw = sampleDps(dist3) * tickInterval * machineAttackScale(m, 'melee');
       damageFleetMachine(room, other, machineRaw, m.operatorId, source, now, { point: { x: other.x, y: other.y, z: other.z } });
     }
   }

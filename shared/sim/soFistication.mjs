@@ -14,6 +14,7 @@ import {GAME} from '../src/combat.mjs';
 import {STEEL_DAMAGE_RANGES} from '../src/steel.mjs';
 import {SO_FIST_PISTON,fistPower} from '../src/soFistPiston.mjs';
 import {mitigateSiegeSteel,endSiegeSteel} from './siegeSteel.mjs';
+import {rustMachine,rustedMachineDamage} from '../src/rust.mjs';
 import {areAllies} from '../src/teams.mjs';
 import {beginSiegeWreck,stepSiegeWreck} from './siegeWreck.mjs';
 import {sampleTransform} from './history.mjs';
@@ -504,7 +505,7 @@ const p=room.players.get(b.operatorId);
       if(collided){
         const intensity=impactMag;
         const point={x:other.x,y:other.y+1,z:other.z};
-        const damage=Math.min(65,Math.round(Math.max(0,intensity-3.6)*8));
+        const damage=rustedMachineDamage(b,Math.min(65,Math.round(Math.max(0,intensity-3.6)*8)),'melee');
         const componentId=otherKind==='flight'?'main':otherKind==='medescision'?'body':'hull';
         const damaged=damageFleetMachine(room,other,damage,b.operatorId,'ram-charge',now,{
           componentId,
@@ -590,7 +591,8 @@ const p=room.players.get(b.operatorId);
     const hit=orientedBoxHit(old.center,head.center,{...box,size});if(hit&&(!first||hit.t<first.t))first={...hit,box};
    }
    if(first){
-    const armored=hasFist(b),damage=armored?Math.max(110,Math.round(SO_FIST_PISTON.minimum+(SO_FIST_PISTON.maximum-SO_FIST_PISTON.minimum)*fistPower(stroke.velocity,b.speed+(b.shuntVelocity??0)))):75+15*clamp(stroke.velocity/12.6,0,1);
+    const armored=hasFist(b),rawDamage=armored?Math.max(110,Math.round(SO_FIST_PISTON.minimum+(SO_FIST_PISTON.maximum-SO_FIST_PISTON.minimum)*fistPower(stroke.velocity,b.speed+(b.shuntVelocity??0)))):75+15*clamp(stroke.velocity/12.6,0,1);
+    const damage=rustedMachineDamage(b,rawDamage,'melee');
     const hitPoint={x:first.point[0],y:first.point[1],z:first.point[2]};
     const struck=damageFleetMachine(room,other,damage,b.strikeOperatorId,'so-fist',now,{componentId:first.box.componentId,point:hitPoint});
     if(struck){
@@ -683,7 +685,7 @@ function resolveSoFistContacts(room,b,previous,dt,now,tickStart,tickDt){
   // speed does not turn a glancing scrape into a full energy frontal blow.
   const force=clamp((closing*closing-3.5*3.5)/(SO_FIST.peak**2-3.5*3.5),0,1);
   if(!piston&&(closing<=3.5||Math.round((frontal?90:35)*force)===0))continue;
-  let amount=piston?(fistAlive?SO_FIST_PISTON.minimum+(SO_FIST_PISTON.maximum-SO_FIST_PISTON.minimum)*fistPower(pose.velocity,b.speed+(b.shuntVelocity??0)):75+15*clamp(pose.velocity/12.6,0,1)):(frontal?90:35)*force;
+  let amount=rustedMachineDamage(b,piston?(fistAlive?SO_FIST_PISTON.minimum+(SO_FIST_PISTON.maximum-SO_FIST_PISTON.minimum)*fistPower(pose.velocity,b.speed+(b.shuntVelocity??0)):75+15*clamp(pose.velocity/12.6,0,1)):(frontal?90:35)*force,'melee');
   if(piston){
    const behind={x:victim.position.x+forward.x*.65,y:victim.position.y,z:victim.position.z+forward.z*.65},resolved=resolvePlayerWorld(behind,.45,room.world.solids??[],1.8);
    if(fistAlive&&Math.hypot(resolved.x-behind.x,resolved.z-behind.z)>.1)amount=Math.max(amount,110);
@@ -709,7 +711,7 @@ function resolveSoFistContacts(room,b,previous,dt,now,tickStart,tickDt){
   }
  }
 }
-export function damageSoFistication(room,b,amount,attackerId,source,now,{componentId='hull',point=null,steelMinimum=null}={}){
+export function damageSoFistication(room,b,amount,attackerId,source,now,{componentId='hull',point=null,steelMinimum=null,rust:rustInfo=null}={}){
  if(!b||b.retired||b.health<=0||!Number.isFinite(amount)||!(amount>0))return false;
  if(componentId!=='hull'&&componentId!=='Piston'&&!b.components[componentId])return false;
  // The fist is not a hittable component of the carriage while in flight,
@@ -728,7 +730,12 @@ export function damageSoFistication(room,b,amount,attackerId,source,now,{compone
  const steel=Math.max(componentId==='Fist'?1:0,ward.strength??0);
  amount=ward.amount;
  target.health=Math.max(0,target.health-amount);target.lastHitAt=now;
- room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:old-target.health,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,steel,attackerId,source,at:now});
+ const dealt=old-target.health;
+ if(rustInfo&&dealt>0&&b.health>0&&!((ward.strength??0)>0.005)){
+  const lost=rustMachine(b,{taken:dealt,part:rustInfo.part??'slam',...(component?{component,compKey:'health'}:{})});
+  if(lost)room.events?.push({type:'machineRusted',machineId:b.id,kind:'ram',componentId,by:rustInfo.by??attackerId,part:rustInfo.part??'slam',...lost,point:point??{x:b.x,y:b.y+1,z:b.z},at:now});
+ }
+ room.events.push({type:'soFistDamaged',machineId:b.id,componentId,amount:dealt,health:target.health,maxHealth:target.maxHealth??b.maxHealth,point,pointLocal:point?boxLocal(soFistFrame(b),[point.x,point.y,point.z]):null,poseOffset:soFistPose(b,now).offset,steel,attackerId,source,at:now});
  if(componentId==='hull'&&b.skill?.phase==='primed'&&target.health>0){b.skill.chassisDamage+=(old-target.health);if(b.skill.chassisDamage>=SIEGE_SKILLS.beatToThePunch.chassisTrigger)triggerSoFistSkill(room,b,now,'chassis');}
  if(target.health===0&&['Fist','Drive','hull'].includes(componentId)&&b.hellping)
   releaseHellpingHand(room,b,now,{force:true});

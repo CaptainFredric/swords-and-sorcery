@@ -16,6 +16,7 @@ import { addDragOonHeat, spendDragOonFuel, ventDragOonHeat } from './dragOonTher
 import { siegeReady } from '../src/practiceRecast.mjs';
 import { practiceSiege } from '../src/practiceRecast.mjs';
 import { isPointSuppressedByDragOon } from './dragOonFields.mjs';
+import { machineAttackScale } from '../src/rust.mjs';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -165,7 +166,7 @@ export function stepDragOonRadiantHeat(room, m, now) {
   if (now - (m.lastRadiantHeatAt ?? -Infinity) < t.radiantBurnIntervalSec - 1e-6) return;
   m.lastRadiantHeatAt = now;
   const heatBonus = 1 + clamp((m.heat ?? 0) / 140, 0, 1);
-  const dmg = t.radiantHeatDpsBase * heatBonus * t.radiantBurnIntervalSec;
+  const dmg = t.radiantHeatDpsBase * heatBonus * t.radiantBurnIntervalSec * machineAttackScale(m, 'melee');
   for (const target of room.players?.values?.() ?? []) {
     if (!target.alive || target.operatingDragOonId === m.id || target.aboardDragOonId === m.id) continue;
     if (sameTeam(room, m.operatorId, m.team, target)) continue;
@@ -336,7 +337,7 @@ export function resolveDragOonLandingImpact(room, m, downwardSpeed, center, now,
       const distance = distanceInWave(target.position);
       if (distance >= 1) continue;
       const metrics = dragOonFootprintMetrics(m, target.position, MOVEMENT.playerRadius * 0.5);
-      const dmg = waveDamage(distance);
+      const dmg = waveDamage(distance) * machineAttackScale(m, 'melee');
       const pushMag = t.slamKnockback * (dmg / t.shockwaveNearDamage);
       applyDamage(room, m.operatorId, target.id, dmg, 'dragoon-landing-slam', now, {
         x: metrics.escapeDir.x * pushMag,
@@ -350,7 +351,7 @@ export function resolveDragOonLandingImpact(room, m, downwardSpeed, center, now,
       if (m.team && other.team && m.team === other.team) continue;
       const distance = distanceInWave(other.position ?? other, 1.2);
       if (distance < 1) {
-        damageFleetMachine(room, other, waveDamage(distance) * 1.15, m.operatorId, 'dragoon-landing-slam', now, { point: center });
+        damageFleetMachine(room, other, waveDamage(distance) * 1.15 * machineAttackScale(m, 'melee'), m.operatorId, 'dragoon-landing-slam', now, { point: center });
       }
     }
 
@@ -566,7 +567,7 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       if (d > t.launchBlastRadius) continue;
       const falloff = clamp(1 - d / t.launchBlastRadius, 0.35, 1);
       const len = Math.hypot(target.position.x - origin.x, target.position.z - origin.z) || 1;
-      applyDamage(room, m.operatorId, target.id, kin.blastDamage * falloff, 'dragoon-leap-ignition', now, {
+      applyDamage(room, m.operatorId, target.id, kin.blastDamage * falloff * machineAttackScale(m, 'melee'), 'dragoon-leap-ignition', now, {
         x: ((target.position.x - origin.x) / len) * t.launchKnockback * falloff,
         y: 4.5,
         z: ((target.position.z - origin.z) / len) * t.launchKnockback * falloff,
@@ -577,7 +578,7 @@ export function stepFiresTheLimit(room, m, dt, now, world = room.world) {
       if (m.team && other.team && m.team === other.team) continue;
       const d = Math.hypot(other.x - origin.x, other.y - origin.y, other.z - origin.z);
       if (d <= t.launchBlastRadius + 2) {
-        damageFleetMachine(room, other, kin.blastDamage * 0.75, m.operatorId, 'dragoon-leap-ignition', now, { point: origin });
+        damageFleetMachine(room, other, kin.blastDamage * 0.75 * machineAttackScale(m, 'melee'), m.operatorId, 'dragoon-leap-ignition', now, { point: origin });
       }
     }
     room?.events?.push({

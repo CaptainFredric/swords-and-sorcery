@@ -16,6 +16,7 @@ import { getFleetMachines, damageFleetMachine, getFleetSolids } from './fleetGeo
 import { beginSiegeWreck, stepSiegeWreck } from './siegeWreck.mjs';
 import { initSiegeEdgeFall } from './siegeFall.mjs';
 import { mitigateSiegeSteel, endSiegeSteel } from './siegeSteel.mjs';
+import { rustMachine } from '../src/rust.mjs';
 import {
   dragOonFrame,
   dragOonAimAtPoint,
@@ -333,6 +334,7 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
   point = null,
   isSelfLaunch = false,
   steelMinimum = null,
+  rust: rustInfo = null,
 } = {}) {
   if (!m || m.retired || m.health <= 0 || m.mode === 'DESTROYED') return false;
   if (!Number.isFinite(amount) || !(amount > 0)) return false;
@@ -381,12 +383,35 @@ export function damageDragOon(room, m, amount, attackerId, source, now, {
   const old = target.health;
   target.health = Math.max(0, target.health - finalAmount);
   target.lastHitAt = now;
+  const dealt = old - target.health;
+
+  // Active temporary crew Steel turns Sunder's rust; permanent hull armor mitigates `dealt` naturally instead.
+  if (rustInfo && dealt > 0 && m.health > 0 && !((ward.strength ?? 0) > 0.005)) {
+    const lost = rustMachine(m, {
+      taken: dealt,
+      part: rustInfo.part ?? 'slam',
+      ...(comp !== 'hull' ? { component: target, compKey: 'health' } : {}),
+    });
+    if (lost) {
+      room?.events?.push({
+        type: 'machineRusted',
+        machineId: m.id,
+        kind: 'dragoon',
+        componentId: comp,
+        by: rustInfo.by ?? attackerId,
+        part: rustInfo.part ?? 'slam',
+        ...lost,
+        point: point ?? { x: m.x, y: m.y + 1.4, z: m.z },
+        at: now,
+      });
+    }
+  }
 
   room?.events?.push({
     type: 'dragOonDamaged',
     machineId: m.id,
     componentId: comp,
-    amount: old - target.health,
+    amount: dealt,
     health: target.health,
     maxHealth: target.maxHealth ?? m.maxHealth,
     steel: Math.max(innateStrength, ward.strength ?? 0),

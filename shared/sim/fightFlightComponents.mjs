@@ -7,6 +7,7 @@ import {dismountFightFlight,fightFlightExit} from './fightFlight.mjs';
 import {applyDamage} from './combat.mjs';
 import {mitigateSiegeSteel,endSiegeSteel} from './siegeSteel.mjs';
 import {beginSiegeWreck} from './siegeWreck.mjs';
+import {rustMachine,wornDown,MACHINE_RUST} from '../src/rust.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const COMPONENTS={rotor:{hp:'rotorHP',max:100,steel:true},
   braceL:{hp:'braceLHP',max:100,steel:true},
@@ -72,7 +73,7 @@ export function readyFightFlightSteel(m,now=0){
     if(!m.componentSteel[name])m.componentSteel[name]=callSteel(now);
   }
 }
-export function damageFightFlight(room,m,amount,attackerId,source,now,{componentId='main',point=null,steelMinimum=0}={}){
+export function damageFightFlight(room,m,amount,attackerId,source,now,{componentId='main',point=null,steelMinimum=0,rust:rustInfo=null}={}){
   if(!m||m.retired||m.mode==='DESTROYED'||!(amount>0))return false;
   const def=COMPONENTS[componentId];if(!def)return false;
   if(m[def.hp]<=0)return false;
@@ -92,8 +93,26 @@ export function damageFightFlight(room,m,amount,attackerId,source,now,{component
   actual=clamp(actual,0,m[def.hp]);
   m[def.hp]-=actual;
   const gone=m[def.hp]<=0;
+  if(rustInfo&&actual>0&&m.health>0&&!((ward.strength??0)>0.005)){
+    const lost=rustMachine(m,{
+      taken:actual,
+      part:rustInfo.part??'slam',
+    });
+    if(componentId!=='main'){
+      m.componentMaxHealth??={};
+      m.componentBaseMaxHealth??={};
+      const whole=m.componentBaseMaxHealth[componentId]??def.max;
+      m.componentBaseMaxHealth[componentId]=whole;
+      const prevMax=m.componentMaxHealth[componentId]??whole;
+      const nextCompMax=Math.max(1,wornDown(prevMax,actual,whole,MACHINE_RUST.component.eases));
+      if(lost){lost.componentLost=Math.max(0,prevMax-nextCompMax);}
+      m.componentMaxHealth[componentId]=nextCompMax;
+      m[def.hp]=Math.min(m[def.hp],nextCompMax);
+    }
+    if(lost)room.events?.push({type:'machineRusted',machineId:m.id,kind:'flight',componentId,by:rustInfo.by??attackerId,part:rustInfo.part??'slam',...lost,point:point??{x:m.x,y:m.y+1,z:m.z},at:now});
+  }
   room.events?.push({type:'fightFlightComponentHit',machineId:m.id,component:componentId,point,
-    attackerId,source,pointLocal:point?inverseTransform(m,point.x-m.x,point.y-m.y,point.z-m.z):null,damage:actual,turned,steel:steelStrengthHit,health:m[def.hp],destroyed:gone,at:now});
+    attackerId,source,pointLocal:point?inverseTransform(m,point.x-m.x,point.y-m.y,point.z-m.z):null,damage:actual,turned,steel:steelStrengthHit,health:m[def.hp],maxHealth:componentId==='main'?m.maxHealth:(m.componentMaxHealth?.[componentId]??def.max),destroyed:gone,at:now});
   if(gone&&componentId==='rotor'){
     m.rotorHP=0;m.rotorEnergy=0;m.rotorAngularVelocity=0;
     if(m.offensiveRun)m.runAnimationEndedAt=now;m.offensiveRun=false;m.rotorDestroyedAt=now;

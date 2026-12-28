@@ -6,6 +6,15 @@ import { requestSwordTechnique } from '../../shared/sim/swordTechniqueLive.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { RUST, rust, rustedSwing } from '../../shared/src/rust.mjs';
+import { createBiByeLlista, damageBiByeLlista } from '../../shared/sim/biByeLlista.mjs';
+import { createSoFistication, damageSoFistication } from '../../shared/sim/soFistication.mjs';
+import { createDragOon, damageDragOon } from '../../shared/sim/dragOon.mjs';
+import { createFightFlight } from '../../shared/sim/fightFlight.mjs';
+import { damageFightFlight } from '../../shared/sim/fightFlightComponents.mjs';
+import { createMedescision, damageMedescision, serializeMedescision } from '../../shared/sim/medescision.mjs';
+import { callSteel } from '../../shared/src/steel.mjs';
+import { beginSiegeSteel } from '../../shared/sim/siegeSteel.mjs';
+import { machineGaugeView } from '../../client/ui/machineGaugeView.mjs';
 
 // What lacking integrity does to a knight in the room itself (the rules and their numbers: shared/src/rust.mjs)
 const field = { floors: [{ id: 'f', center: [0, -0.1, 0], size: [60, 0.2, 60], y: 0 }], ramps: [], solids: [], spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }, { x: 3, y: 0, z: 0, yaw: 0 }], abyssY: -9 };
@@ -68,4 +77,96 @@ test('the room enforces both integrity thresholds on actual action requests', ()
     assert.equal(tryDash(room, 'a', { x: 1, z: 0 }, 10), dash);
     assert.equal(Boolean(requestSwordTechnique(other.room, 'a', true, 10)), technique);
   }
+});
+
+test('Sunder ground ruptures catch and rust an enemy Bi-Bye-llista and serialize rust state', () => {
+  const { room, a } = duel();
+  const bb = createBiByeLlista({ id: 'bb-1', x: 0, y: 0, z: -3.2, team: 'blue' });
+  const baseMax = bb.maxHealth;
+  room.biByeLlista = bb;
+  room.ruptures = [{
+    id: 'rup-1', ownerId: a.id, origin: { x: 0, y: 0, z: -1 },
+    bornAt: 10, reached: 0, caught: [], rusts: true,
+    fissures: [{ dir: { x: 0, z: -1 }, length: 8, core: 4 }],
+  }];
+  stepRoom(room, 0.05, 10.4, field);
+  assert.ok(bb.maxHealth < baseMax, `expected ${bb.maxHealth} < ${baseMax}`);
+  assert.ok(bb.rust && bb.rust.health > 0);
+  const evt = room.events.find((e) => e.type === 'machineRusted' && e.machineId === 'bb-1');
+  assert.ok(evt, 'expected machineRusted event');
+  const snap = serializeSnapshot(room, 10.4);
+  assert.equal(snap.bibyeBallista.baseMaxHealth, baseMax);
+  assert.ok(snap.bibyeBallista.rust.health > 0);
+});
+
+test('component rust reduces max HP on So-Fistication, Fight & Flight, and Medescision; active Steel turns rust', () => {
+  const { room, a, b } = duel();
+  const ram = createSoFistication({ id: 'ram-1', x: 4, y: 0, z: 0, team: 'blue' });
+  ram.operatorId = b.id;
+  b.operatingRamId = ram.id;
+  room.soFistication = ram;
+  const ramBase = ram.maxHealth;
+  const driveBase = ram.components.Drive.maxHealth;
+  damageSoFistication(room, ram, 60, a.id, 'sword', 10, { componentId: 'Drive', rust: { part: 'slam', by: a.id } });
+  assert.ok(ram.maxHealth < ramBase && ram.components.Drive.maxHealth < driveBase);
+
+  // Active temporary Steel ward turns Sunder's rust
+  const rustedMaxBeforeWard = ram.maxHealth;
+  assert.equal(beginSiegeSteel(room, ram, 'ram', b, 10), true);
+  damageSoFistication(room, ram, 40, a.id, 'sword', 10.05, { componentId: 'hull', rust: { part: 'slam', by: a.id } });
+  assert.equal(ram.maxHealth, rustedMaxBeforeWard);
+
+  // Fight & Flight component caps track in componentMaxHealth and surface in machineGaugeView
+  const ff = createFightFlight({ id: 'ff-1', x: 8, y: 0, z: 0, team: 'blue' });
+  const ffBase = ff.maxHealth;
+  damageFightFlight(room, ff, 50, a.id, 'sword', 10, { componentId: 'braceL', rust: { part: 'slam', by: a.id } });
+  assert.ok(ff.maxHealth < ffBase);
+  assert.ok(ff.componentMaxHealth.braceL < 100);
+  const gv = machineGaugeView({ alive: true, operatingFightFlightId: ff.id }, { fightFlight: ff }, 10);
+  assert.equal(gv.braces.left.maxHealth, ff.componentMaxHealth.braceL);
+
+  // Medescision launcher, rope, and harpoon rust cleanly and serialize updated caps
+  const med = createMedescision({ id: 'med-1', x: -4, y: 0, z: 0, team: 'blue' }, 10);
+  med.harpoon.state = 'embedded';
+  const medBase = med.maxHealth, launchBase = med.launcherHealth, ropeBase = med.harpoon.ropeHealth, harpBase = med.harpoon.health;
+  damageMedescision(room, med, 40, a.id, 'sword', 10, { componentId: 'launcher', rust: { part: 'slam', by: a.id } });
+  damageMedescision(room, med, 20, a.id, 'sword', 10, { componentId: 'rope', rust: { part: 'slam', by: a.id } });
+  damageMedescision(room, med, 25, a.id, 'sword', 10, { componentId: 'harpoon', rust: { part: 'slam', by: a.id } });
+  assert.ok(med.maxHealth < medBase);
+  assert.ok(med.launcherMaxHealth < launchBase);
+  assert.ok(med.harpoon.ropeMaxHealth < ropeBase);
+  assert.ok(med.harpoon.maxHealth < harpBase);
+  const mSnap = serializeMedescision(room, 10, med);
+  assert.equal(mSnap.baseMaxHealth, medBase);
+  assert.equal(mSnap.launcher.max, med.launcherMaxHealth);
+  assert.equal(mSnap.harpoon.ropeMax, med.harpoon.ropeMaxHealth);
+  assert.equal(mSnap.harpoon.healthMax, med.harpoon.maxHealth);
+});
+
+test('DRAG-OON permanent hull armor mitigates damage yet still rusts proportionally without crew Steel ward', () => {
+  const { room, a, b } = duel();
+  const drg = createDragOon({ id: 'drg-1', x: 0, y: 0, z: 5, team: 'blue' });
+  drg.operatorId = b.id;
+  b.operatingDragOonId = drg.id;
+  room.dragOon = drg;
+  const baseMax = drg.maxHealth;
+  damageDragOon(room, drg, 80, a.id, 'sword', 10, { componentId: 'hull', rust: { part: 'slam', by: a.id } });
+  assert.ok(drg.maxHealth < baseMax, `expected Drag-oon maxHealth ${drg.maxHealth} < ${baseMax}`);
+  assert.ok(room.events.some((e) => e.type === 'machineRusted' && e.machineId === 'drg-1'));
+
+  const maxBeforeWard = drg.maxHealth;
+  assert.equal(beginSiegeSteel(room, drg, 'dragoon', b, 10), true);
+  damageDragOon(room, drg, 80, a.id, 'sword', 10.05, { componentId: 'hull', rust: { part: 'slam', by: a.id } });
+  assert.equal(drg.maxHealth, maxBeforeWard, 'active temporary crew Steel ward should turn Sunder rust');
+});
+
+test('Bi-Bye-llista damageBiByeLlista rusts hull and component max HP', () => {
+  const { room, a } = duel();
+  const bb = createBiByeLlista({ id: 'bb-2', x: 0, y: 0, z: -5, team: 'blue' });
+  const baseMax = bb.maxHealth;
+  const compKey = Object.keys(bb.components)[0];
+  const compBase = bb.components[compKey].maxHealth;
+  damageBiByeLlista(room, bb, 55, a.id, 'sword', 10, { componentId: compKey, rust: { part: 'slam', by: a.id } });
+  assert.ok(bb.maxHealth < baseMax);
+  assert.ok(bb.components[compKey].maxHealth < compBase);
 });
