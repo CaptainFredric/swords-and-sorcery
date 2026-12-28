@@ -64,12 +64,77 @@ function fieldWall(batch, random, solid) {
 
 function pastureHedge(batch, random, solid) {
   const run = runOf(solid);
-  const count = Math.ceil(run.length / 3.2);
-  for (let i = 0; i < count; i += 1) {
-    const [x, z] = run.at(-run.length / 2 + (i + 0.5) * run.length / count);
-    batch.foliage.lump({ cx: x, cy: solid.center[1], cz: z, rx: run.alongX ? 1.8 : run.thickness * 0.6,
-      ry: run.height * 0.53, rz: run.alongX ? run.thickness * 0.6 : 1.8,
-      color: shadeColor(P.hedge, 0.92 + random() * 0.16), rand: random, squash: 0.12 });
+  const outer = run.length > 100;
+  const segStep = outer ? 6.0 : 2.5;
+  const segCount = Math.max(1, Math.round(run.length / segStep));
+  const dx = run.length / segCount;
+  const yBase = run.bottom - 0.14;
+  const baseHalf = run.thickness * 0.62;
+  const topHalf = run.thickness * 0.44;
+  const pt = (u, v, y) => {
+    const [x, z] = run.at(u, v);
+    return [x, y, z];
+  };
+  const outwardQuad = (a, b, c, d, color) => {
+    if (run.alongX) batch.foliage.quad(a, b, c, d, color);
+    else batch.foliage.quad(a, d, c, b, color);
+  };
+  // Profile stations along the full hedge run: grounded wider base, gently tapered undulating crown.
+  const stations = [];
+  const bankRatio = outer ? 0.76 : 0.66;
+  for (let i = 0; i <= segCount; i += 1) {
+    const u = -run.length / 2 + i * dx;
+    const h = run.bottom + run.height * (bankRatio + (random() - 0.5) * 0.16);
+    const bW = baseHalf * (0.92 + random() * 0.18);
+    const tW = topHalf * (0.88 + random() * 0.24);
+    stations.push({
+      u,
+      h,
+      bL: pt(u, -bW, yBase),
+      bR: pt(u, bW, yBase),
+      tL: pt(u, -tW, h),
+      tR: pt(u, tW, h),
+    });
+  }
+  const hedgeTone = (mul) => shadeColor(P.hedge, mul + (random() - 0.5) * 0.12);
+  for (let i = 0; i < segCount; i += 1) {
+    const s0 = stations[i];
+    const s1 = stations[i + 1];
+    outwardQuad(s0.bR, s1.bR, s1.tR, s0.tR, hedgeTone(0.82));
+    outwardQuad(s1.bL, s0.bL, s0.tL, s1.tL, hedgeTone(0.76));
+    outwardQuad(s0.tL, s0.tR, s1.tR, s1.tL, hedgeTone(1.06));
+  }
+  const first = stations[0];
+  const last = stations[segCount];
+  outwardQuad(first.bL, first.bR, first.tR, first.tL, hedgeTone(0.78));
+  outwardQuad(last.bR, last.bL, last.tL, last.tR, hedgeTone(0.78));
+
+  // Organic leafy shrub crowns tucked deeply into the continuous bank (never floating beads).
+  const lumpStep = outer ? 7.5 : 2.3;
+  const lumpCount = Math.max(1, Math.round(run.length / lumpStep));
+  const rxAlong = outer ? Math.min(3.4, lumpStep * 0.46) : Math.min(1.75, lumpStep * 0.74);
+  for (let i = 0; i < lumpCount; i += 1) {
+    const t = (i + 0.5 + (random() - 0.5) * 0.35) / lumpCount;
+    const clampedT = Math.max(0.03, Math.min(0.97, t));
+    const u = -run.length / 2 + clampedT * run.length;
+    const stIdx = Math.min(segCount, Math.round(clampedT * segCount));
+    const bankTop = stations[stIdx].h;
+    const ry = run.height * (outer ? (0.24 + random() * 0.18) : (0.34 + random() * 0.2));
+    const vJitter = (random() - 0.5) * run.thickness * 0.2;
+    const [x, z] = run.at(u, vJitter);
+    const rAcross = run.thickness * (outer ? (0.56 + random() * 0.18) : (0.76 + random() * 0.22));
+    const baseHue = i % 5 === 0 ? P.foliage : (i % 7 === 0 ? P.foliageDark : P.hedge);
+    batch.foliage.lump({
+      cx: x,
+      cy: bankTop - ry * (outer ? 0.22 : 0.38),
+      cz: z,
+      rx: run.alongX ? rxAlong * (0.86 + random() * 0.26) : rAcross,
+      ry,
+      rz: run.alongX ? rAcross : rxAlong * (0.86 + random() * 0.26),
+      color: shadeColor(baseHue, 0.94 + random() * 0.22),
+      rand: random,
+      squash: 0.18,
+    });
   }
 }
 

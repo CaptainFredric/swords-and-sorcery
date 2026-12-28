@@ -438,8 +438,10 @@ export class CastlewardRenderer {
     batch.metal.block({ cx: 0, cy: 5.62, cz: 15.01, sx: 0.78, sy: 0.09, sz: 0.08, chamfer: 0.01, jitter: 0, color: P.brass, rand });
     batch.metal.block({ cx: 0, cy: 5.2, cz: 14.99, sx: 0.12, sy: 0.42, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.brass, rand });
     batch.metal.block({ cx: 0, cy: 5.36, cz: 14.99, sx: 0.36, sy: 0.1, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.brass, rand });
-    // corner towers
+    // corner towers with flared octagonal masonry plinth bases
     for (const [x, z, h] of [[-10.2, 26.9, 9.5], [10.2, 26.9, 9.5], [-10.2, 17.3, 7.8], [10.2, 17.3, 7.8]]) {
+      batch.stone.prism({ cx: x, cy: -0.4, cz: z, radiusBottom: 1.56, radiusTop: 1.24, height: 1.9, sides: 8, color: P.stoneDark, rand, rotY: 0.2 });
+      batch.stone.prism({ cx: x, cy: 1.48, cz: z, radiusBottom: 1.32, radiusTop: 1.18, height: 0.24, sides: 8, color: P.stoneLight, rand, rotY: 0.2 });
       batch.stone.prism({ cx: x, cy: -0.4, cz: z, radiusBottom: 1.2, radiusTop: 1.05, height: h, sides: 8, color: P.stone, rand, rotY: 0.2 });
       for (let k = 0; k < 8; k += 1) {
         const a = (k / 8) * Math.PI * 2 + 0.2;
@@ -451,8 +453,82 @@ export class CastlewardRenderer {
     masonry(batch, rand, box([0, 6.5, 31.5], [11, 13, 8]), { merlons: true, merlonHeight: 0.8, color: P.stone });
     masonry(batch, rand, box([2.2, 15.0, 32.2], [5, 4, 4.5]), { merlons: true, color: P.stoneLight });
     batch.stone.prism({ cx: -3.4, cy: 12.5, cz: 29.4, radiusBottom: 1.2, radiusTop: 1.0, height: 6.5, sides: 8, color: P.stone, rand });
+    batch.stone.prism({ cx: -3.4, cy: 18.76, cz: 29.4, radiusBottom: 1.18, radiusTop: 1.28, height: 0.26, sides: 8, color: P.stoneLight, rand });
     batch.stone.prism({ cx: -3.4, cy: 18.9, cz: 29.4, radiusBottom: 1.35, radiusTop: 0, height: 3.6, sides: 8, color: P.slate, rand });
     batch.stone.roof({ cx: 2.2, cy: 17.0, cz: 32.2, sx: 5.2, sz: 4.7, height: 3.2, overhang: 0.25, ridge: 1.2, color: P.slate, rand });
+    // Architectural articulation for the keep's rear (+z) and flank (±x) walls:
+    // battered plinth skirt, water-table ledges, stepped buttresses, string-course bands, and framed slits/windows.
+    const keepWindow = (x, y, z, { face, lit = false, narrow = false }) => {
+      const w = narrow ? 0.26 : 0.62;
+      const h = narrow ? 1.15 : 1.22;
+      const sillW = w + 0.28;
+      const lintelW = w + 0.32;
+      const frame = narrow ? 0.14 : 0.2;
+      if (face === 'z') {
+        batch.stone.block({ cx: x, cy: y - 0.14, cz: z + 0.08, sx: sillW, sy: 0.14, sz: 0.22, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+        batch.stone.block({ cx: x, cy: y + h, cz: z + 0.08, sx: lintelW, sy: 0.16, sz: frame, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+        batch.wood.block({ cx: x, cy: y, cz: z + 0.02, sx: w, sy: h, sz: 0.07, chamfer: 0, jitter: 0, color: lit ? 0x6b4722 : 0x201a16, rand });
+        if (lit) {
+          batch.cloth.block({ cx: x, cy: y + 0.14, cz: z + 0.06, sx: w - 0.16, sy: h - 0.32, sz: 0.03, chamfer: 0, jitter: 0, color: 0xe8a84a, rand });
+          batch.metal.block({ cx: x, cy: y + 0.02, cz: z + 0.08, sx: 0.05, sy: h - 0.04, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
+          batch.metal.block({ cx: x, cy: y + h * 0.48, cz: z + 0.08, sx: w, sy: 0.05, sz: 0.04, chamfer: 0, jitter: 0, color: P.iron, rand });
+        }
+      } else {
+        const sgn = face === 'x+' ? 1 : -1;
+        batch.stone.block({ cx: x + sgn * 0.08, cy: y - 0.14, cz: z, sx: 0.22, sy: 0.14, sz: sillW, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+        batch.stone.block({ cx: x + sgn * 0.08, cy: y + h, cz: z, sx: frame, sy: 0.16, sz: lintelW, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+        batch.wood.block({ cx: x + sgn * 0.02, cy: y, cz: z, sx: 0.07, sy: h, sz: w, chamfer: 0, jitter: 0, color: lit ? 0x6b4722 : 0x201a16, rand });
+        if (lit) {
+          batch.cloth.block({ cx: x + sgn * 0.06, cy: y + 0.14, cz: z, sx: 0.03, sy: h - 0.32, sz: w - 0.16, chamfer: 0, jitter: 0, color: 0xe8a84a, rand });
+        }
+        if (!narrow) {
+          batch.metal.block({ cx: x + sgn * 0.08, cy: y + 0.02, cz: z, sx: 0.04, sy: h - 0.04, sz: 0.05, chamfer: 0, jitter: 0, color: P.iron, rand });
+          batch.metal.block({ cx: x + sgn * 0.08, cy: y + h * 0.48, cz: z, sx: 0.04, sy: 0.05, sz: w, chamfer: 0, jitter: 0, color: P.iron, rand });
+        }
+      }
+    };
+    // Battered plinth skirt + string-course cornice bands wrapping rear & side walls
+    batch.stone.block({ cx: 0, cy: -0.35, cz: 31.68, sx: 11.56, sy: 1.95, sz: 8.22, chamfer: 0.08, jitter: 0, color: P.stoneDark, rand });
+    batch.stone.block({ cx: 0, cy: 1.56, cz: 31.68, sx: 12.02, sy: 0.22, sz: 8.38, chamfer: 0.04, jitter: 0, color: P.stoneLight, rand });
+    for (const bandY of [6.15, 11.95]) {
+      batch.stone.block({ cx: 0, cy: bandY, cz: 31.64, sx: 11.38, sy: 0.24, sz: 8.12, chamfer: 0.04, jitter: 0, color: P.stoneLight, rand });
+    }
+    // Stepped corner buttresses on the rear wall + central rear pier buttress
+    for (const bx of [-4.85, 4.85]) {
+      batch.stone.block({ cx: bx, cy: -0.2, cz: 35.72, sx: 1.48, sy: 6.45, sz: 0.92, chamfer: 0.06, jitter: 0.01, color: P.stoneDark, rand });
+      batch.stone.block({ cx: bx, cy: 6.22, cz: 35.64, sx: 1.24, sy: 5.85, sz: 0.68, chamfer: 0.05, jitter: 0.01, color: P.stone, rand });
+      batch.stone.block({ cx: bx, cy: 12.04, cz: 35.64, sx: 1.32, sy: 0.26, sz: 0.78, chamfer: 0.04, jitter: 0, color: P.stoneLight, rand });
+    }
+    batch.stone.block({ cx: 0, cy: -0.2, cz: 35.68, sx: 1.28, sy: 6.32, sz: 0.78, chamfer: 0.06, jitter: 0.01, color: P.stoneDark, rand });
+    batch.stone.block({ cx: 0, cy: 6.1, cz: 35.66, sx: 1.36, sy: 0.26, sz: 0.86, chamfer: 0.04, jitter: 0, color: P.stoneLight, rand });
+    // Rear flank pilasters on west/east faces
+    for (const sgn of [-1, 1]) {
+      for (const bz of [28.3, 34.7]) {
+        batch.stone.block({ cx: sgn * 5.64, cy: -0.2, cz: bz, sx: 0.62, sy: 6.42, sz: 1.28, chamfer: 0.05, jitter: 0.01, color: P.stoneDark, rand });
+        batch.stone.block({ cx: sgn * 5.58, cy: 6.2, cz: bz, sx: 0.44, sy: 5.82, sz: 1.06, chamfer: 0.04, jitter: 0.01, color: P.stone, rand });
+      }
+      // Flank openings (slits below, mullioned windows on the great-hall tier)
+      keepWindow(sgn * 5.52, 3.6, 31.5, { face: sgn > 0 ? 'x+' : 'x-', narrow: true });
+      keepWindow(sgn * 5.52, 7.2, 30.2, { face: sgn > 0 ? 'x+' : 'x-', narrow: true });
+      keepWindow(sgn * 5.52, 7.2, 32.8, { face: sgn > 0 ? 'x+' : 'x-', narrow: true });
+      keepWindow(sgn * 5.52, 9.7, 30.2, { face: sgn > 0 ? 'x+' : 'x-', lit: true });
+      keepWindow(sgn * 5.52, 9.7, 32.8, { face: sgn > 0 ? 'x+' : 'x-', lit: false });
+    }
+    // Rear keep openings (slits + upper great-hall windows)
+    keepWindow(-2.5, 3.6, 35.52, { face: 'z', narrow: true });
+    keepWindow(2.5, 3.6, 35.52, { face: 'z', narrow: true });
+    keepWindow(-2.6, 7.2, 35.52, { face: 'z', narrow: true });
+    keepWindow(0, 7.3, 35.52, { face: 'z', narrow: true });
+    keepWindow(2.6, 7.2, 35.52, { face: 'z', narrow: true });
+    keepWindow(-2.5, 9.7, 35.52, { face: 'z', lit: true });
+    keepWindow(2.5, 9.7, 35.52, { face: 'z', lit: true });
+    // Upper keep box cornice lip & rear/side lancets
+    batch.stone.block({ cx: 2.2, cy: 16.62, cz: 32.2, sx: 5.36, sy: 0.24, sz: 4.86, chamfer: 0.04, jitter: 0, color: P.stoneLight, rand });
+    keepWindow(2.2, 14.3, 34.48, { face: 'z', lit: true, narrow: true });
+    keepWindow(-0.32, 14.3, 32.2, { face: 'x-', narrow: true });
+    keepWindow(4.72, 14.3, 32.2, { face: 'x+', narrow: true });
+    // Small lancet slit on the upper turret's outer faces
+    keepWindow(-3.4, 15.8, 30.46, { face: 'z', narrow: true });
     // Keep front windows: framed in stone sills/lintels with iron mullions and warm hearth glow on the upper tier
     for (const [x, y, lit] of [[-3.5, 7.5, false], [3.5, 7.5, false], [-3.5, 10.5, true], [3.5, 10.5, true]]) {
       batch.stone.block({ cx: x, cy: y - 0.12, cz: 27.4, sx: 0.78, sy: 0.14, sz: 0.22, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
