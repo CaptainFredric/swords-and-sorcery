@@ -19,6 +19,7 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector
 
+from tools.blender.characters.spellblade.rodin.limbs import finish_leg
 from tools.blender.characters.spellblade.rodin.plates import _face_colours
 
 MIRROR = Matrix.Diagonal((-1, 1, 1, 1))
@@ -38,11 +39,12 @@ KNEE_REACH, EDGE = (0.36, 0.7), 0.018         # metres up: what is looked at; an
 # where his own right thigh ends, over the old kneecap and strap (outward is negative again)
 RIGHT_HEM = ((-180, 0.615), (-125, 0.625), (-115, 0.641), (-78, 0.641), (-72, 0.626), (-48, 0.658), (0, 0.618), (10, 0.586),
              (18, 0.561), (28, 0.549), (42, 0.546), (55, 0.556), (60, 0.569), (100, 0.576), (140, 0.601), (180, 0.608))
+SUIT_HEM = 0.665               # metres up: the suit's own torn hem at both knees goes: the sleeve through the knee is under his trousers
 SHARD = 0.0006                 # square metres: a loose piece of a cut smaller than this goes
 ANKLE_REACH = 0.36             # metres up: what is below this is looked at
 # two sleeves inside them, ring by ring (metres up): the shin plate's own foot, down under the straps, so a turned boot
 # opens no gap over them; and in that the padded ankle, the shin's above the first of BEND and the foot's below the second
-COLLAR, COLLAR_GAP = (0.29, 0.265, 0.24, 0.215, 0.19, 0.165, 0.145), 0.003
+COLLAR, COLLAR_GAP = (0.29, 0.265, 0.24, 0.215, 0.19, 0.165, 0.145), 0.014
 SOCK, SOCK_GAP = (0.32, 0.27, 0.235, 0.2, 0.17, 0.14, 0.11, 0.08), 0.012
 BEND = (0.2, 0.115)
 SIDES = 14
@@ -335,7 +337,7 @@ def _tube(obj, rings, uv, smooth: bool = True) -> int:
     return len(made)
 
 
-def finish_legs(rig, objects: dict, suit, padding_uv, steel_uv) -> dict:
+def finish_legs(rig, objects: dict, suit, padding_uv, steel_uv, texel) -> dict:
     greaves, boots = (objects["Greave.L"], objects["Greave.R"]), (objects["Boot.L"], objects["Boot.R"])
     left, report = (greaves[0], boots[0]), {}
     # the left leg's joints: first the padding's size, from the plates as they are, then the plates parted
@@ -345,7 +347,7 @@ def finish_legs(rig, objects: dict, suit, padding_uv, steel_uv) -> dict:
     knee_share = lambda z: dict(zip(("thigh.L", "knee.L", "shin.L"), (*KNEE_RINGS[z][:2], 1 - sum(KNEE_RINGS[z][:2]))))     # noqa: E731
     report["suit hem"] = hem_thigh(suit, rig)                          # (now: `padding` counts on from what is left)
     lead = _lead(suit)
-    _drop(suit, [b in ("ankle.L", "foot.L", "knee.L") or (b == "shin.L" and v.co.z < SOCK[0])
+    _drop(suit, [b in ("ankle.L", "foot.L", "knee.L") or (b == "shin.L" and v.co.z < SOCK[0]) or (b.startswith("thigh.") and v.co.z < SUIT_HEM)
                  for b, v in zip(lead, suit.data.vertices)], some=True)
     before = len(suit.data.vertices)
     report["padding"] = sleeve(suit, left, rig, SOCK, SOCK_GAP, padding_uv, ankle_share) \
@@ -353,7 +355,10 @@ def finish_legs(rig, objects: dict, suit, padding_uv, steel_uv) -> dict:
     padding = set(range(before, len(suit.data.vertices)))
     for obj in left:
         report[obj.name] = [part_ankle(obj, rig), part_knee(obj, rig)]
+    # (then the leg's plates made anew, in the helmet's style: the old ones have given the padding and the collar their size)
+    old = [b.startswith(BELOW) for b in _lead(greaves[0])]
     report["collar"] = sleeve(greaves[0], left, rig, COLLAR, COLLAR_GAP, steel_uv)
+    report["leg"] = finish_leg(rig, *left, texel, old + [False] * (len(greaves[0].data.vertices) - len(old)))
     # and the right leg from it
     ankle = rig.data.bones["foot.R"].head_local
     foot = Matrix.Translation(ankle) @ MIRROR @ Matrix.Translation(-rig.data.bones["foot.L"].head_local)

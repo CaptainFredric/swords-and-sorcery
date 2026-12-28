@@ -128,7 +128,13 @@ at a full set of poses (the audit passed a body with half its plates missing), t
      with a pale chamfer on the real folds, from corners read off the sculpt's own plates, in place of its dented casts and
      their painted light. The right shoulder is drawn and the left is its mirror image. The scarf is the sculpt's, cut into
      flat folds, and all of it is the Breastplate's: part of it was in each Pauldron mesh, and fell off with the plate
-     (`client/game/rustWear.mjs`). What is still the sculpt's: the forearms, the belt and its pouches, the legs and boots.
+     (`client/game/rustWear.mjs`). The rest of him below the shoulders is `limbs.py`'s.
+   - **The forearms, waist, belt, pouches, trousers, shins, knees and boots** (`limbs.py`), in the same flat facets and the
+     same atlas texels. The left leg is drawn and the right is its copy (`legs.py`). The trousers are one closed pair, cut by
+     rays to where the old layers stood, and belong to the `Undersuit`: a plate that comes off or rusts leaves them on. Two
+     lames close the waist where the sculpt had torn straps. `tuck` draws the padding in under every plate, and the splice
+     does the same for the game's dark core (`tuckInside`, `rideWaist` in `scripts/lib/spellbladeCloth.mjs`). Still the
+     sculpt's: the ribbed suit at his sides, back and elbows.
    - **The hands** (`hands.py`), remodelled. Rodin's hands were lumps: the spell hand one frozen cup, the sword hand a
      fist sculpted round the guard, beside the grip rather than round it, and the rig had one bone per hand. Both are
      cut away at the wrist and rebuilt as plate gauntlets: every finger three overlapping steel lames over a dark

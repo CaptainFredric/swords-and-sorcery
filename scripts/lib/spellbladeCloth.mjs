@@ -2,7 +2,8 @@
 //   flattenEmblem: the cape and the tabard still carried the relief of an older emblem, up to 1.5 cm proud, under the
 //                  sword painted on them, which it broke up; the outer face is laid on its own smoothed shape;
 //   raiseTop:      the tabard began 8 cm under the belt, a bare strip over it; its top now goes up behind the belt;
-//   slimThighs:    the dark core came out through the thigh plates when the leg swung; drawn in toward its bone.
+//   slimThighs:    the dark core came out through the thigh plates when the leg swung; drawn in toward its bone;
+//   tuckInside:    and it was the old body's shape: at the waist and the knees it stood out through the new one's plates.
 // All positions are the file's rest: x across, y up, the knight facing -z.
 
 const STEP = 0.01, SPREAD = 0.035;         // metres: the height map's cell, and how far the smoothing reaches
@@ -158,4 +159,68 @@ export function foldHips(position, joints, weights, names) {
     for (const v of ball) { for (let c = 0; c < 3; c += 1) position[v * 3 + c] = middle[c]; folded += 1; }
   }
   return folded;
+}
+
+/** The core's trunk ridden as the plates over it ride (plates.py, `trunk_share`): its lowest ring had been all the spine's and swung out
+ * over the hips at every bend. Changes `joints` and `weights`. */
+export function rideWaist(position, joints, weights, names, [low, high] = [1.155, 1.39]) {
+  const [pelvis, spine, chest] = ['pelvis', 'spine', 'chest'].map((n) => names.indexOf(n));
+  let moved = 0;
+  for (let v = 0; v < position.length / 3; v += 1) {
+    const y = position[v * 3 + 1];
+    const on = [0, 1, 2, 3].reduce((s, c) => s + ([pelvis, spine, chest].includes(joints[v * 4 + c]) ? weights[v * 4 + c] : 0), 0);
+    if (y < 0.9 || y > high + 0.01 || on < 0.5) continue;
+    const t = Math.min(1, Math.max(0, (y - low) / (high - low)));
+    joints.set([pelvis, spine, chest, 0], v * 4);
+    weights.set([(1 - t) ** 2, 2 * t * (1 - t), t * t, 0], v * 4);
+    moved += 1;
+  }
+  return moved;
+}
+
+const TRUNK = { top: 1.30, back: 0.03 };   // metres: above this the core fills the armholes and stays; the middle of the trunk
+
+/** The core below the armholes drawn in until it is so far inside the innermost of `shells` ({ position, index } of the body
+ * built over it) around it, looking out from the middle of the trunk or of the leg
+ * (metres: the legs' further, for a knee that bends; the hips' too, its faces run straight from there to the chest, past the waist). */
+export function tuckInside(position, joints, weights, names, pivots, shells, { trunk = 0.022, hips = 0.06, legs = 0.045 } = {}) {
+  const parts = shells.flatMap(({ position: P, index }) => {
+    const out = [];
+    for (let t = 0; t < index.length; t += 3) out.push([0, 1, 2].map((k) => [0, 1, 2].map((c) => P[index[t + k] * 3 + c])));
+    return out;
+  });
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const first = (from, way, reach) => {                                  // the nearest face along the ray
+    let near = reach;
+    for (const [a, b, c] of parts) {
+      const u = sub(b, a), v = sub(c, a), h = cross(way, v), d = dot(u, h);
+      if (Math.abs(d) < 1e-12) continue;
+      const s = sub(from, a), x = dot(s, h) / d; if (x < 0 || x > 1) continue;
+      const q = cross(s, u), y = dot(way, q) / d; if (y < 0 || x + y > 1) continue;
+      const t = dot(v, q) / d; if (t > 1e-4 && t < near) near = t;
+    }
+    return near;
+  };
+  let moved = 0, most = 0;
+  for (let v = 0; v < position.length / 3; v += 1) {
+    const p = [0, 1, 2].map((c) => position[v * 3 + c]);
+    if (p[1] > TRUNK.top) continue;
+    const slot = [0, 1, 2, 3].reduce((m, c) => (weights[v * 4 + c] > weights[v * 4 + m] ? c : m), 0), [part, side] = names[joints[v * 4 + slot]].split('.');
+    const limb = { thigh: ['thigh', 'shin'], knee: ['thigh', 'shin'], shin: ['shin', 'foot'] }[part];
+    let middle = [0, p[1], -TRUNK.back], clear = p[1] < 1.0 ? hips : trunk;
+    if (limb && side) {
+      const [a, b] = limb.map((n) => pivots[`${n}.${side}`]), along = sub(b, a), t = Math.min(1, Math.max(0, dot(sub(p, a), along) / dot(along, along)));
+      middle = a.map((x, c) => x + along[c] * t); clear = legs;
+    } else if (!['pelvis', 'spine', 'chest'].includes(part)) continue;
+    const off = sub(p, middle), far = Math.hypot(...off);
+    if (far < 0.015) continue;
+    const way = off.map((x) => x / far), hit = first(middle, way, far + clear);
+    if (hit >= far + clear) continue;
+    const to = Math.max(0.01, hit - clear);
+    if (to >= far) continue;
+    for (let c = 0; c < 3; c += 1) position[v * 3 + c] = middle[c] + way[c] * to;
+    moved += 1; most = Math.max(most, far - to);
+  }
+  return { moved, mostCm: +(most * 100).toFixed(1) };
 }

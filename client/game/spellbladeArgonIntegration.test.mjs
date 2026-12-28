@@ -32,8 +32,8 @@ function inspect(file, expected, sha, count) {
 }
 
 test('The Spellblade ships the reviewed model pair and exact inventories', () => {
-  assert.equal(manifest.thirdPerson.sha256, 'dbbd917bb1488468726d22f753ce706a751d04dd0ae6b9b3ffa5622d3e32ed37');
-  assert.equal(manifest.firstPerson.sha256, '49ea851ed041250bb88f30c0b4c987c94cf5aa8d14f48021012b4c746dee121a');
+  assert.equal(manifest.thirdPerson.sha256, '9ec1bfe89a9613276252893ba8a2025518163eb6200133126f711738013970c4');
+  assert.equal(manifest.firstPerson.sha256, '4d31cfae12cbddad66bd6a1a657d1ee6a92b8e976a1db91a9a67ffe872af8608');
   inspect('spellblade.glb', manifest.thirdPerson.clips, manifest.thirdPerson.sha256, 112);
   inspect('spellblade-fp.glb', manifest.firstPerson.clips, manifest.firstPerson.sha256, 25);
 });
@@ -116,4 +116,14 @@ test('six Armory demonstrations map to the actual 89-clip authored poses', () =>
     line_of_conduct:'Armory_LineOfConduct_Commit_Showcase'
   })) assert.equal(authoredArmoryClip(id),clip);
   assert.equal(authoredArmoryClip('vortex'),null);
+});
+
+test('the first-person arms wear their own plates alone, not the third-person ones as well', () => {
+  const model = loadGlb(new URL(base + 'spellblade-fp.glb', import.meta.url).pathname);
+  for (const side of ['L', 'R']) {
+    const uv = readAccessor(model, model.gltf.meshes.find((m) => m.name === `Arm.${side}`).primitives[0].attributes.TEXCOORD_0).data, worn = new Set();
+    for (let i = 0; i < uv.length; i += 2) worn.add(`${uv[i].toFixed(4)},${uv[i + 1].toFixed(4)}`);
+    // (each colour is one texel: the hand's, the cuff's and first person's own; another set of plates brings its own shades)
+    assert.ok(worn.size <= 10, `Arm.${side} wears ${worn.size} colours`);
+  }
 });

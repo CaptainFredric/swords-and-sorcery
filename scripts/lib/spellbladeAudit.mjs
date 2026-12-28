@@ -122,7 +122,7 @@ function hit(o, d, p, a, b, c) {
 
 // ---- what is worn beneath coming out through what is worn over it ----
 const PLATES = /^(Breastplate|Greave|Gauntlet)/, BENEATH = /^(Undersuit|InnerSkeletonCore)/;
-const CELL = 0.05, POKE_REACH = 0.02;
+const CELL = 0.05, POKE_REACH = 0.02, INNER_REACH = 0.12;     // (a face with the body this near in front of it at rest is a plate's inner one)
 
 /** The triangles of some posed parts in a grid of cells, for short rays: near(x, y, z, visit(p, a, b, c, tag)). */
 function triangleGrid(list) {
@@ -151,7 +151,7 @@ function triangleGrid(list) {
  * triangles to look at, those with nothing beneath in front of them at rest (a plate's inner face always looks at the
  * suit); called without it, it returns them.
  */
-function pokedArea(parts, posed, outer = null) {
+function pokedArea(parts, posed, outer = null, reach = POKE_REACH) {
   const cast = triangleGrid(parts.map((part, i) => [posed[i], part.index, BENEATH.test(part.mesh) ? 'beneath' : 'over']));
   const out = {}, clear = parts.map(() => new Set());
   parts.forEach((part, i) => {
@@ -164,7 +164,9 @@ function pokedArea(parts, posed, outer = null) {
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n);
       if (l < 1e-9) continue;
       const d = n.map((x) => x / l), o = [0, 1, 2].map((k) => (p[a + k] + p[b + k] + p[c + k]) / 3 + d[k] * 5e-4);
-      if (cast(o, d, POKE_REACH) === 'beneath') out[part.mesh] = (out[part.mesh] ?? 0) + (l / 2) * 1e4;
+      // (a pouch's back looks in at the leg, and is not seen)
+      const inward = !outer && part.mesh === 'Breastplate' && d[0] * o[0] + d[2] * (o[2] + 0.03) < -0.5 * Math.hypot(o[0], o[2] + 0.03);
+      if (inward || cast(o, d, reach) === 'beneath') out[part.mesh] = (out[part.mesh] ?? 0) + (l / 2) * 1e4;
       else clear[i].add(t);
     }
   });
@@ -214,7 +216,7 @@ export function auditSpellblade(file, { clips = AUDIT_CLIPS, frames = FRAMES, ed
   edit?.(parts, names);
   const nodeOf = (name) => gltf.nodes.findIndex((n) => n.name === name);
   const tears = {}, holes = [], pokes = {};
-  const outer = pokedArea(parts, parts.map((part) => part.pos));
+  const outer = pokedArea(parts, parts.map((part) => part.pos), null, INNER_REACH);
   for (const clip of clips) {
     const c = model.clips.get(clip);
     if (!c) continue;
