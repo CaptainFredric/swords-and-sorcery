@@ -41,6 +41,10 @@ export const FIELD_SIGNS = Object.freeze({
     lines: [['DEAD-END', 0.36, 0.3], ['STATUS:', 0.71, 0.2, { weight: 'italic' }]] },
   deceased: { width: 2, height: 0.72, ground: PAPER, border: RED, color: RED, text: 'DECEASED', lines: [['DECEASED', 0.52, 0.46]] },
   alive: { width: 2, height: 0.72, ground: PAPER, border: '#3f6a2c', color: '#2f7a26', text: 'ALIVE', lines: [['ALIVE', 0.52, 0.52]] },
+  waterUnderBridge: { width: 1.95, height: 1.28, ground: PAPER, border: '#2a5f6f', arrow: '#2a5f6f', color: '#1d4652', text: 'WATER UNDER THE BRIDGE?',
+    lines: [['WATER UNDER', 0.22, 0.18], ['THE BRIDGE?', 0.43, 0.185]] },
+  getOverIt: { width: 1.95, height: 1.18, ground: PAPER, border: RED, pointerLeft: RED, color: RED, text: 'GET OVER IT!',
+    lines: [['GET OVER', 0.27, 0.22], ['IT!', 0.52, 0.24]] },
 });
 
 export function letterSign(g, w, h, sign, lettering) {
@@ -63,6 +67,11 @@ export function letterSign(g, w, h, sign, lettering) {
     g.fillStyle = sign.pointer;
     g.fillRect(w * 0.24, h * 0.72, w * 0.36, h * 0.09);
     g.beginPath(); g.moveTo(w * 0.58, h * 0.64); g.lineTo(w * 0.78, h * 0.765); g.lineTo(w * 0.58, h * 0.89); g.closePath(); g.fill();
+  }
+  if (sign.pointerLeft) {
+    g.fillStyle = sign.pointerLeft;
+    g.fillRect(w * 0.4, h * 0.72, w * 0.36, h * 0.09);
+    g.beginPath(); g.moveTo(w * 0.42, h * 0.64); g.lineTo(w * 0.22, h * 0.765); g.lineTo(w * 0.42, h * 0.89); g.closePath(); g.fill();
   }
   if (sign.hill) {
     // a hill, and somebody still holding their boulder at the top of it

@@ -248,6 +248,7 @@ export class GreenerPasturesRenderer {
     this.#exitGate(batch, random);
     this.#greenerGrass(batch, seededRandom(1066));
     this.#deadEndBoard(batch, seededRandom(1067));
+    this.#bridgeGagSigns(batch, seededRandom(1068));
     this.triangleCount = 0;
     for (const [name, builder] of Object.entries(batch)) {
       if (!builder.triangleCount) continue;
@@ -513,6 +514,12 @@ export class GreenerPasturesRenderer {
     water.rotation.x = -Math.PI / 2;
     water.position.set((L.minX + L.ford.minX) / 2, surface, (minZ + maxZ) / 2);
     this.group.add(water);
+    // Low stone waymarkers flanking the cattle ford exit so anyone who drops into the brook spots the way out immediately
+    for (const bx of [L.ford.minX - 0.2, L.ford.maxX + 0.2]) {
+      for (const bz of [minZ - 0.28, maxZ + 0.28]) {
+        batch.stone.block({ cx: bx, cy: -0.05, cz: bz, sx: 0.36, sy: 0.42, sz: 0.36, color: P.stoneLight, rand: random, chamfer: 0.05, jitter: 0.01 });
+      }
+    }
   }
 
   #landscape(batch, random) {
@@ -1291,6 +1298,85 @@ export class GreenerPasturesRenderer {
   }
 
   setDeadEnd(open) { if (this.deadEnd) this.deadEnd.open = Boolean(open); }
+
+  // At the broken bridge: two dry-humour signposts flanking the 6.8 m jump lane without ever blocking it.
+  // West post points down at the ravine stream ("WATER UNDER THE BRIDGE? ↓"); east post points straight across
+  // at the Rival waiting on the far deck ("← GET OVER IT!"), complete with a shaped pointer arm aimed at him.
+  #bridgeGagSigns(batch, random) {
+    const deck = GREENER_PASTURES.floors.find(f => f.id === 'bridge-north-deck');
+    const landing = GREENER_ROUTE.waypointById['bridge-landing'];
+    if (!deck || !landing) return;
+    const deckY = deck.y;
+    const postMat = new THREE.MeshStandardMaterial({ color: P.timberDark, roughness: 0.9 });
+    const makeSign = (id, x, z, { rotY = 0, rotX = 0, postH = 2.05, pointerDir = null }) => {
+      const sign = FIELD_SIGNS[id];
+      const group = new THREE.Group();
+      group.name = `greener-pastures-${id}-assembly`;
+      group.position.set(x, deckY, z);
+
+      // Sturdy weathered oak post terminating cleanly under the sign frame (zero clipping on front or back painted faces!)
+      const frameH = postH - sign.height * 0.5 - 0.04;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, frameH, 0.14), postMat);
+      post.position.set(0, frameH / 2, -0.02);
+      post.castShadow = true; post.receiveShadow = true;
+      group.add(post);
+
+      const boardHolder = new THREE.Group();
+      boardHolder.position.set(0, postH - 0.08, 0);
+      boardHolder.rotation.set(rotX, rotY, 0);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(sign.width + 0.14, sign.height + 0.14, 0.09), postMat);
+      frame.castShadow = true; frame.receiveShadow = true;
+      boardHolder.add(frame);
+
+      const face = paintedPanel(`greener-pastures-${id}`, sign.width, sign.height, (g, w, h) => letterSign(g, w, h, sign, lettering), { lit: true });
+      face.position.set(0, 0, 0.052);
+      boardHolder.add(face);
+      // Paint the back side too so you still catch the joke looking back from the far deck!
+      const backSign = sign.pointerLeft ? { ...sign, pointerLeft: null, pointer: sign.pointerLeft } : sign;
+      const back = paintedPanel(`greener-pastures-${id}-back`, sign.width, sign.height, (g, w, h) => letterSign(g, w, h, backSign, lettering), { lit: true });
+      back.position.set(0, 0, -0.052);
+      back.rotation.y = Math.PI;
+      boardHolder.add(back);
+      group.add(boardHolder);
+
+      // Optional physical wooden directional arrow arm mounted beside/atop the sign frame
+      if (pointerDir === 'down') {
+        const arm = new THREE.Group();
+        arm.position.set(0, postH - sign.height * 0.5 - 0.14, -0.34);
+        arm.rotation.x = 0.65; // angled unmistakably downward over the broken bridge edge into the river!
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.1), new THREE.MeshStandardMaterial({ color: 0x2a5f6f, roughness: 0.72 }));
+        shaft.position.set(0, -0.3, 0);
+        const head = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.46, 4), new THREE.MeshStandardMaterial({ color: 0x2a5f6f, roughness: 0.72 }));
+        head.position.set(0, -0.74, 0);
+        head.rotation.x = Math.PI;
+        arm.add(shaft, head);
+        group.add(arm);
+      } else if (pointerDir === 'rival') {
+        const arm = new THREE.Group();
+        arm.position.set(0, postH + sign.height * 0.5 + 0.04, 0);
+        const dx = landing.x - x, dz = landing.z - z;
+        arm.rotation.y = Math.atan2(dx, dz); // local +z points straight across the gap at the Rival!
+        const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), postMat);
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 1.05), new THREE.MeshStandardMaterial({ color: 0x7d2b24, roughness: 0.7 }));
+        shaft.position.set(0, 0, 0.52);
+        const head = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.48, 4), new THREE.MeshStandardMaterial({ color: 0x7d2b24, roughness: 0.7 }));
+        head.position.set(0, 0, 1.22);
+        head.rotation.x = Math.PI / 2;
+        arm.add(collar, shaft, head);
+        group.add(arm);
+      }
+
+      // Stone plinth collar anchoring post flush to bridge deck
+      batch.stone.block({ cx: x, cy: deckY - 0.04, cz: z - 0.05, sx: 0.42, sy: 0.18, sz: 0.42, color: P.stoneDark, rand: random, chamfer: 0.03, jitter: 0.006 });
+      this.group.add(group);
+      return group;
+    };
+
+    const waterSign = makeSign('waterUnderBridge', 27.9, -661.75, { rotY: 0.18, rotX: 0.14, postH: 1.98, pointerDir: 'down' });
+    const rivalSign = makeSign('getOverIt', 36.1, -661.75, { rotY: -0.26, postH: 2.02, pointerDir: 'rival' });
+    this.bridgeGagSigns = { waterUnderBridge: waterSign, getOverIt: rivalSign };
+  }
 
   #turnDeadEnd(dt) {
     const it = this.deadEnd, to = it?.open ? 1 : 0;

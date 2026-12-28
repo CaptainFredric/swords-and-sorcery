@@ -35,4 +35,12 @@ test('Greener Pastures builds whole: its farmyard, its office, and every board w
     } return false; });
     assert.ok(drawn, `${pad.id}: something is drawn at ${pad.y} m`);
   }
+
+  // both broken-bridge gag signs are mounted cleanly outside the central jump lane
+  assert.ok(world.bridgeGagSigns?.waterUnderBridge, 'waterUnderBridge gag sign exists');
+  assert.ok(world.bridgeGagSigns?.getOverIt, 'getOverIt gag sign exists');
+  assert.ok(world.bridgeGagSigns.waterUnderBridge.position.x < 29, 'waterUnderBridge stays left of the jump lane');
+  assert.ok(world.bridgeGagSigns.getOverIt.position.x > 35, 'getOverIt stays right of the jump lane');
+  assert.equal(world.group.getObjectByName('greener-pastures-waterUnderBridge')?.userData?.text, 'WATER UNDER THE BRIDGE?');
+  assert.equal(world.group.getObjectByName('greener-pastures-getOverIt')?.userData?.text, 'GET OVER IT!');
 });
