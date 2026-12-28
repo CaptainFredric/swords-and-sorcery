@@ -244,34 +244,61 @@ export class OuterworksRenderer {
       hills: 0.45,
     });
 
-    // --- Build Authoritative Ramps (with solid stone cheeks so no ramp ever floats!) ---
+    // --- Build Authoritative Ramps (stepped coursed stone cheeks, nosings & timber trench sleepers) ---
+    const rampBatch = createBatch();
     for (const ramp of OUTERWORKS.ramps) {
       const width = ramp.maxX - ramp.minX;
       const length = ramp.maxZ - ramp.minZ;
       const rise = ramp.endY - ramp.startY;
-      const hyp = Math.hypot(length, rise);
+      const cx = (ramp.minX + ramp.maxX) / 2;
       const isTrench = ramp.id.includes('trench');
-      const mat = isTrench ? this.materials.trenchDirt : this.materials.terraceStone;
-      const mesh = box(
-        this.group,
-        [width, 0.3, hyp],
-        mat,
-        [(ramp.minX + ramp.maxX) / 2, (ramp.startY + ramp.endY) / 2 - 0.12, (ramp.minZ + ramp.maxZ) / 2],
-        [-Math.atan2(rise, length), 0, 0],
-      );
-      mesh.receiveShadow = true;
-      // Solid masonry side-wedge / retaining buttress under every raised stone ramp so it never hovers above empty air!
-      if (!isTrench && Math.max(ramp.startY, ramp.endY) > 0.25) {
-        const cx = (ramp.minX + ramp.maxX) / 2;
-        const low = Math.min(ramp.startY, ramp.endY) - 0.15;
-        const steps = 4;
+      if (isTrench) {
+        const hyp = Math.hypot(length, rise);
+        const mesh = box(
+          this.group,
+          [width, 0.3, hyp],
+          this.materials.trenchDirt,
+          [cx, (ramp.startY + ramp.endY) / 2 - 0.12, (ramp.minZ + ramp.maxZ) / 2],
+          [-Math.atan2(rise, length), 0, 0],
+        );
+        mesh.receiveShadow = true;
+        // Embedded timber corduroy log steps gripping the dirt trench slope
+        const sleepers = Math.max(4, Math.round(length / 1.1));
+        for (let i = 1; i < sleepers; i += 1) {
+          const t = i / sleepers;
+          const z = ramp.minZ + t * length;
+          const y = ramp.startY + t * rise - 0.03;
+          rampBatch.wood.block({ cx, cy: y, cz: z, sx: width - 0.2, sy: 0.1, sz: 0.2, chamfer: 0.02, jitter: 0.01, color: 0x4d3828, rand });
+        }
+      } else {
+        const low = Math.min(ramp.startY, ramp.endY) - 0.16;
+        const steps = Math.max(6, Math.round(Math.abs(rise) / 0.2));
+        const run = length / steps;
         for (let i = 0; i < steps; i += 1) {
-          const z0 = ramp.minZ + (length * i) / steps;
-          const z1 = ramp.minZ + (length * (i + 1)) / steps;
-          const h = ramp.startY + rise * ((i + 0.5) / steps) - low;
-          if (h > 0.08) box(this.group, [width - 0.06, h, (z1 - z0) + 0.04], this.materials.stoneDark, [cx, low + h / 2 - 0.06, (z0 + z1) / 2]);
+          const z0 = ramp.minZ + i * run;
+          const zMid = z0 + run / 2;
+          const t = (i + 0.5) / steps;
+          const top = ramp.startY + rise * t;
+          const h = Math.max(0.14, top - low);
+          rampBatch.stone.block({ cx, cy: low, cz: zMid, sx: width, sy: h, sz: run + 0.03, chamfer: 0.03, jitter: 0.008, color: shadeColor(i % 2 ? 0x737b83 : 0x677078, 0.96 + rand() * 0.08), rand });
+          // Chamfered lighter stone step nosing matching Outerworks curtain stone
+          rampBatch.stone.block({ cx, cy: top - 0.055, cz: z0 + (rise >= 0 ? run - 0.06 : 0.06), sx: width - 0.06, sy: 0.065, sz: 0.13, chamfer: 0.018, jitter: 0, color: 0x8d959c, rand });
+        }
+        // Solid side curb stringers sealing stair edges flush against the adjacent walls
+        for (const side of [-1, 1]) {
+          const sx = cx + side * (width / 2 - 0.11);
+          for (let i = 0; i < 4; i += 1) {
+            const t0 = i / 4, t1 = (i + 1) / 4;
+            const zMid = ramp.minZ + (t0 + t1) * 0.5 * length;
+            const h = Math.max(0.22, ramp.startY + rise * t1 - low + 0.05);
+            rampBatch.stone.block({ cx: sx, cy: low, cz: zMid, sx: 0.22, sy: h, sz: length / 4 + 0.02, chamfer: 0.02, jitter: 0.005, color: 0x5c646c, rand });
+          }
         }
       }
+    }
+    for (const [name, builder] of Object.entries(rampBatch)) {
+      if (!builder.triangleCount) continue;
+      this.group.add(facetMesh(builder, this.kit[name], { castShadow: true, receiveShadow: true, name: `outerworks-ramps-${name}` }));
     }
 
     // --- Architectural Character & Art Direction Passes ---
