@@ -140,7 +140,7 @@ try{
  await evaluate("clearInterval(window.__restlessDrive);window.__ssRuntime.input.keys.delete('KeyW');window.__ssRuntime.socket.send({type:'input',forward:0,right:0,yaw:Math.PI});true");
  await evaluate('clearInterval(window.__restlessKeep);true');
  await shot('06b-inner-battlement-climb');
- await until(()=>evaluate('Boolean(window.__ssRuntime.world.renowner?.model)'),'the Rightful Renowner stands');
+ await until(()=>evaluate('Boolean(window.__ssRuntime.world.renowner?.sculpture)'),'the Rightful Renowner stands');
  // Sample the production renderer at exact contact timestamps, without
  // choosing a hit or awarding a victory on the client.
  const bladeProof=await evaluate(`(async()=>{

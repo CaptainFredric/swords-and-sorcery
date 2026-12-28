@@ -1,7 +1,8 @@
 // The Renowner's judgments, filmed: a contact sheet of each scene (shared/sim/renownerJudgments.mjs) as the stage plays
 // it, drawn on the graphics card in the real Court of Merit.
 //   node scripts/film-judgments.mjs [scene,scene | all] [seconds between frames = 0.4]
-// Writes output/judgments/<scene>.jpg. LO and HI (seconds) film only part of a scene.
+// Writes output/judgments/<scene>.jpg. LO and HI (seconds) film only part of a scene; WIDE is each
+// picture's width (480).
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,7 +14,7 @@ import { CdpClient } from './browser-cdp.mjs';
 
 const [which = 'all', every = '0.4'] = process.argv.slice(2), ids = which === 'all' ? Object.keys(RENOWNER_SCENES) : which.split(',');
 const bin = process.env.CHROME_BIN ?? (process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'chromium');
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), port = 9700 + Math.floor(Math.random() * 200), W = 480, H = 270, COLS = 6;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), port = 9700 + Math.floor(Math.random() * 200), W = Number(process.env.WIDE ?? 480), H = Math.round(W * 9 / 16), COLS = Math.max(1, Math.floor(2880 / W));
 const tmp = await mkdtemp(join(tmpdir(), 'judgments-')), out = 'output/judgments';
 await mkdir(out, { recursive: true });
 const server = createGameServer({ port: 0, host: '127.0.0.1', profileStore: new ProfileStore(join(tmp, 'wallet')) });

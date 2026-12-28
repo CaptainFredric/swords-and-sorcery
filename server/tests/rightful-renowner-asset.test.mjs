@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 import { RenownerModel } from '../../client/worlds/RenownerModel.mjs';
@@ -8,6 +9,18 @@ import { RENOWNER_ATTACKS, RENOWNER_SWORD_LENGTH, RESTLESS_RENOWNER_SCALE, restl
 
 const statue = (attack = null) => ({ position: { x: 0, y: 1.4, z: 56 }, yaw: Math.PI, attack });
 const FROM = -RENOWNER_ATTACKS.sweep.contactSec - 1.2;
+
+test('his sculpture comes in the pieces he is hung from, each about its own joint, and none too heavy to send', async () => {
+  const file = await readFile(new URL('../../client/assets/props/rightful-renowner/rightful-renowner.glb', import.meta.url));
+  const { nodes, meshes, accessors } = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)));
+  const size = Object.fromEntries(nodes.map(({ name, mesh }) => [name, accessors[meshes[mesh].primitives[0].attributes.POSITION]]));
+  assert.deepEqual(Object.keys(size).map((name) => name.replace('renowner_', '')).sort(), ['fist', 'guard', 'hatch', 'head', 'housing', 'pauldron', 'plinth', 'pommel', 'skirt', 'tray', 'trunk', 'vambrace']);
+  assert.ok(file.length < 2.5e6);
+  // (the crest stands well over his brow, and the gauntlet's cuff hangs from the elbow down)
+  assert.ok(size.renowner_head.max[1] > 0.8);
+  assert.ok(size.renowner_vambrace.max[1] < 0.02 && size.renowner_vambrace.min[1] < -0.4);
+  assert.ok(Math.max(...size.renowner_fist.max, ...size.renowner_fist.min.map(Math.abs)) < 0.4);
+});
 
 test('one sword of one length, whatever he does with it', () => {
   const length = RENOWNER_SWORD_LENGTH * RESTLESS_RENOWNER_SCALE;
