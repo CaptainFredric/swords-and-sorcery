@@ -1593,6 +1593,7 @@ function detonateSiegeShockwave(room, projectile, point, excludedVictimIds, nowS
       if (occluded) continue;
     }
 
+    const exposure = Math.max(0, 1 - dist / radius);
     const waveScale = projectile.shockwaveScale ?? 1;
     const rawDamage = Math.max(1, Math.round((cfg.edgeDamage + (cfg.centerDamage - cfg.edgeDamage) * exposure) * waveScale));
     const pushDist = cfg.edgePush + (cfg.centerPush - cfg.edgePush) * exposure;
