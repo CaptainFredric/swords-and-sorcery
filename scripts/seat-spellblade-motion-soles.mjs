@@ -4,10 +4,12 @@
 //   node scripts/seat-spellblade-motion-soles.mjs --base <the GLB from before the rebuild> [--install]
 //     --base: the one build_body.sh reads; its boots are the ones these clips were made for.
 // A clip is done once: its entry in spellblade-motion.json then says `flatSoles`, and it is left alone after that.
+// And its skeleton given the model's sword fist (fist.R: lib/spellbladeFist.mjs), if it has not got one.
 // A clip authored on the flat boots needs none of this: give its entry `flatSoles: true` instead.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { loadGlb, overlayMotion } from './lib/glbPose.mjs';
+import { placeFist } from './lib/spellbladeFist.mjs';
 import { soleKeys } from './lib/spellbladeSoles.mjs';
 import { encode, parse, read } from './splice-spellblade-body.mjs';
 
@@ -34,6 +36,8 @@ for (const [clip, feet] of changed) for (const [bone, values] of Object.entries(
   if (users !== 1 || a.componentType !== 5126 || a.count !== values.length / 4) throw Error(`${clip}: ${bone} keys cannot be written in place`);
   values.forEach((x, i) => bin.writeFloatLE(x, (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + (i >> 2) * (v.byteStride ?? 16) + (i & 3) * 4));
 }
+const fist = now.doc.nodes.find((n) => n.name === 'fist.R');
+if (fist && !doc.nodes.some((n) => n.name === fist.name)) placeFist(doc, fist.translation);
 const data = encode(doc, bin.subarray(0, doc.buffers[0].byteLength));
 for (const c of record.clips) if (waiting.has(c.name)) c.flatSoles = true;
 Object.assign(record, { sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length });

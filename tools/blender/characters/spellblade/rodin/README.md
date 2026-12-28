@@ -121,7 +121,8 @@ at a full set of poses (the audit passed a body with half its plates missing), t
      fixed to it hung off the side of its cuff. The splice puts a bone `fist.R` on the grip (`scripts/lib/spellbladeFist.mjs`,
      from the `grip` `hands.py` leaves on the gauntlet), which carries the glove, its fingers and the wrist's padding, and
      `client/game/swordFist.mjs` slides it round the grip to face the forearm, last thing every frame. The sword stays
-     on the hand bone. The first-person arms keep theirs as built.
+     on the hand bone. The first-person arms keep theirs as built; the motion sidecar's skeleton has the bone too
+     (`scripts/seat-spellblade-motion-soles.mjs`).
    - **The waist** bends only above the belt (`WAIST`), so the belt and its buckle keep their shape in a deep bow.
    - **The hands** (`hands.py`), remodelled. Rodin's hands were lumps: the spell hand one frozen cup, the sword hand a
      fist sculpted round the guard, beside the grip rather than round it, and the rig had one bone per hand. Both are
