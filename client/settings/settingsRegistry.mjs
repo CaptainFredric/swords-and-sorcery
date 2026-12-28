@@ -161,7 +161,7 @@ registry
     type: 'choice',
     options: [
       { value: 'adaptive', label: 'Adaptive' },
-      { value: 'battle', label: 'Steel at the Gate' },
+      { value: 'battle', label: 'Sheer Stabbornness' },
       { value: 'march', label: 'The Keep Holds' },
       { value: 'vigil', label: "Sunderer's Vigil" },
       { value: 'drums', label: 'Drums of Iron' },

@@ -137,7 +137,7 @@ import { TeamVoiceEvents } from './sound/teamVoiceEvents.mjs';
 import { captionPlan } from '../ui/voiceLibrary.mjs';
 import { FOOTSTEPS, footfallsCrossed, footstepPlacement, footstepRecipe, inSiegeMachine, surfaceAt, variantPicker } from './sound/footsteps.mjs';
 import { getWinStreak } from './sound/matchStreak.mjs';
-import { CombatHeat, matchClosing, nearestFoe } from './sound/combatHeat.mjs';
+import { CombatHeat, matchClosing, matchSecondsLeft, nearestFoe } from './sound/combatHeat.mjs';
 import { FP_MOTION } from './firstPersonMotion.mjs';
 import { DeathTally, deathCardView } from '../ui/deathCard.mjs';
 import { WAKING, abyssView, nextAbyssFilm, wakingEyes } from './abyssFilm.mjs';
@@ -4463,6 +4463,12 @@ export class GameRuntime {
       closing: matchClosing(snapshot, this.socket.serverNow()),
       cap,
     });
+  }
+
+  /** What a recorded song chooses its next section by: is the match about to be decided, and how long is left. */
+  musicMoment() {
+    const now = this.socket.serverNow();
+    return { closing: matchClosing(this.latestSnapshot, now), secondsLeft: matchSecondsLeft(this.latestSnapshot, now) };
   }
 
   // play a sound at a world position (null: mine, centred) with extra gain
