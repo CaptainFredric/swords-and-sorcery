@@ -334,7 +334,7 @@ try {
   await poll(async () => /WAITING/i.test((await snapshotUi()).lobbyState), { timeoutMs: 10000, label: 'single-player FFA waiting state' });
   evidence.ffaWaiting = await snapshotUi();
   if (evidence.ffaWaiting.lobbyMode !== 'FREE-FOR-ALL') throw new Error(`Quick Match was not FFA: ${JSON.stringify(evidence.ffaWaiting)}`);
-  if (evidence.ffaWaiting.lobbyWorld !== 'CASTLEWARD') throw new Error(`Quick Match was not Castleward: ${JSON.stringify(evidence.ffaWaiting)}`);
+  if (evidence.ffaWaiting.lobbyWorld !== 'DECIDEYARD') throw new Error(`Quick Match was not in the Decideyard: ${JSON.stringify(evidence.ffaWaiting)}`);
   await capture('public-game-ffa-waiting.png');
 
   const spellbladeAsset = buildSpellbladeAssetProof();

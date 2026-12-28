@@ -35,7 +35,8 @@ test('East Meadow runs through the gateway onto the open Tourney Field, and it s
 });
 
 test('Castleward stays inside the arena size envelope', () => {
-  const coreFloors = CASTLEWARD.floors.filter((floor) => floor.id !== 'broken-bridge-far');
+  // (the far bridge is across the ravine, and the keep's deck a ledge behind the back wall: neither is ground fought over)
+  const coreFloors = CASTLEWARD.floors.filter((floor) => !['broken-bridge-far', 'bailey-keep-deck'].includes(floor.id));
   const xs = coreFloors.flatMap((floor) => [
     floor.center[0] - floor.size[0] / 2,
     floor.center[0] + floor.size[0] / 2,
