@@ -435,8 +435,6 @@
 .touch-ui .hud.ballista-mounted:is(.ram-mounted, .medescision-mounted) #subtitle {
   bottom: calc(var(--safe-b, 0px) + var(--siege-gauge-height, 54px) + 30px + var(--caption-rise, 0px));
 }
-/* (the hint to take the mouse again stays above what is being said) */
-body:has(#subtitle.show) .pointer-hint { top: 56%; }
 /* (centred in the open yard between the banner and the corner's WATCH THE YARD / HERALD, and never wider than that gap,
    so neither the banner nor the buttons sit over what he says) */
 .subtitle.menu-caption {

@@ -375,7 +375,9 @@ button, input { touch-action: manipulation; }
   .touch-ui .hud-status-stack {left:calc(var(--safe-l) + 235px);width:min(175px, 33cqw);}
 }
 .touch-ui .hud.pointer-locked .practice-tools { display: none; }
-.touch-ui .pointer-hint { top: 62%; padding: 12px 16px; font-size: 11px; }
+/* (the kill feed's lane is measured around it: ui/phoneLanes.mjs) */
+.touch-ui .pointer-hint { top: calc(var(--safe-t) + 8px); right: calc(var(--safe-r) + 10px); }
+.touch-ui .hud:has(> .pointer-hint:not(.hidden)) .kill-feed { margin-top: 0; }
 
 /* How to Play shows the controls for the device in hand */
 .touch-controls-grid { display: none; }
