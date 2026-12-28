@@ -439,6 +439,8 @@ def build_hands(rig, gauntlets: dict, sword, palette: dict, swatch) -> dict:
     report["R"]["faces"] = b.finish()
     report["R"]["cuffRadius"] = round(radius, 3)
     report["R"]["cuff"] = (tuple(float(x) for x in seat), tuple(float(x) for x in toward), radius + 0.005)
+    # (where the grip is and the cuff's middle, for the bone the fist slides round it on: glTF's axes)
+    right["grip"] = [float(x) for v in (grip["centre"], a, seat) for x in (v[0], v[2], -v[1])]
     make_bones(rig, bones)
     report["bones"] = len(bones)
     return report

@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "sourceRevision": "b5799bbaeb259c5c0a095a6af89e8af40a04000f",
+  "sourceRevision": "b89cf5a878f531934c9845842acafcdd7ec19569",
   "thirdPerson": {
-    "url": "/client/assets/characters/spellblade/spellblade.glb?v=b5799bbaeb259c5c0a095a6af89e8af40a04000f",
-    "gzipUrl": "/client/assets/characters/spellblade/spellblade.glb.gz?v=b5799bbaeb259c5c0a095a6af89e8af40a04000f",
-    "sha256": "b5799bbaeb259c5c0a095a6af89e8af40a04000fc698a4db3b6dc5d5d0abbb86",
+    "url": "/client/assets/characters/spellblade/spellblade.glb?v=b89cf5a878f531934c9845842acafcdd7ec19569",
+    "gzipUrl": "/client/assets/characters/spellblade/spellblade.glb.gz?v=b89cf5a878f531934c9845842acafcdd7ec19569",
+    "sha256": "b89cf5a878f531934c9845842acafcdd7ec19569e58866b715fe0fa97391c4a3",
     "motionOverrides": [],
-    "bytes": 9197696,
+    "bytes": 9196616,
     "jointCount": 84,
     "meshCount": 20,
     "clips": [
@@ -193,10 +193,10 @@
     ]
   },
   "firstPerson": {
-    "url": "/client/assets/characters/spellblade/spellblade-fp.glb?v=b5799bbaeb259c5c0a095a6af89e8af40a04000f&asset=d1eb17e0a294df8fb2442a5f485ab2d11e924877",
-    "gzipUrl": "/client/assets/characters/spellblade/spellblade-fp.glb.gz?v=b5799bbaeb259c5c0a095a6af89e8af40a04000f&asset=d1eb17e0a294df8fb2442a5f485ab2d11e924877",
-    "sha256": "d1eb17e0a294df8fb2442a5f485ab2d11e92487750b2e766604ebf0bb3c972b9",
-    "bytes": 1306868,
+    "url": "/client/assets/characters/spellblade/spellblade-fp.glb?v=b89cf5a878f531934c9845842acafcdd7ec19569&asset=caf7c0f5512a36bac8b44cc27f190a87ded96700",
+    "gzipUrl": "/client/assets/characters/spellblade/spellblade-fp.glb.gz?v=b89cf5a878f531934c9845842acafcdd7ec19569&asset=caf7c0f5512a36bac8b44cc27f190a87ded96700",
+    "sha256": "caf7c0f5512a36bac8b44cc27f190a87ded96700b1594ec6d1341b3ea6fd3c64",
+    "bytes": 1305640,
     "jointCount": 41,
     "meshCount": 4,
     "clips": [

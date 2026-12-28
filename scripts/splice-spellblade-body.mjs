@@ -18,6 +18,7 @@ import { gzipSync } from 'node:zlib';
 import { loadGlb, localPose, multiply, worldMatrices } from './lib/glbPose.mjs';
 import { readPng, writePng } from './lib/pngPixels.mjs';
 import { dropBackplate, flattenEmblem, foldHips, holdBack, mendCape, raiseTop, slimThighs, tuckLip } from './lib/spellbladeCloth.mjs';
+import { addFist } from './lib/spellbladeFist.mjs';
 import { levelKeys } from './lib/spellbladeHeadLevel.mjs';
 import { soleKeys } from './lib/spellbladeSoles.mjs';
 
@@ -330,6 +331,10 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map(), planted =
     const bind = baseBind.get(`foot.${side}`), pivot = [0, 1, 2].map((c) => -(bind[c * 4] * bind[12] + bind[c * 4 + 1] * bind[13] + bind[c * 4 + 2] * bind[14]));
     return [side, seatBoot(sole(cand, `Boot.${side}`), sole(base, `Boot.${side}`), feet[side], pivot, side)];
   }));
+  // (the sword hand's glove rides a bone of its own, on the grip: lib/spellbladeFist.mjs)
+  const grip = cand.doc.nodes.find((n) => n.name === 'Gauntlet.R' && n.mesh !== undefined).extras?.grip;
+  if (!grip) throw Error('The candidate does not say where its grip is (hands.py)');
+  const fist = addFist(b, baseBind, { centre: grip.slice(0, 3), axis: grip.slice(3, 6), cuff: grip.slice(6, 9) });
   report.seated = { L: seats.L.fit, R: seats.R.fit };
   for (const name of BODY) {
     const node = cand.doc.nodes.find((n) => n.name === name && n.mesh !== undefined);
@@ -346,7 +351,7 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map(), planted =
         if (W[i] <= 0) { joints[i] = 0; continue; }
         const bone = cnames[J[i]], k = names.indexOf(bone);
         if (k < 0) throw Error(`${name}: no joint ${bone} in production`);
-        joints[i] = k; used.add(bone);
+        joints[i] = bone === 'hand.R' ? fist : k; used.add(bone);
       }
       for (const bone of used) {
         const d = Math.max(...baseBind.get(bone).map((x, i) => Math.abs(x - cbind.get(bone)[i])));
@@ -361,7 +366,7 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map(), planted =
           for (let c = 0; c < 4; c += 1) { joints[i * 4 + c] = c ? 0 : foot; weights[i * 4 + c] = c ? 0 : 1; }
         }
       }
-      const share = (i) => [0, 1, 2, 3].reduce((a, c) => a + weights[i * 4 + c] * (FOOT_SHARE[names[joints[i * 4 + c]].split('.')[0]] ?? 0), 0);
+      const share = (i) => [0, 1, 2, 3].reduce((a, c) => a + weights[i * 4 + c] * (FOOT_SHARE[names[joints[i * 4 + c]]?.split('.')[0]] ?? 0), 0);
       if (/^(Boot|Greave)\./.test(name)) seats[name.slice(-1)].apply(position, normal, share);
       if (name === 'Undersuit') {                        // (both legs in one mesh: each side by itself)
         for (const [side, sign] of [['L', -1], ['R', 1]]) {

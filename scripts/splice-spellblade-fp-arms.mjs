@@ -121,7 +121,7 @@ const wearsTexel = (U, i, [u, v]) => Math.abs(U[i * 2] - u) < 1e-4 && Math.abs(U
 export function spliceArms(baseRaw, bodyRaw) {
   const base = parse(baseRaw, 'base'), body = parse(bodyRaw, 'third person');
   const b = new Builder(base), doc = b.doc;
-  const names = jointNames(base, base.doc.skins[0]), theirs = jointNames(body, body.doc.skins[0]);
+  const names = jointNames(base, base.doc.skins[0]), theirs = jointNames(body, body.doc.skins[0]).map((bone) => (bone === 'fist.R' ? 'hand.R' : bone));   // (there the fist slides on the grip: lib/spellbladeFist.mjs)
   const tp = rests(body), fp = rests(base);
   const prims = (name) => body.doc.meshes[body.doc.nodes.find((n) => n.name === name && n.mesh !== undefined).mesh].primitives;
 
