@@ -9,11 +9,11 @@
 // produce pointer-locked mouse movement). Each moment is screenshotted from both sides, and the rescue is recorded
 // at normal speed from the host's chase camera and the guest's own view.
 //
-//   1. the host spears the guest; the guest sees "Jump to cut the line"; the guest presses Space and the line goes;
-//      the host sees "<guest> cut the line"; a second harpoon at once passes the guest by
-//   2. after the protection, a real rescue: speared, wound in with held LMB, laid in the cradle, the guest sees the
-//      session and "Jump to leave"; the guest presses Space and leaves; the host sees them leave early
-//   3. the guest leaves the crew and strikes the carriage: the hull takes it, the host sees "Hull hit"
+//   1. the host spears the guest; the guest presses Space and the line goes;
+//      a second harpoon at once passes the guest by
+//   2. after the protection, a real rescue: speared, wound in with held LMB, laid in the cradle; the guest
+//      presses Space and leaves
+//   3. the guest leaves the crew and strikes the carriage: the hull takes it
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -135,13 +135,11 @@ try {
   await fire();
   await until(() => S(guest, 'return Boolean(s.players.find(p => p.id === me.id)?.leftUnspeared);'), 'guest speared', 8000);
   await sleep(300);
-  const hint1 = await guest.evaluate("document.querySelector('#medescision-hint')?.textContent");
-  await moment('1a-guest-speared', host, guest, { guestHint: hint1, guestHealth: await S(guest, 'return Math.round(s.players.find(p => p.id === me.id).health);') });
+  await moment('1a-guest-speared', host, guest, { guestHealth: await S(guest, 'return Math.round(s.players.find(p => p.id === me.id).health);') });
   await focus(guest); await guest.tap('Space', ' ');
   await until(() => S(host, 'return m.harpoon.state !== "embedded";'), 'line declined', 6000);
   await sleep(250);
-  const hostAlert = await host.evaluate("document.querySelector('#medescision-hint')?.textContent");
-  await moment('1b-guest-cut-the-line', host, guest, { hostHint: hostAlert, guestHint: await guest.evaluate("document.querySelector('#medescision-hint')?.textContent"),
+  await moment('1b-guest-cut-the-line', host, guest, {
     guestHealth: await S(guest, 'return Math.round(s.players.find(p => p.id === me.id).health);') });
   // a second harpoon at once passes them by
   await until(() => S(host, 'return m.harpoon.state === "ready";'), 'reloaded', 6000);
@@ -171,13 +169,13 @@ try {
   await host.mouse('mouseReleased');
   const loadedAt = Date.now();
   await sleep(1500);
-  await moment('2a-in-the-cradle', host, guest, { guestHint: await guest.evaluate("document.querySelector('#medescision-hint')?.textContent"), patient: await S(host, 'return m.patient;'),
+  await moment('2a-in-the-cradle', host, guest, { patient: await S(host, 'return m.patient;'),
     secondsToLoad: (loadedAt - spearedAt) / 1000 });
   await focus(guest); await guest.tap('Space', ' ');
   await until(() => S(host, 'return !m.patient;'), 'left the cradle', 6000);
   const leftAt = Date.now();
   await sleep(250);
-  await moment('2b-left-the-cradle', host, guest, { hostHint: await host.evaluate("document.querySelector('#medescision-hint')?.textContent"),
+  await moment('2b-left-the-cradle', host, guest, {
     reason: await host.evaluate("window.__medescisionLastEnd ?? null"),
     guestHealth: await S(guest, 'return Math.round(s.players.find(p => p.id === me.id).health);'), secondsInCradle: (leftAt - loadedAt) / 1000 });
   await sleep(600); recording = false; await record;
@@ -196,7 +194,7 @@ try {
   const hullBefore = await S(host, 'return m.health;');
   for (let i = 0; i < 4; i++) { await guest.mouse('mousePressed'); await sleep(120); await guest.mouse('mouseReleased'); await sleep(650); if ((await S(host, 'return m.health;')) < hullBefore) break; }
   await sleep(200);
-  await moment('3-hull-struck', host, guest, { hullBefore, hullAfter: await S(host, 'return m.health;'), hostHint: await host.evaluate("document.querySelector('#medescision-hint')?.textContent") });
+  await moment('3-hull-struck', host, guest, { hullBefore, hullAfter: await S(host, 'return m.health;') });
   writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1));
   log('done');
 } catch (error) {
