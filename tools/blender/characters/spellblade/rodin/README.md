@@ -124,6 +124,11 @@ at a full set of poses (the audit passed a body with half its plates missing), t
      on the hand bone. The first-person arms keep theirs as built; the motion sidecar's skeleton has the bone too
      (`scripts/seat-spellblade-motion-soles.mjs`).
    - **The waist** bends only above the belt (`WAIST`), so the belt and its buckle keep their shape in a deep bow.
+   - **The shoulders, upper arms, chest, buckle and scarf** (`armour.py`), built as the helmet is: flat facets of one colour
+     with a pale chamfer on the real folds, from corners read off the sculpt's own plates, in place of its dented casts and
+     their painted light. The right shoulder is drawn and the left is its mirror image. The scarf is the sculpt's, cut into
+     flat folds, and all of it is the Breastplate's: part of it was in each Pauldron mesh, and fell off with the plate
+     (`client/game/rustWear.mjs`). What is still the sculpt's: the forearms, the belt and its pouches, the legs and boots.
    - **The hands** (`hands.py`), remodelled. Rodin's hands were lumps: the spell hand one frozen cup, the sword hand a
      fist sculpted round the guard, beside the grip rather than round it, and the rig had one bone per hand. Both are
      cut away at the wrist and rebuilt as plate gauntlets: every finger three overlapping steel lames over a dark

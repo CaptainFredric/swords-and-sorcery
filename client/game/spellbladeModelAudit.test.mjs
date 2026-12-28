@@ -17,6 +17,17 @@ test('the shipped Spellblade tears no plate further and opens no new line of sig
   assert.deepEqual(worse, [], 'the model got worse:\n  ' + worse.join('\n  '));
 });
 
+test('a shoulder plate takes nothing of the scarf or the trunk with it when it is struck off', () => {
+  // (rustWear.mjs lets the whole mesh fall: all of it has to ride the pauldron's own bone)
+  auditSpellblade(MODEL, { clips: ['Guard'], frames: 1, edit: (parts, names) => {
+    for (const side of ['L', 'R']) {
+      const { joints, weights } = part(parts, `Pauldron.${side}`), others = new Set();
+      for (let i = 0; i < weights.length; i += 1) if (weights[i] > 0.01) others.add(names[joints[i]]);
+      assert.deepEqual([...others], [`pauldron.${side}`]);
+    }
+  } });
+});
+
 // ---- does the audit see? the shipped knight spoiled six ways, each of which it must report ----
 const SHORT = { clips: ['Guard', 'Overhead_Raise_Test'], frames: 4 };
 const clean = auditBaseline(auditSpellblade(MODEL, SHORT));
