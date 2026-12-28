@@ -13,7 +13,7 @@ const BASE_KEEP = {
     { id: 'courtyard', center: [0, -0.15, 0], size: [18, 0.3, 18], y: 0, material: 'stone' },
     { id: 'west-hall', center: [-13.5, -0.15, 0], size: [9, 0.3, 12], y: 0, material: 'stone' },
     { id: 'east-hall', center: [13.5, -0.15, 0], size: [9, 0.3, 12], y: 0, material: 'stone' },
-    { id: 'north-apron', center: [0, -0.15, 10.5], size: [14, 0.3, 3], y: 0, material: 'stone' },
+    { id: 'north-apron', center: [0, -0.15, 10.25], size: [14, 0.3, 2.5], y: 0, material: 'stone' },
     { id: 'north-battlement', center: [0, 2.85, 13], size: [14, 0.3, 3.5], y: 3, material: 'stone' },
     { id: 'south-approach', center: [0, -0.15, -10.5], size: [8, 0.3, 3], y: 0, material: 'stone' },
     { id: 'broken-bridge-north', center: [0, -0.15, -13.7], size: [5.5, 0.3, 3.4], y: 0, material: 'stone' },
@@ -41,6 +41,13 @@ const BASE_KEEP = {
     { id: 'east-gallery-cover-a', center: [11.5, 1.1, 2.8], size: [1.3, 2.2, 1.3], material: 'stone' },
     { id: 'east-gallery-cover-b', center: [15, 1.1, -2.8], size: [1.3, 2.2, 1.3], material: 'stone' },
     { id: 'north-battlement-back', center: [0, 4.2, 14.7], size: [15, 2.4, 0.6], material: 'stone' },
+    // solid bastion masonry carrying north-battlement down to y=0 (front face recessed to unscaled z=11.95 so 0.45m climbers reach y=3 cleanly!)
+    { id: 'north-battlement-wall', center: [0, 1.35, 13.35], size: [14, 2.7, 2.8], material: 'stone' },
+    // solid stepped footings beneath both north ramps (each front edge strictly below rampY(z0 - 0.45) so climbing never snags)
+    { id: 'north-ramp-left-footing', center: [-5, 0.45, 10.5], size: [3, 0.9, 1.0], material: 'stone' },
+    { id: 'north-ramp-left-footing-top', center: [-5, 0.85, 11.25], size: [3, 1.7, 0.5], material: 'stone' },
+    { id: 'north-ramp-right-footing', center: [5, 0.45, 10.5], size: [3, 0.9, 1.0], material: 'stone' },
+    { id: 'north-ramp-right-footing-top', center: [5, 0.85, 11.25], size: [3, 1.7, 0.5], material: 'stone' },
     { id: 'bridge-left-ruin', center: [-3, 1.0, -15.5], size: [0.7, 2.0, 2.5], material: 'stone' },
     { id: 'bridge-right-ruin', center: [3, 1.0, -18], size: [0.7, 2.0, 2.5], material: 'stone' },
   ],
@@ -82,7 +89,7 @@ function scaleRamp(ramp) {
 }
 
 function scaleSolid(solid) {
-  const stretchBoundary = solid.id.includes('wall') || solid.id === 'north-battlement-back';
+  const stretchBoundary = solid.id.includes('wall') || solid.id === 'north-battlement-back' || solid.id.includes('ramp-') && solid.id.includes('footing');
   return {
     ...solid,
     center: scaleCenter(solid.center),
