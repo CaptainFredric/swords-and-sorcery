@@ -10,7 +10,7 @@ export const RESTLESS_RENOWNER_SCALE = 1.27;
 export const RENOWNER_SWORD_LENGTH = 2.38;
 export const RENOWNER_BLADE_TIP = Object.freeze([0, -RENOWNER_SWORD_LENGTH, 0]);
 /** Where a coin leaves the dispenser. */
-export const RENOWNER_MOUTH = Object.freeze([0, 0.56, 1.0]);
+export const RENOWNER_MOUTH = Object.freeze([0, 0.86, 0.8]);
 
 // The plinth stays where it was built, its dispenser facing down the court; only the figure on it turns.
 export const RENOWNER_FRONT = Math.PI;
@@ -34,7 +34,7 @@ const smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const FIELDS = ['turn', 'swing', 'pitch', 'roll', 'distance', 'height', 'lean'];
 const stance = (turn, swing, pitch, roll, distance, height, lean) => Object.freeze({ turn: turn * D, swing: swing * D, pitch: pitch * D, roll: roll * D, distance, height, lean });
 /** At rest: both hands on the hilt before his chest, the point just over the coin slot, as if to say: there. */
-export const RENOWNER_REST = stance(0, 0, -90, 90, 1.02, 2.96, 0);
+export const RENOWNER_REST = stance(0, 0, -90, 90, 0.96, 3.08, 0);
 
 const STANCES = Object.freeze({
   // Hauled round over one shoulder, then the whole of him unwinds: one great sweep across everyone in front of him and

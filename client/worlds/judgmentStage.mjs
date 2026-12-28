@@ -146,16 +146,17 @@ export const knightAct = (cue, t, d, from, side) => ({ x: from.x, z: from.z, yaw
 
 // ------------------------------------------------------------------------------------------------ where from
 // each from the knight's place as the beat began (x) or, following him, now (at.x); `way`: the side he jumps to
+// He is judged from below: the whole of him, crest to plinth, stands over the knight in every shot that has him in it.
 const SHOTS = {
-  wide: () => ({ from: [4.7, 2.5, 8.7], look: [0, 3.1, 15.0] }),
-  side: () => ({ from: [6.4, 2.9, 15.05], look: [0, 2.75, 14.5] }),
+  wide: () => ({ from: [3.9, 1.8, 6.9], look: [0, 3.2, 15.4] }),
+  side: () => ({ from: [8.3, 2.5, 16.0], look: [0, 3.0, 14.2] }),
   // out in front, where a jump aside is seen for one
-  aside: (x, way) => ({ from: [way * 1.0, 2.7, 8.6], look: [way * 0.55, 2.0, 14.3] }),
-  face: (x) => (Math.abs(x) > 0.5 ? { from: [x + Math.sign(x) * 1.15, 2.45, 16.0], look: [x + Math.sign(x) * 0.1, 1.98, 13.2] } : { from: [2.35, 2.4, 15.5], look: [0.1, 1.98, 13.25] }),
-  slot: () => ({ from: [1.9, 2.55, 12.0], look: [0.12, 2.0, 15.0] }),
-  pay: () => ({ from: [3.5, 2.5, 10.7], look: [0, 1.95, 14.2] }),
+  aside: (x, way) => ({ from: [way * 1.5, 1.75, 7.4], look: [way * 0.4, 3.0, 15.0] }),
+  face: (x) => (Math.abs(x) > 0.5 ? { from: [x + Math.sign(x) * 1.7, 2.35, 15.4], look: [x + Math.sign(x) * 0.1, 1.98, 13.2] } : { from: [2.75, 2.35, 14.75], look: [0.1, 1.98, 13.2] }),
+  slot: () => ({ from: [3.1, 1.9, 8.4], look: [0.1, 3.05, 15.6] }),
+  pay: () => ({ from: [3.7, 1.95, 8.5], look: [0, 2.95, 15.2] }),
   // (over the reward and past the slot: what is coming, and to whom)
-  thrown: () => ({ from: [5.5, 2.3, 11.1], look: [0, 1.6, 13.0] }),
+  thrown: () => ({ from: [8.0, 2.6, 6.2], look: [0, 2.85, 13.6] }),
 };
 const WATCH = { SWORD_RAISE: 'wide', KNIGHTING: 'side', SWORD_FEINT: 'side', REWARD_COIN: 'pay', REWARD_FLOOD: 'pay', COIN_DELUGE: 'pay', SOLEMN_JUDGMENT: 'wide', NO_REWARD: 'slot', CONSOLATION_COIN: 'slot', CONSOLATION_REACTION: 'face',
   SWORD_EXECUTION: 'side', SWORD_EVADED: 'aside', SWORD_RESET: 'side', LATE_COIN: 'slot', I_HAVE_SURPASSED_JUDGEMENT: 'face', RECEIVE_COMPENSATION: 'pay', COIN_PRESENTED: 'slot', COIN_EXECUTION: 'thrown', COIN_RETALIATION: 'thrown',
@@ -359,7 +360,7 @@ export class JudgmentStage {
     const shot = SHOTS[WATCH[this.cue] ?? 'wide'](following, this.way ?? 1), push = 0.07 * smooth((this.t ?? 0) / 3);
     _look.fromArray(shot.look);
     // (whoever is thrown is followed a little)
-    if (this.cue === 'COIN_EXECUTION' || this.cue === 'COIN_RETALIATION') { _look.z -= 1.7 * seg(this.t, 0.16, 0.7); _look.y -= 0.6 * seg(this.t, 0.3, 0.8); }
+    if (this.cue === 'COIN_EXECUTION' || this.cue === 'COIN_RETALIATION') { _look.z -= 1.7 * seg(this.t, 0.16, 0.7); _look.y -= 0.2 * seg(this.t, 0.3, 0.8); }
     camera.position.fromArray(shot.from).sub(_look).multiplyScalar((1.06 - push) * Math.max(1, Math.min(1.7, 1.45 / Math.max(0.5, camera.aspect)))).add(_look);
     camera.lookAt(_look);
     // (what is said about it is written across the foot of the screen: everything a little higher than its middle)

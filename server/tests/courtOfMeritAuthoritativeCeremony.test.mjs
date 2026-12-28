@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,7 +8,7 @@ import { RoomManager } from '../../shared/sim/RoomManager.mjs';
 import { stepRoom } from '../../shared/sim/combat.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { RENOWN_TRIAL_PHASES, RENOWNER_VERDICTS } from '../../shared/sim/renownTrials.mjs';
+import { RENOWN_TRIAL_PHASES, RENOWNER_VERDICTS, drawRenownerVerdict } from '../../shared/sim/renownTrials.mjs';
 import { ProfileStore } from '../src/ProfileStore.mjs';
 import { pendingTrialAward, commitTrialAward } from '../src/renownTrialSettlement.mjs';
 
@@ -41,6 +41,19 @@ function createCourtTrial(randomFn = () => 0.5) {
   };
 
   return { room, player, profileStore, processEvents, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** Clears a late wave with the roll that draws this scene. (Writing the verdict in afterwards is too late: a coin he
+ * happened to roll has already been paid, and the ceremony already has the other scene's length.) */
+function judgeLate(room, scene, at = 35.0) {
+  const { startedAt, deadlineSec } = room.renownTrial.wave;
+  const rolls = Array.from({ length: 1000 }, (_, i) => (i + 0.5) / 1000);
+  const roll = rolls.find((r) => drawRenownerVerdict(at - startedAt - deadlineSec, () => r).variant === scene);
+  assert.notEqual(roll, undefined, `a roll draws ${scene}`);
+  const rigged = mock.method(Math, 'random', () => roll);
+  try { room.tick(at); } finally { rigged.mock.restore(); }
+  assert.equal(room.renownTrial.phase, RENOWN_TRIAL_PHASES.JUDGMENT);
+  assert.equal(room.renownTrial.ceremony.kind, scene);
 }
 
 test('Authoritative ceremony: Timely ordinary coin payout', () => {
@@ -101,11 +114,8 @@ test('Authoritative ceremony: Fatal sword execution in overtime', () => {
     enemy.respawnAt = Infinity;
 
     // Step well past deadline into overtime judgment
-    room.tick(35.0);
-    assert.equal(room.renownTrial.phase, RENOWN_TRIAL_PHASES.JUDGMENT);
-    room.renownTrial.wave.verdict = RENOWNER_VERDICTS.EXECUTION;
-    room.renownTrial.wave.variant = 'sword';
-    room.renownTrial.ceremony.kind = 'sword';
+    judgeLate(room, 'sword');
+    assert.equal(room.renownTrial.wave.verdict, RENOWNER_VERDICTS.EXECUTION);
 
     const t0 = room.renownTrial.ceremony.startedAt;
     room.tick(t0 + 0.8);
@@ -140,11 +150,8 @@ test('Authoritative ceremony: Fatal coin retaliation in overtime', () => {
     enemy.health = 0;
     enemy.respawnAt = Infinity;
 
-    room.tick(35.0);
-    assert.equal(room.renownTrial.phase, RENOWN_TRIAL_PHASES.JUDGMENT);
-    room.renownTrial.wave.verdict = RENOWNER_VERDICTS.EXECUTION;
-    room.renownTrial.wave.variant = 'retaliation';
-    room.renownTrial.ceremony.kind = 'retaliation';
+    judgeLate(room, 'retaliation');
+    assert.equal(room.renownTrial.wave.verdict, RENOWNER_VERDICTS.EXECUTION);
 
     const t0 = room.renownTrial.ceremony.startedAt;
     room.tick(t0 + 1.0);
@@ -190,12 +197,9 @@ test('Authoritative ceremony: Solemn dismissal with no reward', () => {
     enemy.health = 0;
     enemy.respawnAt = Infinity;
 
-    room.tick(35.0);
+    judgeLate(room, 'none');
     processEvents();
-    assert.equal(room.renownTrial.phase, RENOWN_TRIAL_PHASES.JUDGMENT);
-    room.renownTrial.wave.verdict = RENOWNER_VERDICTS.NONE;
-    room.renownTrial.wave.reward = 0;
-    room.renownTrial.ceremony.kind = 'none';
+    assert.equal(room.renownTrial.wave.verdict, RENOWNER_VERDICTS.NONE);
 
     const t0 = room.renownTrial.ceremony.startedAt;
     room.tick(t0 + 2.2);

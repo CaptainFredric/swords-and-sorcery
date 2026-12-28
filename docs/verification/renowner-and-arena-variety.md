@@ -1,6 +1,8 @@
 # Renowner and arena integration
 
-The Rightful Renowner is built in code (`client/worlds/renownerFigure.mjs`), in the flat facets of the worlds it stands in. It replaced Argon's `Rightful_Renowner_GameReady_PBR.glb` (6.28 MB, in the history before this change), whose gauntlets and blade came apart when posed. Only its cloth picture, `renowner-cloth.webp`, is still a file.
+The Rightful Renowner is Argon's sculpture (`assets/source/rightful-renowner`), cut into rigid pieces at his real joints by `tools/renowner/cut_renowner.py` and hung on a code-built rig (`client/worlds/renownerFigure.mjs`). The source file came already split, along ragged lines with nothing behind them, so his gauntlets and blade came apart when he moved. The script joins it into the one closed surface it started as, cuts it again at the waist, neck, shoulders, elbows and wrists, closes each cut, and writes `rightful-renowner.glb` (1.6 MB; the source is 6.3 MB). What a statue never needed is built in code: longer arms, the works in his joints, a grip for two hands, and a blade that is the same on both sides.
+
+An all-code figure stood in for him for one day. It moved well and had no presence. Keep the sculpture.
 
 There is one sword of one length. `shared/worlds/renownerGeometry.mjs` keys each attack as stances of the grip, and both the host's contact and the drawn blade read the same stances, so the sword hits where it is seen. The arms reach the grip by solving shoulder and elbow; `RenownerModel.overreach` says how far short they fall, and the tests hold it at nothing.
 
