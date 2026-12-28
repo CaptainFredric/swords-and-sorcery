@@ -258,20 +258,40 @@ export class GreenerPasturesRenderer {
   }
 
   #cartLanes(batch) {
-    // Precise worn strips complement the coarse meadow facets, with wheel ruts on each side.
-    for (const path of this.decor.paths) for (let i=1;i<path.length;i++) {
-      const [ax,az]=path[i-1], [bx,bz]=path[i], length=Math.hypot(bx-ax,bz-az);
-      if(!length)continue;
-      const nx=-(bz-az)/length,nz=(bx-ax)/length;
-      // Never draw earth across a missing ravine floor or over the elevated deck.
-      if(Math.min(az,bz)<-637 && Math.max(az,bz)>-679)continue;
-      const strip=(offset,width,color)=>{
-        const a=offset-width/2,b=offset+width/2;
-        const y = offset ? .023 : .018;
-        batch.ground.quad([ax+nx*a,y,az+nz*a],[ax+nx*b,y,az+nz*b],
-          [bx+nx*b,y,bz+nz*b],[bx+nx*a,y,bz+nz*a],color);
-      };
-      strip(0,3.6,0x7c7e46);strip(-.85,.2,0x726344);strip(.85,.2,0x726344);
+    // Precise worn strips complement the coarse meadow facets, with smooth bend patches and wheel ruts.
+    const L = GREENER_ROUTE.millLane;
+    const inBrook = (x, z) => x > L.minX - 1.5 && x < L.ford.minX + 1.5 && z > L.brook.minZ - 1.2 && z < L.brook.maxZ + 1.2;
+    for (const path of this.decor.paths) {
+      for (let i = 1; i < path.length; i++) {
+        const [ax, az] = path[i - 1], [bx, bz] = path[i], length = Math.hypot(bx - ax, bz - az);
+        if (!length) continue;
+        const nx = -(bz - az) / length, nz = (bx - ax) / length;
+        // Never draw earth across a missing ravine floor, elevated bridge deck, or open Mill Brook water.
+        if (Math.min(az, bz) < -637 && Math.max(az, bz) > -679) continue;
+        const subSegs = (Math.min(az, bz) < L.brook.maxZ + 2 && Math.max(az, bz) > L.brook.minZ - 2)
+          ? Math.max(1, Math.ceil(length / 1.5)) : 1;
+        for (let s = 0; s < subSegs; s++) {
+          const t0 = s / subSegs, t1 = (s + 1) / subSegs;
+          const sx0 = ax + (bx - ax) * t0, sz0 = az + (bz - az) * t0;
+          const sx1 = ax + (bx - ax) * t1, sz1 = az + (bz - az) * t1;
+          if (inBrook((sx0 + sx1) / 2, (sz0 + sz1) / 2)) continue;
+          const strip = (offset, width, color) => {
+            const a = offset - width / 2, b = offset + width / 2;
+            const y = offset ? .023 : .018;
+            batch.ground.quad([sx0 + nx * a, y, sz0 + nz * a], [sx0 + nx * b, y, sz0 + nz * b],
+              [sx1 + nx * b, y, sz1 + nz * b], [sx1 + nx * a, y, sz1 + nz * a], color);
+          };
+          strip(0, 3.6, 0x7c7e46); strip(-.85, .2, 0x726344); strip(.85, .2, 0x726344);
+        }
+        // Soft octagonal bend cap so angled road corners join cleanly without triangular cracks
+        if (i < path.length - 1 && !inBrook(bx, bz) && !(bz < -637 && bz > -679)) {
+          const r = 1.82, y = 0.017, sides = 8;
+          for (let k = 0; k < sides; k++) {
+            const a0 = (k / sides) * Math.PI * 2, a1 = ((k + 1) / sides) * Math.PI * 2;
+            batch.ground.tri([bx, y, bz], [bx + Math.cos(a1) * r, y, bz + Math.sin(a1) * r], [bx + Math.cos(a0) * r, y, bz + Math.sin(a0) * r], 0x7c7e46);
+          }
+        }
+      }
     }
   }
 
@@ -294,46 +314,105 @@ export class GreenerPasturesRenderer {
   }
 
   #ramp(batch, ramp, random) {
-    const { minX, maxX, minZ, maxZ, startY, endY } = ramp;
-    const strips = Math.ceil((maxZ - minZ) / 1.2);
-    for (let i = 0; i < strips; i += 1) {
-      const t0 = i / strips;
-      const t1 = (i + 1) / strips;
-      const z0 = minZ + (maxZ - minZ) * t0;
-      const z1 = minZ + (maxZ - minZ) * t1;
-      const y0 = startY + (endY - startY) * t0;
-      const y1 = startY + (endY - startY) * t1;
-      batch.ground.quad([minX, y0, z0], [minX, y1, z1], [maxX, y1, z1], [maxX, y0, z0],
-        shadeColor(P.paving, 0.88 + random() * 0.12));
+    const { minX, maxX, minZ, maxZ, startY, endY, id } = ramp;
+    const width = maxX - minX, length = maxZ - minZ, rise = endY - startY, cx = (minX + maxX) / 2;
+    const isStone = ramp.material === 'stone' || id === 'bridge-north-ramp';
+    const steps = isStone ? Math.max(10, Math.round(length / 0.85)) : Math.max(10, Math.round(length / 0.95));
+    const run = length / steps;
+    for (let i = 0; i < steps; i += 1) {
+      const t0 = i / steps, t1 = (i + 1) / steps, tMid = (t0 + t1) / 2;
+      const z0 = minZ + length * t0, z1 = minZ + length * t1, zMid = (z0 + z1) / 2;
+      const y0 = startY + rise * t0, y1 = startY + rise * t1, yMid = startY + rise * tMid;
+      if (isStone) {
+        // Coursed stone bridge causeway with worn chamfered treads & solid masonry carriage
+        const lanes = 3, laneW = width / lanes;
+        for (let l = 0; l < lanes; l += 1) {
+          const lx = minX + (l + 0.5) * laneW;
+          batch.stone.block({ cx: lx, cy: -0.4, cz: zMid, sx: laneW - 0.03, sy: Math.max(0.42, yMid + 0.38), sz: run + 0.03, chamfer: 0.03, jitter: 0.008, color: shadeColor(random() < 0.3 ? P.stoneDark : P.stone, 0.9 + random() * 0.14), rand: random });
+        }
+        batch.ground.quad([minX, y0 + 0.01, z0], [minX, y1 + 0.01, z1], [maxX, y1 + 0.01, z1], [maxX, y0 + 0.01, z0],
+          shadeColor(P.paving, 0.9 + random() * 0.12));
+      } else {
+        // Packed earth farm ramp with timber corduroy log steps & side crib bracing
+        batch.ground.quad([minX, y0, z0], [minX, y1, z1], [maxX, y1, z1], [maxX, y0, z0],
+          shadeColor(P.dirt ?? 0x8f7c5c, 0.92 + random() * 0.1));
+        batch.wood.block({ cx, cy: yMid - 0.04, cz: zMid, sx: width - 0.16, sy: 0.09, sz: 0.22, chamfer: 0.02, jitter: 0.01, color: shadeColor(P.timberDark, 0.95 + random() * 0.15), rand: random });
+        // Coursed timber cribbing down each vertical side edge
+        for (const x of [minX + 0.12, maxX - 0.12]) {
+          if (yMid > 0.2) {
+            batch.wood.block({ cx: x, cy: -0.15, cz: zMid, sx: 0.24, sy: yMid + 0.16, sz: run + 0.02, chamfer: 0.02, jitter: 0.01, color: shadeColor(P.timber, 0.8 + (i % 2) * 0.1), rand: random });
+          }
+        }
+      }
     }
-    for (const x of [minX, maxX]) {
-      const side = [[x, -0.4, minZ], [x, -0.4, maxZ], [x, endY, maxZ], [x, startY, minZ]];
-      if (x === maxX) side.reverse();
-      batch.stone.quad(...side, P.stoneDark);
+    if (isStone) {
+      // Side stone curb stringers matching the stone bridge parapets
+      for (const x of [minX + 0.18, maxX - 0.18]) {
+        for (let i = 0; i < 6; i += 1) {
+          const t0 = i / 6, t1 = (i + 1) / 6;
+          const zMid = minZ + (t0 + t1) * 0.5 * length;
+          const h = Math.max(0.5, startY + rise * ((t0 + t1) * 0.5) + 0.45);
+          batch.stone.block({ cx: x, cy: -0.4, cz: zMid, sx: 0.36, sy: h, sz: length / 6 + 0.04, chamfer: 0.03, jitter: 0.008, color: P.stoneDark, rand: random });
+        }
+      }
+    } else {
+      // Timber retaining posts along the farm ramp sides so it reads as carpentry, not a grey wedge
+      const posts = 4;
+      for (let i = 0; i <= posts; i += 1) {
+        const t = i / posts;
+        const z = minZ + length * t, y = startY + rise * t;
+        if (y < 0.25) continue;
+        for (const x of [minX + 0.12, maxX - 0.12]) {
+          batch.wood.block({ cx: x, cy: -0.2, cz: z, sx: 0.28, sy: y + 0.36, sz: 0.28, chamfer: 0.03, jitter: 0.008, color: P.timberDark, rand: random });
+        }
+      }
+      // Solid timber-capped back end closing the tall vertical face of the farm ramp cleanly
+      const highZ = endY > startY ? maxZ : minZ;
+      const highY = Math.max(startY, endY);
+      batch.wood.block({ cx, cy: -0.2, cz: highZ + (endY > startY ? -0.14 : 0.14), sx: width, sy: highY + 0.2, sz: 0.28, chamfer: 0.02, jitter: 0.008, color: shadeColor(P.timberDark, 0.9), rand: random });
+      // Solid inner core side walls recessed 0.08m inside the timber cribbing (zero z-fighting!)
+      for (const [x, off] of [[minX, 0.08], [maxX, -0.08]]) {
+        const side = [[x + off, -0.4, minZ], [x + off, -0.4, maxZ], [x + off, endY - 0.02, maxZ], [x + off, startY - 0.02, minZ]];
+        if (x === maxX) side.reverse();
+        batch.wood.quad(...side, shadeColor(P.timberDark, 0.85));
+      }
     }
   }
 
   #ravine(batch, random) {
     const { minX, maxX } = GREENER_ROUTE.bounds;
     const ravine = GREENER_ROUTE.bridge.ravineBounds;
-    // Rock faces begin exactly at the bank floor edges and stay well below the crossable span.
+    // Stratified faceted cliff faces with shared seam coordinates between tiers (zero sky seam, zero inter-tier slits!)
+    const seams = [[0.02, 0.0, 0], [-3.8, 0.45, 0.28], [-8.2, 1.15, 0.55], [-12.8, 2.0, 0.72]];
+    const seamAt = (x, idx, sign) => {
+      const [y, off, amp] = seams[idx];
+      const jag = amp ? (valueNoise(x * 0.2, idx * 2.1 + sign, 13) - 0.5) * amp : 0;
+      return [y, off + jag];
+    };
     for (const [z, sign] of [[ravine.maxZ, -1], [ravine.minZ, 1]]) {
-      for (let x = minX; x < maxX; x += 5) {
-        const end = Math.min(maxX, x + 5);
-        const a = [x, -0.4, z];
-        const b = [end, -0.4, z];
-        const c = [end, -12.5, z + sign * 2];
-        const d = [x, -12.5, z + sign * 2];
-        const tone = shadeColor(P.cliff, 0.83 + random() * 0.2);
-        if (sign === -1) batch.stone.quad(a, b, c, d, tone);
-        else batch.stone.quad(b, a, d, c, tone);
+      for (let k = 0; k < seams.length - 1; k += 1) {
+        for (let x = minX; x < maxX; x += 6) {
+          const end = Math.min(maxX, x + 6);
+          const [ya, offA0] = seamAt(x, k, sign);
+          const [, offA1] = seamAt(end, k, sign);
+          const [yb, offB0] = seamAt(x, k + 1, sign);
+          const [, offB1] = seamAt(end, k + 1, sign);
+          const a = [x, ya, z + sign * offA0];
+          const b = [end, ya, z + sign * offA1];
+          const c = [end, yb, z + sign * offB1];
+          const d = [x, yb, z + sign * offB0];
+          const tone = shadeColor(k % 2 ? P.cliffDark : P.cliff, 0.8 + random() * 0.22);
+          if (sign === -1) batch.stone.quad(a, b, c, d, tone);
+          else batch.stone.quad(b, a, d, c, tone);
+        }
       }
     }
     batch.stone.quad([minX, -13, ravine.minZ], [minX, -13, ravine.maxZ], [maxX, -13, ravine.maxZ], [maxX, -13, ravine.minZ], P.cliffDark);
-    // The old bridge retains masonry abutments beneath each deck; no geometry fills the missing twelve and a half metres.
-    for (const floor of GREENER_PASTURES.floors.filter((floor) => floor.id === 'old-footbridge' || floor.id === 'bridge-south-deck')) {
-      for (const x of [floor.center[0] - floor.size[0] / 2 + 0.8, floor.center[0] + floor.size[0] / 2 - 0.8]) {
-        batch.stone.block({ cx: x, cy: -12.5, cz: floor.center[2], sx: 1.6, sy: 12.1, sz: floor.size[2], color: P.stoneDark, rand: random, chamfer: 0.12, jitter: 0.015 });
+    // Coursed stone abutments carried tight under both bridge decks (zero daylight slivers under parapets!)
+    for (const floor of GREENER_PASTURES.floors.filter((floor) => floor.id === 'old-footbridge' || floor.id === 'bridge-south-deck' || floor.id === 'bridge-north-deck')) {
+      const top = floor.y + 0.02;
+      for (const x of [floor.center[0] - floor.size[0] / 2 + 0.85, floor.center[0] + floor.size[0] / 2 - 0.85]) {
+        batch.stone.block({ cx: x, cy: -12.6, cz: floor.center[2], sx: 1.75, sy: 12.6 + top, sz: floor.size[2] + 0.08, color: P.stoneDark, rand: random, chamfer: 0.1, jitter: 0.015 });
       }
     }
     // The stream is deep below the ordinary lethal fall plane, visibly separate from walkable ground.
@@ -641,6 +720,8 @@ export class GreenerPasturesRenderer {
       const w = Math.min(0.4, inRight - x);
       panel(room, [x, 0.02, back], [w, 0, 0], [0, 0, rearInner - back], shadeColor([0x6e5139, 0x654a34, 0x74573d][i % 3], 0.94 + random() * 0.1));
     }
+    // Dark oak threshold sill sealing the doorway join between stone entry and floorboards
+    room.block({ cx: middle, cy: 0.0, cz: back + 0.06, sx: doorEast - doorWest + 0.1, sy: 0.036, sz: 0.28, chamfer: 0.01, jitter: 0, color: P.timberDark, rand: random });
     const plaster = 0xd8c9a6;
     const wainscot = 0x5e4330;
     const skin = (p, u, height0, height1, color) => panel(room, [p[0], height0, p[2]], u, [0, height1 - height0, 0], color);

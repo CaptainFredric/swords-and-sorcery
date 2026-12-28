@@ -108,6 +108,15 @@ export function drawSteading(batch, random) {
   for (let i = 0; i <= 8; i += 1) for (const x of [granary.minX, granary.maxX]) box('wood', { cx: x, cy: .75, cz: granary.minZ + granary.sz * i / 8, sx: .08, sy: granary.y - .85, sz: .07, color: P.timberDark });
   for (let i = 0; i < 7; i += 1) box('wood', { cx: granary.minX - .12 + (granary.sx + .24) * (i + .5) / 7, cy: granary.y - .1, cz: granary.cz, sx: (granary.sx + .24) / 7 - .03, sy: .1, sz: granary.sz + .3, color: shadeColor(P.timber, 1.05 + random() * .15) });
 
-  // the ramps' tall ends, which the slope itself leaves open
-  for (const ramp of YARD.ramps) box('stone', { cx: (ramp.minX + ramp.maxX) / 2, cy: -.2, cz: ramp.maxZ + .08, sx: ramp.maxX - ramp.minX, sy: ramp.endY + .2, sz: .16, color: P.stone });
+  // the ramps' tall ends: coursed horizontal timber crib planks matching the farm ramps (dark stone sill at base)
+  for (const ramp of YARD.ramps) {
+    const cx = (ramp.minX + ramp.maxX) / 2, w = ramp.maxX - ramp.minX, h = ramp.endY;
+    box('stone', { cx, cy: -.2, cz: ramp.maxZ + .08, sx: w + .04, sy: .42, sz: .18, color: P.stoneDark });
+    const rows = Math.max(4, Math.round((h - .22) / .38));
+    const rh = (h - .22) / rows;
+    for (let r = 0; r < rows; r += 1) {
+      box('wood', { cx, cy: .22 + r * rh, cz: ramp.maxZ + .08, sx: w, sy: rh - .02, sz: .16, chamfer: .02, jitter: .006, color: shadeColor(P.timber, .82 + (r % 2) * .12) });
+    }
+    for (const px of [ramp.minX + .14, ramp.maxX - .14]) box('wood', { cx: px, cy: -.2, cz: ramp.maxZ + .1, sx: .26, sy: h + .22, sz: .22, color: P.timberDark });
+  }
 }
