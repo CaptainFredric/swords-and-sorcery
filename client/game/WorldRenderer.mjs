@@ -203,17 +203,17 @@ export class WorldRenderer {
     const cx = (ramp.minX + ramp.maxX) / 2;
     const w = ramp.maxX - ramp.minX;
     const z0 = ramp.minZ, z1 = ramp.maxZ, len = z1 - z0;
-    const steps = 6;
+    const steps = 8;
     for (let i = 0; i < steps; i += 1) {
       const t0 = i / steps, t1 = (i + 1) / steps;
       const zMid = z0 + (t0 + t1) * 0.5 * len;
-      const hTop = Math.max(0.18, ramp.startY + (ramp.endY - ramp.startY) * t0 - 0.18);
-      dark.block({ cx, cy: 0, cz: zMid, sx: w - 0.08, sy: hTop, sz: len / steps + 0.04, chamfer: 0.03, jitter: 0.01, color: shadeColor(0x434952, 0.9 + (i % 2) * 0.08), rand });
+      const hTop = Math.max(0.08, ramp.startY + (ramp.endY - ramp.startY) * t0 - 0.18);
+      dark.block({ cx, cy: 0, cz: zMid, sx: w - 0.02, sy: hTop, sz: len / steps + 0.04, chamfer: 0.03, jitter: 0.01, color: shadeColor(0x434952, 0.9 + (i % 2) * 0.08), rand });
     }
-    // Side stone curb stringers framing the stair edge cleanly
+    // Side stone curb stringers framing the stair edge cleanly down below y=0
     for (const side of [-1, 1]) {
       const ex = cx + side * (w * 0.5 - 0.14);
-      stone.block({ cx: ex, cy: -0.25, cz: z0 + len * 0.5, sx: 0.28, sy: 0.45, sz: len, chamfer: 0.02, jitter: 0, color: 0x5d636e, rand });
+      stone.block({ cx: ex, cy: -0.25, cz: z0 + len * 0.5, sx: 0.28, sy: 0.34, sz: len, chamfer: 0.02, jitter: 0, color: 0x5d636e, rand });
     }
   }
 

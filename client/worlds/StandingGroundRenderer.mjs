@@ -118,23 +118,29 @@ export class EdgeCountryRenderer {
     // the roads lie on it: packed earth, a pale crown between two ruts, ragged at the verge
     lines.forEach((points, road) => {
       const wide = road === lines.length - 1 ? 1.5 : road % 3 === 0 ? 2.1 : 1.6, y = 0.02 + road * 0.0012;
+      const closed = points.length > 2 && Math.hypot(points[0][0] - points.at(-1)[0], points[0][1] - points.at(-1)[1]) < 0.01;
       const line = [];
       points.slice(1).forEach(([x, z], k) => { const [a, b] = points[k], m = Math.max(1, Math.round(Math.hypot(x - a, z - b) / 1.8)); for (let t = 0; t < m; t += 1) line.push([a + (x - a) * t / m, b + (z - b) * t / m]); });
-      line.push(points.at(-1));
+      if (!closed) line.push(points.at(-1));
       const rows = line.map(([x, z], k) => {
-        const [ax, az] = line[Math.max(0, k - 1)], [bx, bz] = line[Math.min(line.length - 1, k + 1)], l = Math.hypot(bx - ax, bz - az) || 1, [nx, nz] = [-(bz - az) / l, (bx - ax) / l];
-        const drift = (valueNoise(k * 0.13, road * 7, 5) - 0.5) * 0.8, w = wide * (0.8 + valueNoise(k * 0.6, road * 3, 9) * 0.45);
+        const prev = closed ? line[(k - 1 + line.length) % line.length] : line[Math.max(0, k - 1)];
+        const next = closed ? line[(k + 1) % line.length] : line[Math.min(line.length - 1, k + 1)];
+        const [ax, az] = prev, [bx, bz] = next, l = Math.hypot(bx - ax, bz - az) || 1, [nx, nz] = [-(bz - az) / l, (bx - ax) / l];
+        const drift = closed ? (valueNoise(Math.cos(k / line.length * Math.PI * 2) * 2.2, Math.sin(k / line.length * Math.PI * 2) * 2.2, 5) - 0.5) * 0.55 : (valueNoise(k * 0.13, road * 7, 5) - 0.5) * 0.8;
+        const w = wide * (0.82 + valueNoise(closed ? Math.cos(k / line.length * Math.PI * 2) * 4 : k * 0.6, road * 3, 9) * 0.36);
         return [-1, -0.45, 0, 0.45, 1].map((u) => [x + nx * (u * w + drift), y, z + nz * (u * w + drift)]);
       });
       const tones = [0.86, 0.8, 1.1, 0.8, 0.86];
-      rows.slice(1).forEach((row, k) => {
-        const b = squareAt(row[2][0], row[2][2]).ground;
+      const segs = closed ? rows.length : rows.length - 1;
+      for (let k = 0; k < segs; k += 1) {
+        const r0 = rows[k], r1 = rows[(k + 1) % rows.length];
+        const b = squareAt(r1[2][0], r1[2][2]).ground;
         for (let u = 0; u < 4; u += 1) {
           const c = [tones[u], tones[u + 1]].map((t) => earth.clone().multiplyScalar(t * (0.94 + valueNoise(k * 0.9, u + road, 3) * 0.14)));
-          b.triBlend(rows[k][u], row[u + 1], row[u], c[0], c[1], c[0]);
-          b.triBlend(rows[k][u], rows[k][u + 1], row[u + 1], c[0], c[1], c[1]);
+          b.triBlend(r0[u], r1[u + 1], r1[u], c[0], c[1], c[0]);
+          b.triBlend(r0[u], r0[u + 1], r1[u + 1], c[0], c[1], c[1]);
         }
-      });
+      }
     });
     this.lines = lines;
   }
@@ -152,11 +158,57 @@ export class EdgeCountryRenderer {
   }
 
   #ramp(batch, rand, r) {
-    const stone = /^(court|shrine)/.test(r.id), alongX = r.axis === 'x', length = alongX ? r.maxX - r.minX : r.maxZ - r.minZ, n = Math.round(length / (stone ? 0.7 : 1.2));
+    const stone = /^(court|shrine)/.test(r.id), alongX = r.axis === 'x', length = alongX ? r.maxX - r.minX : r.maxZ - r.minZ, width = alongX ? r.maxZ - r.minZ : r.maxX - r.minX;
+    const base = Math.min(r.startY, r.endY), cx = (r.minX + r.maxX) / 2, cz = (r.minZ + r.maxZ) / 2;
+    const n = stone ? Math.max(4, Math.round(length / 0.85)) : Math.max(4, Math.round(length / 1.1));
     const at = (u, side) => { const v = alongX ? r.minX + u * length : r.minZ + u * length, y = r.startY + (r.endY - r.startY) * u; return alongX ? [v, y, side ? r.maxZ : r.minZ] : [side ? r.maxX : r.minX, y, v]; };
     for (let i = 0; i < n; i += 1) {
-      const c = shadeColor(stone ? P.paving : this.look.bank, 0.88 + rand() * 0.16), [a, b, d, e] = [at(i / n, 0), at((i + 1) / n, 0), at((i + 1) / n, 1), at(i / n, 1)];
-      if (alongX) batch.ground.quad(a, e, d, b, c); else batch.ground.quad(a, b, d, e, c);
+      const u0 = i / n, u1 = (i + 1) / n, uMid = (u0 + u1) * 0.5;
+      const yMid = r.startY + (r.endY - r.startY) * uMid;
+      const [px, pz] = alongX ? [r.minX + uMid * length, cz] : [cx, r.minZ + uMid * length];
+      if (stone) {
+        // Solid stone masonry causeway courses (placed in batch.stone so Cold Shoulder dusts them naturally with snow!)
+        const h = Math.max(0.18, yMid - base + 0.14);
+        const lanes = 3;
+        for (let l = 0; l < lanes; l += 1) {
+          const w = width / lanes;
+          const off = -width / 2 + (l + 0.5) * w;
+          const [sx, sz] = alongX ? [length / n + 0.03, w - 0.03] : [w - 0.03, length / n + 0.03];
+          const [bx, bz] = alongX ? [px, pz + off] : [px + off, pz];
+          batch.stone.block({ cx: bx, cy: base - 0.14, cz: bz, sx, sy: h, sz, chamfer: 0.03, jitter: 0.012, color: shadeColor(rand() < 0.35 ? STONE.dark : STONE.mid, 0.94 + rand() * 0.12), rand, shade: 0.1 });
+        }
+        // Subtle top bevel slab matching exact ramp slope to avoid jagged stair feel
+        const c = shadeColor(P.paving, 0.92 + rand() * 0.12), [a, b, d, e] = [at(u0, 0), at(u1, 0), at(u1, 1), at(u0, 1)];
+        const lift = (p) => [p[0], p[1] + 0.01, p[2]];
+        if (alongX) batch.stone.quad(lift(a), lift(e), lift(d), lift(b), c); else batch.stone.quad(lift(a), lift(b), lift(d), lift(e), c);
+      } else {
+        // Packed earthwork slope with timber log cross-sleepers & solid dirt bed below
+        const h = Math.max(0.1, yMid - base + 0.1);
+        batch.ground.block({ cx: px, cy: base - 0.1, cz: pz, sx: alongX ? length / n + 0.02 : width, sy: h, sz: alongX ? width : length / n + 0.02, chamfer: 0.02, jitter: 0.008, color: shadeColor(this.look.bank, 0.92 + rand() * 0.1), rand, shade: 0.06 });
+        if (i > 0 && i < n) {
+          const v = alongX ? r.minX + u0 * length : r.minZ + u0 * length;
+          const yTie = r.startY + (r.endY - r.startY) * u0 - 0.03;
+          batch.wood.block({ cx: alongX ? v : cx, cy: yTie, cz: alongX ? cz : v, sx: alongX ? 0.18 : width - 0.16, sy: 0.1, sz: alongX ? width - 0.16 : 0.18, chamfer: 0.02, jitter: 0.01, color: P.timberDark, rand, shade: 0.12 });
+        }
+      }
+    }
+    // Side stone curb edging inside the cheek walls to seal any seam between ramp and cheek
+    const edgeOff = width / 2 - 0.08;
+    for (const side of [-1, 1]) {
+      const [x0, y0, z0] = alongX ? [r.minX, r.startY, cz + side * edgeOff] : [cx + side * edgeOff, r.startY, r.minZ];
+      const [x1, y1, z1] = alongX ? [r.maxX, r.endY, cz + side * edgeOff] : [cx + side * edgeOff, r.endY, r.maxZ];
+      const [xm, ym, zm] = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+      batch.stone.block({ cx: xm, cy: base - 0.12, cz: zm, sx: alongX ? length : 0.16, sy: Math.max(0.22, ym - base + 0.18), sz: alongX ? 0.16 : length, chamfer: 0.02, jitter: 0.01, color: STONE.dark, rand, shade: 0.08 });
+    }
+    // Low chamfered stone end-newels at the ramp's foot anchoring both cheek walls to the road
+    const footLow = r.startY < r.endY;
+    const footV = alongX ? (footLow ? r.minX : r.maxX) : (footLow ? r.minZ : r.maxZ);
+    const footY = Math.min(r.startY, r.endY);
+    for (const side of [-1, 1]) {
+      const off = side * (width / 2 + 0.2);
+      const [nx, nz] = alongX ? [footV, cz + off] : [cx + off, footV];
+      batch.stone.block({ cx: nx, cy: footY - 0.05, cz: nz, sx: 0.56, sy: 0.42, sz: 0.56, chamfer: 0.05, jitter: 0.01, color: STONE.dark, rand });
+      batch.stone.block({ cx: nx, cy: footY + 0.37, cz: nz, sx: 0.62, sy: 0.16, sz: 0.62, chamfer: 0.04, jitter: 0.01, color: STONE.light, rand });
     }
   }
 
@@ -165,15 +217,23 @@ export class EdgeCountryRenderer {
     switch (s.kind) {
       case 'prop': return;
       case 'terrace': {
-        // its banks: dressed stone under the court, turf-topped earth and boulders under the fort
+        // its banks: dressed stone under the court/shrine, turf-topped earth and boulders under earthwork forts
         const top = s.drawTo - (s.terrace === 'stone' ? 0.02 : 0.04), sides = [[x, b.z0, sx, 0.5], [x, b.z1, sx, 0.5], [b.x0, z, 0.5, sz], [b.x1, z, 0.5, sz]];
         for (const [cx, cz, w, d] of sides) {
           const inX = cx === b.x0 ? 0.25 : cx === b.x1 ? -0.25 : 0, inZ = cz === b.z0 ? 0.25 : cz === b.z1 ? -0.25 : 0;
-          masonry(batch, rand, solidBox(cx + inX, b.y0, cz + inZ, w, top - b.y0, d), { style: s.terrace === 'stone' ? 'ashlar' : 'drystone', coping: false, color: STONE.mid });
+          masonry(batch, rand, solidBox(cx + inX, b.y0 - 0.12, cz + inZ, w, top - b.y0 + 0.12, d), { style: s.terrace === 'stone' ? 'ashlar' : 'drystone', coping: false, color: STONE.mid });
+        }
+        // Solid corner quoins / boulders anchoring terrace corners into the ground
+        for (const cx of [b.x0 + 0.15, b.x1 - 0.15]) for (const cz of [b.z0 + 0.15, b.z1 - 0.15]) {
+          if (s.terrace === 'stone') {
+            batch.stone.block({ cx, cy: b.y0 - 0.12, cz, sx: 0.72, sy: top - b.y0 + 0.18, sz: 0.72, chamfer: 0.06, jitter: 0.015, color: STONE.dark, rand, shade: 0.08 });
+          } else {
+            batch.stone.lump({ cx, cy: b.y0 + 0.28, cz, rx: 0.68, ry: 0.52, rz: 0.68, color: shadeColor(STONE.dark, 0.9 + rand() * 0.18), rand, squash: 0.18 });
+          }
         }
         return;
       }
-      case 'cheek': return masonry(batch, rand, s, { style: 'ashlar', color: STONE.mid });
+      case 'cheek': return masonry(batch, rand, s, { style: /^(bank|yard)/.test(s.id) ? 'drystone' : 'ashlar', color: STONE.mid });
       case 'ruin': return this.#ruin(batch, rand, s);
       case 'pier': return this.#pier(batch, rand, s);
       case 'rubble': {
@@ -200,8 +260,16 @@ export class EdgeCountryRenderer {
       case 'tree': return (s.tree === 'dead' ? deadTree : tree)(batch, rand, { x, y: 0, z, scale: s.scale * 1.25, kind: s.tree });
       case 'boulder': batch.stone.lump({ cx: x, cy: sy * 0.42, cz: z, rx: sx * 0.56, ry: sy * 0.6, rz: sz * 0.56, color: shadeColor(0x86837a, 0.88 + rand() * 0.2), rand, squash: 0.14 }); return;
       case 'ice': {
-        // a slab of the lake, heaved up on its edge
-        for (const [k, tone] of [[0, 0x86acc0], [1, 0x9fc3d2]]) batch.stone.block({ cx: x + (k ? sx * 0.12 : 0), cy: b.y0 - 0.05, cz: z + (k ? sz * 0.1 : 0), sx: sx * (k ? 0.7 : 0.98), sy: sy * (k ? 1 : 0.62), sz: sz * (k ? 0.62 : 0.96), rotY: k ? 0.12 : -0.05, chamfer: 0.16, jitter: 0.06, color: shadeColor(tone, 0.94 + rand() * 0.12), rand, shade: 0.12 });
+        // Crystalline beveled ice floe shards heaved upward out of a frosted base mound
+        batch.stone.lump({ cx: x, cy: b.y0 + 0.05, cz: z, rx: sx * 0.56, ry: 0.22, rz: sz * 0.56, color: 0xcfe2ec, rand, squash: 0.16 });
+        const shards = [
+          { dx: -sx * 0.14, dz: sz * 0.08, h: sy * 0.78, w: sx * 0.44, d: sz * 0.5, rot: -0.22, tone: 0x6ea0bb },
+          { dx: sx * 0.12, dz: -sz * 0.06, h: sy * 1.0, w: sx * 0.42, d: sz * 0.46, rot: 0.28, tone: 0x93bdd1 },
+          { dx: 0, dz: sz * 0.14, h: sy * 0.55, w: sx * 0.36, d: sz * 0.38, rot: 0.55, tone: 0xb7d5e4 },
+        ];
+        for (const sh of shards) {
+          batch.stone.prism({ cx: x + sh.dx, cy: b.y0 - 0.08, cz: z + sh.dz, radiusBottom: Math.max(sh.w, sh.d) * 0.62, radiusTop: Math.min(sh.w, sh.d) * 0.18, height: sh.h, sides: 5, color: shadeColor(sh.tone, 0.94 + rand() * 0.12), rand, rotY: sh.rot, shade: 0.16 });
+        }
         return;
       }
       case 'waystone': {

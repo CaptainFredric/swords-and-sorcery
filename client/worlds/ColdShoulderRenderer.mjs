@@ -21,7 +21,7 @@ export const COLD_SHOULDER_LIGHTING = Object.freeze({
 
 const SNOW = 0xdde6ee;
 const WINTER = Object.freeze({
-  lighting: COLD_SHOULDER_LIGHTING, seed: 2203, radius: RADIUS, paving: 0x8e949c, mood: BACKDROP_MOODS.winter, backdropSeed: 37, hills: 1.5, ivy: false, ruts: 0x8f8578, bank: 0x9a948b, trodden: 0,
+  lighting: COLD_SHOULDER_LIGHTING, seed: 2203, radius: RADIUS, paving: 0x8e949c, mood: BACKDROP_MOODS.winter, backdropSeed: 37, hills: 1.5, ivy: false, ruts: 0x8f8578, bank: 0xc2ccd6, trodden: 0,
   ground: { base: 0xd0dae4, light: 0xe0e8ee, dark: 0xbccad8, dry: 0xb9c0c2, dryness: 0.6 },
   tufts: { count: 1500, base: 0x8b8468, tip: 0xb1a57f, pale: 0xc7bd9c, flowers: [] },
 });

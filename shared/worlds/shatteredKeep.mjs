@@ -44,8 +44,10 @@ const BASE_KEEP = {
     // solid bastion masonry carrying north-battlement down to y=0 (front face recessed to unscaled z=11.95 so 0.45m climbers reach y=3 cleanly!)
     { id: 'north-battlement-wall', center: [0, 1.35, 13.35], size: [14, 2.7, 2.8], material: 'stone' },
     // solid stepped footings beneath both north ramps (each front edge strictly below rampY(z0 - 0.45) so climbing never snags)
+    { id: 'north-ramp-left-footing-low', center: [-5, 0.11, 9.575], size: [3, 0.22, 0.85], material: 'stone' },
     { id: 'north-ramp-left-footing', center: [-5, 0.45, 10.5], size: [3, 0.9, 1.0], material: 'stone' },
     { id: 'north-ramp-left-footing-top', center: [-5, 0.85, 11.25], size: [3, 1.7, 0.5], material: 'stone' },
+    { id: 'north-ramp-right-footing-low', center: [5, 0.11, 9.575], size: [3, 0.22, 0.85], material: 'stone' },
     { id: 'north-ramp-right-footing', center: [5, 0.45, 10.5], size: [3, 0.9, 1.0], material: 'stone' },
     { id: 'north-ramp-right-footing-top', center: [5, 0.85, 11.25], size: [3, 1.7, 0.5], material: 'stone' },
     { id: 'bridge-left-ruin', center: [-3, 1.0, -15.5], size: [0.7, 2.0, 2.5], material: 'stone' },
