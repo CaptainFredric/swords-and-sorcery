@@ -27,6 +27,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
+from tools.blender.characters.spellblade.rodin.hands import CUFF
 from tools.blender.characters.spellblade.rodin.helmet import forge_helmet
 
 PLATE_PARTS = ("Breastplate", "Pauldron.L", "Pauldron.R", "Gauntlet.L", "Gauntlet.R",
@@ -46,7 +47,8 @@ SEAT = (0.0, -0.21, 0.15, 1.07)   # metres: behind this, from here to here acros
 SAND_ROUNDS = 4
 SCRAP = (8, 0.004)             # an island of this many faces or fewer and less than this area (m2) is a crumb of a cut
 CUFF_COVER = 0.032             # metres back from the cuff's seat the vambrace ends: the cuff reaches 65 mm over it
-LINING = (0.97, 0.004)         # the cuff's lining: its size against the cuff, and how far back from its seat it sits (metres)
+CUFF_CLEAR = 0.003             # metres: how far inside the cuff's sides the vambrace is kept
+LINING = (0.9, 0.004)          # the cuff's lining: its size against the cuff (within its flat sides), and how far back from its seat it sits (metres)
 WRIST = (0.040, 0.030, 0.012)  # metres: the padded wrist's radius at the cuff and at the hand, and how far it goes into the hand
 SHOULDER = (0.17, 0.23, 0.16)  # metres from the middle: inside the first a shoulder's piece is the trunk's own cloth, and
 #                                inside the second too where it is darker than the third (its plate's rim starts at 0.19)
@@ -395,6 +397,18 @@ def trim_wrist(gauntlet, cuff, padding_uv) -> int:
     normal = (gauntlet.matrix_world.inverted().to_3x3() @ toward).normalized()
     near = {e for f in faces for e in f.edges}
     verts = {v for f in faces for v in f.verts}
+    # what of the vambrace pokes out through the cuff's flat sides (dark specks all over it) is drawn in under them
+    middle = gauntlet.matrix_world.inverted() @ seat
+    for v in verts:
+        along = (v.co - middle).dot(normal)
+        off = v.co - middle - normal * along
+        inside = np.interp(along, (0, 0.78 * CUFF["length"], CUFF["length"]), (0.96, CUFF["flare"], 1.05 * CUFF["flare"])) \
+            * radius * np.cos(np.pi / CUFF["sides"]) - CUFF_CLEAR
+        if 0 < along < CUFF["length"] + 0.004 and off.length > inside:
+            v.co = middle + normal * along + off * (inside / off.length)
+        if -0.02 < along < CUFF["length"] + 0.004:                  # (and none of it goes with the hand: it is under the cuff)
+            v[deform].clear()
+            v[deform][gauntlet.vertex_groups[f"forearm.{gauntlet.name[-1]}"].index] = 1.0
     bmesh.ops.bisect_plane(bm, geom=[*verts, *near, *faces], plane_co=at, plane_no=normal, dist=1e-5)
     doomed = [f for f in bm.faces if vambrace(f) and (f.calc_center_median() - at).dot(normal) < 0]
     bmesh.ops.delete(bm, geom=doomed, context="FACES")
@@ -589,9 +603,15 @@ def sand_edges(obj) -> int:
 
 
 def drop_scraps(obj) -> int:
-    """The loose crumbs the cuts left (a few faces joined to nothing) go."""
+    """The loose crumbs the cuts left (a few faces joined to nothing) go; the gauntlets' studs, as small, are no crumbs."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
+    deform, uv = bm.verts.layers.deform.verify(), bm.loops.layers.uv.verify()
+    hand = {g.index for g in obj.vertex_groups if g.name.startswith("hand.")}
+
+    def stud(faces) -> bool:                                   # (closed, on the hand, each face painted with one texel)
+        return all(hand & {g for g, w in v[deform].items() if w > 0.5} for f in faces for v in f.verts) and \
+            all((loop[uv].uv - f.loops[0][uv].uv).length < 1e-6 for f in faces for loop in f.loops)
     spots = {}
     for f in bm.faces:                                         # (joined by place: the export's seams are not breaks)
         for v in f.verts:
@@ -610,7 +630,7 @@ def drop_scraps(obj) -> int:
                     if h not in seen:
                         seen.add(h)
                         stack.append(h)
-        if len(island) <= SCRAP[0] and sum(g.calc_area() for g in island) < SCRAP[1]:
+        if len(island) <= SCRAP[0] and sum(g.calc_area() for g in island) < SCRAP[1] and not stud(island):
             doomed += island
     bmesh.ops.delete(bm, geom=doomed, context="FACES")
     bm.to_mesh(obj.data)
@@ -977,5 +997,8 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
                                         nearest_texels(armour, {"cloth": (118, 20, 30)})["cloth"])
     report["sanded"] = {name: sand_edges(objects[name]) for name in PLATE_PARTS if name.startswith("Gauntlet")}
     from tools.blender.characters.spellblade.rodin.shoulders import finish_shoulders      # (shoulders uses this module)
-    report["shoulders"] = finish_shoulders(rig, objects, suit, nearest_texels(armour, {"dark": (40, 40, 50)})["dark"])
+    dark = nearest_texels(armour, {"dark": (40, 40, 50)})["dark"]
+    report["shoulders"] = finish_shoulders(rig, objects, suit, dark)
+    from tools.blender.characters.spellblade.rodin.legs import finish_legs                # (and so does legs)
+    report["legs"] = finish_legs(rig, objects, suit, dark, nearest_texels([objects["Greave.L"]], {"steel": (56, 55, 64)})["steel"])
     return report

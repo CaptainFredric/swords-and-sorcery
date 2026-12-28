@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sha256": "f07621503124baaa02373e82d7d60b0c91edc6e6b3cf15c3882efdd3c51357fd",
+  "sha256": "7b226b6c930e0921fd54afbb01228bc7904566fd502f1e80f4931755e7bbe342",
   "bytes": 1436072,
   "canonicalSha256": "b43e5c3fb0c60a0a722577e0fad266efb3eef0f260fd88698e81192f41d10e80",
   "candidateSha256": "9dae42a815f4108afab4fdab95673293422283b677ea97f06ac0375ba50516a1",
@@ -15,130 +15,151 @@
       "durationSec": 0.7667,
       "frames": 24,
       "source": "canonical lower body and raise + Argon Slash_1 upper body (cut, finish) + derived recovery",
-      "lowestSoleM": -0.005
+      "lowestSoleM": -0.005,
+      "flatSoles": true
     },
     {
       "name": "Technique_RigidRiposte_Enter",
       "durationSec": 0.1,
       "frames": 25,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored",
+      "flatSoles": true
     },
     {
       "name": "Technique_RigidRiposte_Interception",
       "durationSec": 0.22,
       "frames": 54,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass",
+      "flatSoles": true
     },
     {
       "name": "Technique_RigidRiposte_Thrust",
       "durationSec": 0.26,
       "frames": 64,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass",
+      "flatSoles": true
     },
     {
       "name": "Technique_RigidRiposte_Recovery",
       "durationSec": 0.35,
       "frames": 85,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored + pinned blade arm pass",
+      "flatSoles": true
     },
     {
       "name": "Technique_RigidRiposte_Parried",
       "durationSec": 0.68,
       "frames": 22,
       "source": "Argon Technique_RigidRiposte_Parried, pelvis +0.0723 m",
-      "lowestSoleM": 0.005
+      "lowestSoleM": 0.005,
+      "flatSoles": true
     },
     {
       "name": "Technique_RigidRiposte_Air",
       "durationSec": 0.72,
       "frames": 23,
       "source": "Argon Technique_RigidRiposte_Air, pelvis +0.0723 m",
-      "lowestSoleM": 0.008
+      "lowestSoleM": 0.008,
+      "flatSoles": true
     },
     {
       "name": "Technique_Whirl_Enter",
       "durationSec": 0.2,
       "frames": 49,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored",
+      "flatSoles": true
     },
     {
       "name": "Technique_Whirl_Revolution",
       "durationSec": 0.6,
       "frames": 145,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored",
+      "flatSoles": true
     },
     {
       "name": "Technique_Whirl_GaleLift",
       "durationSec": 0.6,
       "frames": 145,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored",
+      "flatSoles": true
     },
     {
       "name": "Technique_Whirl_Exit",
       "durationSec": 0.25,
       "frames": 61,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored",
+      "flatSoles": true
     },
     {
       "name": "Technique_Whirl_Interrupted",
       "durationSec": 0.42,
       "frames": 14,
       "source": "Argon Technique_Whirl_Interrupted, pelvis +0.0526 m",
-      "lowestSoleM": 0.002
+      "lowestSoleM": 0.002,
+      "flatSoles": true
     },
     {
       "name": "Technique_Whirl_AirRecovery",
       "durationSec": 0.3,
       "frames": 73,
-      "source": "Spellblade Candidate v3 technique actions, Blender authored"
+      "source": "Spellblade Candidate v3 technique actions, Blender authored",
+      "flatSoles": true
     },
     {
       "name": "AllNatural_Crawl_Pat",
       "durationSec": 2.05,
       "frames": 64,
-      "source": "authored by tools/assets/build-disaster-crawl.mjs"
+      "source": "authored by tools/assets/build-disaster-crawl.mjs",
+      "flatSoles": true
     },
     {
       "name": "Chivalry_Chain",
       "durationSec": 2.4,
       "frames": 145,
-      "source": "authored by tools/assets/build-chivalry-chain.mjs"
+      "source": "authored by tools/assets/build-chivalry-chain.mjs",
+      "flatSoles": true
     },
     {
       "name": "Chivalry_Again",
       "durationSec": 0.7000000000000001,
       "frames": 44,
-      "source": "authored by tools/assets/build-chivalry-chain.mjs"
+      "source": "authored by tools/assets/build-chivalry-chain.mjs",
+      "flatSoles": true
     },
     {
       "name": "Chop_From_Right",
       "durationSec": 0.64,
       "frames": 41,
-      "source": "authored by tools/assets/build-heavy-cut.mjs"
+      "source": "authored by tools/assets/build-heavy-cut.mjs",
+      "flatSoles": true
     },
     {
       "name": "Chop_From_Left",
       "durationSec": 0.64,
       "frames": 41,
-      "source": "authored by tools/assets/build-heavy-cut.mjs"
+      "source": "authored by tools/assets/build-heavy-cut.mjs",
+      "flatSoles": true
     },
     {
       "name": "Low_Crouch",
       "durationSec": 2.4,
       "frames": 73,
-      "source": "authored by tools/assets/build-low-gaits.mjs"
+      "source": "authored by tools/assets/build-low-gaits.mjs",
+      "flatSoles": true
     },
     {
       "name": "Low_Creep",
       "durationSec": 0.52,
       "frames": 17,
-      "source": "authored by tools/assets/build-low-gaits.mjs"
+      "source": "authored by tools/assets/build-low-gaits.mjs",
+      "flatSoles": true
     },
     {
       "name": "AllNatural_Crawl_Loop",
       "durationSec": 0.5,
       "frames": 16,
-      "source": "authored by tools/assets/build-low-gaits.mjs"
+      "source": "authored by tools/assets/build-low-gaits.mjs",
+      "flatSoles": true
     }
   ],
   "predecessorMotionSha256": "fd67e1f2be80fe1f901b177522841e6a6f55c095bf2f5964c71e5d4b49a2a687",

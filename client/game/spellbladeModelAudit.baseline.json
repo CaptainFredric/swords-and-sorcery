@@ -20,34 +20,18 @@
       "edges": 2,
       "worstCm": 6.2
     },
-    "Gauntlet.L forearm.L~forearm.L": {
-      "edges": 4,
-      "worstCm": 7.6
-    },
     "Gauntlet.R forearm.R~hand.R": {
-      "edges": 1214,
-      "worstCm": 12.2
-    },
-    "Greave.L knee.L~shin.L": {
-      "edges": 82,
-      "worstCm": 8.9
-    },
-    "Greave.R knee.R~shin.R": {
-      "edges": 17,
-      "worstCm": 7.6
-    },
-    "Greave.R shin.R~shin.R": {
-      "edges": 1,
-      "worstCm": 6.1
+      "edges": 951,
+      "worstCm": 11.3
     }
   },
   "throughTotal": 0,
   "pokesCm2": {
-    "Breastplate": 8804,
-    "Gauntlet.L": 1504,
-    "Gauntlet.R": 5135,
-    "Greave.L": 6617,
-    "Greave.R": 5681
+    "Breastplate": 8819,
+    "Gauntlet.L": 1484,
+    "Gauntlet.R": 5249,
+    "Greave.L": 6698,
+    "Greave.R": 5096
   },
   "helmet": {
     "open": 0,

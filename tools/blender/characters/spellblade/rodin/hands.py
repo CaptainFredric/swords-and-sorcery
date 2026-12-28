@@ -30,7 +30,7 @@ FINGERS = ("index", "middle", "ring", "little")
 HAND_PARTS = ("hand", "finger", "thumb")          # (bone-name prefixes that make up a hand)
 
 # metres
-LAME = {"width": 0.035, "height": 0.04}       # a finger's lames: chunky plate, not a painted glove
+LAME = {"width": 0.0325, "height": 0.041}       # a finger's lames: chunky plate, not a painted glove
 THUMB = {"width": 0.038, "height": 0.043}
 # the open spell hand's lames, a size up: first person sees that hand open and close up, where the fist's size read as
 # thin dark sticks (the fist keeps LAME: its fingers lie side by side round the grip)
@@ -49,12 +49,20 @@ FIST = {  # the sword hand, in the grip's frame: along the grip (toward the blad
     # (u), and toward the back of the hand (w); the grip's axis at u = w = 0
     "ring": 0.047,                           # the finger lames' centreline about the grip (grip radius + half a lame)
     "angles": (74.0, 8.0, -58.0, -122.0),    # degrees in the (u, w) plane: knuckle, then each joint, to the tip
-    "pitch": 0.0305,                         # metres between fingers along the grip
+    "pitch": 0.0305,                         # metres between the finger bones along the grip (every clip's rest)
+    "spread": 0.0345,                        # and between their plates: wider than a lame, so each finger shows apart
+    "scale": {"index": 1.0, "middle": 1.05, "ring": 1.01, "little": 0.92},      # how far each stands off the grip
+    "lames": (88.0, 50.0, 16.0, -18.0, -54.0, -90.0, -126.0),     # where its plates meet, degrees as `angles`: short ones,
+                                             # so it curls round the grip in steps as the spell hand's fingers do
+    "flare": 1.1,                           # each lame's near end over its far one: the steps down a finger
     "wrist": (-0.075, 0.016),                # (u, w): the heel of the back plate
-    "palmHeight": 0.048,
+    "palmHeight": 0.05,
+    "back": ((0.0, 0.34, 0.8), (0.34, 0.66, 0.88), (0.66, 1.0, 0.95)),     # its plates: from, to (shares of its length), width
     "heel": ((-0.072, -0.002), (-0.03, -0.03)),   # the padded heel under the grip
     "thumb": ((-0.045, -0.03), (-0.008, -0.066), (0.032, -0.062), (0.056, -0.036)),
 }
+GUARD = 0.34                                     # the knuckle guard stands off the back plate by this share of its height
+STUD = 0.015                                     # a gadling, base to point
 OVERLAP = 0.22                                   # each lame reaches back over the one before by this share of its length
 CUFF = {"length": 0.065, "flare": 1.1, "sides": 10, "cover": 0.012}
 CUT = 0.062                                      # the sword hand: forearm faces within this of the grip go (metres, u)
@@ -118,9 +126,9 @@ class Builder:
 
 
 def lame(b: Builder, start, direction, up, length: float, width: float, height: float, bone: str,
-         tip: bool = False, back: float = 0.0, taper: float = 0.92, glove: bool = False):
+         tip: bool = False, back: float = 0.0, taper: float = 0.92, glove: bool = False, flare: float = 1.0):
     """One plate: a ridged section along `direction` (steel toward `up` and down its sides, glove below), from `back` behind `start`
-    to `length` beyond it, narrowing by `taper`; a chamfered point at a fingertip. `glove`: all glove (a padded heel)."""
+    to `length` beyond it, narrowing by `taper` from `flare`; a chamfered point at a fingertip. `glove`: all glove (a padded heel)."""
     d = unit(direction)
     u = unit(np.asarray(up, float) - d * (np.asarray(up, float) @ d))
     s = np.cross(d, u)
@@ -136,7 +144,7 @@ def lame(b: Builder, start, direction, up, length: float, width: float, height: 
 
     def ring(at, scale):
         return [b.vert(start + d * at + s * (x * width * scale) + u * (y * height * scale), bone) for x, y in section]
-    near, far = ring(-back, 1.0), ring(length, taper)
+    near, far = ring(-back, flare), ring(length, taper)
     for k in range(n):
         j = (k + 1) % n
         b.face([near[k], near[j], far[j], far[k]], tones[k])
@@ -162,7 +170,19 @@ def stud(b: Builder, centre, up, toward, size: float, bone: str, tone: str = "br
     b.face(list(reversed(base)), "brassDark")
 
 
-def finger(b: Builder, name: str, side: str, points, ups, width: float, height: float, parent: str) -> list:
+def knuckle_guard(b: Builder, start, along, up, across, length: float, width: float, height: float, bone: str,
+                  offsets, taper: float = 1.0, flare: float = 1.0):
+    """The raised plate over the knuckles, a brass gadling standing on it over each finger (`offsets` across it)."""
+    lame(b, start, along, up, length, width, height, bone, taper=taper, flare=flare)
+    u = unit(up)
+    for offset in offsets:
+        rise = float(np.interp(abs(offset) / width, (0, 0.36, 0.52), (0.6, 0.42, 0.05))) * height
+        stud(b, np.asarray(start, float) + unit(along) * (length * 0.5) + unit(across) * offset + u * (rise - 0.003), u, along,
+             STUD, bone)
+
+
+def finger(b: Builder, name: str, side: str, points, ups, width: float, height: float, parent: str,
+           flare: float = 1.0) -> list:
     """A finger along `points` (four: knuckle, two joints, tip), each lame's back toward its `ups`; returns its bones."""
     bones = []
     for k in range(3):
@@ -170,7 +190,7 @@ def finger(b: Builder, name: str, side: str, points, ups, width: float, height: 
         length = float(np.linalg.norm(tail - head))
         bone = f"{name}_{k + 1}.{side}"
         lame(b, head, tail - head, ups[k], length, width * (1 - 0.04 * k), height * (1 - 0.05 * k), bone,
-             tip=k == 2, back=OVERLAP * length)
+             tip=k == 2, back=OVERLAP * length, flare=flare)
         bones.append((bone, head, tail, ups[k], parent))
         parent = bone
     return bones
@@ -199,14 +219,12 @@ def spell_hand(b: Builder, rig, side: str) -> list:
     hand = f"hand.{side}"
     length, width, height = SPELL["palm"]
     lame(b, o, along, back, length, width, height, hand, back=0.014, taper=1.0)
-    lame(b, o + along * (length - 0.018) + back * (height * 0.2), along, back, 0.03, width * 1.04, height * 0.7, hand)
+    knuckle_guard(b, o + along * (length - 0.018) + back * (height * GUARD), along, back, across, 0.03, width * 1.04,
+                  height * 0.7, hand, [(1.5 - i) * (width / 4) for i in range(4)])
     lame(b, o + along * 0.01 - back * (height * 0.35), along, back, length * 0.7, width * 0.9, height * 0.5, hand,
          glove=True)
     bones = []
     knuckles = o + along * (length - 0.006)
-    for i in range(4):
-        stud(b, o + along * (length - 0.003) + across * ((1.5 - i) * (width / 4)) + back * (height * 0.48), back, along,
-             0.014, hand)
     for i, name in enumerate(FINGERS):
         offset = (1.5 - i) * (width / 4)
         d = rot(back, -SPELL["spread"] * (1.5 - i)) @ along
@@ -253,10 +271,11 @@ def sword_hand(b: Builder, rig, side: str, grip: dict) -> tuple[list, dict]:
     hand = f"hand.{side}"
     span = grip["span"]
     top = span[1] - 0.004                          # the index finger's edge, just below the guard's collar
-    alongs = [top - FIST["pitch"] * (i + 0.5) for i in range(4)]
-    middle = sum(alongs) / 4
-    width = FIST["pitch"] * 4 + 0.006
-    # the back of the hand, from the wrist over the grip to the knuckles, and its knuckle guard
+    alongs = [top - FIST["pitch"] * (i + 0.5) for i in range(4)]       # the bones, and
+    drawn = [top - FIST["spread"] * (i + 0.5) for i in range(4)]       # the plates, set apart from the guard down
+    middle = sum(drawn) / 4
+    width = FIST["spread"] * 4
+    # the back of the hand, from the wrist over the grip to the knuckles, and its knuckle guard: the spell hand's own
     knuckle_u, knuckle_w = FIST["ring"] * math.cos(math.radians(FIST["angles"][0])), \
         FIST["ring"] * math.sin(math.radians(FIST["angles"][0]))
     heel = at(middle, *FIST["wrist"])
@@ -264,30 +283,42 @@ def sword_hand(b: Builder, rig, side: str, grip: dict) -> tuple[list, dict]:
     d = unit(knuckle - heel)
     up = unit(np.cross(d, a)) if np.cross(d, a) @ W > 0 else -unit(np.cross(d, a))
     length = float(np.linalg.norm(knuckle - heel))
-    lame(b, heel, d, up, length + 0.01, width * 0.86, FIST["palmHeight"], hand, back=0.012, taper=1.16)
-    lame(b, heel + d * (length - 0.012) + up * (FIST["palmHeight"] * 0.2), d, up, 0.028, width * 1.03,
-         FIST["palmHeight"] * 0.7, hand)
-    for i in range(4):
-        stud(b, at(alongs[i], knuckle_u, knuckle_w) + up * (FIST["palmHeight"] * 0.5), up, d, 0.013, hand)
+    height = FIST["palmHeight"]
+    # (three stepped plates, widening from the wrist: one slab of this size read as a box)
+    for k, (near, far, wide) in enumerate(FIST["back"]):
+        lame(b, heel + d * (length * near), d, up, length * (far - near), width * wide, height * (0.86 + 0.07 * k), hand,
+             back=0.012 if k == 0 else 0.008, taper=0.97, flare=1.05)
+    knuckle_guard(b, heel + d * (length - 0.02) + up * (height * GUARD), d, up, a, 0.026, width, height * 0.7, hand,
+                  [x - middle for x in drawn], taper=0.94, flare=1.04)
     h0, h1 = (at(middle, *p) for p in FIST["heel"])
     lame(b, h0, h1 - h0, -F, float(np.linalg.norm(h1 - h0)), width * 0.95, 0.036, hand, glove=True)
     bones = []
     for i, name in enumerate(FINGERS):
-        points, ups = [], []
-        for k, angle in enumerate(FIST["angles"]):
+        def round_grip(along, off, angle):
             r = math.radians(angle)
-            points.append(at(alongs[i], FIST["ring"] * math.cos(r), FIST["ring"] * math.sin(r)))
-        for k in range(3):
-            mid = math.radians((FIST["angles"][k] + FIST["angles"][k + 1]) / 2)
-            ups.append(F * math.cos(mid) + W * math.sin(mid))
-        bones += finger(b, f"finger_{name}", side, points, ups, LAME["width"], LAME["height"], hand)
+            return at(along, off * math.cos(r), off * math.sin(r))
+
+        def outward(near, far):
+            mid = math.radians((near + far) / 2)
+            return F * math.cos(mid) + W * math.sin(mid)
+        for k, (near, far) in enumerate(zip(FIST["angles"], FIST["angles"][1:])):
+            bones.append((f"finger_{name}_{k + 1}.{side}", round_grip(alongs[i], FIST["ring"], near),
+                          round_grip(alongs[i], FIST["ring"], far), outward(near, far),
+                          hand if k == 0 else f"finger_{name}_{k}.{side}"))
+        off, count = FIST["ring"] * FIST["scale"][name], len(FIST["lames"]) - 1
+        for k, (near, far) in enumerate(zip(FIST["lames"], FIST["lames"][1:])):
+            head, tail = round_grip(drawn[i], off, near), round_grip(drawn[i], off, far)
+            joint = 1 + sum((near + far) / 2 < angle for angle in FIST["angles"][1:3])
+            size, long = 1 - 0.02 * k, float(np.linalg.norm(tail - head))
+            lame(b, head, tail - head, outward(near, far), long, LAME["width"] * size, LAME["height"] * size,
+                 f"finger_{name}_{joint}.{side}", tip=k == count - 1, back=OVERLAP * long, flare=FIST["flare"])
     thumb_along = alongs[0] + 0.006
     points = [at(thumb_along, *p) for p in FIST["thumb"]]
     ups = []
     for k in range(3):
         mid = (np.array(FIST["thumb"][k]) + np.array(FIST["thumb"][k + 1])) / 2
         ups.append(unit(F * mid[0] + W * mid[1]))
-    bones += finger(b, "thumb", side, points, ups, THUMB["width"], THUMB["height"], hand)
+    bones += finger(b, "thumb", side, points, ups, THUMB["width"], THUMB["height"], hand, flare=FIST["flare"])
     return bones, {"a": a, "F": F, "W": W, "centre": c}
 
 

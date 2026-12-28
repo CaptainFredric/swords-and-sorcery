@@ -33,15 +33,19 @@ BLENDER=/path/to/blender tools/blender/characters/spellblade/rodin/build_body.sh
 It fits the sculpt to the rig as `build.sh` does, then (`RODIN_PLATES=1`, `plates.py`) keeps the sculpt's own plates,
 rigid on one bone each over a dark undersuit, instead of the remodelled arms and joints. `scripts/splice-spellblade-body.mjs`
 puts that armour into the GLB from before the rebuild: the skeleton, the 112 clips, the book sword, the cloth, the flag and
-the rune are that file's own, so no swing, arc or socket changes. It refuses a body whose bones rest anywhere else, and
-stands the boots on the soles the clips were planted on. `scripts/splice-spellblade-fp-arms.mjs` then dresses the
+the rune are that file's own, so no swing, arc or socket changes. It refuses a body whose bones rest anywhere else. It
+turns each boot whole to stand flat, toe a little out, as high as the soles the clips were planted on; those had
+leaned (the right toe 6 cm up), so `scripts/lib/spellbladeSoles.mjs` turns the feet's keys where a clip would now press
+a flat toe into the ground. The motion sidecar's clips had the same done once (`scripts/seat-spellblade-motion-soles.mjs`). `scripts/splice-spellblade-fp-arms.mjs` then dresses the
 first-person arms: the same gauntlets, cuffs and wrists, and from there to the shoulder clean plates of their own in the
 same colours (`scripts/lib/spellbladeFpArmPlates.mjs`; the sculpt's painted ones are a smear half a metre from the eye),
 on their own rig, clips, sword and rune. `helmet.py` forges the helmet from closed, bevelled, exactly mirrored plates to the concept's shape (the light a line round
 steel cheeks); `plates.py` also mirrors the sword vambrace's whole half over its torn one and gives the ribs beside each arm
 to the trunk; `shoulders.py` builds what the sculpt never had under a raised arm (whole quilted sleeves with a ball at the
 shoulder, a closed padded trunk, the left flank mirrored from the right) and clears the torn cloth off the arms, ribs and
-pauldrons; `scripts/lib/spellbladeCloth.mjs` cleans the production cape and tabard, and `spellbladeHeadLevel.mjs` holds the
+pauldrons; `legs.py` parts the left knee and ankle along the plates' own edges, each piece wholly one bone's over a padded
+sleeve that bends, and makes the right leg below the thigh from the left one mirrored (the sculpt's right boot was twisted
+and torn); `scripts/lib/spellbladeCloth.mjs` cleans the production cape and tabard, and `spellbladeHeadLevel.mjs` holds the
 head level in the clips he stands and walks in; all their
 numbers are read off this sculpt. Without `--install` nothing tracked is written. After it: look
 at a full set of poses (the audit passed a body with half its plates missing), then
@@ -122,7 +126,8 @@ at a full set of poses (the audit passed a body with half its plates missing), t
      cut, sized from the vambrace's own surface. The sword hand is built round the forged sword's real grip (lengthened
      to 15 cm so four fingers fit between its collars), where the forearm meets it: the palm against the grip on the
      elbow's side, the knuckles over it, the fingers wrapped round its far side from the guard down, the thumb locked
-     over them. The spell hand is open and cupped, its fingers splayed. Their colours are Rodin's own gauntlet texels.
+     over them. Its fingers curl in six short lames each, spread a little wider than their bones, and its back is stepped,
+     so it reads as the same gauntlet as the spell hand's; both carry the studded knuckle guard. The spell hand is open and cupped, its fingers splayed. Their colours are Rodin's own gauntlet texels.
      Each lame wraps right round its finger's lower corners, so from the palm (first person's magic hand at rest is palm
      up, showing its rune) every finger reads as plate framing a narrow strip of the glove's leather.
    - **Elbows and knees** (`joints.py`), remodelled as articulated plate. Rodin's were one continuous skinned surface:

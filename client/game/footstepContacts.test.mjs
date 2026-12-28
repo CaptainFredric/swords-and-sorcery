@@ -29,11 +29,11 @@ const lowest = (W, verts) => {
   for (const v of verts) { let y = 0; for (let c = 0; c < 4; c += 1) if (v.w[c] > 0) { const M = at(v.j[c]); y += v.w[c] * (M[1] * v.p[0] + M[5] * v.p[1] + M[9] * v.p[2] + M[13]); } lo = Math.min(lo, y); }
   return lo;
 };
-// where in its cycle each sole first comes down to the ground (within 1.2 cm of its lowest)
+// where in its cycle each sole first comes down to the ground (within 1.5 cm of its lowest: a heel rolls down a few mm further as it lands)
 function touchdowns(clip, samples = 48) {
   const { duration } = model.clips.get(clip);
   const heights = Array.from({ length: samples }, (_, k) => { const W = worldMatrices(model, localPose(model, [{ clip, time: (k / samples) * duration, weight: 1 }])); return { L: lowest(W, soles.L), R: lowest(W, soles.R) }; });
-  return Object.fromEntries(['L', 'R'].map((s) => { const ys = heights.map((h) => h[s]), floor = Math.min(...ys) + 0.012;
+  return Object.fromEntries(['L', 'R'].map((s) => { const ys = heights.map((h) => h[s]), floor = Math.min(...ys) + 0.015;
     return [s, ys.flatMap((y, k) => (y <= floor && ys[(k - 1 + samples) % samples] > floor ? [k / samples] : []))]; }));
 }
 const offBy = (phase, target) => Math.abs(((phase - target + 1.5) % 1) - 0.5);
