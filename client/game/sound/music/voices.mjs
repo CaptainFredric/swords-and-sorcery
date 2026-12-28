@@ -11,7 +11,7 @@ function envelope(param, start, end, { attack, release, level }) {
   param.linearRampToValueAtTime(0.0001, Math.max(hold + 0.01, end));
 }
 
-function handle(ctx, sources, amp, end, nodes = []) {
+function handle(ctx, sources, amp, end, nodes = [], sentinel = sources[sources.length - 1]) {
   let freed = false;
   const disconnect = () => {
     if (freed) return;
@@ -20,7 +20,6 @@ function handle(ctx, sources, amp, end, nodes = []) {
     for (const n of nodes) { try { n.disconnect(); } catch { /* already gone */ } }
     try { amp.disconnect(); } catch { /* already gone */ }
   };
-  const sentinel = sources[sources.length - 1];
   if (sentinel) sentinel.onended = disconnect;
   return {
     end,
@@ -199,13 +198,14 @@ export function horn(ctx, dest, { freq, start, duration, gain = 0.09 }) {
 export function strings(ctx, dest, { freqs, start, duration, gain = 0.03, swell = 0.8, release = 0.8, bright = [0.45, 1.6], from = 0.04, noise = null }) {
   const end = start + duration;
   const peak = start + Math.min(swell, Math.max(0.05, duration - 0.05));
-  const hold = Math.max(peak, end - release);
   const amp = ctx.createGain();
   // (the bows come in pianissimo, `from` of the peak, heard from the first: then the crescendo)
   const entry = Math.min(start + 0.12, peak);
+  const rampEnd = Math.max(entry + 0.01, peak);
+  const hold = Math.max(rampEnd, end - release);
   amp.gain.setValueAtTime(0.0001, start);
   amp.gain.linearRampToValueAtTime(Math.max(0.0001, gain * from), entry);
-  amp.gain.exponentialRampToValueAtTime(gain, Math.max(entry + 0.01, peak));
+  amp.gain.exponentialRampToValueAtTime(gain, rampEnd);
   amp.gain.setValueAtTime(gain, hold);
   amp.gain.exponentialRampToValueAtTime(0.0001, Math.max(hold + 0.02, end));
   const body = ctx.createBiquadFilter();
@@ -232,6 +232,7 @@ export function strings(ctx, dest, { freqs, start, duration, gain = 0.03, swell 
   });
   const extra = [body, floor, ...lfos];
   let idx = 0;
+  let sentinel = null;
   for (const freq of [].concat(freqs)) {
     for (const detune of [-9, 2, 11]) {
       const osc = ctx.createOscillator();
@@ -243,6 +244,7 @@ export function strings(ctx, dest, { freqs, start, duration, gain = 0.03, swell 
       osc.start(start);
       osc.stop(end + 0.05);
       sources.push(osc);
+      sentinel = osc;
     }
   }
   if (noise) {
@@ -258,11 +260,16 @@ export function strings(ctx, dest, { freqs, start, duration, gain = 0.03, swell 
     bite.gain.linearRampToValueAtTime(0.05, start + 0.04);
     bite.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
     rosin.connect(band).connect(bite).connect(amp);
+    rosin.onended = () => {
+      try { rosin.disconnect(); } catch { /* gone */ }
+      try { band.disconnect(); } catch { /* gone */ }
+      try { bite.disconnect(); } catch { /* gone */ }
+    };
     rosin.start(start, Math.random() * 0.5);
     rosin.stop(start + 0.4);
     sources.push(rosin);
     extra.push(band, bite);
   }
   body.connect(floor).connect(amp).connect(dest);
-  return handle(ctx, sources, amp, end, extra);
+  return handle(ctx, sources, amp, end, extra, sentinel);
 }

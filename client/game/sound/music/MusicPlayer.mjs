@@ -9,7 +9,9 @@ import { nextSection, SongFiles } from './recordedSong.mjs';
 import { midiToFreq, PIECES, STINGERS } from './score.mjs';
 import { choir, drone, flute, horn, strings } from './voices.mjs';
 
-const LOOKAHEAD = 1.2;
+// Keep more than one full bar buffered on the audio clock (bars run 1.4-2.5 s) so brief hitches, shader compiles,
+// or throttled timers never leave gaps or drop section-opening drones.
+const LOOKAHEAD = 2.8;
 const TICK_MS = 100;
 // a recorded section is decoded this long before it is due; a recording not here this long after it was asked for is
 // given up on, for this time, and the written notes play
@@ -131,9 +133,10 @@ export class MusicPlayer {
   #sync() {
     if (!this.engine.running) return;
     const want = this.engine.musicOn ? this.wanted : null;
-    if ((this.cue?.name ?? null) === want) return;
-    if (this.cue) this.#fadeOut(this.cue, (want==='valkyrie'||this.cue.name==='valkyrie') ? 0.3 : 2);
-    this.cue = want ? this.#start(want) : null;
+    if ((this.cue?.name ?? null) !== want) {
+      if (this.cue) this.#fadeOut(this.cue, (want==='valkyrie'||this.cue.name==='valkyrie') ? 0.3 : 2);
+      this.cue = want ? this.#start(want) : null;
+    }
     if (this.cue && !this.timer && !this.engine.offline) {
       this.timer = setInterval(() => this.scheduleUntil(this.engine.now + LOOKAHEAD), TICK_MS);
     } else if (!this.cue && this.timer) {
@@ -289,7 +292,11 @@ export class MusicPlayer {
         if ((event.layer ?? 0) > this.intensity) continue;
         // a player's hands are never quite on the grid
         const human = DRUMS.has(event.inst) || PLUCKED.has(event.inst) ? (this.rand() - 0.5) * 0.012 : 0;
-        this.#note(cue.bus, event, cue.nextBarAt + event.beat * beat + human, event.beats * beat, cue.voices);
+        const when = cue.nextBarAt + event.beat * beat + human;
+        if (this.engine.offline) this.#note(cue.bus, event, when, event.beats * beat, cue.voices);
+        else {
+          try { this.#note(cue.bus, event, when, event.beats * beat, cue.voices); } catch { /* keep the bar clock running */ }
+        }
       }
       cue.nextBarAt += barSec;
       // forget voices that have finished

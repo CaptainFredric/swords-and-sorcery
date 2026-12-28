@@ -594,7 +594,8 @@ function syncSoundscape() {
     // fixed soundtrack only during this deliberately equipped machine action.
     const piece=valkyrie?'valkyrie':fighting?(overridePiece??fightPieceFor(latestSnapshot)):(overridePiece??null);
     music.play(piece);
-    if ((fighting || overridePiece) && runtime) {
+    if (overridePiece) music.setIntensity(2);
+    else if (fighting && runtime) {
       music.setIntensity(runtime.musicHeat({ cap: latestSnapshot?.mode === 'PRACTICE' ? 1 : 2 }));
     }
   } else if (screen === SCREEN_IDS.END_SCREEN) {
@@ -603,6 +604,7 @@ function syncSoundscape() {
   } else if (isMenuBackedScreen(screen)) {
     ambience.setScene('menu');
     music.play(overridePiece ?? 'hall');
+    if (overridePiece) music.setIntensity(2);
   }
 }
 setInterval(syncSoundscape, 500);

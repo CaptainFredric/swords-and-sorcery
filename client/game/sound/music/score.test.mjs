@@ -251,6 +251,30 @@ test('MusicPlayer reuses pooled panners, disconnects finished sources, resyncs a
   assert.equal(player.timer, null, 'timer clears when silenced');
 });
 
+test('strings() keeps its oscillators connected after the short rosin noise burst ends', async () => {
+  const { strings } = await import('./voices.mjs');
+  const mkParam = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const nodes = [];
+  const mkNode = (kind) => {
+    const n = { kind, gain: mkParam(), frequency: mkParam(), detune: mkParam(), Q: mkParam(), type: '', loop: false, buffer: null, onended: null, stopAt: null, disconnected: false,
+      connect(x) { return x; }, disconnect() { this.disconnected = true; }, start() {}, stop(at) { this.stopAt = at; } };
+    nodes.push(n);
+    return n;
+  };
+  const ctx = { currentTime: 0, createGain: () => mkNode('gain'), createBiquadFilter: () => mkNode('filter'), createOscillator: () => mkNode('osc'), createBufferSource: () => mkNode('rosin') };
+  strings(ctx, {}, { freqs: [146.83, 174.61, 220], start: 1, duration: 3.9, gain: 0.03, noise: {} });
+  const rosin = nodes.find((n) => n.kind === 'rosin');
+  const oscs = nodes.filter((n) => n.kind === 'osc');
+  assert.ok(rosin?.onended, 'rosin cleans itself up when its burst finishes');
+  rosin.onended();
+  assert.equal(rosin.disconnected, true);
+  assert.ok(oscs.every((o) => !o.disconnected), 'string oscillators stay connected through the whole note');
+  const oscSentinel = oscs.find((o) => o.onended);
+  assert.ok(oscSentinel && oscSentinel.stopAt > 4.5, 'cleanup waits for a full-length oscillator');
+  oscSentinel.onended();
+  assert.ok(oscs.every((o) => o.disconnected), 'full-length sentinel frees all oscillators at note end');
+});
+
 test('Spells & Chivalry taken up: strings swell from B-flat into D major on the cry\'s "...of SWORDS", the horn on "SORCERY"', () => {
   const swell = STINGERS.chivalry;
   assert.equal(swell.bpm, 60);
