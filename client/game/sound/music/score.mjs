@@ -4,6 +4,7 @@
 //     a choir and a frame drum join in the second strain, and a quiet strain lets it breathe before it comes round.
 //   Sheer Stabbornness (fights; 'battle'): D minor, 6/8 at a gallop over the old i-VII-VI-V descent. A drone and the lute always;
 //     the drums join once blades are out (intensity 1) with Aden's march, two bars of it, the horn melody and choir when the fight is on (intensity 2).
+//     It is recorded, with its own drums (recordedSong.mjs); the notes here play where the recording cannot be had.
 //   The Keep Holds (fights, the other half of the time): D minor, 4/4, a march. The lute drives eighths under a drone;
 //     march drums and the flute's tune come in once blades are out, the horn doubling it below and the choir on the
 //     second strain when the fight is on; a breath of drums alone before it comes round.
@@ -11,6 +12,8 @@
 // Plain data and generators, so tests can check every note; the MusicPlayer turns bars into sound. An event is
 //   { inst, midi (or a list for chords), beat (from the bar's start), beats (length), vel 0..1, layer (0-2), pan }
 // (and, for a drum, tune: how much higher than its own pitch it is struck).
+
+import { SHEER_STABBORNNESS } from './recordedSong.mjs';
 
 const LETTERS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -579,7 +582,7 @@ export function* siegeBars() {
 
 export const PIECES = Object.freeze({
   hall: { ...HALL, bars: hallBars },
-  battle: { ...BATTLE, bars: battleBars },
+  battle: { ...BATTLE, bars: battleBars, recording: SHEER_STABBORNNESS },
   march: { ...MARCH, bars: marchBars },
   vigil: { ...VIGIL, bars: vigilBars },
   drums: { ...DRUMS, bars: drumsBars },

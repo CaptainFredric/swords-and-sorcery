@@ -2,7 +2,7 @@
 // The concept rebuild's body spliced into the production Spellblade, nothing else touched.
 //
 // The candidate (a GLB exported from the RODIN_PLATES=1 source) brings its armour meshes and their material. The
-// production GLB keeps its skeleton, every clip (but for the head held level in a few: lib/spellbladeHeadLevel.mjs), the sword, the white flag, the palm rune, the cloth and its other
+// production GLB keeps its skeleton, every clip (but for the head held level in a few, and the feet for flat soles: lib/spellbladeHeadLevel.mjs, lib/spellbladeSoles.mjs), the sword, the white flag, the palm rune, the cloth and its other
 // materials as they are; its own armour meshes are dropped, and the boots are stood on its soles (seatBoot). Each candidate vertex binds by bone NAME onto the
 // production skin, and every bone a candidate mesh uses must have the same rest in both files (checked), so every
 // clip poses the new body exactly as it posed the old one.
@@ -18,7 +18,9 @@ import { gzipSync } from 'node:zlib';
 import { loadGlb, localPose, multiply, worldMatrices } from './lib/glbPose.mjs';
 import { readPng, writePng } from './lib/pngPixels.mjs';
 import { dropBackplate, flattenEmblem, foldHips, holdBack, mendCape, raiseTop, slimThighs, tuckLip } from './lib/spellbladeCloth.mjs';
+import { addFist } from './lib/spellbladeFist.mjs';
 import { levelKeys } from './lib/spellbladeHeadLevel.mjs';
+import { soleKeys } from './lib/spellbladeSoles.mjs';
 
 const MAGIC = 0x46546c67, JSON_TYPE = 0x4e4f534a, BIN_TYPE = 0x004e4942;
 const align = (n) => (n + 3) & ~3;
@@ -181,63 +183,85 @@ const CREST_TOP = 2.0, CREST_ROOT = 1.93;   // above CREST_ROOT the crest is pre
 
 const unit = (a) => { const n = Math.hypot(...a) || 1; return a.map((x) => x / n); };
 
-const GAITS = ['Walk', 'Run', 'Sprint', 'Idle'], GAIT_FRAMES = 48, STANCE = 0.04;   // (and the frames just off the floor, so no toe drags)
-const SLIDE = 0.08;         // metres a boot may move along its length under the greave
-const ANKLE = [0.12, 0.27];  // metres, rest: the boot's correction fades out from its full to nothing up the ankle, over the greave's foot too
+const GAITS = ['Walk', 'Run', 'Sprint', 'Idle'], GAIT_FRAMES = 48, STANCE = 0.015;
+const ANKLE = 0.12;         // metres, rest: the boot is all the foot's below this
+const TOE_OUT = 7;          // degrees each boot's toe points out from straight ahead, standing
 const points = (P) => { const out = []; for (let i = 0; i < P.length; i += 3) out.push([P[i], P[i + 1], P[i + 2]]); return out; };
-/** How much of the boot's correction a point at rest height `y` takes: all of it at the sole, none up the shin. */
-const boots = (y) => { const t = Math.min(1, Math.max(0, (y - ANKLE[0]) / (ANKLE[1] - ANKLE[0]))); return 1 - t * t * (3 - 2 * t); };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** `v` turned by `angle` about the unit axis `k`. */
+const turned = (v, k, angle) => {
+  const c = Math.cos(angle), s = Math.sin(angle), w = cross(k, v), d = dot(k, v) * (1 - c);
+  return v.map((x, i) => x * c + w[i] * s + k[i] * d);
+};
+/** How much of the boot's turn a corner takes, by the bones it rides: all of it on the foot, half on the ankle's straps
+ * (as that bone turns in game), none on the shin. Every plate is on one bone, so each turns whole: faded by height
+ * instead, as this once was, the turn sheared the boots sideways and tore the straps. */
+const FOOT_SHARE = { foot: 1, ankle: 0.5 };
 
-/** The turn about the ankle, the slide and the lift that stand boot `P` so that its heel, its toe and both edges
- * stand where production's do in every frame of the gaits production's foot is planted in: the clips were planted on
- * those soles. `poses` are the foot bone's skinning matrices, frame by frame. */
-function seatBoot(P, old, poses, pivot) {
-  const quarter = (pts) => {                            // which corner of the boot (heel or toe, inner or outer) each belongs to
-    const mid = [0, 2].map((c) => { const v = pts.map((p) => p[c]); return (Math.min(...v) + Math.max(...v)) / 2; });
-    return pts.map((p) => (p[0] > mid[0] ? 1 : 0) + (p[2] > mid[1] ? 2 : 0));
-  };
-  // only the underside can be lowest: a boot's corners below its ankle
-  const under = (pts) => pts.filter((p) => p[1] < pivot[1]);
-  const lows = (pts, q, m) => { const low = [9, 9, 9, 9]; pts.forEach((p, i) => { const y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]; if (y < low[q[i]]) low[q[i]] = y; }); return low; };
-  const was = under(points(old)), wasQ = quarter(was);
-  const all = poses.map((m) => lows(was, wasQ, m)), floor = Math.min(...all.flat());
-  const stance = poses.map((m, i) => ({ m, low: all[i] })).filter(({ low }) => Math.min(...low) < floor + STANCE);
-  const up = unit([0, 1, 2].map((c) => stance.reduce((a, { m }) => a + m[c * 4 + 1], 0)));   // the world's up, seen by the foot
-  const now = under(points(P)), nowQ = quarter(now);
-  const turner = (a, b) => {
-    const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
-    return ([x, y, z]) => { const y1 = y * ca - z * sa, z1 = y * sa + z * ca; return [x * cb - y1 * sb, x * sb + y1 * cb, z1]; };
-  };
-  const about = (turn, p) => turn(p.map((x, c) => x - pivot[c])).map((x, c) => x + pivot[c]);
-  const place = (turn, slide, p) => { const q = about(turn, p); q[2] += slide; return q; };
-  const fit = (a, b, slide) => {
-    const turn = turner(a * Math.PI / 180, b * Math.PI / 180), pts = now.map((p) => place(turn, slide, p)), off = [];
-    for (const { m, low } of stance) lows(pts, nowQ, m).forEach((y, c) => off.push(low[c] - y));
-    const lift = off.reduce((x, y) => x + y, 0) / off.length;
-    return { a, b, slide, lift, error: Math.sqrt(off.reduce((x, y) => x + (y - lift) ** 2, 0) / off.length) };
-  };
-  let best = fit(0, 0, 0);
-  for (let step = 8; step > 0.2; step /= 2) for (let again = true; again;) {
-    again = false;
-    for (const da of [-1, 0, 1]) for (const db of [-1, 0, 1]) for (const ds of [-1, 0, 1]) {
-      const slide = best.slide + ds * step * 0.004;
-      if (Math.abs(slide) > SLIDE) continue;
-      const f = fit(best.a + da * step, best.b + db * step, slide);
-      if (f.error < best.error - 1e-7) { best = f; again = true; }
-    }
+/** A sole: which way is down through it, and its line from heel to toe. */
+function soleOf(P) {
+  const low = Math.min(...P.map((p) => p[1])), cells = new Map();
+  for (const p of P) {
+    if (p[1] > low + 0.06) continue;
+    const cell = Math.round(p[0] / 0.03) + ',' + Math.round(p[2] / 0.03);
+    if (!cells.has(cell) || cells.get(cell)[1] > p[1]) cells.set(cell, p);
   }
-  const { a, b, slide, lift } = best;
-  // the correction, faded by height: applied to every mesh round the ankle alike, so what was joined stays joined
-  const apply = (Q, M) => {
+  // the plane it stands on: of all those through three of its lowest corners with nothing below, the widest
+  const at = [...cells.values()];
+  let best = null;
+  for (let i = 0; i < at.length; i += 1) for (let j = i + 1; j < at.length; j += 1) for (let k = j + 1; k < at.length; k += 1) {
+    const u = at[j].map((x, c) => x - at[i][c]), v = at[k].map((x, c) => x - at[i][c]);
+    let n = cross(u, v);
+    const area = Math.hypot(...n);
+    if (area < (best?.area ?? 1e-6)) continue;
+    n = n.map((x) => x / area * Math.sign(n[1] || 1));
+    if (n[1] > 0.7 && at.every((p) => dot(p, n) > dot(at[i], n) - 0.002)) best = { area, n };
+  }
+  const front = Math.min(...at.map((p) => p[2])), back = Math.max(...at.map((p) => p[2])), third = (back - front) / 3;
+  const middle = (from, to) => {
+    const band = at.filter((p) => p[2] >= from && p[2] <= to), x = band.map((p) => p[0]);
+    return [(Math.min(...x) + Math.max(...x)) / 2, 0, (from + to) / 2];
+  };
+  const toe = middle(front, front + third), heel = middle(back - third, back);
+  return { up: best.n, along: unit(toe.map((x, c) => x - heel[c])) };
+}
+
+/** The turn about the ankle, and the lift, that stand boot `P` flat on the ground with its toe a little out in the frames
+ * of the gaits its foot is planted in, as low as production's stood there: the clips were planted on those soles.
+ * `poses` are the foot bone's skinning matrices, frame by frame. */
+function seatBoot(P, old, poses, pivot, side) {
+  const lowest = (pts, m) => Math.min(...pts.map((p) => m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]));
+  const was = points(old), lows = poses.map((m) => lowest(was, m)), floor = Math.min(...lows);
+  const stance = poses.map((m, i) => ({ m, low: lows[i], going: i < GAIT_FRAMES * GAITS.indexOf('Idle') })).filter(({ low }) => low < floor + STANCE);
+  const seen = (d) => unit([0, 1, 2].map((c) => stance.reduce((a, { m }) => a + m[c * 4] * d[0] + m[c * 4 + 1] * d[1] + m[c * 4 + 2] * d[2], 0)));
+  const up = seen([0, 1, 0]), out = TOE_OUT * Math.PI / 180;                     // (the world's up and the way to point, seen by the foot)
+  const ahead = seen([Math.sin(out) * (side === 'R' ? 1 : -1), 0, -Math.cos(out)]);
+  const now = points(P), sole = soleOf(now);
+  const tip = unit(cross(sole.up, up)), tilt = Math.acos(Math.min(1, dot(sole.up, up)));
+  const flat = (v) => unit(v.map((x, c) => x - up[c] * dot(v, up)));
+  const from = flat(turned(sole.along, tip, tilt)), to = flat(ahead);
+  const swing = Math.atan2(dot(cross(from, to), up), dot(from, to));
+  // (one turn: the tilt, then the swing)
+  const all = (v) => turned(turned(v, tip, tilt), up, swing);
+  const columns = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(all);
+  const angle = Math.acos(Math.max(-1, Math.min(1, (columns[0][0] + columns[1][1] + columns[2][2] - 1) / 2)));
+  const axis = unit([columns[1][2] - columns[2][1], columns[2][0] - columns[0][2], columns[0][1] - columns[1][0]]);
+  const place = (p, k) => turned(p.map((x, c) => x - pivot[c]), axis, angle * k).map((x, c) => x + pivot[c]);
+  const stood = now.map((p) => place(p, 1));
+  // (as high as the old one in the middle of the steps; standing still, where the old ones leaned, it is within a few mm)
+  const lifts = stance.filter(({ going }) => going).map(({ m, low }) => low - lowest(stood, m)).sort((a, b) => a - b), lift = lifts[lifts.length >> 1];
+  // the same for every mesh round the ankle, corner by corner: `share` of it
+  const apply = (Q, M, share) => {
     for (let i = 0; i < Q.length; i += 3) {
-      const k = boots(Q[i + 1]);
+      const k = share(i / 3);
       if (k <= 0) continue;
-      const turn = turner(k * a * Math.PI / 180, k * b * Math.PI / 180);
-      M.set(turn([M[i], M[i + 1], M[i + 2]]), i);
-      Q.set(place(turn, k * slide, [Q[i], Q[i + 1], Q[i + 2]]).map((x, c) => x + k * up[c] * lift), i);
+      M.set(turned([M[i], M[i + 1], M[i + 2]], axis, angle * k), i);
+      Q.set(place([Q[i], Q[i + 1], Q[i + 2]], k).map((x, c) => x + k * up[c] * lift), i);
     }
   };
-  return { apply, fit: { pitch: +a.toFixed(1), roll: +b.toFixed(1), slide: +slide.toFixed(4), lift: +lift.toFixed(4), error: +best.error.toFixed(4), frames: stance.length } };
+  const degrees = (x) => +(x * 180 / Math.PI).toFixed(1);
+  return { apply, was, now: stood.map((p) => p.map((x, c) => x + up[c] * lift)), fit: { tilt: degrees(tilt), swing: degrees(swing), lift: +lift.toFixed(4), frames: stance.length } };
 }
 
 /** Both feet's skinning matrices through the gaits, as the game poses them: { L: [mat4...], R: [mat4...] }. */
@@ -250,7 +274,7 @@ export function footPoses(file) {
   }));
 }
 
-export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
+export function splice(baseRaw, candidateRaw, feet, level = new Map(), planted = null) {
   const base = parse(baseRaw, 'base'), cand = parse(candidateRaw, 'candidate');
   const b = new Builder(base), doc = b.doc, skin = doc.skins[0];
   const names = jointNames(base, base.doc.skins[0]);
@@ -305,8 +329,12 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
   const sole = (g, name) => read(g, g.doc.meshes[g.doc.nodes.find((n) => n.name === name && n.mesh !== undefined).mesh].primitives[0].attributes.POSITION);
   const seats = Object.fromEntries(['L', 'R'].map((side) => {
     const bind = baseBind.get(`foot.${side}`), pivot = [0, 1, 2].map((c) => -(bind[c * 4] * bind[12] + bind[c * 4 + 1] * bind[13] + bind[c * 4 + 2] * bind[14]));
-    return [side, seatBoot(sole(cand, `Boot.${side}`), sole(base, `Boot.${side}`), feet[side], pivot)];
+    return [side, seatBoot(sole(cand, `Boot.${side}`), sole(base, `Boot.${side}`), feet[side], pivot, side)];
   }));
+  // (the sword hand's glove rides a bone of its own, on the grip: lib/spellbladeFist.mjs)
+  const grip = cand.doc.nodes.find((n) => n.name === 'Gauntlet.R' && n.mesh !== undefined).extras?.grip;
+  if (!grip) throw Error('The candidate does not say where its grip is (hands.py)');
+  const fist = addFist(b, baseBind, { centre: grip.slice(0, 3), axis: grip.slice(3, 6), cuff: grip.slice(6, 9) });
   report.seated = { L: seats.L.fit, R: seats.R.fit };
   for (const name of BODY) {
     const node = cand.doc.nodes.find((n) => n.name === name && n.mesh !== undefined);
@@ -323,7 +351,7 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
         if (W[i] <= 0) { joints[i] = 0; continue; }
         const bone = cnames[J[i]], k = names.indexOf(bone);
         if (k < 0) throw Error(`${name}: no joint ${bone} in production`);
-        joints[i] = k; used.add(bone);
+        joints[i] = bone === 'hand.R' ? fist : k; used.add(bone);
       }
       for (const bone of used) {
         const d = Math.max(...baseBind.get(bone).map((x, i) => Math.abs(x - cbind.get(bone)[i])));
@@ -334,21 +362,17 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
       if (name.startsWith('Boot.')) {                    // a rigid sabaton, wholly the foot's up to its ankle
         const foot = names.indexOf(`foot.${name.slice(-1)}`);
         for (let i = 0; i < count; i += 1) {
-          const k = boots(position[i * 3 + 1]), at = i * 4;
-          let slot = [0, 1, 2, 3].find((c) => joints[at + c] === foot && weights[at + c] > 0) ?? [0, 1, 2, 3].reduce((a, c) => (weights[at + c] < weights[at + a] ? c : a), 0);
-          if (joints[at + slot] !== foot) { joints[at + slot] = foot; weights[at + slot] = 0; }
-          for (let c = 0; c < 4; c += 1) weights[at + c] *= 1 - k;
-          weights[at + slot] += k;
-          const sum = weights[at] + weights[at + 1] + weights[at + 2] + weights[at + 3];
-          for (let c = 0; c < 4; c += 1) { weights[at + c] /= sum; if (weights[at + c] === 0) joints[at + c] = 0; }
+          if (position[i * 3 + 1] > ANKLE) continue;
+          for (let c = 0; c < 4; c += 1) { joints[i * 4 + c] = c ? 0 : foot; weights[i * 4 + c] = c ? 0 : 1; }
         }
       }
-      if (/^(Boot|Greave)\./.test(name)) seats[name.slice(-1)].apply(position, normal);
+      const share = (i) => [0, 1, 2, 3].reduce((a, c) => a + weights[i * 4 + c] * (FOOT_SHARE[names[joints[i * 4 + c]]?.split('.')[0]] ?? 0), 0);
+      if (/^(Boot|Greave)\./.test(name)) seats[name.slice(-1)].apply(position, normal, share);
       if (name === 'Undersuit') {                        // (both legs in one mesh: each side by itself)
         for (const [side, sign] of [['L', -1], ['R', 1]]) {
           const own = []; for (let i = 0; i < count; i += 1) if (position[i * 3] * sign > 0) own.push(i);
           const Q = new Float32Array(own.flatMap((i) => [...position.subarray(i * 3, i * 3 + 3)])), M = new Float32Array(own.flatMap((i) => [...normal.subarray(i * 3, i * 3 + 3)]));
-          seats[side].apply(Q, M);
+          seats[side].apply(Q, M, (n) => share(own[n]));
           own.forEach((i, n) => { position.set(Q.subarray(n * 3, n * 3 + 3), i * 3); normal.set(M.subarray(n * 3, n * 3 + 3), i * 3); });
         }
       }
@@ -397,13 +421,18 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
   cape.indices = b.accessor(new Uint16Array(cloth), 5123, 'SCALAR', { target: 34963 });
   report.cloth.backplate = (had - cloth.length) / 3;
   // the head held level in the clips that stood it back (lib/spellbladeHeadLevel.mjs)
-  for (const [clip, keys] of level) for (const bone of ['neck', 'head']) {
+  const rekey = (clip, bone, values) => {
     const animation = doc.animations.find((a) => a.name === clip), node = doc.nodes.findIndex((n) => n.name === bone);
     const channel = animation.channels.find((c) => c.target.node === node && c.target.path === 'rotation');
     const was = animation.samplers[channel.sampler];
-    if (was.interpolation === 'CUBICSPLINE' || doc.accessors[was.input].count !== keys[bone].values.length / 4) throw Error(`${clip}: ${bone} keys do not match`);
-    channel.sampler = animation.samplers.push({ ...was, output: b.accessor(new Float32Array(keys[bone].values), 5126, 'VEC4') }) - 1;
-  }
+    if (was.interpolation === 'CUBICSPLINE' || doc.accessors[was.input].count !== values.length / 4) throw Error(`${clip}: ${bone} keys do not match`);
+    channel.sampler = animation.samplers.push({ ...was, output: b.accessor(new Float32Array(values), 5126, 'VEC4') }) - 1;
+  };
+  for (const [clip, keys] of level) for (const bone of ['neck', 'head']) rekey(clip, bone, keys[bone].values);
+  // and the feet pitched where a clip would press a flat boot into the ground (lib/spellbladeSoles.mjs)
+  const stepped = planted ? soleKeys(planted, seats) : new Map();
+  for (const [clip, feetKeys] of stepped) for (const [bone, values] of Object.entries(feetKeys)) rekey(clip, bone, values);
+  report.stepped = [...stepped.keys()];
   report.levelled = [...level.keys()];
   if (report.restMismatch.length) throw Error('Rest mismatch: ' + JSON.stringify(report.restMismatch.slice(0, 8)));
   b.finish();
@@ -416,7 +445,7 @@ export function splice(baseRaw, candidateRaw, feet, level = new Map()) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const baseFile = arg('--base', 'client/assets/characters/spellblade/spellblade.glb');
-  const result = splice(readFileSync(baseFile), readFileSync(arg('--candidate')), footPoses(baseFile), levelKeys(loadGlb(baseFile)));
+  const result = splice(readFileSync(baseFile), readFileSync(arg('--candidate')), footPoses(baseFile), levelKeys(loadGlb(baseFile)), loadGlb(baseFile));
   const out = arg('--out');
   if (out) writeFileSync(out, result.data);
   if (process.argv.includes('--install')) {

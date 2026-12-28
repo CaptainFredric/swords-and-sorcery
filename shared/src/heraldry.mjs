@@ -12,7 +12,7 @@ const emblem = (id, name, description, { flavor = null, challenge = null, mark =
   Object.freeze({ id, name, description, flavor, challenge, mark, art, available });
 
 export const EMBLEMS = Object.freeze({
-  grimoirelee: emblem('grimoirelee', 'Grimoirelee', 'Castleward’s sword conjured from an open grimoire, worn by every knight of the yard.', {
+  grimoirelee: emblem('grimoirelee', 'Grimoirelee', 'Decideyard’s sword conjured from an open grimoire, worn by every knight of the yard.', {
     art: '/client/assets/heraldry/grimoirelee.svg',
   }),
   seize_thy_slayer: emblem('seize_thy_slayer', 'Seize Thy Slayer', 'A gauntlet closed on a burning blade.', {

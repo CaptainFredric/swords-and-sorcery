@@ -167,6 +167,7 @@ export function cottage(batch, rand, solid, { roof = 'thatch', door = '-z' } = {
   const [cx, cy, cz] = solid.center;
   const [sx, sy, sz] = solid.size;
   const bottom = cy - sy / 2;
+  const doorOnX = door === '+x' || door === '-x';
   batch.stone.block({ cx, cy: bottom, cz, sx, sy: 0.45, sz, chamfer: 0.04, jitter: 0.01, color: P.stoneDark, rand });
   batch.stone.block({ cx, cy: bottom + 0.45, cz, sx: sx - 0.04, sy: sy - 0.45, sz: sz - 0.04, chamfer: 0.02, jitter: 0, color: P.plaster, rand, shade: 0.05 });
   // timber frame proud of the plaster on the two long faces. Each kind of piece stands out its own distance (posts 5 cm,
@@ -188,26 +189,55 @@ export function cottage(batch, rand, solid, { roof = 'thatch', door = '-z' } = {
   };
   frame(-1);
   frame(1);
-  // the gable ends get corner posts and a mid rail
+  // the gable ends get corner posts and a mid rail (plus extra posts along long x-facing courtyard walls)
   for (const face of [-1, 1]) {
     const xf = cx + face * (sx / 2 + 0.01);
-    for (const dz of [-1, 0, 1]) {
-      batch.wood.block({ cx: xf, cy: bottom + 0.45, cz: cz + dz * (sz / 2 - 0.07), sx: 0.08, sy: sy - 0.45, sz: 0.14, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    const xPosts = doorOnX ? Math.max(2, Math.round(sz / 2.2)) : 2;
+    for (let i = 0; i <= xPosts; i += 1) {
+      const zPos = cz - (sz / 2 - 0.07) + (i / xPosts) * (sz - 0.14);
+      batch.wood.block({ cx: xf, cy: bottom + 0.45, cz: zPos, sx: 0.08, sy: sy - 0.45, sz: 0.14, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
     }
-    batch.wood.block({ cx: xf, cy: bottom + sy * 0.55, cz, sx: 0.09, sy: 0.12, sz: sz + 0.06, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    if (doorOnX) {
+      batch.wood.block({ cx: xf, cy: bottom + 0.45, cz, sx: 0.09, sy: 0.14, sz: sz + 0.06, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+      batch.wood.block({ cx: xf, cy: bottom + sy - 0.16, cz, sx: 0.09, sy: 0.16, sz: sz + 0.06, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    } else {
+      batch.wood.block({ cx: xf, cy: bottom + sy * 0.55, cz, sx: 0.09, sy: 0.12, sz: sz + 0.06, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    }
   }
-  const front = (out) => (door === '-z' ? cz - sz / 2 - out : cz + sz / 2 + out);
-  const doorX = -sx * 0.18;
-  batch.wood.block({ cx: cx + doorX, cy: bottom + 0.45, cz: front(0.035), sx: 0.95, sy: 1.75, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.timber, rand });
-  // (one window beside the door, not on it, and one toward the far corner)
-  for (const wx of [doorX + 0.95, Math.min(sx * 0.26 + 0.6, sx / 2 - 0.45)]) {
-    // a leaded casement in its frame, a shutter thrown open either side (it was one dark slab: from close by, a hole)
-    const x = cx + wx, y = bottom + 1.35, piece = (dx, dy, w, h, out, color) => batch.wood.block({ cx: x + dx, cy: y + dy, cz: front(out), sx: w, sy: h, sz: 0.06, chamfer: 0.008, jitter: 0, color, rand: () => 0.5 });
-    // (each kind on its own plane, all of them proud of the wall's posts and rails: see cottage.test.mjs)
-    piece(0, 0.02, 0.5, 0.52, 0.03, 0xd9a253);
-    for (const dx of [-0.26, 0, 0.26]) piece(dx, 0, dx ? 0.07 : 0.035, 0.56, dx ? 0.042 : 0.034, P.timberDark);
-    for (const dy of [-0.03, 0.265, 0.53]) piece(0, dy, 0.6, dy === 0.265 ? 0.035 : 0.07, dy === 0.265 ? 0.037 : 0.046, P.timberDark);
-    for (const side of [-1, 1]) piece(side * 0.36, 0.01, 0.125, 0.55, 0.038, 0x4d6257);
+  if (doorOnX) {
+    const side = door === '+x' ? 1 : -1;
+    const frontX = (out) => cx + side * (sx / 2 + out);
+    const doorZ = -sz * 0.18;
+    batch.wood.block({ cx: frontX(0.035), cy: bottom + 0.45, cz: cz + doorZ, sx: 0.06, sy: 1.75, sz: 0.95, chamfer: 0.01, jitter: 0, color: P.timber, rand });
+    // lintel & threshold on the courtyard side
+    batch.wood.block({ cx: frontX(0.065), cy: bottom + 2.2, cz: cz + doorZ, sx: 0.12, sy: 0.12, sz: 1.18, chamfer: 0.01, jitter: 0, color: P.timberDark, rand });
+    batch.stone.block({ cx: frontX(0.18), cy: bottom, cz: cz + doorZ, sx: 0.4, sy: 0.16, sz: 1.18, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+    const windowSpots = [doorZ + Math.max(1.25, sz * 0.24), Math.min(sz * 0.34 + 0.4, sz / 2 - 0.65)];
+    if (sz >= 9) windowSpots.push(-sz * 0.38);
+    for (const wz of windowSpots) {
+      if (Math.abs(wz - doorZ) < 0.95 || Math.abs(wz) + 0.45 > sz / 2) continue;
+      const z = cz + wz;
+      const y = bottom + 1.35;
+      const piece = (dz, dy, w, h, out, color) => batch.wood.block({ cx: frontX(out), cy: y + dy, cz: z + dz, sx: 0.06, sy: h, sz: w, chamfer: 0.008, jitter: 0, color, rand: () => 0.5 });
+      piece(0, 0.02, 0.5, 0.52, 0.03, 0xd9a253);
+      for (const dz of [-0.26, 0, 0.26]) piece(dz, 0, dz ? 0.07 : 0.035, 0.56, dz ? 0.042 : 0.034, P.timberDark);
+      for (const dy of [-0.03, 0.265, 0.53]) piece(0, dy, 0.6, dy === 0.265 ? 0.035 : 0.07, dy === 0.265 ? 0.037 : 0.046, P.timberDark);
+      for (const sgn of [-1, 1]) piece(sgn * 0.36, 0.01, 0.125, 0.55, 0.038, 0x4d6257);
+    }
+  } else {
+    const front = (out) => (door === '-z' ? cz - sz / 2 - out : cz + sz / 2 + out);
+    const doorX = -sx * 0.18;
+    batch.wood.block({ cx: cx + doorX, cy: bottom + 0.45, cz: front(0.035), sx: 0.95, sy: 1.75, sz: 0.06, chamfer: 0.01, jitter: 0, color: P.timber, rand });
+    // (one window beside the door, not on it, and one toward the far corner)
+    for (const wx of [doorX + 0.95, Math.min(sx * 0.26 + 0.6, sx / 2 - 0.45)]) {
+      // a leaded casement in its frame, a shutter thrown open either side (it was one dark slab: from close by, a hole)
+      const x = cx + wx, y = bottom + 1.35, piece = (dx, dy, w, h, out, color) => batch.wood.block({ cx: x + dx, cy: y + dy, cz: front(out), sx: w, sy: h, sz: 0.06, chamfer: 0.008, jitter: 0, color, rand: () => 0.5 });
+      // (each kind on its own plane, all of them proud of the wall's posts and rails: see cottage.test.mjs)
+      piece(0, 0.02, 0.5, 0.52, 0.03, 0xd9a253);
+      for (const dx of [-0.26, 0, 0.26]) piece(dx, 0, dx ? 0.07 : 0.035, 0.56, dx ? 0.042 : 0.034, P.timberDark);
+      for (const dy of [-0.03, 0.265, 0.53]) piece(0, dy, 0.6, dy === 0.265 ? 0.035 : 0.07, dy === 0.265 ? 0.037 : 0.046, P.timberDark);
+      for (const side of [-1, 1]) piece(side * 0.36, 0.01, 0.125, 0.55, 0.038, 0x4d6257);
+    }
   }
   const ridgeAlongX = sx >= sz;
   const roofHeight = Math.min(sx, sz) * 0.62;

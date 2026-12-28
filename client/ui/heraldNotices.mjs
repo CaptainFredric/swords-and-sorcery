@@ -21,7 +21,7 @@ export const HERALD_NOTICES = Object.freeze({
     text: '“NOOoo! I am going to be late!”',
   }),
   latest: Object.freeze({
-    title: 'THE GATES OF CASTLEWARD ARE OPEN',
+    title: 'THE GATES OF DECIDEYARD ARE OPEN',
     text: Object.freeze([
       'Welcome to Stabborn, a free fantasy arena game of swordplay and sorcery.',
       'The game is still in its early stages. Thank you for playing, sharing feedback, and following its development. Stabborn will keep growing through that work.',
@@ -34,7 +34,7 @@ export const HERALD_NOTICES = Object.freeze({
       image: '/client/assets/herald/medescision-cutout.webp',
       alt: 'The Medescision: a green rescue carriage on wooden wheels, red crosses on its sides, a harpoon on its roof',
       width: 576, height: 351, pin: [47, 34],
-      text: 'New from Castleward’s engineers: a rescue carriage. It harpoons fallen allies into its cradle and carries them clear. Enemies are harpooned too, into the nearest wall. Dr.\u00a0Mal\u00a0Practice attends every call.',
+      text: 'New from Decideyard’s engineers: a rescue carriage. It harpoons fallen allies into its cradle and carries them clear. Enemies are harpooned too, into the nearest wall. Dr.\u00a0Mal\u00a0Practice attends every call.',
     }),
     Object.freeze({
       title: 'THE DRAG-OON',

@@ -4,7 +4,7 @@ import {structureDefinitions} from '../../shared/sim/structures.mjs';
 import { BLACKBELL_FOUNDRY } from '../../shared/worlds/blackbellFoundry.mjs';
 import { everywhere } from '../game/viewLayers.mjs';
 import { createBatch, masonry, palisade } from './kit/kitPieces.mjs';
-import { FacetBuilder, facetMesh, kitMaterials, seededRandom } from './kit/facetKit.mjs';
+import { FacetBuilder, facetMesh, kitMaterials, seededRandom, shadeColor } from './kit/facetKit.mjs';
 import { drawWorldProps, ingotStack, ironwork } from './kit/worldProps.mjs';
 import { FlameSet } from './kit/flames.mjs';
 import { MoltenMetal } from './kit/moltenMetal.mjs';
@@ -144,7 +144,27 @@ export class BlackbellFoundryRenderer {
         palisade(batch, rand, sol);
       } else if (/ingot/.test(sol.id)) {
         ingotStack(batch.iron, rand, sol);
-      } else if (/(hopper|bin|debris|balustrade|master-forge|winch-drum|pillar-gantry|lintel)/.test(sol.id)) {
+      } else if (sol.id === 'arch-portal-lintel') {
+        // Monumental coursed basalt arch lintel with chamfered drip moulding, keystone, and riveted iron tie-bands
+        const [cx, cy, cz] = sol.center, [sx, sy, sz] = sol.size, y0 = cy - sy / 2;
+        masonry(batch, rand, sol, { coping: false, color: DRESSED_STONE });
+        batch.iron.block({ cx, cy: y0 - 0.02, cz, sx: sx + 0.16, sy: 0.22, sz: sz + 0.16, chamfer: 0.02, jitter: 0, color: 0x3a3736, rand });
+        batch.iron.block({ cx, cy: y0 + sy - 0.18, cz, sx: sx + 0.22, sy: 0.22, sz: sz + 0.22, chamfer: 0.03, jitter: 0, color: 0x454140, rand });
+        // Chamfered central keystone & vertical iron strap ribs
+        batch.stone.block({ cx, cy: y0 - 0.1, cz: cz - sz / 2 - 0.1, sx: 1.15, sy: sy + 0.2, sz: 0.22, chamfer: 0.05, jitter: 0.01, color: 0x6f6860, rand });
+        for (const ox of [-3.4, -1.8, 1.8, 3.4]) {
+          batch.iron.block({ cx: cx + ox, cy: y0, cz: cz - sz / 2 - 0.04, sx: 0.18, sy: sy, sz: 0.12, chamfer: 0.01, jitter: 0, color: 0x353231, rand });
+        }
+      } else if (/^winch-drum-/.test(sol.id)) {
+        // Heavy cast-iron & basalt winch abutment piers with chamfered plinths, horizontal ribs, and iron caps
+        const [cx, cy, cz] = sol.center, [sx, sy, sz] = sol.size, y0 = cy - sy / 2;
+        batch.stone.block({ cx, cy: y0, cz, sx: sx + 0.18, sy: 0.55, sz: sz + 0.18, chamfer: 0.05, jitter: 0.01, color: 0x4a4643, rand });
+        masonry(batch, rand, { ...sol, center: [cx, y0 + 0.55 + (sy - 0.85) / 2, cz], size: [sx - 0.06, sy - 0.85, sz - 0.06] }, { coping: false, color: DRESSED_STONE });
+        batch.iron.block({ cx, cy: y0 + sy - 0.3, cz, sx: sx + 0.16, sy: 0.3, sz: sz + 0.16, chamfer: 0.04, jitter: 0, color: 0x423f3e, rand });
+        for (const ry of [1.2, 2.35]) {
+          batch.iron.block({ cx, cy: y0 + ry, cz, sx: sx + 0.08, sy: 0.14, sz: sz + 0.08, chamfer: 0.01, jitter: 0, color: 0x363332, rand });
+        }
+      } else if (/(hopper|bin|debris|balustrade|master-forge|pillar-gantry)/.test(sol.id)) {
         ironwork(batch.iron, rand, sol, { color: /master-forge/.test(sol.id) ? 0x4a4440 : 0x55575c });
       } else {
         let mat = this.materials.iron;
@@ -191,20 +211,47 @@ export class BlackbellFoundryRenderer {
     });
     this.horizonFires = new FlameSet(this.group, { flames: this.backdrop.glows.map((position) => ({ position, scale: 9 })) });
 
-    // --- Build Ramps ---
+    // --- Build Ramps (stepped basalt & iron-bound timber carriages instead of flat slabs) ---
+    const rampBatch = createBatch();
+    rampBatch.iron = new FacetBuilder();
     for (const ramp of BLACKBELL_FOUNDRY.ramps) {
       const width = ramp.maxX - ramp.minX;
       const length = ramp.maxZ - ramp.minZ;
       const rise = ramp.endY - ramp.startY;
-      const hyp = Math.hypot(length, rise);
-      const mesh = box(
-        this.group,
-        [width, 0.3, hyp],
-        ramp.id.includes('gantry') ? this.materials.timber : this.materials.stoneFloor,
-        [(ramp.minX + ramp.maxX) / 2, (ramp.startY + ramp.endY) / 2 - 0.12, (ramp.minZ + ramp.maxZ) / 2],
-        [-Math.atan2(rise, length), 0, 0],
-      );
-      mesh.receiveShadow = true;
+      const cx = (ramp.minX + ramp.maxX) / 2;
+      const isGantry = ramp.id.includes('gantry');
+      const base = Math.min(ramp.startY, ramp.endY);
+      const steps = isGantry ? Math.max(8, Math.round(length / 0.72)) : Math.max(5, Math.round(length / 0.8));
+      const run = length / steps;
+      for (let i = 0; i < steps; i += 1) {
+        const z0 = ramp.minZ + i * run;
+        const zMid = z0 + run / 2;
+        const t = (i + 0.5) / steps;
+        const top = ramp.startY + rise * t;
+        const h = Math.max(0.14, top - base + 0.16);
+        if (isGantry) {
+          // Timber plank treads with iron tie-bands and recessed substructure
+          rampBatch.wood.block({ cx, cy: top - 0.22, cz: zMid, sx: width, sy: 0.22, sz: run + 0.02, chamfer: 0.025, jitter: 0.008, color: shadeColor(0x523927, 0.9 + (i % 2) * 0.12), rand });
+          rampBatch.iron.block({ cx, cy: top - 0.04, cz: zMid, sx: width - 0.08, sy: 0.05, sz: 0.12, chamfer: 0.01, jitter: 0, color: 0x3b3837, rand });
+          if (i % 2 === 0 && top - base > 0.35) {
+            rampBatch.wood.block({ cx, cy: base - 0.08, cz: zMid, sx: width - 0.24, sy: top - base - 0.12, sz: 0.28, chamfer: 0.02, jitter: 0, color: 0x38271b, rand });
+          }
+        } else {
+          // Solid dark basalt masonry steps with iron nosing strip
+          rampBatch.stone.block({ cx, cy: base - 0.16, cz: zMid, sx: width, sy: h, sz: run + 0.03, chamfer: 0.03, jitter: 0.008, color: shadeColor(i % 2 ? DRESSED_STONE : SOOT_BRICK, 0.94 + rand() * 0.12), rand });
+          rampBatch.iron.block({ cx, cy: top - 0.04, cz: z0 + (rise >= 0 ? run - 0.06 : 0.06), sx: width - 0.08, sy: 0.05, sz: 0.11, chamfer: 0.01, jitter: 0, color: 0x3d3a39, rand });
+        }
+      }
+      // Subtle side iron/stone curb rail keeping the ramp visually anchored
+      for (const side of [-1, 1]) {
+        const sx = cx + side * (width / 2 - 0.09);
+        const h = Math.max(0.2, Math.max(ramp.startY, ramp.endY) - base + 0.16);
+        rampBatch.iron.block({ cx: sx, cy: base - 0.16, cz: (ramp.minZ + ramp.maxZ) / 2, sx: 0.16, sy: h * 0.32, sz: length, chamfer: 0.02, jitter: 0, color: 0x393635, rand });
+      }
+    }
+    for (const [name, builder] of Object.entries(rampBatch)) {
+      if (!builder.triangleCount) continue;
+      this.group.add(facetMesh(builder, this.kit[name], { castShadow: true, receiveShadow: true, name: `blackbell-ramps-${name}` }));
     }
 
     // --- Architectural Scenery: Gantry Trestles ---
@@ -315,10 +362,11 @@ export class BlackbellFoundryRenderer {
       batch.iron.block({ cx: x, cy: 0.002, cz: z0 - 0.3, sx: 0.8, sy: 0.026, sz: 0.62, chamfer: 0.01, jitter: 0, color: 0x35312f, rand });
     }
     this.molten = new MoltenMetal(this.group, { runnels, falls, sparks });
-    // the stacks, on the crag outside
+    // the stacks, on the crag outside (with wide stepped masonry bases rooted cleanly into the sloped rock)
     const tops = [];
     for (const [x, z, h, r] of [[-21.5, 14, 17, 1.5], [21.5, 20, 21, 1.7], [-22, 31, 23, 1.8], [21.8, -2, 15, 1.4], [6, 42.5, 19, 1.6]]) {
-      batch.stone.prism({ cx: x, cy: -12, cz: z, radiusBottom: r * 1.5, radiusTop: r * 1.18, height: 12, sides: 8, color: 0x4f443f, rand });
+      batch.stone.prism({ cx: x, cy: -16, cz: z, radiusBottom: r * 1.95, radiusTop: r * 1.38, height: 17.5, sides: 8, color: 0x463c37, rand });
+      batch.stone.block({ cx: x, cy: -2, cz: z, sx: r * 2.7, sy: 3.4, sz: r * 2.7, chamfer: 0.1, jitter: 0.02, color: 0x4f443f, rand });
       batch.stone.prism({ cx: x, cy: 0, cz: z, radiusBottom: r * 1.18, radiusTop: r * 0.8, height: h, sides: 8, color: 0x5c4d46, rand });
       batch.stone.prism({ cx: x, cy: h - 0.1, cz: z, radiusBottom: r * 1.02, radiusTop: r * 1.02, height: 0.7, sides: 8, color: 0x463b36, rand });
       for (const at of [0.35, 0.68]) batch.iron.prism({ cx: x, cy: h * at, cz: z, radiusBottom: r * (1.21 - at * 0.38), radiusTop: r * (1.19 - at * 0.38), height: 0.3, sides: 8, color: 0x3a3634, rand });

@@ -164,7 +164,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
 export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_riposte', ballet = 'spell') {
   return {
     blade: {
-      name: 'Castleward longsword',
+      name: 'Decideyard longsword',
       facts: `Three-strike combo · ${GAME.swordGlance} to ${GAME.swordDamage} damage · guard and parry`,
     },
     techniques: SWORD_TECHNIQUES.map((tech) => ({

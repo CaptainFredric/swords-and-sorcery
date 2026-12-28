@@ -153,10 +153,14 @@ export class CourtOfMeritRenderer {
         continue;
       }
       if (kind === 'jury-box') {
-        // the jurors' panelled box: dark timber below a brass rail, crimson cushions along its bench
-        batch.wood.block({ cx, cy: y0, cz, sx, sy: sy - 0.1, sz, chamfer: 0.03, jitter: 0, color: K.timberDark, rand });
-        batch.metal.block({ cx, cy: y0 + sy - 0.1, cz, sx: sx + 0.08, sy: 0.1, sz: sz + 0.08, chamfer: 0.02, jitter: 0, color: PALETTE.brass, rand });
-        for (let x = cx - sx / 2 + 0.6; x < cx + sx / 2 - 0.3; x += 1.1) batch.wood.block({ cx: x, cy: y0 + 0.3, cz: cz - sz / 2 - 0.01, sx: 0.9, sy: sy - 0.7, sz: 0.04, chamfer: 0.01, jitter: 0, color: shadeColor(K.timber, 1.05), rand });
+        // the jurors' panelled box: dark timber below a moulded brass rail, corner pilasters, and subtle plinth
+        batch.stone.block({ cx, cy: y0, cz, sx: sx + 0.08, sy: 0.16, sz: sz + 0.08, chamfer: 0.02, jitter: 0, color: K.stoneDark, rand });
+        batch.wood.block({ cx, cy: y0 + 0.16, cz, sx, sy: sy - 0.28, sz, chamfer: 0.03, jitter: 0, color: K.timberDark, rand });
+        batch.metal.block({ cx, cy: y0 + sy - 0.12, cz, sx: sx + 0.12, sy: 0.12, sz: sz + 0.12, chamfer: 0.025, jitter: 0, color: PALETTE.brass, rand });
+        for (const endX of [-sx / 2 + 0.08, sx / 2 - 0.08]) {
+          batch.metal.block({ cx: cx + endX, cy: y0 + 0.16, cz: cz - sz / 2 - 0.02, sx: 0.12, sy: sy - 0.28, sz: 0.06, chamfer: 0.01, jitter: 0, color: PALETTE.brassDark, rand });
+        }
+        for (let x = cx - sx / 2 + 0.65; x < cx + sx / 2 - 0.35; x += 1.1) batch.wood.block({ cx: x, cy: y0 + 0.34, cz: cz - sz / 2 - 0.015, sx: 0.88, sy: sy - 0.72, sz: 0.05, chamfer: 0.015, jitter: 0, color: shadeColor(K.timber, 1.08), rand });
         continue;
       }
       if (kind === 'dais-base') { if (s.drawTo) masonry(batch, rand, { ...s, center: [cx, (y0 + s.drawTo) / 2, cz], size: [sx, s.drawTo - y0, sz] }, { coping: true }); else masonry(batch, rand, s, { coping: false }); continue; }
@@ -309,11 +313,12 @@ export class CourtOfMeritRenderer {
     const depth = alongZ ? sx : sz;
     const bx = alongZ ? cx + inward * (depth / 2 - 0.35) : cx;
     const bz = alongZ ? cz : cz + inward * (depth / 2 - 0.35);
-    batch.wood.block({ cx: bx, cy: y0 + sy, cz: bz, sx: alongZ ? 0.5 : length - 0.1, sy: 0.08, sz: alongZ ? length - 0.1 : 0.5, chamfer: 0.01, jitter: 0, color: K.timber, rand });
+    // Lift bench plank and cushions cleanly above the stone coping cap to eliminate z-fighting
+    batch.wood.block({ cx: bx, cy: y0 + sy + 0.04, cz: bz, sx: alongZ ? 0.52 : length - 0.12, sy: 0.09, sz: alongZ ? length - 0.12 : 0.52, chamfer: 0.015, jitter: 0, color: K.timber, rand });
     for (let u = -length / 2 + 0.7; u < length / 2 - 0.4; u += 1.3 + rand() * 0.6) {
       if (rand() < 0.45) continue;
       const colour = rand() < 0.5 ? PALETTE.crimson : rand() < 0.5 ? 0x274a7a : K.cream;
-      batch.cloth.block({ cx: alongZ ? bx : cx + u, cy: y0 + sy + 0.08, cz: alongZ ? cz + u : bz, sx: 0.42, sy: 0.07, sz: 0.42, chamfer: 0.02, jitter: 0, color: colour, rand });
+      batch.cloth.block({ cx: alongZ ? bx : cx + u, cy: y0 + sy + 0.135, cz: alongZ ? cz + u : bz, sx: 0.42, sy: 0.075, sz: 0.42, chamfer: 0.02, jitter: 0, color: colour, rand });
     }
   }
 

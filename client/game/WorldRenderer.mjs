@@ -3,6 +3,8 @@ import { KEEP_HORIZONTAL_SCALE, SHATTERED_KEEP } from '../../shared/src/map.mjs'
 import { buildKeepDecorPlan, KEEP_ROUTE_COLORS } from './worldDecor.mjs';
 import { SCENE_PRESENTATION } from './scenePresentation.mjs';
 import { everywhere } from './viewLayers.mjs';
+import { FacetBuilder, facetMesh, seededRandom, shadeColor } from '../worlds/kit/facetKit.mjs';
+import { flagstoneTexture, FLAG_TILE_METRES } from '../worlds/kit/surfaceTextures.mjs';
 
 function box(parent, size, material, position, rotation = [0, 0, 0], shadows = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -31,12 +33,13 @@ export class WorldRenderer {
   #build() {
     const palette = SCENE_PRESENTATION.materials;
     this.materials = {
-      stone: new THREE.MeshStandardMaterial({ color: palette.stone, roughness: 0.92, metalness: 0.04 }),
-      stoneTop: new THREE.MeshStandardMaterial({ color: palette.stoneTop, roughness: 0.9, metalness: 0.035 }),
-      westStone: new THREE.MeshStandardMaterial({ color: palette.westStone, roughness: 0.92, metalness: 0.03 }),
+      stone: new THREE.MeshStandardMaterial({ color: palette.stone, roughness: 0.9, metalness: 0.05 }),
+      stoneTop: new THREE.MeshStandardMaterial({ map: flagstoneTexture(palette.stoneTop, 31), color: 0xffffff, roughness: 0.88, metalness: 0.04 }),
+      westStone: new THREE.MeshStandardMaterial({ map: flagstoneTexture(palette.westStone, 37), color: 0xffffff, roughness: 0.9, metalness: 0.03 }),
       westTrim: new THREE.MeshStandardMaterial({ color: 0x785c48, emissive: 0x3b1f12, emissiveIntensity: 0.16, roughness: 0.82, metalness: 0.1 }),
-      eastStone: new THREE.MeshStandardMaterial({ color: palette.eastStone, roughness: 0.92, metalness: 0.035 }),
-      darkStone: new THREE.MeshStandardMaterial({ color: palette.darkStone, roughness: 0.96 }),
+      eastStone: new THREE.MeshStandardMaterial({ map: flagstoneTexture(palette.eastStone, 41), color: 0xffffff, roughness: 0.9, metalness: 0.04 }),
+      darkStone: new THREE.MeshStandardMaterial({ color: palette.darkStone, roughness: 0.95 }),
+      masonryKit: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0.04, side: THREE.DoubleSide }),
       rubble: new THREE.MeshStandardMaterial({ color: palette.rubble, roughness: 0.97 }),
       arcane: new THREE.MeshStandardMaterial({ color: 0x28474a, emissive: 0x1497ad, emissiveIntensity: 1.25, roughness: 0.38 }),
       cyanGlow: new THREE.MeshBasicMaterial({ color: KEEP_ROUTE_COLORS.courtyard, transparent: true, opacity: 0.72 }),
@@ -45,19 +48,44 @@ export class WorldRenderer {
       banner: new THREE.MeshStandardMaterial({ color: KEEP_ROUTE_COLORS.north, roughness: 0.92, side: THREE.DoubleSide }),
     };
 
+    const rand = seededRandom(4409);
+    const stone = new FacetBuilder();
+    const dark = new FacetBuilder();
+
     for (const floor of SHATTERED_KEEP.floors) {
       let material = this.materials.stoneTop;
       if (floor.id === 'west-hall') material = this.materials.westStone;
       if (floor.id === 'east-hall') material = this.materials.eastStone;
-      const mesh = box(this.group, floor.size, material, floor.center, [0, 0, 0], false);
+      const geo = new THREE.BoxGeometry(...floor.size);
+      // Tile flagstone texture cleanly in metres on top faces
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i += 1) {
+        const face = Math.floor(i / 4);
+        if (face === 2 || face === 3) uv.setXY(i, uv.getX(i) * (floor.size[0] / FLAG_TILE_METRES), uv.getY(i) * (floor.size[2] / FLAG_TILE_METRES));
+      }
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.set(...floor.center);
       mesh.receiveShadow = true;
+      this.group.add(mesh);
+      // Deep shattered rock foundation & battered masonry skirt under every floor (no thin floating pancakes!)
+      this.#addFloorFoundation(stone, dark, floor, rand);
     }
 
+    // Broken stone bridge arch piers & jagged torn arch stubs framing the chasm
+    this.#addBrokenBridgeArches(stone, dark, rand);
+
     for (const solid of SHATTERED_KEEP.solids) {
+      if (solid.id.includes('ramp-') && solid.id.includes('footing')) continue; // drawn as stepped masonry under ramps
       const material = solid.material === 'arcane' ? this.materials.arcane : this.materials.stone;
-      const mesh = box(this.group, solid.size, material, solid.center);
-      if (solid.material === 'arcane') this.#addSpire(mesh.position);
-      else this.#addStoneCap(solid);
+      if (solid.id.startsWith('pillar-')) {
+        this.#addPillar(stone, dark, solid, rand);
+      } else if (solid.id === 'north-battlement-wall') {
+        this.#addBattlementSubstructure(stone, dark, solid, rand);
+      } else {
+        const mesh = box(this.group, solid.size, material, solid.center);
+        if (solid.material === 'arcane') this.#addSpire(mesh.position, dark, rand);
+        else this.#addStoneCap(solid);
+      }
     }
 
     for (const ramp of SHATTERED_KEEP.ramps) {
@@ -73,13 +101,120 @@ export class WorldRenderer {
         [-Math.atan2(rise, length), 0, 0],
       );
       mesh.receiveShadow = true;
+      // Solid stepped stone stair carriage descending straight to y=0 beneath each ramp
+      this.#addRampCarriage(stone, dark, ramp, rand);
     }
+
+    if (stone.triangleCount) this.group.add(facetMesh(stone, this.materials.masonryKit, { castShadow: true, receiveShadow: true, name: 'shattered-keep-masonry' }));
+    if (dark.triangleCount) this.group.add(facetMesh(dark, this.materials.masonryKit, { castShadow: true, receiveShadow: true, name: 'shattered-keep-substructure' }));
 
     this.#addBattlements();
     this.#addHallLanguage();
     this.#addDecorPlan();
     this.#addTorches();
     this.#addBackdrop();
+  }
+
+  #addFloorFoundation(stone, dark, floor, rand) {
+    if (floor.id === 'north-battlement') return; // carried by north-battlement-wall
+    const [cx, , cz] = floor.center;
+    const [sx, , sz] = floor.size;
+    const topY = floor.y - 0.28;
+    const isBridge = floor.id.startsWith('broken-bridge');
+    const skirtH = isBridge ? 1.15 : 1.6;
+    const baseTone = floor.id === 'west-hall' ? 0x564d47 : floor.id === 'east-hall' ? 0x454454 : 0x454a52;
+    // Chamfered stone coping course around every platform edge
+    stone.block({ cx, cy: topY - skirtH, cz, sx: sx - 0.1, sy: skirtH + 0.04, sz: sz - 0.1, chamfer: 0.06, jitter: 0.02, color: shadeColor(baseTone, 1.05), rand, shade: 0.08 });
+    // Tapering jagged rock crag plunging deep into the abyss (never blocks broken-bridge gap)
+    if (isBridge || floor.id === 'north-apron' || floor.id === 'south-approach') return;
+    const drop = floor.id === 'courtyard' ? 16 : 12;
+    const midY = topY - skirtH - drop * 0.42;
+    const botY = topY - skirtH - drop;
+    const inset = (f, p) => [cx + (p[0] - cx) * f, p[1], cz + (p[2] - cz) * f];
+    const hw = sx * 0.47, hd = sz * 0.47;
+    const ringTop = [[cx - hw, topY - skirtH, cz - hd], [cx + hw, topY - skirtH, cz - hd], [cx + hw, topY - skirtH, cz + hd], [cx - hw, topY - skirtH, cz + hd]];
+    const ringMid = ringTop.map((p) => inset(0.84, [p[0], midY, p[2]]));
+    const ringBot = ringTop.map((p) => inset(0.46, [p[0], botY, p[2]]));
+    for (let i = 0; i < 4; i += 1) {
+      const k = (i + 1) % 4;
+      const tone = shadeColor(0x2d323a, 0.82 + rand() * 0.28);
+      dark.quad(ringMid[i], ringTop[i], ringTop[k], ringMid[k], shadeColor(tone, 1.12));
+      dark.quad(ringBot[i], ringMid[i], ringMid[k], ringBot[k], shadeColor(tone, 0.78));
+    }
+    dark.quad(ringBot[0], ringBot[1], ringBot[2], ringBot[3], 0x1e2229);
+  }
+
+  #addBrokenBridgeArches(stone, dark, rand) {
+    const north = SHATTERED_KEEP.floors.find((f) => f.id === 'broken-bridge-north');
+    const south = SHATTERED_KEEP.floors.find((f) => f.id === 'broken-bridge-south');
+    if (!north || !south) return;
+    // Heavy masonry piers plunging deep into the abyss under both bridge halves
+    for (const [f, dir] of [[north, -1], [south, 1]]) {
+      const [cx, , cz] = f.center;
+      const [sx, , sz] = f.size;
+      const pierZ = cz - dir * (sz * 0.14);
+      stone.block({ cx, cy: -15, cz: pierZ, sx: sx * 0.84, sy: 14.2, sz: sz * 0.72, chamfer: 0.08, jitter: 0.03, color: 0x3b4048, rand, shade: 0.1 });
+      // Stone collar cap beneath the bridge deck
+      stone.block({ cx, cy: -1.45, cz, sx: sx + 0.12, sy: 0.72, sz: sz * 0.92, chamfer: 0.06, jitter: 0.01, color: 0x565c66, rand, shade: 0.07 });
+      // Torn curved arch ribs reaching partway into the collapsed span
+      for (const side of [-1, 1]) {
+        const edgeX = cx + side * (sx * 0.42);
+        const startZ = cz + dir * (sz * 0.35);
+        for (let k = 0; k < 2; k += 1) {
+          const zStep = startZ + dir * (k * 0.62 + 0.3);
+          const yStep = -0.85 - k * 0.62 - side * 0.04;
+          dark.block({ cx: edgeX, cy: yStep - 0.5, cz: zStep, sx: 0.58, sy: 0.75, sz: 0.68, chamfer: 0.05, jitter: 0.04, color: 0x383d45, rand });
+        }
+      }
+    }
+  }
+
+  #addPillar(stone, dark, solid, rand) {
+    const [cx, cy, cz] = solid.center;
+    const [sx, sy, sz] = solid.size;
+    const bot = cy - sy / 2;
+    // Stepped plinth base
+    dark.block({ cx, cy: bot, cz, sx: sx + 0.34, sy: 0.48, sz: sz + 0.34, chamfer: 0.06, jitter: 0.01, color: 0x3a3f48, rand, shade: 0.07 });
+    // Tapered chamfered stone shaft
+    stone.block({ cx, cy: bot + 0.48, cz, sx, sy: sy - 0.9, sz, chamfer: 0.08, jitter: 0.015, color: 0x595f68, rand, shade: 0.08 });
+    // Flared carved capital collar
+    stone.block({ cx, cy: bot + sy - 0.42, cz, sx: sx + 0.3, sy: 0.42, sz: sz + 0.3, chamfer: 0.06, jitter: 0.01, color: 0x6b727d, rand, shade: 0.06 });
+    dark.block({ cx, cy: bot + sy - 0.02, cz, sx: sx + 0.14, sy: 0.1, sz: sz + 0.14, chamfer: 0.03, jitter: 0, color: 0x454b54, rand });
+  }
+
+  #addBattlementSubstructure(stone, dark, solid, rand) {
+    // Visual bastion fills the full north-battlement deck footprint cleanly even where collision is recessed behind the ramp heads
+    const deck = SHATTERED_KEEP.floors.find((f) => f.id === 'north-battlement');
+    const [cx, cy, cz] = deck ? [deck.center[0], solid.center[1], deck.center[2]] : solid.center;
+    const [sx, sy, sz] = deck ? [deck.size[0], solid.size[1], deck.size[2]] : solid.size;
+    const bot = cy - sy / 2;
+    // Massive coursed ashlar wall grounding north-battlement solidly to y=0
+    stone.block({ cx, cy: bot, cz, sx, sy: sy + 0.08, sz, chamfer: 0.05, jitter: 0.015, color: 0x4e545d, rand, shade: 0.08 });
+    // Projecting vertical masonry buttresses along the front face and stepped plinth
+    dark.block({ cx, cy: bot, cz, sx: sx + 0.25, sy: 0.42, sz: sz + 0.25, chamfer: 0.05, jitter: 0.01, color: 0x3a3f47, rand });
+    for (const bx of [-3.6, 0, 3.6].map(h)) {
+      dark.block({ cx: bx, cy: bot, cz: cz - sz / 2 - 0.14, sx: 0.95, sy: sy + 0.02, sz: 0.36, chamfer: 0.05, jitter: 0.01, color: 0x414750, rand });
+    }
+    // Deep rock keel plunging under the bastion down into the abyss
+    dark.block({ cx, cy: -11, cz: cz + 0.1, sx: sx * 0.92, sy: 11.2, sz: sz * 0.9, chamfer: 0.1, jitter: 0.04, color: 0x2a2f36, rand, shade: 0.1 });
+  }
+
+  #addRampCarriage(stone, dark, ramp, rand) {
+    const cx = (ramp.minX + ramp.maxX) / 2;
+    const w = ramp.maxX - ramp.minX;
+    const z0 = ramp.minZ, z1 = ramp.maxZ, len = z1 - z0;
+    const steps = 8;
+    for (let i = 0; i < steps; i += 1) {
+      const t0 = i / steps, t1 = (i + 1) / steps;
+      const zMid = z0 + (t0 + t1) * 0.5 * len;
+      const hTop = Math.max(0.08, ramp.startY + (ramp.endY - ramp.startY) * t0 - 0.18);
+      dark.block({ cx, cy: 0, cz: zMid, sx: w - 0.02, sy: hTop, sz: len / steps + 0.04, chamfer: 0.03, jitter: 0.01, color: shadeColor(0x434952, 0.9 + (i % 2) * 0.08), rand });
+    }
+    // Side stone curb stringers framing the stair edge cleanly down below y=0
+    for (const side of [-1, 1]) {
+      const ex = cx + side * (w * 0.5 - 0.14);
+      stone.block({ cx: ex, cy: -0.25, cz: z0 + len * 0.5, sx: 0.28, sy: 0.34, sz: len, chamfer: 0.02, jitter: 0, color: 0x5d636e, rand });
+    }
   }
 
   #addStoneCap(solid) {
@@ -125,7 +260,12 @@ export class WorldRenderer {
     }
   }
 
-  #addSpire(basePosition) {
+  #addSpire(basePosition, dark, rand) {
+    // Octagonal stone altar dais grounding the central Arcane Spire cleanly onto the courtyard flagstones
+    if (dark) {
+      dark.prism({ cx: basePosition.x, cy: 0, cz: basePosition.z, radiusBottom: 1.95, radiusTop: 1.65, height: 0.28, sides: 8, color: 0x363d47, rand });
+      dark.prism({ cx: basePosition.x, cy: 0.28, cz: basePosition.z, radiusBottom: 1.55, radiusTop: 1.42, height: 0.16, sides: 8, color: 0x4b5563, rand });
+    }
     const crystalMaterial = new THREE.MeshStandardMaterial({
       color: 0x5ce7ff,
       emissive: 0x26c7f2,
@@ -236,10 +376,22 @@ export class WorldRenderer {
   #addBackdrop() {
     const abyss = new THREE.Mesh(
       new THREE.CylinderGeometry(77, 94, 4, 48),
-      new THREE.MeshBasicMaterial({ color: 0x0d0e11, side: THREE.BackSide }),
+      new THREE.MeshBasicMaterial({ color: 0x121620, side: THREE.BackSide }),
     );
     abyss.position.y = -11;
     this.group.add(abyss);
+    // Distant shattered monolith silhouettes ringing the abyss for scale & architectural atmosphere
+    const monoMat = new THREE.MeshStandardMaterial({ color: 0x1e242f, roughness: 0.96, metalness: 0.04 });
+    for (let i = 0; i < 10; i += 1) {
+      const a = (i / 10) * Math.PI * 2 + 0.24;
+      const dist = 48 + (i % 3) * 10;
+      const w = 4.5 + (i % 4) * 1.6;
+      const ht = 16 + (i % 5) * 5;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, ht, w * 0.8), monoMat);
+      m.position.set(Math.cos(a) * dist, -18 + ht * 0.45, Math.sin(a) * dist);
+      m.rotation.set((i % 2 ? 0.05 : -0.06), a + 0.4, (i % 3 - 1) * 0.05);
+      this.group.add(m);
+    }
 
     const cloudMaterial = new THREE.MeshBasicMaterial({
       color: 0x4a4b50,

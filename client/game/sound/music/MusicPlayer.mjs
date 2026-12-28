@@ -1,13 +1,21 @@
 // Plays the score (score.mjs) through the SoundEngine: a lookahead scheduler puts each bar's notes on the audio clock
 // a little before they sound, so the timing never depends on frame rate. Pieces crossfade; the battle theme's
 // intensity (0 calm, 1 blades out, 2 the fight is on) changes on the next bar line; stingers play over everything.
+// A piece with a recording (recordedSong.mjs) plays that instead, section by section; its written notes stand in for it
+// where the recording cannot be had.
 
 import { anvilHit, frameDrum, jingles, kettleDrum, pluck, warDrum } from './instruments.mjs';
+import { nextSection, SongFiles } from './recordedSong.mjs';
 import { midiToFreq, PIECES, STINGERS } from './score.mjs';
 import { choir, drone, flute, horn, strings } from './voices.mjs';
 
 const LOOKAHEAD = 1.2;
 const TICK_MS = 100;
+// a recorded section is decoded this long before it is due; a recording not here this long after it was asked for is
+// given up on, for this time, and the written notes play
+const DECODE_AHEAD = 10;
+const RECORDING_WAIT = 5;
+const ASK_AGAIN = 2;
 
 // how loud each instrument sits in the mix (the music bus is the overall level)
 // (balanced by measuring each instrument alone: melody on top, lute under it, the drone felt more than heard)
@@ -21,7 +29,7 @@ const DRUMS = new Set(['dum', 'tek', 'ghost', 'war', 'kettle', 'anvil', 'jingle'
 const PITCHED_DRUMS = new Set(['kettle']);
 
 export class MusicPlayer {
-  constructor(engine, { rand = Math.random, levels = INSTRUMENT_LEVELS } = {}) {
+  constructor(engine, { rand = Math.random, levels = INSTRUMENT_LEVELS, recordings = !engine.offline, fetch } = {}) {
     this.engine = engine;
     this.rand = rand;
     this.levels = levels;
@@ -29,6 +37,10 @@ export class MusicPlayer {
     this.cue = null;
     this.intensity = 0;
     this.pendingIntensity = 0;
+    this.moment = null;
+    this.recordings = recordings;
+    this.fetch = fetch;
+    this.songs = new Map();
     this.samples = new Map();
     this.timer = null;
     engine.onChange(() => this.#sync());
@@ -55,6 +67,20 @@ export class MusicPlayer {
     this.pendingIntensity = Math.max(0, Math.min(2, Math.round(level)));
   }
 
+  /** What a recorded song chooses its next section by: { closing, secondsLeft }, { whole: true }, or null (see nextSection). */
+  setMoment(moment) {
+    this.moment = moment;
+  }
+
+  /** Fetch a recorded piece's first section ahead of time, so that it starts with the match. */
+  prepare(name) {
+    if (!this.engine.musicOn) return;
+    const files = this.#songFiles(name);
+    if (!files || files.prepared) return;
+    files.prepared = true;
+    files.fetch(files.song.sections[files.song.first].files[0]).catch(() => { /* asked for again when it plays */ });
+  }
+
   /** A one-shot phrase over (or instead of) the current piece. */
   stinger(name, { at = null, gain = 1 } = {}) {
     const stinger = STINGERS[name];
@@ -67,7 +93,7 @@ export class MusicPlayer {
     bus.gain.value = gain;
     const beat = 60 / stinger.bpm;
     // (one that asks for it has the floor: the piece playing steps back under it for a moment, then returns)
-    if (stinger.duck && this.cue?.bars) {
+    if (stinger.duck && (this.cue?.bars || this.cue?.song)) {
       const level = this.cue.bus.gain;
       level.cancelScheduledValues(start);
       level.setTargetAtTime(1 - stinger.duck.depth, start, 0.08);
@@ -123,7 +149,109 @@ export class MusicPlayer {
     bus.gain.setValueAtTime(0.0001, now);
     bus.gain.exponentialRampToValueAtTime(1, now + (name==='valkyrie' ? 0.15 : 1.5));
     this.intensity = this.pendingIntensity;
-    return { name, piece, bus, bars: piece.bars(this.rand), nextBarAt: now + (name==='valkyrie' ? 0.04 : 0.2), voices: [] };
+    const cue = { name, piece, bus, bars: null, song: null, nextBarAt: now + (name==='valkyrie' ? 0.04 : 0.2), voices: [] };
+    const files = this.#songFiles(name);
+    if (files) this.#startSong(cue, files);
+    else cue.bars = piece.bars(this.rand);
+    return cue;
+  }
+
+  #songFiles(name) {
+    const song = this.recordings ? PIECES[name]?.recording : null;
+    if (!song) return null;
+    if (!this.songs.has(name)) this.songs.set(name, new SongFiles(song, this.fetch ? { fetch: this.fetch } : {}));
+    return this.songs.get(name);
+  }
+
+  // the recording has its own room in it: none of the hall is added
+  #startSong(cue, files) {
+    const { song } = files;
+    cue.bus._send.gain.value = 0;
+    cue.song = { files, section: song.first, file: song.sections[song.first].files[0], at: null, played: {}, askedAt: this.engine.now };
+    this.#loadSong(cue, [cue.song.file]);
+  }
+
+  #loadSong(cue, files) {
+    const state = cue.song;
+    for (const file of files) {
+      if (state.files.asked(file) || this.engine.now < (state.askAgainAt ?? 0)) continue;
+      state.files.load(this.engine.ctx, file).catch(() => {
+        state.askAgainAt = this.engine.now + ASK_AGAIN;
+        // (only the first section is needed at once; a later one is asked for again until it is due)
+        if (cue.song && cue.song.at === null) this.#writtenNotes(cue);
+      });
+    }
+  }
+
+  // no recording to be had: the piece as it is written, by the game's own instruments
+  #writtenNotes(cue) {
+    if (cue !== this.cue || !cue.song) return;
+    cue.song = null;
+    cue.bus._send.gain.value = cue.piece.hall;
+    cue.bars = cue.piece.bars(this.rand);
+    cue.nextBarAt = this.engine.now + 0.1;
+  }
+
+  // the file a section would play this time: its takes in turn
+  #songFile(state, section) {
+    const { files } = state.files.song.sections[section];
+    return files[(state.played[section] ?? 0) % files.length];
+  }
+
+  #scheduleSong(cue, time) {
+    const state = cue.song;
+    const { song } = state.files;
+    const now = this.engine.now;
+    if (state.at === null) {
+      if (!state.files.ready(state.file)) {
+        if (now - state.askedAt > RECORDING_WAIT) this.#writtenNotes(cue);
+        return;
+      }
+      state.at = now + 0.1;
+    }
+    while (state.at < time) {
+      // the first section is settled from the start; every other is chosen here, as late as can be
+      if (state.playing) {
+        const wanted = nextSection(song, state.playing, this.moment);
+        const section = [wanted, ...song.sections[state.playing].next].find((name) => state.files.ready(this.#songFile(state, name)));
+        if (!section) {
+          this.#loadSong(cue, song.sections[state.playing].next.map((name) => this.#songFile(state, name)));
+          // (a moment's grace for a slow connection, then the written notes)
+          if (now - state.at > RECORDING_WAIT) this.#writtenNotes(cue);
+          return;
+        }
+        state.section = section;
+        state.file = this.#songFile(state, section);
+      }
+      const { length } = song.sections[state.section];
+      // (come to late, it is joined where it would have been, or started afresh if its time has gone by)
+      let late = Math.max(0, now + 0.02 - state.at);
+      if (late > length - 1) {
+        state.at = now + 0.05;
+        late = 0;
+      }
+      cue.voices.push(this.#songVoice(cue, state.files.ready(state.file), state.at + late, late, song.gain));
+      state.played[state.section] = (state.played[state.section] ?? 0) + 1;
+      state.playing = state.section;
+      state.at += length;
+      state.files.keep([state.file]);
+    }
+    if (state.at - now < DECODE_AHEAD) this.#loadSong(cue, song.sections[state.playing].next.map((name) => this.#songFile(state, name)));
+    cue.voices = cue.voices.filter((voice) => voice.end > now);
+  }
+
+  #songVoice(cue, buffer, at, offset, gain) {
+    const source = this.engine.ctx.createBufferSource();
+    source.buffer = buffer;
+    const amp = this.engine.ctx.createGain();
+    amp.gain.value = gain;
+    source.connect(amp).connect(cue.bus);
+    source.onended = () => {
+      try { source.disconnect(); } catch { /* gone */ }
+      try { amp.disconnect(); } catch { /* gone */ }
+    };
+    source.start(at, offset);
+    return { end: at + buffer.duration - offset, stop: (when) => { try { source.stop(when); } catch { /* over */ } } };
   }
 
   #fadeOut(cue, seconds) {
@@ -132,13 +260,21 @@ export class MusicPlayer {
     cue.bus.gain.setTargetAtTime(0.0001, now, seconds / 4);
     for (const voice of cue.voices) voice.stop(now + seconds);
     cue.bars = null;
+    // (the decoded sound is let go of; what is still fading holds its own)
+    cue.song?.files.keep([]);
+    cue.song = null;
     if (!this.engine.offline) setTimeout(() => this.#disconnectBus(cue.bus), (seconds + 2) * 1000);
   }
 
   /** Put every bar that starts before `time` on the clock (the timer calls this; so does a demo render). */
   scheduleUntil(time) {
     const cue = this.cue;
-    if (!cue?.bars || !this.engine.running) return;
+    if (!this.engine.running) return;
+    if (cue?.song) {
+      this.#scheduleSong(cue, time);
+      return;
+    }
+    if (!cue?.bars) return;
     const beat = 60 / cue.piece.bpm;
     const barSec = cue.piece.beatsPerBar * beat;
     // After a stall, hidden tab, or slow sample warm-up, jump cleanly onto the clock

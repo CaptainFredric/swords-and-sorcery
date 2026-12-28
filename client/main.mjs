@@ -571,6 +571,10 @@ function syncSoundscape() {
   const overridePiece = (soundtrack && soundtrack !== 'adaptive' &&
     soundtrack !== 'valkyrie' && PIECES[soundtrack]) ? soundtrack : null;
 
+  // (a song picked by hand plays as it was written; one that comes with the match saves its climax for the end of it)
+  music.setMoment(overridePiece ? { whole: true } : inArena && runtime ? runtime.musicMoment() : null);
+  if (inArena) music.prepare('battle');
+
   if (!challengeCard.classList.contains('hidden')) {
     music.play(null);
     ambience.setScene(inArena ? 'arena' : 'menu');
@@ -3110,7 +3114,7 @@ function openInspector(category, itemId = null) {
   }
 
   const titles = {
-    technique: { cat: 'TECHNIQUE', title: 'SWORD TECHNIQUES', sub: 'Equip a sword technique for battle. Your Castleward longsword remains your weapon.' },
+    technique: { cat: 'TECHNIQUE', title: 'SWORD TECHNIQUES', sub: 'Equip a sword technique for battle. Your Decideyard longsword remains your weapon.' },
     sorcery: { cat: 'SORCERY', title: 'SPELL, WARD OR SHIELD', sub: 'The Spellblade ordinarily carries one of these into battle.' },
     masterstroke: { cat: 'MASTERSTROKE', title: 'CHOOSE MASTERSTROKE', sub: 'Fill your Prowess meter to use your chosen Masterstroke.' },
   };

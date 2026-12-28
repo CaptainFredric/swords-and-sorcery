@@ -29,3 +29,20 @@ test('a cottage\'s door, windows and timbers never share a face where they overl
     assert.ok(!over(span(windows[0], 'cx', 'sx'), span(windows[1], 'cx', 'sx')));
   }
 });
+
+test('a cottage with an east or west door places its door and windows on the requested courtyard wall without overlapping', () => {
+  for (const [size, door, side] of [[[6.8, 3.4, 13.2], '+x', 1], [[6.2, 3.2, 8.0], '+x', 1], [[5.8, 3.2, 7.4], '-x', -1]]) {
+    const wood = [], take = new Proxy({}, { get: () => () => {} });
+    cottage({ stone: take, foliage: take, wood: { block: (b) => wood.push(b) } }, () => 0.5, { center: [0, size[1] / 2, 0], size }, { door });
+    const opening = wood.find((b) => b.sy === 1.75);
+    assert.ok(opening, `${door}: door missing`);
+    assert.equal(Math.sign(opening.cx), side);
+    assert.ok(Math.abs(opening.cx) > size[0] / 2, `${door}: door buried inside wall`);
+    const windows = wood.filter((b) => b.color === 0xd9a253);
+    assert.ok(windows.length >= 2, `${door}: expected windows on courtyard face`);
+    for (const w of windows) {
+      assert.equal(Math.sign(w.cx), side);
+      assert.ok(Math.abs(w.cz - opening.cz) >= 0.9, `${door}: window overlaps door`);
+    }
+  }
+});

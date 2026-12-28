@@ -238,20 +238,37 @@ export class BastionBreachRenderer {
       seed: 33, radius: BASTION_BACKDROP_RADIUS, depth: 20, materials: this.kit,
     });
 
-    // --- Build Ramps ---
+    // --- Build Ramps (stepped ivory-limestone treads with solid coursed masonry carriage down to y=0) ---
+    const rampBatch = createBatch();
     for (const ramp of BASTION_BREACH.ramps) {
       const width = ramp.maxX - ramp.minX;
       const length = ramp.maxZ - ramp.minZ;
       const rise = ramp.endY - ramp.startY;
-      const hyp = Math.hypot(length, rise);
-      const mesh = box(
-        this.group,
-        [width, 0.3, hyp],
-        this.materials.stoneFloor,
-        [(ramp.minX + ramp.maxX) / 2, (ramp.startY + ramp.endY) / 2 - 0.12, (ramp.minZ + ramp.maxZ) / 2],
-        [-Math.atan2(rise, length), 0, 0],
-      );
-      mesh.receiveShadow = true;
+      const cx = (ramp.minX + ramp.maxX) / 2;
+      const steps = Math.max(8, Math.round(Math.abs(rise) / 0.22));
+      const run = length / steps;
+      for (let i = 0; i < steps; i += 1) {
+        const z0 = ramp.minZ + i * run;
+        const zMid = z0 + run / 2;
+        const t = (i + 0.5) / steps;
+        const top = ramp.startY + rise * t;
+        rampBatch.stone.block({ cx, cy: -0.04, cz: zMid, sx: width, sy: Math.max(0.08, top + 0.04), sz: run + 0.03, chamfer: 0.03, jitter: 0.008, color: i % 2 ? IVORY : shadeColor(IVORY, 0.94), rand, shade: 0.08 });
+        // Worn ivory step nosing
+        rampBatch.stone.block({ cx, cy: Math.max(0.02, top - 0.06), cz: z0 + run - 0.06, sx: width - 0.08, sy: 0.07, sz: 0.14, chamfer: 0.02, jitter: 0, color: shadeColor(IVORY, 1.06), rand, shade: 0.04 });
+      }
+      // Solid coursed side stone curb stringers framing the stair edge cleanly
+      for (const side of [-1, 1]) {
+        const sx = ramp.minX + (side < 0 ? 0.16 : width - 0.16);
+        for (let i = 0; i < 6; i += 1) {
+          const t0 = i / 6, t1 = (i + 1) / 6;
+          const zMid = ramp.minZ + (t0 + t1) * 0.5 * length;
+          const h = Math.max(0.24, ramp.startY + rise * t1 + 0.08);
+          rampBatch.stone.block({ cx: sx, cy: -0.04, cz: zMid, sx: 0.3, sy: h, sz: length / 6 + 0.03, chamfer: 0.03, jitter: 0.008, color: shadeColor(IVORY, 0.88), rand, shade: 0.05 });
+        }
+      }
+    }
+    if (rampBatch.stone.triangleCount) {
+      this.group.add(facetMesh(rampBatch.stone, this.kit.stone, { castShadow: true, receiveShadow: true, name: 'bastion-ramps' }));
     }
 
     // --- The Barbican Gatehouse (Centerpiece of Objective 1 at z = -2) ---

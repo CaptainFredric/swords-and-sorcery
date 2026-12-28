@@ -1,6 +1,6 @@
 // The Medescision lab (?medescision, Practice only): the panel that builds the machine and its test
 // scenarios through the room's own 'medescision' command, and a readout of what the room says it is doing. Drawing,
-// riders, cameras, the landing mark and prompts are MedescisionView's (it draws every carriage, in the lab or a match);
+// riders, cameras and the landing mark are MedescisionView's (it draws every carriage, in the lab or a match);
 // the lab adds an inspection orbit and the panel on top. Keys are the game's own: T (Operate) mounts, leaves or boards,
 // LMB fires (held: winds in, or thrusts with Spearer of Bad News), RMB lets go or flings the patient, U uses the Skill.
 import { MedescisionView, MEDESCISION_SKILL_NAMES } from './MedescisionView.mjs';

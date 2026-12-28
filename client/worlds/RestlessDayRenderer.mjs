@@ -273,14 +273,29 @@ export class RestlessDayRenderer {
       case 'landing-post': case 'landing-beam': case 'crane': case 'crane-jib':
         batch.wood.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0], sy: s.size[1], sz: s.size[2], chamfer: 0.02, jitter: 0.01, color: shadeColor(K.timberDark, 0.9 + rand() * 0.2), rand });
         if (kind === 'landing-beam') {
-          // the landing's mark seen from the field: a red cloth down the wall's outer face under the gap in the
-          // parapet (a ladder goes up where the cloth is), flat on the stone, out of everyone's way
+          // the landing's mark seen from the field: a crimson-and-cream heraldic cloth with brass hanging rod down the
+          // wall's outer face under the gap in the parapet (a ladder goes up where the cloth is)
           const wall = RESTLESS_DAY_WORLD.walls.find((w) => Math.abs(w.height + 2.8 - b.y0) < 0.01);
           const face = wall.z - wall.thickness / 2 - 0.03;
-          batch.cloth.block({ cx: s.center[0], cy: wall.height - 2.6, cz: face, sx: s.size[0] - 1.6, sy: 2.4, sz: 0.04, chamfer: 0, jitter: 0, color: PALETTE.crimson, rand });
-          batch.metal.block({ cx: s.center[0], cy: wall.height - 0.32, cz: face - 0.02, sx: s.size[0] - 1.3, sy: 0.08, sz: 0.06, chamfer: 0, jitter: 0, color: PALETTE.brass, rand });
+          const cw = s.size[0] - 1.6;
+          batch.cloth.block({ cx: s.center[0], cy: wall.height - 2.6, cz: face, sx: cw, sy: 2.4, sz: 0.04, chamfer: 0, jitter: 0, color: PALETTE.crimson, rand });
+          batch.cloth.block({ cx: s.center[0], cy: wall.height - 2.52, cz: face - 0.022, sx: cw - 0.26, sy: 2.24, sz: 0.018, chamfer: 0, jitter: 0, color: K.cream, rand });
+          batch.cloth.block({ cx: s.center[0], cy: wall.height - 2.42, cz: face - 0.034, sx: cw - 0.48, sy: 2.04, sz: 0.018, chamfer: 0, jitter: 0, color: PALETTE.crimson, rand });
+          batch.cloth.block({ cx: s.center[0], cy: wall.height - 2.08, cz: face - 0.046, sx: 0.26, sy: 1.38, sz: 0.018, chamfer: 0, jitter: 0, color: PALETTE.brass, rand });
+          batch.cloth.block({ cx: s.center[0], cy: wall.height - 1.18, cz: face - 0.048, sx: 0.92, sy: 0.22, sz: 0.018, chamfer: 0, jitter: 0, color: PALETTE.brass, rand });
+          batch.metal.block({ cx: s.center[0], cy: wall.height - 0.32, cz: face - 0.025, sx: cw + 0.34, sy: 0.1, sz: 0.08, chamfer: 0.01, jitter: 0, color: PALETTE.brass, rand });
+          for (const dx of [-cw / 2 - 0.14, cw / 2 + 0.14]) {
+            batch.metal.block({ cx: s.center[0] + dx, cy: wall.height - 0.34, cz: face - 0.03, sx: 0.14, sy: 0.14, sz: 0.12, chamfer: 0.02, jitter: 0, color: PALETTE.brassDark, rand });
+          }
         }
-        if (kind === 'crane-jib') beam(batch.metal, [b.x0 + 0.3, b.y0, s.center[2]], [b.x0 + 0.3, b.y0 - 2.4, s.center[2]], 0.025, K.iron);
+        if (kind === 'crane-jib') {
+          const hookX = b.x0 + 0.35;
+          beam(batch.wood, [b.x1 - 0.35, b.y0 - 1.6, s.center[2]], [b.x1 - 1.9, b.y0 + 0.1, s.center[2]], 0.14, K.timberDark);
+          batch.metal.block({ cx: hookX, cy: b.y0 - 0.16, cz: s.center[2], sx: 0.36, sy: 0.24, sz: 0.32, chamfer: 0.03, jitter: 0, color: K.iron, rand });
+          beam(batch.metal, [hookX, b.y0 - 0.16, s.center[2]], [hookX, b.y0 - 2.35, s.center[2]], 0.03, K.iron);
+          batch.metal.block({ cx: hookX, cy: b.y0 - 2.52, cz: s.center[2], sx: 0.28, sy: 0.26, sz: 0.24, chamfer: 0.04, jitter: 0, color: PALETTE.iron, rand });
+          batch.metal.block({ cx: hookX + 0.1, cy: b.y0 - 2.74, cz: s.center[2], sx: 0.1, sy: 0.24, sz: 0.1, chamfer: 0.02, jitter: 0, color: PALETTE.brassDark, rand });
+        }
         break;
       case 'palisade': case 'barricade': case 'mantlet':
         palisade(batch, rand, d);
@@ -297,12 +312,21 @@ export class RestlessDayRenderer {
         break;
       case 'post-roof':
         batch.stone.roof({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0], sz: s.size[2], height: s.size[1], overhang: 0, ridge: s.size[0] * 0.25, color: K.slate, rand });
+        // wellhouse timber windlass roller anchored on two uprights standing on the well masonry
+        for (const dx of [-0.74, 0.74]) {
+          batch.wood.block({ cx: s.center[0] + dx, cy: 0.9, cz: s.center[2], sx: 0.14, sy: 1.04, sz: 0.14, chamfer: 0.015, jitter: 0, color: K.timberDark, rand });
+        }
+        beam(batch.wood, [s.center[0] - 0.86, 1.82, s.center[2]], [s.center[0] + 0.86, 1.82, s.center[2]], 0.08, K.timber);
+        beam(batch.metal, [s.center[0], 1.82, s.center[2]], [s.center[0], 0.82, s.center[2]], 0.022, K.iron);
         break;
       case 'stall':
         batch.wood.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0], sy: s.size[1], sz: s.size[2], chamfer: 0.03, jitter: 0.01, color: K.timber, rand });
         break;
       case 'awning':
         batch.cloth.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0], sy: s.size[1], sz: s.size[2], chamfer: 0, jitter: 0, color: PALETTE.crimson, rand });
+        for (const zVal of [b.z0 - 0.02, b.z1 + 0.02]) {
+          batch.cloth.block({ cx: s.center[0], cy: b.y0 - 0.14, cz: zVal, sx: s.size[0], sy: 0.2, sz: 0.04, chamfer: 0, jitter: 0, color: K.cream, rand });
+        }
         break;
       case 'spoil':
         // a sap's spoil bank: heaped earth with gabions along its crest
@@ -312,7 +336,7 @@ export class RestlessDayRenderer {
       case 'wreck': this.#siegeTowerWreck(batch, rand, s); break;
       case 'trebuchet': this.#trebuchetWreck(batch, rand, s); break;
       case 'building':
-        cottage(batch, rand, d, { roof: s.roof === 'thatch' ? 'thatch' : 'slate', door: s.door === '+x' || s.door === '-x' ? '-z' : s.door });
+        cottage(batch, rand, d, { roof: s.roof === 'thatch' ? 'thatch' : 'slate', door: s.door ?? '-z' });
         break;
       case 'roof': break;                                       // drawn by its building
       case 'dock':
@@ -321,8 +345,15 @@ export class RestlessDayRenderer {
         break;
       case 'cut-stone': case 'cross': case 'cistern': case 'landing-base': case 'dais-base':
         if (kind === 'cistern') {
-          batch.stone.prism({ cx: s.center[0], cy: b.y0, cz: s.center[2], radiusBottom: s.size[0] / 2, radiusTop: s.size[0] / 2 - 0.05, height: s.size[1], sides: 10, color: K.stone, rand });
-          batch.metal.prism({ cx: s.center[0], cy: b.y1 - 0.08, cz: s.center[2], radiusBottom: s.size[0] / 2 - 0.25, radiusTop: s.size[0] / 2 - 0.25, height: 0.06, sides: 10, color: 0x2e4450, rand });
+          const rad = s.size[0] / 2;
+          batch.stone.prism({ cx: s.center[0], cy: b.y0, cz: s.center[2], radiusBottom: rad, radiusTop: rad - 0.04, height: s.size[1] - 0.16, sides: 10, color: K.stone, rand });
+          // visible recessed stone rim blocks enclosing a dark blue-teal water surface
+          for (let i = 0; i < 10; i += 1) {
+            const a = (i / 10) * Math.PI * 2;
+            const rr = rad - 0.14;
+            batch.stone.block({ cx: s.center[0] + Math.cos(a) * rr, cy: b.y1 - 0.18, cz: s.center[2] + Math.sin(a) * rr, sx: (2 * Math.PI * rr) / 10 + 0.06, sy: 0.18, sz: 0.24, rotY: -a + Math.PI / 2, chamfer: 0.03, jitter: 0.004, color: K.stoneLight, rand });
+          }
+          batch.metal.prism({ cx: s.center[0], cy: b.y1 - 0.16, cz: s.center[2], radiusBottom: rad - 0.22, radiusTop: rad - 0.22, height: 0.05, sides: 10, color: 0x265c78, rand });
         } else if (kind === 'cross') {
           batch.stone.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0], sy: 0.6, sz: s.size[2], chamfer: 0.05, jitter: 0.01, color: K.stoneDark, rand });
           batch.stone.block({ cx: s.center[0], cy: b.y0 + 0.6, cz: s.center[2], sx: 0.5, sy: s.size[1] - 0.6, sz: 0.5, chamfer: 0.04, jitter: 0.01, color: K.stone, rand });
@@ -371,30 +402,80 @@ export class RestlessDayRenderer {
       }
     }
     batch.stone.block({ cx: s.center[0], cy: b.y1, cz: s.center[2], sx: s.size[0] + 0.06, sy: 0.12, sz: s.size[2] + 0.06, chamfer: 0, jitter: 0, color: K.stoneLight, rand });
+    // battered dark plinth skirt (closes ground seams cleanly around the outer perimeter)
+    batch.stone.block({ cx: s.center[0], cy: b.y0 - 0.35, cz: s.center[2], sx: s.size[0] + 0.44, sy: 1.65, sz: s.size[2] + 0.44, chamfer: 0.08, jitter: 0, color: K.stoneDark, rand, shade: 0.04 });
+    // string-course cornice band halfway up the flank/rear curtain
+    batch.stone.block({ cx: s.center[0], cy: b.y0 + s.size[1] * 0.56, cz: s.center[2], sx: s.size[0] + 0.24, sy: 0.2, sz: s.size[2] + 0.24, chamfer: 0.03, jitter: 0, color: K.stoneLight, rand, shade: 0.04 });
+    if (s.id === 'castle-flank-west' || s.id === 'castle-flank-east') {
+      const sgn = s.id === 'castle-flank-west' ? 1 : -1;
+      // interior pilasters breaking up the 110 m courtyard walls (outside the buildings and dais colonnade)
+      for (const z of [-18.5, -1.5, 13.5, 33, 45, 57, 69]) {
+        batch.stone.block({ cx: s.center[0] + sgn * 0.88, cy: b.y0, cz: z, sx: 0.34, sy: s.size[1] - 0.05, sz: 0.85, chamfer: 0.04, jitter: 0.01, color: K.stoneLight, rand });
+      }
+      // outer flank buttresses on the crag edge
+      for (const z of [-12, 4, 24, 42, 60, 76]) {
+        batch.stone.block({ cx: s.center[0] - sgn * 0.96, cy: b.y0 - 0.35, cz: z, sx: 0.56, sy: s.size[1] * 0.72, sz: 1.15, chamfer: 0.06, jitter: 0.01, color: K.stoneDark, rand });
+      }
+    } else if (s.id === 'boundary-rear') {
+      // rear outer buttresses and arrow slits
+      for (const x of [-21, -10.5, 0, 10.5, 21]) {
+        batch.stone.block({ cx: x, cy: b.y0 - 0.35, cz: b.z1 + 0.28, sx: 1.18, sy: s.size[1] * 0.85, sz: 0.56, chamfer: 0.06, jitter: 0.01, color: K.stoneDark, rand });
+      }
+      for (const x of [-15.8, -5.2, 5.2, 15.8]) {
+        batch.metal.block({ cx: x, cy: b.y0 + 3.2, cz: b.z1 + 0.03, sx: 0.2, sy: 1.0, sz: 0.06, chamfer: 0, jitter: 0, color: 0x1c1a18, rand });
+      }
+    }
   }
 
   #siegeTowerWreck(batch, rand, s) {
     const b = boundsOf(s);
-    // a burnt-out siege tower, fallen to its first storey: charred planking and the stumps of its frame
-    batch.wood.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0] - 0.2, sy: s.size[1] * 0.55, sz: s.size[2] - 0.2, chamfer: 0.05, jitter: 0.04, color: PALETTE.charred, rand, shade: 0.25 });
-    for (const [x, z] of [[b.x0 + 0.2, b.z0 + 0.2], [b.x1 - 0.2, b.z0 + 0.2], [b.x0 + 0.2, b.z1 - 0.2], [b.x1 - 0.2, b.z1 - 0.2]]) {
-      batch.wood.block({ cx: x, cy: b.y0, cz: z, sx: 0.4, sy: s.size[1] * (0.7 + rand() * 0.3), sz: 0.4, chamfer: 0.04, jitter: 0.06, color: shadeColor(PALETTE.charred, 1.2), rand });
+    const bodyH = s.size[1] * 0.55;
+    // a burnt-out siege tower, fallen to its first storey: charred planking slats, corner posts, diagonal braces & wheels
+    batch.wood.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0] - 0.26, sy: bodyH, sz: s.size[2] - 0.26, chamfer: 0.04, jitter: 0.03, color: PALETTE.charred, rand, shade: 0.2 });
+    // horizontal scorched timber battens and plank relief on all four sides so it reads as planked wreckage, not a plain box
+    for (const py of [0.4, bodyH * 0.52, bodyH - 0.22]) {
+      batch.wood.block({ cx: s.center[0], cy: b.y0 + py, cz: s.center[2], sx: s.size[0] - 0.08, sy: 0.22, sz: s.size[2] - 0.08, chamfer: 0.02, jitter: 0.01, color: shadeColor(K.timberDark, 0.72), rand });
     }
-    beam(batch.wood, [b.x0 + 0.2, b.y1 - 0.4, b.z0 + 0.2], [b.x1 - 0.2, b.y0 + s.size[1] * 0.6, b.z1 - 0.2], 0.16, shadeColor(PALETTE.charred, 1.3));
-    beam(batch.wood, [b.x1 - 0.2, b.y1 - 0.6, b.z0 + 0.2], [b.x0 + 0.3, b.y0 + s.size[1] * 0.58, b.z0 + 0.2], 0.14, shadeColor(PALETTE.charred, 1.1));
-    for (let i = 0; i < 3; i += 1) batch.metal.prism({ cx: b.x0 - 0.0 + rand() * s.size[0], cy: 0, cz: b.z0 + rand() * s.size[2], radiusBottom: 0.7, radiusTop: 0.65, height: 0.18, sides: 10, color: K.iron, rand });
+    for (const [x, z] of [[b.x0 + 0.2, b.z0 + 0.2], [b.x1 - 0.2, b.z0 + 0.2], [b.x0 + 0.2, b.z1 - 0.2], [b.x1 - 0.2, b.z1 - 0.2]]) {
+      batch.wood.block({ cx: x, cy: b.y0, cz: z, sx: 0.4, sy: s.size[1] * (0.72 + rand() * 0.28), sz: 0.4, chamfer: 0.04, jitter: 0.05, color: shadeColor(K.timberDark, 0.65), rand });
+    }
+    // diagonal charred timber cross-bracing across the wreck's front/sides
+    beam(batch.wood, [b.x0 + 0.2, b.y1 - 0.4, b.z0 + 0.2], [b.x1 - 0.2, b.y0 + bodyH + 0.2, b.z1 - 0.2], 0.16, shadeColor(K.timberDark, 0.78));
+    beam(batch.wood, [b.x1 - 0.2, b.y1 - 0.6, b.z0 + 0.2], [b.x0 + 0.3, b.y0 + bodyH + 0.15, b.z0 + 0.2], 0.14, shadeColor(K.timberDark, 0.72));
+    beam(batch.wood, [b.x1 - 0.12, 0.35, b.z0 + 0.45], [b.x1 - 0.12, bodyH + 0.3, b.z1 - 0.45], 0.14, shadeColor(K.timber, 0.62));
+    beam(batch.wood, [b.x1 - 0.12, bodyH + 0.2, b.z0 + 0.45], [b.x1 - 0.12, 0.35, b.z1 - 0.45], 0.12, shadeColor(K.timber, 0.56));
+    // heavy iron-rimmed siege wheels hugging the wreck corners
+    for (const [wx, wz] of [[b.x0 + 0.08, b.z0 + 0.6], [b.x1 - 0.08, b.z0 + 0.6], [b.x1 - 0.08, b.z1 - 0.6]]) {
+      batch.wood.block({ cx: wx, cy: 0.02, cz: wz, sx: 0.24, sy: 1.05, sz: 1.05, chamfer: 0.12, jitter: 0.01, color: K.timberDark, rand });
+      batch.metal.block({ cx: wx, cy: 0.46, cz: wz, sx: 0.3, sy: 0.18, sz: 0.18, chamfer: 0.02, jitter: 0, color: K.iron, rand });
+    }
+    // snapped siege ladder leaning up the front
+    for (const dx of [-0.45, 0.45]) beam(batch.wood, [s.center[0] + dx, 0.05, b.z0 - 0.05], [s.center[0] + dx, bodyH + 0.7, b.z0 + 0.55], 0.06, shadeColor(K.timber, 0.75));
+    for (let i = 1; i <= 5; i += 1) {
+      const t = i / 6;
+      beam(batch.wood, [s.center[0] - 0.45, 0.05 + t * (bodyH + 0.65), b.z0 - 0.05 + t * 0.6], [s.center[0] + 0.45, 0.05 + t * (bodyH + 0.65), b.z0 - 0.05 + t * 0.6], 0.04, K.timber);
+    }
   }
 
   #trebuchetWreck(batch, rand, s) {
     const b = boundsOf(s);
-    // its base frame on its side, the counterweight box dropped, the throwing arm snapped along the ground
-    batch.wood.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0] - 0.3, sy: 0.6, sz: s.size[2] - 0.3, chamfer: 0.04, jitter: 0.02, color: K.timber, rand });
-    for (const z of [b.z0 + 0.35, b.z1 - 0.35]) {
-      beam(batch.wood, [b.x0 + 0.5, 0.6, z], [s.center[0], s.size[1] - 0.1, z], 0.13, K.timberDark);
-      beam(batch.wood, [b.x1 - 0.5, 0.6, z], [s.center[0], s.size[1] - 0.1, z], 0.13, K.timberDark);
+    // base frame on its side, timber cross-slats, counterweight box, snapped arm, iron axle plates & stone shot
+    batch.wood.block({ cx: s.center[0], cy: b.y0, cz: s.center[2], sx: s.size[0] - 0.3, sy: 0.52, sz: s.size[2] - 0.3, chamfer: 0.04, jitter: 0.02, color: K.timber, rand });
+    for (let dx = -1.9; dx <= 1.9; dx += 0.95) {
+      batch.wood.block({ cx: s.center[0] + dx, cy: b.y0 + 0.5, cz: s.center[2], sx: 0.24, sy: 0.14, sz: s.size[2] - 0.22, chamfer: 0.02, jitter: 0.01, color: K.timberDark, rand });
     }
+    for (const z of [b.z0 + 0.35, b.z1 - 0.35]) {
+      beam(batch.wood, [b.x0 + 0.5, 0.6, z], [s.center[0], s.size[1] - 0.1, z], 0.14, K.timberDark);
+      beam(batch.wood, [b.x1 - 0.5, 0.6, z], [s.center[0], s.size[1] - 0.1, z], 0.14, K.timberDark);
+      batch.metal.block({ cx: s.center[0], cy: s.size[1] - 0.26, cz: z, sx: 0.38, sy: 0.36, sz: 0.18, chamfer: 0.03, jitter: 0, color: K.iron, rand });
+    }
+    beam(batch.metal, [s.center[0], s.size[1] - 0.1, b.z0 + 0.25], [s.center[0], s.size[1] - 0.1, b.z1 - 0.25], 0.08, K.iron);
     batch.wood.block({ cx: b.x1 - 1.0, cy: 0.6, cz: s.center[2], sx: 1.4, sy: 1.1, sz: 1.4, chamfer: 0.04, jitter: 0.03, color: K.timberDark, rand });
-    beam(batch.wood, [b.x0 + 0.3, 0.75, s.center[2] - 0.4], [s.center[0] + 0.8, 1.3, s.center[2] + 0.3], 0.16, K.timber);
+    batch.metal.block({ cx: b.x1 - 1.0, cy: 1.1, cz: s.center[2], sx: 1.48, sy: 0.14, sz: 1.48, chamfer: 0.01, jitter: 0, color: K.iron, rand });
+    beam(batch.wood, [b.x0 + 0.25, 0.72, s.center[2] - 0.4], [s.center[0] + 0.85, 1.38, s.center[2] + 0.25], 0.16, K.timber);
+    for (const [sx, sz, r] of [[b.x0 + 0.55, b.z0 + 0.75, 0.28], [b.x0 + 1.08, b.z0 + 0.65, 0.24], [b.x0 + 0.72, b.z1 - 0.75, 0.3]]) {
+      batch.stone.lump({ cx: sx, cy: 0.6 + r * 0.72, cz: sz, rx: r, ry: r * 0.88, rz: r, color: K.stoneDark, rand, squash: 0.08 });
+    }
   }
 
   #effigy(batch, rand, s) {
@@ -453,10 +534,30 @@ export class RestlessDayRenderer {
       hang({ x, y: 8.6, z: -28.45, width: 1.6, height: 4, facing: Math.PI });
       hang({ x, y: 9.6, z: 17.55, width: 1.6, height: 4.4, facing: Math.PI });
     }
-    // the throne hall: tall banners and a great door on its facade
+    // the throne hall: tall banners, stone portal surround, double planked oak doors with iron straps & brass rings
     for (const x of [-12, -6, 6, 12]) hang({ x, y: 7.6, z: 78.38, width: 1.6, height: 5.2, facing: Math.PI });
+    for (const sx of [-2.45, 2.45]) {
+      batch.stone.block({ cx: sx, cy: 0, cz: 78.3, sx: 0.72, sy: 5.95, sz: 0.38, chamfer: 0.04, jitter: 0.01, color: K.stoneLight, rand });
+    }
+    batch.stone.block({ cx: 0, cy: 5.92, cz: 78.26, sx: 5.85, sy: 0.68, sz: 0.46, chamfer: 0.05, jitter: 0.01, color: K.stoneLight, rand });
+    batch.stone.block({ cx: 0, cy: 6.56, cz: 78.22, sx: 1.25, sy: 0.62, sz: 0.54, chamfer: 0.06, jitter: 0, color: K.stoneLight, rand });
     batch.wood.block({ cx: 0, cy: 0, cz: 78.36, sx: 4.2, sy: 5.6, sz: 0.1, chamfer: 0.02, jitter: 0, color: K.timberDark, rand });
-    batch.metal.block({ cx: 0, cy: 5.6, cz: 78.34, sx: 4.6, sy: 0.4, sz: 0.12, chamfer: 0.02, jitter: 0, color: PALETTE.brass, rand });
+    for (const side of [-1, 1]) {
+      batch.wood.block({ cx: side * 1.04, cy: 0, cz: 78.3, sx: 1.94, sy: 5.5, sz: 0.08, chamfer: 0.01, jitter: 0, color: K.timber, rand });
+      for (const yStrap of [1.05, 2.8, 4.55]) {
+        batch.metal.block({ cx: side * 1.06, cy: yStrap, cz: 78.24, sx: 1.88, sy: 0.18, sz: 0.06, chamfer: 0.01, jitter: 0, color: PALETTE.iron, rand });
+      }
+      batch.metal.block({ cx: side * 0.42, cy: 2.38, cz: 78.2, sx: 0.28, sy: 0.28, sz: 0.1, chamfer: 0.03, jitter: 0, color: PALETTE.brass, rand });
+    }
+    batch.metal.block({ cx: 0, cy: 5.6, cz: 78.3, sx: 4.6, sy: 0.34, sz: 0.16, chamfer: 0.02, jitter: 0, color: PALETTE.brass, rand });
+    // gate arch keystone trim & portcullis teeth under the outer and inner lintels
+    for (const [gz, gy] of [[-27.4, 6.0], [18.2, 7.0]]) {
+      for (let i = -3; i <= 3; i += 1) {
+        batch.stone.block({ cx: i * 0.85, cy: gy - 0.1, cz: gz - 0.08, sx: 0.68, sy: i === 0 ? 0.56 : 0.42, sz: 0.22, chamfer: 0.03, jitter: 0.005, color: i === 0 ? K.stoneLight : PALETTE.stone, rand });
+        batch.metal.prism({ cx: i * 0.72, cy: gy - 0.72, cz: gz + 1.0, radiusBottom: 0.04, radiusTop: 0.075, height: 0.62, sides: 4, color: PALETTE.iron, rand });
+      }
+      batch.metal.block({ cx: 0, cy: gy - 0.32, cz: gz + 1.0, sx: 5.4, sy: 0.1, sz: 0.12, chamfer: 0, jitter: 0, color: PALETTE.iron, rand });
+    }
     // braziers on the wall-walks' landings light the stairs' heads
     for (const f of W.floors.filter((x) => x.id.endsWith('-landing'))) flames.push({ position: [f.center[0], f.y + 1.05, f.center[2]], scale: 1.2 });
     // the ladders' trestles in the muster

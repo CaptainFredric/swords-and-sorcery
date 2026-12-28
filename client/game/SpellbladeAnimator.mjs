@@ -15,6 +15,7 @@ import { WRIST_RATE, WRIST_SHARE, WRIST_TWIST_ARMS, forearmRoll, spreadWristRoll
 import { alignRiposteBraceBlade } from './riposteBracePresentation.mjs';
 import { Inertializer } from './inertialize.mjs';
 import { KneeGuard } from './kneeGuard.mjs';
+import { SwordFist } from './swordFist.mjs';
 
 const CLOTH_BONE_RE = /^(tabard|cloth|cape)/i;
 const SPLAYED = /^AllNatural_Crawl_|^Death_(Helicopter|Armor)/;
@@ -146,6 +147,8 @@ export class SpellbladeAnimator {
     }
     // knees bend forward, whatever the clips say (kneeGuard.mjs)
     this.knees = new KneeGuard(root, (name) => this.bone(name));
+    // the fist slid round the sword's grip to meet its forearm (swordFist.mjs)
+    this.swordFist = new SwordFist((name) => this.bone(name));
     // the hands' roll carried partly by the forearms (wristTwist.mjs), each from its bind turn read as the model loads
     this.wristTwist = [];
     if (wristTwist) {
@@ -183,7 +186,7 @@ export class SpellbladeAnimator {
     this.mountedKind = null;
     this.dismountPending = false;
     this.lastActiveTime = 0;
-    const followerBones = new Set([LOOSE_BONE, 'pauldronL', 'pauldronR', ...COPS.map(([cop]) => cop)]);
+    const followerBones = new Set([LOOSE_BONE, 'fistR', 'pauldronL', 'pauldronR', ...COPS.map(([cop]) => cop)]);
     this.inertialBones = [...this.bones.values()].filter((b) => !CLOTH_BONE_RE.test(b.name) && !followerBones.has(b.name));
     this.inertia = this.inertialEnabled && this.inertialBones.length > 0 ? new Inertializer(this.inertialBones.length, { mode: inertialMode }) : null;
     // Cache the rigid boots in their foot bones' space once. Contact checks then use cheap transforms,
@@ -417,23 +420,25 @@ export class SpellbladeAnimator {
       const toHand = hand.matrixWorld.clone().invert();
       const toForearm = forearm.matrixWorld.clone().invert();
       const wrist = hand.getWorldPosition(new THREE.Vector3());
-      const sets = { hand: [], forearm: [] };
+      const own = side === 'R' && this.bone('fist.R'), toOwn = own && own.matrixWorld.clone().invert();   // (the glove on the sword's grip)
+      const sets = { hand: [], own: [], forearm: [] };
       for (let i = 0; i < skin.count; i += 1) {
         let best = 0;
         let most = -1;
         for (let k = 0; k < 4; k += 1) if (weight.getComponent(i, k) > most) { most = weight.getComponent(i, k); best = skin.getComponent(i, k); }
         const name = bones[best]?.name ?? '';
-        if (/^(hand|finger|thumb)/.test(name)) {
+        if (/^(hand|fist|finger|thumb)/.test(name)) {
           if (i % 3) continue;
           mesh.getVertexPosition(i, _s).applyMatrix4(mesh.matrixWorld);
-          sets.hand.push(_s.clone().applyMatrix4(toHand));
+          if (own) sets.own.push(_s.clone().applyMatrix4(toOwn));
+          else sets.hand.push(_s.clone().applyMatrix4(toHand));
         } else if (/^forearm/.test(name)) {
           // (the cuff and the vambrace's end: all of the forearm within a hand's length of the wrist)
           mesh.getVertexPosition(i, _s).applyMatrix4(mesh.matrixWorld);
           if (_s.distanceTo(wrist) < 0.2) sets.forearm.push(_s.clone().applyMatrix4(toForearm));
         }
       }
-      (this.fistPoints ??= {})[side] = [[hand, sets.hand], [forearm, sets.forearm]];
+      (this.fistPoints ??= {})[side] = [[hand, sets.hand], [own, sets.own], [forearm, sets.forearm]].filter(([, points]) => points.length);
     }
     let low = Infinity;
     for (const [bone, points] of this.fistPoints[side]) {
@@ -541,6 +546,7 @@ export class SpellbladeAnimator {
       }
       plate.position.copy(arm.position);
     }
+    this.swordFist.apply(this.frameStep || 1 / 60);
   }
 
   // The sword arm's elbow kept from jutting out: in the gaits (Walk, Run, Sprint) the clips carry the sword low at the
@@ -984,7 +990,7 @@ export class SpellbladeAnimator {
     return true;
   }
 
-  applyMounted(machine,now,grips){this.mountedKind='ballista';this.dismountPending=false;this.siege.apply(machine,now,grips);this.#syncInertia(this.frameStep||1/60);if(this.#applyCharacter({pinned:true,casing:grips?.casing??null}))this.#followPauldrons();}
+  applyMounted(machine,now,grips){this.mountedKind='ballista';this.dismountPending=false;this.siege.apply(machine,now,grips);this.#syncInertia(this.frameStep||1/60);if(this.#applyCharacter({pinned:true,casing:grips?.casing??null}))this.#followPauldrons();else this.swordFist.apply(this.frameStep||1/60);}
   // combat: { attackAge, guarding, yawOffset } for the mounted sword arm (mountedSwordArm.mjs), which takes the sword
   // arm from the riding pose while a strike or the guard has it
   applyFightFlight(grips, priority = false, machine = null, now = 0, dt = 1/60, combat = null){
@@ -1023,6 +1029,7 @@ export class SpellbladeAnimator {
   reset({ keepInertiaHistory = false } = {}) {
     this.dragOonPose?.release?.();
     for (const arm of this.wristTwist) arm.lastRoll = null;
+    this.swordFist.reset();
     this.castPalm = 0;
     this.castPalmRoll = this.castPalmTurn = null;
     this.#restoreCharacter();

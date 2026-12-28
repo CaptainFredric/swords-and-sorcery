@@ -69,7 +69,7 @@ test('front-door branding is Stabborn while Castleward remains an arena', async 
   assert.match(html, /class="loading-title">STABBORN<\/p>/);
   assert.match(html, /data-tutorial-title hidden><h1>STABBORN<\/h1>/);
   assert.match(html, /property="og:title" content="Stabborn"/);
-  assert.match(html, /data-arena="castleward" hidden>CASTLEWARD<\/button>/);
+  assert.match(html, /data-arena="castleward" hidden>DECIDEYARD<\/button>/);
   assert.doesNotMatch(html, /<h1>SWORDS\s*<span>&amp;<\/span>\s*SORCERY<\/h1>/i);
   const menuSlice = html.slice(html.indexOf('id="menu"'), html.indexOf('id="hud"'));
   assert.doesNotMatch(menuSlice, /THE SHATTERED KEEP/i);

@@ -82,7 +82,7 @@ export function captionLane({ area, obstacles = [], bottom, height = PHONE_LANES
 
 // the instruments that share the screen with the controls
 const PANELS = '.match-info,.duel-score,.hud-status-stack > *,.breakthrough-hud,.siege-blades-hud,.high-grounds-status,.high-grounds-foundry,'
-  + '.health-block,.guard-block,.flight-charge-rail,.drive-housing,.machine-gauge,.machine-pitch,.practice-tools,.renown-trial-hud,.tutorial-objective,.tutorial-instruction';
+  + '.health-block,.guard-block,.flight-charge-rail,.drive-housing,.machine-gauge,.machine-pitch,.practice-tools,.renown-trial-hud,.tutorial-objective,.tutorial-instruction,.pointer-hint';
 
 /** The frame an element lies in, in the game's own px (whichever way the shell is turned). */
 export function gameRect(element, { angle = 0, width = 0, height = 0 } = {}) {

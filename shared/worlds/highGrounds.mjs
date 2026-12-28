@@ -198,15 +198,15 @@ const rampWorks = [
   underRamp('ramp-upper-pier-west-to-crown', rampNamed['west-to-crown'], -28, -26, -9.5, -5.5, -9),
   underRamp('ramp-upper-pier-crown-to-east', rampNamed['crown-to-east'], 26, 28, 5.5, 9.5, -9),
   // ...and cheek walls down each side of the cut they climb through the Bloom's deck
-  // (clear of the ramp edges at z=+-4 / z=+-11 and anchored deep into the cliff shoulder)
-  solid('ramp-cheek-west-bridge', -29.75, 8.14, -3.755, 8.5, 7.28, 0.43, 'stone'),
-  solid('ramp-cheek-west-wing', -29.75, 8.14, -11.245, 8.5, 7.28, 0.43, 'stone'),
-  solid('ramp-cheek-east-bridge', 29.75, 8.14, 3.755, 8.5, 7.28, 0.43, 'stone'),
-  solid('ramp-cheek-east-wing', 29.75, 8.14, 11.245, 8.5, 7.28, 0.43, 'stone'),
+  // (clear of the ramp edges at z=+-4 / z=+-11 and anchored cleanly all the way to y=-9 bedrock — no floating slabs!)
+  solid('ramp-cheek-west-bridge', -29.75, 1.39, -3.755, 8.5, 20.78, 0.43, 'stone'),
+  solid('ramp-cheek-west-wing', -29.75, 1.39, -11.245, 8.5, 20.78, 0.43, 'stone'),
+  solid('ramp-cheek-east-bridge', 29.75, 1.39, 3.755, 8.5, 20.78, 0.43, 'stone'),
+  solid('ramp-cheek-east-wing', 29.75, 1.39, 11.245, 8.5, 20.78, 0.43, 'stone'),
   // Retaining cheek walls under the forward deck edges beside the root ramps (flush
-  // beneath the 0.44m deck slab and clear of the x in [-21,-11] / [11,21] ramp lanes).
-  solid('root-approach-cheek-azure', -10.35, -2.42, -47.25, 1.2, 3.96, 13.5, 'stone'),
-  solid('root-approach-cheek-crimson', 10.35, -2.42, 47.25, 1.2, 3.96, 13.5, 'stone'),
+  // beneath the 0.44m deck slab, grounded to the y=-9 root shelf floor, clear of ramp lanes).
+  solid('root-approach-cheek-azure', -10.35, -4.72, -47.25, 1.2, 8.56, 13.5, 'stone'),
+  solid('root-approach-cheek-crimson', 10.35, -4.72, 47.25, 1.2, 8.56, 13.5, 'stone'),
   // the root ramps: a footing on the root shelf, which runs on five metres under each ramp's foot
   ...rampFooting(rampNamed['root-west-south'], -31, -34, -9),
   ...rampFooting(rampNamed['root-east-north'], 31, 34, -9),

@@ -1,7 +1,6 @@
 // Medescision in play: draws every carriage the room sends (the Practice lab's own, `medescision`, and
 // a match's, `medescisions`), seats each one's operator and lays its patient in the cradle, gives the local operator a
-// chase camera, the harpoon's landing mark and a small readout, and puts one line of plain text over the crosshair for
-// whoever is involved: the speared, the patient, or the operator. Loaded on demand the first
+// chase camera, the harpoon's landing mark and a small readout. Loaded on demand the first
 // time a snapshot carries a carriage. The lab (?medescision) adds its panel on top of this.
 import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
@@ -19,9 +18,6 @@ const _xAxis = new THREE.Vector3(1, 0, 0);
 // tipped further than this (its up more than ~45° from the sky), the cape is left to hang: the seat's rest is a level
 // floor and an upright back, which a carriage on its side no longer has
 const CAPE_REST_MIN_UP = 0.7;
-// what the hook took up, and how, for its operator: 'Fire caught', 'Gale taken from the gust'
-const INFUSION_WORD = { fire: 'Fire', frost: 'Frost', gale: 'Gale', steel: 'Steel', spark: 'Spark' };
-const GAINED_HOW = { caught: 'caught on the hook', area: 'taken up by the hook', dragged: 'taken from them' };
 export const MEDESCISION_SKILL_NAMES = { dontTakeItOut: "Don't Take It Out!", spearerOfBadNews: 'Spearer of Bad News', infucision: 'Infucision' };
 
 export class MedescisionView {
@@ -29,7 +25,6 @@ export class MedescisionView {
     this.rt = runtime;
     this.renderers = new Map(); // by carriage id
     this.lastAt = performance.now();
-    this.alerts = [];
     try { runtime.socket?.on?.('events', (batch) => this.#events(batch?.events ?? [])); } catch {}
   }
 
@@ -67,7 +62,6 @@ export class MedescisionView {
     this.#selfView();
     this.#camera();
     this.#shotMark(this.operating ? this.mine : null);
-    this.#prompt();
     this.#infusions();
   }
 
@@ -315,32 +309,6 @@ export class MedescisionView {
   // (the operator's readout is the HUD's, as every machine's is: the shared gauge carries the hull, the launcher, the
   // harpoon, the bed, Supply and Charge, and the Skill is the standard U tile: machineGaugeView, mountedSiegeSkillTile)
 
-  // --- one line over the crosshair ---------------------------------------------------------------------------------
-  #prompt() {
-    if (!this.hint) {
-      this.hint = document.createElement('div'); this.hint.id = 'medescision-hint';
-      this.hint.style.cssText = 'position:fixed;left:50%;top:58%;transform:translateX(-50%);z-index:9998;pointer-events:none;font:600 15px/1.3 system-ui,sans-serif;color:#f6ecd2;text-shadow:0 1px 3px #000,0 0 8px #000;text-align:center;white-space:pre';
-      document.body.append(this.hint);
-    }
-    const me = this.me, now = performance.now(), s = this.mine;
-    const snapMe = this.snapshot?.players?.find((p) => p.id === me?.id);
-    const left = snapMe?.leftUnspeared ?? me?.leftUnspeared;
-    let text = '';
-    if (s?.patient && s.patient.id === me?.id) {
-      const since = (this.rt.socket?.serverNow?.() ?? 0) - s.patient.since;
-      text = `In the bed · +${s.patient.healed}${s.patient.paused ? ' · interrupted' : ''}${s.patient.dry ? ' · out of Supply' : ''}` + (since > 0.4 ? '\nJump to leave' : '');
-    } else if (left) {
-      text = left.ally ? "An ally's harpoon is in you\nJump to cut the line" : left.entrenched ? 'Harpooned · the prongs are set' : 'Harpooned\nDash away to tear it out';
-    } else if (s && this.operating && s.spearer.starved) {
-      // (only what nothing else shows: leaving the bed, declining a line, an overturned carriage, a downed launcher and
-      // a wreck are seen, or read off the Leap tile and the gauge, so they are not repeated over the crosshair)
-      text = 'Not enough Charge to stop that shot';
-    }
-    this.alerts = this.alerts.filter((a) => now - a.at < 1800);
-    if (!text && this.alerts.length) text = this.alerts.at(-1).text;
-    if (this.hint.textContent !== text) this.hint.textContent = text;
-  }
-
   // whether the harpoon would treat them (the room decides; this is what its operator can already see of it)
   #allied(id) {
     const me = this.me, them = this.snapshot?.players?.find((p) => p.id === id);
@@ -377,16 +345,12 @@ export class MedescisionView {
       const s = this.states.find((c) => c.id === e.machineId);
       const mine = Boolean(s?.operatorId && s.operatorId === me);
       const name = (id) => this.snapshot?.players?.find((p) => p.id === id)?.name ?? 'The patient';
-      const say = (text) => this.alerts.push({ text, at: performance.now() });
-      if (e.kind === 'rescueDeclined' && mine) say(`${name(e.targetId)} cut the line`);
-      if (e.kind === 'infucisionGained' && mine) say(`${INFUSION_WORD[e.infusion] ?? 'An element'} ${GAINED_HOW[e.how] ?? 'taken aboard'}`);
       // (delivered: its operator, and whoever it struck, are told just what it did)
       if (e.kind === 'infucisionDelivered' && (mine || e.targetId === me)) {
         if (e.ally) (this.healedBefore ??= new Set()).add(e.targetId);
         const said = infusionDelivered(e, { to: e.targetId === me ? 'struck' : 'operator', name: name(e.targetId) });
         this.rt.hud?.flashText?.(said.title, e.targetId === me && !e.ally ? 'danger' : e.ally ? 'steel' : 'metal', 1700, said.text);
       }
-      if (e.kind === 'infucisionBurst' && mine && e.on !== 'player') say(e.on === 'machine' ? 'Fire went off against the machine' : 'Fire went off beside them');
       if (e.kind === 'arrestStart' && mine) this.jolt(0.06);
       if (e.kind === 'arrestCaught' && mine) this.jolt(0.14);
       if (e.kind === 'treatmentEnded') globalThis.__medescisionLastEnd = e.reason;
@@ -401,7 +365,6 @@ export class MedescisionView {
   dispose() {
     for (const r of this.renderers.values()) r.dispose();
     this.renderers.clear();
-    this.hint?.remove();
     this.card?.remove();
     if (this.mark) {
       this.rt.scene.remove(this.mark, this.markArc);
