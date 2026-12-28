@@ -8,6 +8,7 @@
 
 import { MELEE_CONTACT, SPIN, SWORD_STRIKE_TIMES, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
 import { aimFrame, bladeDirection, strikeBlade, sweepBlade } from '../../shared/src/blade.mjs';
+import { RUST } from '../../shared/src/rust.mjs';
 import { POSTURES, postureOf } from '../../shared/src/body.mjs';
 
 const STEP = 1 / 60;
@@ -24,7 +25,7 @@ export class LocalBladeSweep {
    * body: my own ({ position, crouched }); yaw, pitch: my aim; bodies: the other knights [{ id, x, y, z, crown? }];
    * solids: the world's. Returns what my blade has just rung off ({ point, normal, solid }), once per strike, or null.
    */
-  step(now, { chain = null, slam = false, body = null, yaw = 0, pitch = 0, bodies = [], solids = [] } = {}) {
+  step(now, { chain = null, slam = false, body = null, yaw = 0, pitch = 0, bodies = [], solids = [], snapped = false } = {}) {
     if (!chain || slam || !body?.position) {
       this.live = null;
       return null;
@@ -42,7 +43,9 @@ export class LocalBladeSweep {
       const from = live.direction ?? bladeDirection(live.kind, (live.sampledTo - live.contact) / live.pace, frame);
       const to = bladeDirection(live.kind, (next - live.contact) / live.pace, frame);
       const driven = live.sampledTo < live.contact + MELEE_CONTACT.worldFollow - 1e-9;
-      const met = sweepBlade(eye, from, to, others, solids, { aim: frame.forward, world: driven, blade: strikeBlade(live.kind, (next - live.contact) / live.pace) });
+      const rawBlade = strikeBlade(live.kind, (next - live.contact) / live.pace);
+      const blade = snapped ? { ...rawBlade, to: Math.min(rawBlade.to, RUST.bladeTipTo) } : rawBlade;
+      const met = sweepBlade(eye, from, to, others, solids, { aim: frame.forward, world: driven, blade });
       live.sampledTo = next;
       live.direction = to;
       if (met) {

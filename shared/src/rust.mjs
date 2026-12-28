@@ -6,7 +6,7 @@
 //   skills: spell, Dash and Technique come back more slowly, a crack at a time (the HUD's own tiles crack and flake).
 //   blows: what he does with his own hands and the sword in them comes down more feebly, the more of him has gone.
 //   swing, turn: the sword comes round a little more slowly, and so does he. Only ever a little next to the rest.
-//   buttons: Dash breaks off at 33% integrity lost and Technique at 66%, until the next life.
+//   buttons: Dash breaks off at 33% integrity lost, Technique at 66%, and the blade tip snaps off at 94%, until the next life.
 //
 // None of it has a floor (the user, 2026-12-24): it goes on for as long as he is struck. But the less there is left to
 // lose, the less of it each blow finds, so nothing ever comes to nothing by rust alone. Hardened Steel turns Sunder's
@@ -22,7 +22,8 @@ export const RUST = Object.freeze({
   blows: 0.35,             // of a blow's hurt that is lost, lacking 1 (lackingFor); more beyond it, by less and less
   swing: 0.1, turn: 0.13,  // how much longer a swing takes, and a turn (by the logarithm: 1.11 and 1.14 times, lacking 1)
   fullCracks: 3.5,  // cracks corresponding to one full measure of lost integrity
-  breaks: Object.freeze({ dash: 0.33, technique: 0.66 }),  // fractions of integrity lost
+  breaks: Object.freeze({ dash: 0.33, technique: 0.66, bladeTip: 0.94 }),  // fractions of integrity lost
+  bladeTipTo: 1.7,  // shortened BLADE.to (~33% less cutting stretch: 0.4..2.35 -> 0.4..1.70) once the tip snaps off
 });
 
 /** What is left of `now` (of a `whole`) once `amount` more is worn off it: straight off at first, and less and less of it. */
@@ -50,8 +51,19 @@ export function rustedCooldown(player) {
   return 1 + slower * (cracks <= most ? cracks : most * (1 + Math.log(cracks / most)));
 }
 
-/** Whether `ability`'s button has broken off this knight ('dash', then 'technique'). */
+/** Whether `ability`'s button (or blade tip) has broken off this knight ('dash', 'technique', then 'bladeTip'). */
 export const brokenOff = (player, ability) => Boolean(RUST.breaks[ability] && lackingIntegrity(player) >= RUST.breaks[ability] - 1e-9);
+
+/** Whether the outer ~33% of this knight's blade has snapped off from lacking integrity. */
+export const bladeSnapped = (player) => brokenOff(player, 'bladeTip');
+
+/** Blade spec shortened to the snapped stub when `player`'s blade tip has broken off. */
+export function rustedBlade(player, blade) {
+  if (!blade || !bladeSnapped(player)) return blade;
+  const to = Math.min(blade.to, RUST.bladeTipTo);
+  if (blade.steelTo != null) return { ...blade, to, steelTo: Math.min(blade.steelTo, to) };
+  return { ...blade, to };
+}
 
 /** How much integrity a knight is lacking: 0 whole, 1 at full wear, and on from there with no end to it. */
 export function lackingFor(player) {

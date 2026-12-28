@@ -4,6 +4,7 @@
 // knight's own materials, in the plate's own resting place, so a break stays where it opened however they move. Nothing
 // of the model is changed, and nothing is worked out for a knight who is whole.
 import * as THREE from 'three';
+import { RUST } from '../../shared/src/rust.mjs';
 
 /** For a material's shader: needs `vec3 vSteelPos` (the resting place) and `uniform float uRust` (0 whole .. 1). */
 export const RUST_GLSL = `
@@ -92,11 +93,127 @@ function letFall(mesh, scene, floorY, away) {
     pace: new THREE.Vector3(away.x * 1.5, 1.9, away.z * 1.5), spin: new THREE.Vector3(3 + Math.random() * 3, Math.random() * 2 - 1, Math.random() < 0.5 ? -4 : 4) };
 }
 
-const SWORD_KEY = 'spellblade-rust-sword-2';
-/** The same on a knight's sword: `set(rust)` each frame. The shared steel is put aside for a copy only once it rusts. */
+const SWORD_KEY = 'spellblade-rust-sword-3';
+// Blade cut fraction from the sharp tip end (`e0`) toward the pommel (`e1`). Since the crossguard starts ~0.65 of the
+// full HeroSword span, cutting at 0.22 snaps off ~34% of the cutting blade — matching BLADE.to 2.35 -> 1.70 m.
+const BLADE_SNAP_FRAC = 0.22;
+
+function swordAxis(mesh) {
+  const pos = mesh?.geometry?.attributes?.position;
+  if (!pos || pos.count < 4) return null;
+  const cx = { x: 0, y: 0, z: 0 }, p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 1) { p.fromBufferAttribute(pos, i); cx.x += p.x; cx.y += p.y; cx.z += p.z; }
+  const c = new THREE.Vector3(cx.x / pos.count, cx.y / pos.count, cx.z / pos.count);
+  const far = (ref) => {
+    let best = ref.clone(), bestD = -1;
+    for (let i = 0; i < pos.count; i += 1) {
+      p.fromBufferAttribute(pos, i);
+      const d = p.distanceToSquared(ref);
+      if (d > bestD) { bestD = d; best.copy(p); }
+    }
+    return best;
+  };
+  const a = far(c), b = far(a);
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  if (len < 0.05) return null;
+  dir.divideScalar(len);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < pos.count; i += 1) {
+    p.fromBufferAttribute(pos, i);
+    const t = p.sub(a).dot(dir);
+    if (t < lo) lo = t;
+    if (t > hi) hi = t;
+  }
+  const span = hi - lo;
+  // The hilt/crossguard holds far more vertices than the tapered tip; point `dir` from tip toward hilt.
+  let nearA = 0, nearB = 0;
+  for (let i = 0; i < pos.count; i += 1) {
+    p.fromBufferAttribute(pos, i);
+    const t = p.sub(a).dot(dir);
+    if (t < lo + span * 0.2) nearA += 1;
+    if (t > hi - span * 0.2) nearB += 1;
+  }
+  const tip = a.clone().addScaledVector(dir, lo);
+  if (nearA > nearB) {
+    tip.copy(a).addScaledVector(dir, hi);
+    dir.negate();
+  }
+  const ref = Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  const side = new THREE.Vector3().crossVectors(dir, ref).normalize();
+  return { tip, dir, side, cut: span * BLADE_SNAP_FRAC, span };
+}
+
+function letFallSwordTip(mesh, axis, rawMaterial, scene, floorY, away) {
+  const geo = mesh.geometry, pos = geo.attributes.position, idx = geo.index;
+  if (!pos || !axis) return null;
+  const keep = [], vert = new THREE.Vector3();
+  const inTip = (vi) => {
+    vert.fromBufferAttribute(pos, vi).sub(axis.tip);
+    return vert.dot(axis.dir) <= axis.cut + 0.035;
+  };
+  if (idx) {
+    for (let i = 0; i < idx.count; i += 3) {
+      const i0 = idx.getX(i), i1 = idx.getX(i + 1), i2 = idx.getX(i + 2);
+      if (inTip(i0) || inTip(i1) || inTip(i2)) keep.push(i0, i1, i2);
+    }
+  } else {
+    for (let i = 0; i < pos.count; i += 3) {
+      if (inTip(i) || inTip(i + 1) || inTip(i + 2)) keep.push(i, i + 1, i + 2);
+    }
+  }
+  if (!keep.length) return null;
+  mesh.updateWorldMatrix(true, false);
+  const at = new Float32Array(keep.length * 3);
+  for (let i = 0; i < keep.length; i += 1) {
+    mesh.getVertexPosition(keep[i], _v).applyMatrix4(mesh.matrixWorld).toArray(at, i * 3);
+  }
+  const tipGeo = new THREE.BufferGeometry();
+  tipGeo.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  _box.setFromBufferAttribute(tipGeo.attributes.position);
+  const middle = _box.getCenter(new THREE.Vector3()), size = _box.getSize(new THREE.Vector3());
+  tipGeo.translate(-middle.x, -middle.y, -middle.z);
+  tipGeo.computeVertexNormals();
+  const piece = new THREE.Mesh(tipGeo, rawMaterial);
+  piece.name = 'FallenSwordTip'; piece.position.copy(middle); piece.castShadow = piece.receiveShadow = true;
+  scene.add(piece);
+  return {
+    piece, floorY, rest: Math.max(0.02, Math.min(size.x, size.y, size.z) * 0.45), age: 0, down: false,
+    pace: new THREE.Vector3(away.x * 1.9, 2.5, away.z * 1.9),
+    spin: new THREE.Vector3(6 + Math.random() * 4, Math.random() * 3 - 1.5, Math.random() < 0.5 ? -7 : 7),
+  };
+}
+
+/** The same on a knight's sword: `set(rust, snapped)` each frame. The shared steel is put aside for a copy only once it rusts. */
 export function createRustedSword(root, dust = null) {
-  const meshes = [], uniforms = { uRust: { value: 0 } }, copies = new Map(), made = new Set();
-  root?.traverse?.((o) => { if (o.isMesh && /^HeroSword/i.test(o.name)) meshes.push(o); });
+  const meshes = [], copies = new Map(), made = new Set();
+  const uniforms = {
+    uRust: { value: 0 },
+    uBladeSnap: { value: 0 },
+    uSnapTip: { value: new THREE.Vector3() },
+    uSnapDir: { value: new THREE.Vector3(0, 1, 0) },
+    uSnapSide: { value: new THREE.Vector3(1, 0, 0) },
+    uSnapCut: { value: 0 },
+  };
+  let axis = null;
+  root?.traverse?.((o) => { if (o.isMesh && /^HeroSword/i.test(o.name)) { meshes.push(o); axis ??= swordAxis(o); } });
+  if (axis) {
+    uniforms.uSnapTip.value.copy(axis.tip);
+    uniforms.uSnapDir.value.copy(axis.dir);
+    uniforms.uSnapSide.value.copy(axis.side);
+    uniforms.uSnapCut.value = axis.cut;
+  }
+  const snapClip = `
+    if (uBladeSnap > 0.5) {
+      float snapD = dot(vSteelPos - uSnapTip, uSnapDir);
+      float snapS = dot(vSteelPos - uSnapTip, uSnapSide);
+      float snapJag = sin(snapS * 42.0) * 0.022 + cos(snapS * 97.0) * 0.011;
+      float snapCut = uSnapCut + snapJag;
+      if (snapD < snapCut) discard;
+      float snapLip = smoothstep(snapCut, snapCut + 0.028, snapD);
+      diffuseColor.rgb = mix(vec3(0.76, 0.72, 0.68), diffuseColor.rgb, snapLip);
+      rustPit = mix(0.25, rustPit, snapLip);
+    }`;
   const copyOf = (material) => {
     if (!material?.isMeshStandardMaterial || made.has(material) || material.userData?.preserveEmissive) return material;
     if (!copies.has(material)) {
@@ -104,8 +221,10 @@ export function createRustedSword(root, dust = null) {
       copy.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSteelPos;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSteelPos = position;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSteelPos;\nuniform float uRust;${RUST_GLSL}`)
-          .replace('#include <color_fragment>', `#include <color_fragment>${rustSurface(17)}`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${RUST_ROUGH}`);
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', `#include <common>\nvarying vec3 vSteelPos;\nuniform float uRust;\nuniform float uBladeSnap;\nuniform vec3 uSnapTip;\nuniform vec3 uSnapDir;\nuniform vec3 uSnapSide;\nuniform float uSnapCut;${RUST_GLSL}`)
+          .replace('#include <color_fragment>', `#include <color_fragment>${rustSurface(17)}${snapClip}`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${RUST_ROUGH}`);
       };
       copy.customProgramCacheKey = () => SWORD_KEY;
       if (dust) dustable(copy, dust);
@@ -113,14 +232,24 @@ export function createRustedSword(root, dust = null) {
     }
     return copies.get(material);
   };
-  let worn = false, held = false;
+  let worn = false, held = false, snapped = false;
   const wear = () => { for (const m of meshes) m.material = Array.isArray(m.material) ? m.material.map(copyOf) : copyOf(m.material); };
   // (only where it is still ours: a blade alight or under Sunder's heat has a metal of its own meanwhile)
   const shed = () => { const back = new Map([...copies].map(([was, copy]) => [copy, was])); for (const m of meshes) m.material = Array.isArray(m.material) ? m.material.map((x) => back.get(x) ?? x) : back.get(m.material) ?? m.material; };
   return {
-    set(rust = 0) {
+    set(rust = 0, isSnapped = false) {
+      snapped = Boolean(isSnapped && axis);
       uniforms.uRust.value = rust;
-      if (rust > 0.004 || held) { wear(); worn = true; } else if (worn) { shed(); worn = false; }
+      uniforms.uBladeSnap.value = snapped ? 1 : 0;
+      if (rust > 0.004 || held || snapped) { wear(); worn = true; } else if (worn) { shed(); worn = false; }
+    },
+    get snapped() { return snapped; },
+    dropTip(scene, floorY, away) {
+      const m = meshes[0];
+      if (!m || !axis) return null;
+      const back = new Map([...copies].map(([was, copy]) => [copy, was]));
+      const cur = [m.material].flat()[0];
+      return letFallSwordTip(m, axis, back.get(cur) ?? cur, scene, floorY, away);
     },
     /** Kept in its own copy, rust or none (it is going to dust with him). */
     hold(on) { held = on; },
@@ -131,14 +260,26 @@ export function createRustedSword(root, dust = null) {
 /** Everything a knight's integrity shows on, eased: { set(rust, dt) }, over their plate (createSteelSheen) and sword. `falls`: whether pieces come off him whole; floorAt(x, z, y): the ground under one. */
 export class KnightIntegrity {
   constructor(root, sheen, { falls = false, floorAt = null } = {}) {
-    this.root = root; this.sheen = sheen; this.sword = createRustedSword(root, sheen?.dust); this.shown = 0; this.floorAt = floorAt;
+    this.root = root; this.sheen = sheen; this.sword = createRustedSword(root, sheen?.dust); this.shown = 0; this.falls = falls; this.floorAt = floorAt;
     this.pieces = falls ? PIECES.map(({ part, at }) => ({ at, mesh: root?.getObjectByName?.(part) ?? null, off: false })).filter((p) => p.mesh?.isMesh) : [];
+    this.tipOff = false;
     this.fallen = [];
   }
   set(rust, dt = 0.016) {
     // (it opens quickly under the blow, and is simply gone with a new life)
     this.shown = rust < this.shown ? rust : THREE.MathUtils.lerp(this.shown, rust, 1 - Math.exp(-dt * 7));
-    this.sheen?.rust?.(this.shown); this.sword.set(this.shown);
+    const snapped = rust >= RUST.breaks.bladeTip - 1e-9;
+    this.sheen?.rust?.(this.shown); this.sword.set(this.shown, snapped);
+    if (snapped !== this.tipOff) {
+      this.tipOff = snapped;
+      if (snapped && this.falls && this.root?.visible) {
+        let scene = this.root; while (scene.parent) scene = scene.parent;
+        const at = this.root.getWorldPosition(new THREE.Vector3());
+        const away = new THREE.Vector3(0.45, 0, 0.9).applyQuaternion(this.root.getWorldQuaternion(new THREE.Quaternion()));
+        const piece = this.sword.dropTip(scene, this.floorAt?.(at.x, at.z, at.y) ?? at.y, away);
+        if (piece) this.fallen.push(piece);
+      }
+    }
     for (const piece of this.pieces) {
       const off = this.shown >= piece.at;
       if (off === piece.off) { if (off) piece.mesh.visible = false; continue; }
@@ -176,6 +317,6 @@ export class KnightIntegrity {
   dispose() {
     for (const f of this.fallen) { f.piece.removeFromParent(); f.piece.geometry.dispose(); }
     for (const piece of this.pieces) if (piece.off) piece.mesh.visible = true;
-    this.fallen = []; this.pieces = []; this.sword.dispose();
+    this.fallen = []; this.pieces = []; this.tipOff = false; this.sword.dispose();
   }
 }

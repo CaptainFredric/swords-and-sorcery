@@ -38,9 +38,11 @@ test('pieces come off him one after another, lie there, and are his again with a
   settle(1);
   assert.ok(PIECES.every((p) => !part(p.part).visible));
   const fallen = scene.children.filter((o) => /^Fallen/.test(o.name));
-  assert.equal(fallen.length, 3);
+  assert.equal(fallen.length, 4);
+  assert.ok(fallen.some((o) => o.name === 'FallenSwordTip'));
   assert.ok(fallen.every((o) => o.position.y > -1.01 && o.position.y < 0), 'on the ground, not in it');
   integrity.set(0);
+  assert.equal(integrity.sword.snapped, false);
   assert.ok(PIECES.every((p) => part(p.part).visible));
   settle(0, 9);
   assert.equal(scene.children.length, 1);

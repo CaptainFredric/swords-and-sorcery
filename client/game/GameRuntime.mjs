@@ -119,7 +119,7 @@ import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disas
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
-import { lackingIntegrity, rustedSwing, rustedTurn } from '../../shared/src/rust.mjs';
+import { bladeSnapped, lackingIntegrity, rustedSwing, rustedTurn } from '../../shared/src/rust.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
@@ -4221,6 +4221,7 @@ export class GameRuntime {
       pitch: this.input.pitch,
       bodies: this.remotePlayers.bodies(),
       solids: this.activeWorld?.solids ?? [],
+      snapped: bladeSnapped(this.localAuth),
     });
     if (!struck) return;
     this.foretoldClangAt = this.presentationNow();
@@ -4677,7 +4678,10 @@ export class GameRuntime {
     if (event.broke && body && !mine) this.effects.rustFlakes(body, 1);
     // (felled now, I would be seen going to dust: my own body is made ready while there is time)
     if (mine && !this.remotePlayers.self && this.localAuth) this.remotePlayers.showSelf(this.localAuth, null, this.socket.serverNow(), performance.now(), 1 / 60, false);
-    if (mine && event.broke) this.hud.flashText(event.broke === 'technique' ? 'TECHNIQUE BROKE OFF' : 'DASH BROKE OFF', 'danger', 2200, 'YOU ARE LACKING INTEGRITY · A NEW LIFE RESTORES IT');
+    if (mine && event.broke === 'bladeTip') {
+      this.hud.flashText('BLADE SNAPPED', 'danger', 2400, 'SHORTER REACH · A NEW LIFE RESTORES IT');
+      this.#play(steelClangRecipe(Math.random, { strength: 0.95, local: true }), null, 0.95);
+    } else if (mine && event.broke) this.hud.flashText(event.broke === 'technique' ? 'TECHNIQUE BROKE OFF' : 'DASH BROKE OFF', 'danger', 2200, 'YOU ARE LACKING INTEGRITY · A NEW LIFE RESTORES IT');
     else if (mine && (this.localAuth?.rust?.skills ?? 0) <= event.skills + 0.01) this.hud.flashText('LACKING INTEGRITY', 'sunder', 1500, 'LESS HEALTH, GUARD AND BALANCE · SLOWER SKILLS · WEAKER BLOWS');
   }
 

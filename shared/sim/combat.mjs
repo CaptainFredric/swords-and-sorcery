@@ -29,7 +29,7 @@ import {
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
-import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlow, rustedSwing } from '../src/rust.mjs';
+import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
@@ -1317,7 +1317,8 @@ function sweepStrike(room, player, nowSec, world) {
     // (the world stops the blade only up to its contact: past that it is swinging through, not driven)
     const driven = live.sampledTo < window.contact + MELEE_CONTACT.worldFollow - 1e-9;
     // (and a Sundering blade only where it is driven straight into something: SUNDER_SWEEP)
-    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, blade: strikeBlade(blade, (at - window.contact) / window.pace), ...(live.ruptures ? SUNDER_SWEEP : {}) });
+    const activeBlade = rustedBlade(player, live.ruptures ? SUNDER_SWEEP.blade : strikeBlade(blade, (at - window.contact) / window.pace));
+    const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, ...(live.ruptures ? SUNDER_SWEEP : {}), blade: activeBlade });
     const prevSampled = live.sampledTo;
     live.sampledTo = at;
     live.direction = to;
@@ -1395,15 +1396,16 @@ function sweepSpin(room, player, live, window, nowSec, until, solids) {
       const placed = transformFor(target, at);
       bodies.push({ id: target.id, base: placed.position, top: postureOf(placed).crown });
     }
+    const spinBlade = rustedBlade(player, BLADE);
     while (bodies.length && player.attackSweep === live) {
-      const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, world: false });
+      const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, world: false, blade: spinBlade });
       if (met?.kind !== 'body') break;
       bodies.splice(bodies.findIndex((body) => body.id === met.id), 1);
       live.cut.add(met.id);
       live.struck = met.id;
       landStrike(room, player, live.strike, room.players.get(met.id), before + (at - before) * (met.stepFraction ?? 1), nowSec, met, window.contact, SPIN);
     }
-    for (const touch of bladeTouches(eye, to, solids)) {
+    for (const touch of bladeTouches(eye, to, solids, spinBlade)) {
       const { solid, point } = touch;
       const machine = solid.componentId ? bladedMachine(room, solid) : null;
       const key = machine ? `machine:${machine.id}` : `solid:${solid.id}`;
@@ -1458,8 +1460,8 @@ function lethalIncomingCounter(room, defender, opponent, atSec) {
     const met = sweepBlade(eye,
       bladeDirection(blade, t - win.contact, frame),
       bladeDirection(blade, next - win.contact, frame),
-      bodies, solids, { aim: frame.forward, blade: strikeBlade(blade, next - win.contact), world: blade !== SPIN && t < win.contact + MELEE_CONTACT.worldFollow - 1e-9,
-        ...(active.ruptures ? SUNDER_SWEEP : {}) });
+      bodies, solids, { aim: frame.forward, world: blade !== SPIN && t < win.contact + MELEE_CONTACT.worldFollow - 1e-9,
+        ...(active.ruptures ? SUNDER_SWEEP : {}), blade: rustedBlade(opponent, active.ruptures ? SUNDER_SWEEP.blade : strikeBlade(blade, next - win.contact)) });
     if (!met) continue;
     // If real geometry hits a wall first, the blade cannot subsequently hit us.
     if (met.kind !== 'body' || met.id !== defender.id) return false;
@@ -1489,10 +1491,11 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   // is in (whirlWards). It is NEVER a full-sphere or frontal immunity.
   if(target.swordTechnique && met?.direction){
     const dir=met.direction;
+    const tipTo = rustedBlade(attacker, BLADE).to;
     const incoming={base:{
       x:eye.x+dir.x*BLADE.from,y:eye.y+dir.y*BLADE.from,z:eye.z+dir.z*BLADE.from,
     },tip:{
-      x:eye.x+dir.x*BLADE.to,y:eye.y+dir.y*BLADE.to,z:eye.z+dir.z*BLADE.to,
+      x:eye.x+dir.x*tipTo,y:eye.y+dir.y*tipTo,z:eye.z+dir.z*tipTo,
     },radius:BLADE.radius};
     const defensivePose={
       position:targetTransform.position,yaw:targetTransform.yaw,
@@ -4357,7 +4360,7 @@ function stepVortex(room, player, dt, nowSec, world) {
         if (target.id === player.id || !target.alive || nowSec < (hits[target.id] ?? -Infinity) + vortex.contact.everySec - 1e-9 || areAllies(room, player.id, target.id)) continue;
         bodies.push({ id: target.id, base: target.position, top: postureOf(target).crown });
       }
-      const met = bodies.length ? sweepBlade(eye, a, b, bodies, world.solids ?? [], { world: false }) : null;
+      const met = bodies.length ? sweepBlade(eye, a, b, bodies, world.solids ?? [], { world: false, blade: rustedBlade(player, BLADE) }) : null;
       if (met?.kind !== 'body') break;
       hits[met.id] = nowSec;
       landVortex(room, player, room.players.get(met.id), met, nowSec);
@@ -4374,10 +4377,11 @@ function stepVortex(room, player, dt, nowSec, world) {
 }
 
 function vortexFleet(room, player, state, hits, eye, direction, vortex, world, nowSec) {
+  const bladeTo = rustedBlade(player, BLADE).to;
   const origins = [eye, { x: eye.x, y: player.position.y + 0.9, z: eye.z }];
   let hit = null, hitOrigin = eye;
   for (const orig of origins) {
-    const to = { x: orig.x + direction.x * BLADE.to, y: orig.y + direction.y * BLADE.to, z: orig.z + direction.z * BLADE.to };
+    const to = { x: orig.x + direction.x * bladeTo, y: orig.y + direction.y * bladeTo, z: orig.z + direction.z * bladeTo };
     const candidate = raycastFleet(room, orig, to, { attackerId: player.id, nowSec, radius: 0.2 });
     if (candidate?.targetMachine && (!hit || candidate.t < hit.t)) {
       hit = candidate;
@@ -4385,13 +4389,13 @@ function vortexFleet(room, player, state, hits, eye, direction, vortex, world, n
     }
   }
   if (!hit?.targetMachine) return;
-  const along = hit.t * BLADE.to;
+  const along = hit.t * bladeTo;
   if (findSwordWorldHit([hitOrigin.x, hitOrigin.y, hitOrigin.z], [direction.x, direction.y, direction.z], along, world.solids ?? [])) return;
   const key = `machine:${hit.targetMachine.id}`;
   if (nowSec < (hits[key] ?? -Infinity) + vortex.contact.everySec - 1e-9) return;
   hits[key] = nowSec;
   const contact = vortex.contact;
-  const reach = along <= contact.inner ? 1 : 1 - (1 - contact.tip) * Math.min(1, (along - contact.inner) / Math.max(0.1, BLADE.to - contact.inner));
+  const reach = along <= contact.inner ? 1 : 1 - (1 - contact.tip) * Math.min(1, (along - contact.inner) / Math.max(0.1, bladeTo - contact.inner));
   const raw = contact.damage * reach;
   damageFleetMachine(room, hit.targetMachine, raw, player.id, 'vortex', nowSec, {
     componentId: hit.componentId,
@@ -4468,7 +4472,8 @@ function landVortex(room, attacker, target, met, nowSec) {
     return;
   }
   // full within the blade's inner stretch, less out toward its point
-  const reach = met.along <= contact.inner ? 1 : 1 - (1 - contact.tip) * Math.min(1, (met.along - contact.inner) / (BLADE.to - contact.inner));
+  const bladeTo = rustedBlade(attacker, BLADE).to;
+  const reach = met.along <= contact.inner ? 1 : 1 - (1 - contact.tip) * Math.min(1, (met.along - contact.inner) / Math.max(0.1, bladeTo - contact.inner));
   const raw = contact.damage * reach;
   // hardened plate blunts it as it would any blow
   const armour = steelBlunt(target.steel, raw, nowSec);

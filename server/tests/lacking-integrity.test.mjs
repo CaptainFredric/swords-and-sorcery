@@ -5,7 +5,7 @@ import { applyDamage, beginAttack, stepRoom, tryDash } from '../../shared/sim/co
 import { requestSwordTechnique } from '../../shared/sim/swordTechniqueLive.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
-import { RUST, rust, rustedSwing } from '../../shared/src/rust.mjs';
+import { RUST, bladeSnapped, rust, rustedSwing } from '../../shared/src/rust.mjs';
 import { createBiByeLlista, damageBiByeLlista } from '../../shared/sim/biByeLlista.mjs';
 import { createSoFistication, damageSoFistication } from '../../shared/sim/soFistication.mjs';
 import { createDragOon, damageDragOon } from '../../shared/sim/dragOon.mjs';
@@ -77,6 +77,23 @@ test('the room enforces both integrity thresholds on actual action requests', ()
     assert.equal(tryDash(room, 'a', { x: 1, z: 0 }, 10), dash);
     assert.equal(Boolean(requestSwordTechnique(other.room, 'a', true, 10)), technique);
   }
+});
+
+test('once the blade tip snaps off at 0.94, swings cannot reach distant targets but still land close', () => {
+  const swingAt = (distance, wornLoss) => {
+    const { room, a, b } = duel();
+    a.rust = wornLoss ? { worn: wornLoss * 3.5 } : null;
+    Object.assign(b.position, { x: 0, y: 0, z: -distance });
+    beginAttack(room, 'a', 10);
+    for (let t = 10; t < 11.5; t += 0.005) stepRoom(room, 0.005, t, field);
+    return room.events.some((e) => e.type === 'swordHit');
+  };
+  // At 2.55 m (just inside 2.35 m blade + 0.45 m bodyRadius), a whole sword lands and a snapped stub misses
+  assert.equal(swingAt(2.55, 0), true);
+  assert.equal(swingAt(2.55, 0.94), false);
+  // At 1.75 m (well inside 1.70 m snapped blade + 0.45 m bodyRadius), melee still lands cleanly
+  assert.equal(swingAt(1.75, 0.94), true);
+  assert.equal(bladeSnapped({ rust: { worn: 0.94 * 3.5 } }), true);
 });
 
 test('Sunder ground ruptures catch and rust an enemy Bi-Bye-llista and serialize rust state', () => {

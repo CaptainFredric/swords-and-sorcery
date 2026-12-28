@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUST, MACHINE_RUST, brokenOff, lackingFor, lackingIntegrity, machineLackingFor, machineLackingIntegrity, machineAttackScale, rustedMachineDamage, rustMachine, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedBlow, rustedCooldown, rustedSwing, rustedTurn, wornDown } from './rust.mjs';
+import { RUST, MACHINE_RUST, bladeSnapped, brokenOff, lackingFor, lackingIntegrity, machineLackingFor, machineLackingIntegrity, machineAttackScale, rustedBlade, rustedMachineDamage, rustMachine, balanceCapacity, cleanRust, guardCapacity, rust, rustCracks, rustedBlow, rustedCooldown, rustedSwing, rustedTurn, wornDown } from './rust.mjs';
 import { STAGGER, addStagger, freshStagger } from './stagger.mjs';
 import { recordUse } from './practiceRecast.mjs';
 
@@ -35,20 +35,26 @@ test('it has no floor: every blow wears him further, by less and less, and never
 });
 
 test('button losses use the greatest integrity loss while crack scaling stays at 3.5', () => {
-  for (const [loss, dash, technique] of [[0.329,false,false], [0.33,true,false], [0.659,true,false], [0.66,true,true]]) {
+  for (const [loss, dash, technique, tip] of [[0.329,false,false,false], [0.33,true,false,false], [0.659,true,false,false], [0.66,true,true,false], [0.939,true,true,false], [0.94,true,true,true]]) {
     for (const rust of [{ worn: loss * 3.5 }, { health: loss * 75 }, { guard: loss * 90 }]) {
       assert.equal(brokenOff({ rust }, 'dash'), dash);
       assert.equal(brokenOff({ rust }, 'technique'), technique);
+      assert.equal(brokenOff({ rust }, 'bladeTip'), tip);
+      assert.equal(bladeSnapped({ rust }), tip);
     }
   }
 });
 
-test('Dash and Technique each break once until a new life', () => {
+test('Dash, Technique, and bladeTip each break once until a new life', () => {
   const k = knight(), broke = []; for (let i = 0; i < 6; i += 1) broke.push(rust(k, { paid: 20, taken: 5, part: 'slam' }).broke ?? null);
-  assert.deepEqual(broke.filter(Boolean), ['dash', 'technique']);
-  assert.equal(broke.indexOf('dash'), 1); assert.equal(broke.indexOf('technique'), 2);
-  assert.ok(brokenOff(k, 'dash') && !brokenOff(k, 'spell') && lackingIntegrity(k) === 1);
-  cleanRust(k); assert.ok(!brokenOff(k, 'dash') && lackingIntegrity(k) === 0);
+  assert.deepEqual(broke.filter(Boolean), ['dash', 'technique', 'bladeTip']);
+  assert.equal(broke.indexOf('dash'), 1); assert.equal(broke.indexOf('technique'), 2); assert.equal(broke.indexOf('bladeTip'), 3);
+  assert.ok(brokenOff(k, 'dash') && brokenOff(k, 'technique') && bladeSnapped(k) && !brokenOff(k, 'spell') && lackingIntegrity(k) === 1);
+  const full = { from: 0.4, to: 2.35, steelTo: 2.35 };
+  assert.equal(rustedBlade(k, full).to, RUST.bladeTipTo);
+  assert.equal(rustedBlade(k, full).steelTo, RUST.bladeTipTo);
+  cleanRust(k); assert.ok(!brokenOff(k, 'dash') && !bladeSnapped(k) && lackingIntegrity(k) === 0);
+  assert.equal(rustedBlade(k, full), full);
 });
 
 test('a rusted balance breaks sooner, and rusted skills come back later', () => {
