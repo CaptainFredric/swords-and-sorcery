@@ -296,7 +296,7 @@ function stepStatue(room,s,dt,now,damage){
        if(target?.alive)launchCoin(room,s,target,now,r.attack.fired);
        r.attack.fired++;
      }
-   }else if(!r.attack.landed&&r.attack.type==='downstroke'&&now>=r.attack.contactAt+.17){
+   }else if(!r.attack.landed&&r.attack.type==='downstroke'&&now>=r.attack.contactAt+rule.landsSec){
      r.attack.landed=true;
      const {b}=restlessRenownerBlade(r,now);
      room.events.push({type:'renownerSwordLanded',point:{x:b[0],y:b[1],z:b[2]},at:now});
@@ -320,9 +320,12 @@ function stepStatue(room,s,dt,now,damage){
    r.attacksMade=(r.attacksMade??0)+1;
    // (the dispenser faces down the court with the plinth: whoever is behind him gets the blade instead)
    const facing=Math.cos(r.yaw-RENOWNER_FRONT)>.2;
-   r.attack={type:r.attacksMade%4===0&&facing?'coin':r.attacksMade%3===0||r.attacksMade%4===0?'sweep':'downstroke',
+   const type=r.attacksMade%4===0&&facing?'coin':r.attacksMade%3===0||r.attacksMade%4===0?'sweep':'downstroke';
+   // (each sweep comes from the other side to the last: which shoulder the blade is over says which)
+   if(type==='sweep')r.sweepSide=-(r.sweepSide??-1);
+   r.attack={type,side:type==='sweep'?r.sweepSide:1,
      startedAt:now,contactAt:now+RENOWNER_WINDUP,targetId:target.id,fired:0,hit:[]};
-   room.events.push({type:'renownerSwordWarn',attack:r.attack.type,yaw:r.yaw,at:now});
+   room.events.push({type:'renownerSwordWarn',attack:r.attack.type,side:r.attack.side,yaw:r.yaw,at:now});
  }
 }
 const GATES=['outer-gate','inner-gate'];

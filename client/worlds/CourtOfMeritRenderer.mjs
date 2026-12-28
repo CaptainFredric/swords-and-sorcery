@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RenownerModel } from './RenownerModel.mjs';
+import { JudgmentStage } from './judgmentStage.mjs';
 import { COURT_OF_MERIT } from '../../shared/worlds/courtOfMerit.mjs';
 import { facetMesh, kitMaterials, seededRandom, shadeColor, KIT_PALETTE as K } from './kit/facetKit.mjs';
 import { createBatch, masonry, banner, sconce } from './kit/kitPieces.mjs';
@@ -64,20 +65,8 @@ export class CourtOfMeritRenderer {
     this.banners = [];
     this.materials = [];
     this.geometries = [];
-    this.coinVisuals = [];
     this.lastTrialState = null;
     this.lastServerNow = 0;
-    this.lastCeremonyId = null;
-    this.handledCues = new Set();
-
-    this.coinGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.024, 10);
-    this.geometries.push(this.coinGeo);
-    this.goldCoinMat = this.#registerMat(new THREE.MeshStandardMaterial({
-      color: 0xdaa520, roughness: 0.3, metalness: 0.85,
-    }));
-    this.lethalCoinMat = this.#registerMat(new THREE.MeshStandardMaterial({
-      color: 0xff3322, emissive: 0xaa1100, emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.9,
-    }));
 
     scene.background = new THREE.Color(this.lighting.background);
     scene.fog = new THREE.FogExp2(this.lighting.fog.color, this.lighting.fog.density);
@@ -130,13 +119,13 @@ export class CourtOfMeritRenderer {
       const [sx, sy, sz] = s.size;
       const y0 = cy - sy / 2;
       if (kind === 'renowner-body') {
-        this.renowner = new RenownerModel(this.group, [cx, y0, cz], { carpet: false });
+        this.renowner = new RenownerModel(this.group, [cx, y0, cz]);
         continue;
       }
       if (kind === 'brazier') { this.#buildBrazier(s.center, s.size, ironM, flameM); continue; }
       if (kind === 'podium') {
-        batch.stone.block({ cx, cy: y0, cz, sx, sy, sz, chamfer: 0.04, jitter: 0, color: PALETTE.stoneDark, rand });
-        batch.metal.block({ cx, cy: y0 + sy - .025, cz, sx, sy: .025, sz, chamfer: .01, jitter: 0, color: PALETTE.brassDark, rand });
+        // (a plate let into the floor of the seat and proud of it by a finger: flush, the two of them fought over it)
+        batch.stone.block({ cx, cy: y0 + sy - 0.02, cz, sx, sy: 0.034, sz, chamfer: 0.012, jitter: 0, color: PALETTE.stoneDark, rand });
         continue;
       }
       if (kind === 'pillar') { this.#column(batch, rand, s); continue; }
@@ -345,38 +334,6 @@ export class CourtOfMeritRenderer {
     this.braziers.push(flameMesh);
   }
 
-  #spawnCoins(count, isLethal = false) {
-    const mouth = this.renowner.mouth();
-    const coinMat = isLethal ? this.lethalCoinMat : this.goldCoinMat;
-    for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.coinGeo, coinMat);
-      mesh.castShadow = true;
-      mesh.position.set(
-        mouth.x + (Math.random() - 0.5) * 0.22,
-        mouth.y + (Math.random() - 0.5) * 0.05,
-        mouth.z
-      );
-      mesh.rotation.set(
-        Math.random() * Math.PI,
-        Math.random() * Math.PI,
-        Math.random() * Math.PI
-      );
-      this.group.add(mesh);
-      const vx = (Math.random() - 0.5) * (isLethal ? 3.0 : 0.8);
-      const vy = isLethal ? (Math.random() * 1.5 - 0.5) : (0.4 + Math.random() * 0.8);
-      const vz = isLethal ? -(14.0 + Math.random() * 6.0) : -(1.8 + Math.random() * 1.6);
-      this.coinVisuals.push({
-        mesh,
-        vx, vy, vz,
-        rotVx: (Math.random() - 0.5) * 12,
-        rotVy: (Math.random() - 0.5) * 12,
-        rotVz: (Math.random() - 0.5) * 12,
-        age: 0,
-        isLethal,
-      });
-    }
-  }
-
   setTrialState(snapshot, serverNow = null) {
     this.lastTrialState = snapshot?.renownTrial ?? null;
     if (serverNow !== null) {
@@ -385,31 +342,18 @@ export class CourtOfMeritRenderer {
       this.lastServerNow = snapshot.serverTime;
     }
 
-    const ceremony = this.lastTrialState?.ceremony;
-    if (!ceremony) {
-      this.lastCeremonyId = null;
-      return;
-    }
+  }
 
-    if (ceremony.id !== this.lastCeremonyId) {
-      this.lastCeremonyId = ceremony.id;
-      this.handledCues.clear();
-    }
+  /** The judged knight's cloth and banner: { cloth, emblem }. onSound(kind): something in the scene is heard. */
+  setJudged(cosmetics, onSound = null) {
+    this.judged = cosmetics;
+    this.judgedSound = onSound;
+  }
 
-    const cue = ceremony.cue;
-    if (cue && !this.handledCues.has(cue)) {
-      this.handledCues.add(cue);
-      if (cue === 'REWARD_COIN') {
-        this.#spawnCoins(18, false);
-      } else if (cue === 'CONSOLATION_COIN') {
-        this.#spawnCoins(8, false);
-      } else if (cue === 'LATE_COIN') {
-        this.#spawnCoins(1, false);
-      } else if (cue === 'COIN_RETALIATION') {
-        this.#spawnCoins(24, true);
-      }
-      // NO_REWARD spawns 0 coins
-    }
+  /** The camera, set where the judgment in progress is watched from. */
+  frameJudgment(camera) {
+    if (this.stage) this.stage.frame(camera);
+    else { camera.position.set(5.2, 3.4, 7.6); camera.lookAt(0, 3.4, 15.8); }
   }
 
   update(timeSec = 0, camera = null, dt = null) {
@@ -440,64 +384,21 @@ export class CourtOfMeritRenderer {
       ban.rotation.x = -0.04 * (0.5 + 0.5 * Math.sin(serverNow * 1.5 + i * 1.2));
     }
 
-    const ceremony = this.lastTrialState?.ceremony;
-    this.renowner.court(serverNow, ceremony, (this.lastTrialState?.waveIndex ?? 0) % 2 === 1);
-
-    // Synchronized Coin Physics
-    for (let i = this.coinVisuals.length - 1; i >= 0; i--) {
-      const c = this.coinVisuals[i];
-      c.age += stepDt;
-      c.vy -= 9.8 * stepDt;
-      c.mesh.position.x += c.vx * stepDt;
-      c.mesh.position.y += c.vy * stepDt;
-      c.mesh.position.z += c.vz * stepDt;
-      c.mesh.rotation.x += c.rotVx * stepDt;
-      c.mesh.rotation.y += c.rotVy * stepDt;
-      c.mesh.rotation.z += c.rotVz * stepDt;
-
-      const px = c.mesh.position.x;
-      const py = c.mesh.position.y;
-      const pz = c.mesh.position.z;
-
-      // Tray collision at y ~ 2.28 in world coordinates
-      if (!c.isLethal && py <= 2.28 && Math.abs(px) <= 0.65 && pz >= 13.9 && pz <= 14.9) {
-        c.mesh.position.y = 2.28;
-        c.vy = -c.vy * 0.22;
-        c.vx *= 0.6;
-        c.vz *= 0.6;
-        c.rotVx *= 0.5;
-        c.rotVy *= 0.5;
-        c.rotVz *= 0.5;
-      } else if (py <= 0.8 && pz >= 12.0) {
-        // Dais collision
-        c.mesh.position.y = 0.8;
-        c.vy = -c.vy * 0.25;
-        c.vx *= 0.6;
-        c.vz *= 0.6;
-      } else if (py <= 0.0) {
-        // Arena floor collision
-        c.mesh.position.y = 0.0;
-        c.vy = -c.vy * 0.25;
-        c.vx *= 0.6;
-        c.vz *= 0.6;
-      }
-
-      if (c.age > 5.0) {
-        this.group.remove(c.mesh);
-        this.coinVisuals.splice(i, 1);
-      }
-    }
+    // the judgment, when there is one: the stage says what he does
+    const trial = this.lastTrialState, ceremony = trial?.phase === 'JUDGMENT' ? trial.ceremony : null;
+    if (ceremony && !this.stage) this.stage = new JudgmentStage(this.group, this.renowner, { onSound: (kind) => this.judgedSound?.(kind) });
+    const act = this.stage?.update(serverNow, ceremony, stepDt, {
+      cosmetics: this.judged, side: (trial?.waveIndex ?? 0) % 2 === 1 ? 1 : -1, reward: trial?.potentialReward ? (trial.waveReward / trial.potentialReward - 1) / 0.75 : 0,
+    }) ?? null;
+    this.renowner.court(serverNow, act);
   }
 
   dispose() {
+    this.stage?.dispose();
     this.renowner?.dispose();
     this.torches?.dispose();
     this.scene.remove(this.group);
     for (const m of Object.values(this.kit ?? {})) { m.map?.dispose?.(); m.dispose?.(); }
-    for (const c of this.coinVisuals) {
-      this.group.remove(c.mesh);
-    }
-    this.coinVisuals.length = 0;
     for (const g of this.geometries) g.dispose();
     for (const m of this.materials) m.dispose();
     this.group.traverse((obj) => {

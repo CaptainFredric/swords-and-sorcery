@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RESTLESS_DAY_WORLD } from '../../shared/worlds/restlessDay.mjs';
 import { getModePolicy, GAME_MODES } from '../../shared/src/modes.mjs';
 import { RenownerModel } from './RenownerModel.mjs';
-import { RESTLESS_RENOWNER_SCALE, RESTLESS_RENOWNER_SWORD_SCALE } from '../../shared/worlds/renownerGeometry.mjs';
+import { renownerCoinGeometry } from './renownerFigure.mjs';
+import { RESTLESS_RENOWNER_SCALE } from '../../shared/worlds/renownerGeometry.mjs';
 import { BiByeLlistaRenderer } from './BiByeLlistaRenderer.mjs';
 import { BiByeMotion } from './biByeMotion.mjs';
 import { facetMesh, kitMaterials, seededRandom, shadeColor, KIT_PALETTE as K } from './kit/facetKit.mjs';
@@ -148,7 +149,7 @@ export class RestlessDayRenderer {
     this.lastMode = null;
     this.pendingImpacts = [];
     this.gates = new Map();
-    this.coinGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.08, 12);
+    this.coinGeo = renownerCoinGeometry(0.31);
     this.coinVisuals = new Map();
     this.biByeLlista = null;
     this.biByeMotion = new BiByeMotion();
@@ -602,7 +603,7 @@ export class RestlessDayRenderer {
   #buildMonument() {
     const { x, y, z } = RESTLESS_DAY_WORLD.restlessDay.renowner;
     this.renowner = new RenownerModel(this.group, [x, y, z], {
-      scale: RESTLESS_RENOWNER_SCALE, swordScale: RESTLESS_RENOWNER_SWORD_SCALE, carpet: false,
+      scale: RESTLESS_RENOWNER_SCALE,
     });
   }
 
@@ -723,8 +724,7 @@ export class RestlessDayRenderer {
       active.add(coin.id);
       let mesh = this.coinVisuals.get(coin.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(this.coinGeo, this.materials.brass);
-        mesh.rotation.x = Math.PI / 2;
+        mesh = new THREE.Mesh(this.coinGeo, this.kit.metal);
         mesh.castShadow = true;
         this.group.add(mesh);
         this.coinVisuals.set(coin.id, mesh);
@@ -796,7 +796,7 @@ export class RestlessDayRenderer {
     this.lastNow = now;
     const view = this.biByeMotion.sample(this.biByeServerTime ?? now, this.biByePresentationOptions?.local, this.biByePresentationOptions?.frozen, step);
     this.biByeLlista?.update(view.clock, view.ballista, view.projectiles);
-    for (const coin of this.coinVisuals.values()) coin.rotation.y += step * 6;
+    for (const coin of this.coinVisuals.values()) coin.rotation.y += step * 14;
     this.renowner.restless(now, this.lastMode?.renowner);
     this.#moveGates(now, step);
     this.#fallingLadders(now);

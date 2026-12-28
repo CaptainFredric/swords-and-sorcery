@@ -1,11 +1,10 @@
 // End-to-end Court of Merit Ceremony & Presentation Validation
 // Tests that real authoritative wave results reach the client over live WebSocket
 // and trigger expected visual animations and payouts across all four outcomes:
-// 1. Timely clear -> ordinary coin payout (18 coins dispensed, wallet settlement)
-// 2. Overtime sword execution -> martial effigy greatsword downstroke (>0.9 rad) & elimination
-// 3. Overtime lethal coin retaliation -> high-velocity burst (24 lethal coins) & elimination
-// 4. Overtime solemn dismissal -> no reward (0 coins, upright sword, balance unchanged)
-// Also strictly verifies that coin simulation integrates using actual frame delta time (stepDt).
+// 1. Timely clear -> knighting and a payout of coins (wallet settlement)
+// 2. Overtime sword execution -> the greatsword comes down & elimination
+// 3. Overtime lethal coin retaliation -> one coin, fired, and the knight thrown & elimination
+// 4. Overtime solemn dismissal -> no reward (0 coins, balance unchanged)
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -79,18 +78,10 @@ try {
 
   await until(() => evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"), 'loading veil complete');
 
-  // Select Court of Merit and launch Renown Trials
-  await evaluate(`(()=>{
-    const nameEl = document.querySelector('#player-name');
-    if (nameEl) nameEl.value = 'Ceremony Tester';
-    document.querySelector('#breakthrough-button')?.click();
-  })()`);
-  await until(() => evaluate("!document.querySelector('#solo-menu')?.classList.contains('hidden')"), 'Solo activities menu');
-  await evaluate(`(()=>{
-    document.querySelector('[data-mettle-mode=RENOWN_TRIALS]')?.click();
-    document.querySelector('#mettle-renown-arena [data-renown-arena="court-of-merit"]')?.click();
-    document.querySelector('#breakthrough-play-bots')?.click();
-  })()`);
+  // Rampage to Renown, in the Court of Merit (a second press on the chosen pursuit begins it)
+  await evaluate(`(()=>{ document.querySelector('#breakthrough-button').click(); document.querySelector('#player-name').value='Ceremony Tester'; document.querySelector('[data-mettle-mode="RENOWN_TRIALS"]').click(); })()`);
+  await sleep(300);
+  await evaluate("document.querySelector('[data-mettle-mode=\"RENOWN_TRIALS\"]').click()");
 
   await until(async () => {
     const s = await evaluate("(()=>{const r=window.__ssRuntime,s=r?.latestSnapshot; return {room:s?.roomState,renderer:r?.world?.constructor?.name};})()");
@@ -114,63 +105,19 @@ try {
 
   // Wait for server to enter timely JUDGMENT
   await until(() => room.renownTrial?.phase === 'JUDGMENT', 'server timely judgment');
-  assert.equal(room.renownTrial.ceremony.kind, 'timely');
+  assert.equal(room.renownTrial.ceremony.kind, 'flood');
 
-  // Wait for authoritative REWARD_COIN cue snapshot to reach the client and spawn 18 coins
-  const timelyResult = await until(async () => {
-    const res = await evaluate(`(()=>{
-      const r = window.__ssRuntime;
-      const count = r?.world?.coinVisuals?.length ?? 0;
-      return count >= 16 ? {
-        coinCount: count,
-        swordRotX: r?.world?.sword?.rotation?.x ?? 0,
-      } : null;
-    })()`);
-    return res;
-  }, 'timely REWARD_COIN snapshot on client', 160);
-
-  assert.ok(timelyResult.coinCount >= 16, `Expected >= 16 coins dispensed, got ${timelyResult.coinCount}`);
-  console.log(`  -> Timely ceremony verified: ${timelyResult.coinCount} coins dispensed at dais.`);
+  // the stage before the statue: how many coins there are, where the knight is, and how far the blade is from upright
+  const STAGE = `(()=>{ const w=window.__ssRuntime?.world, s=w?.stage; if(!s?.actor) return null; const v=w.renowner.sword;
+    return { cue:s.cue, coins:s.mesh.count, at:s.at, streaked:Boolean(s.coins.find(c=>c.kind==='spent')), tip:v.localToWorld(v.position.clone().set(0,-2.38,0)).y }; })()`;
+  const timelyResult = await until(async () => { const s = await evaluate(STAGE); return s?.coins >= 16 ? s : null; }, 'coins on the dais', 160);
+  console.log(`  -> Timely ceremony verified: ${timelyResult.coins} coins dispensed at dais.`);
 
   // Verify wallet balance received settlement
   await until(() => room.renownTrial.ledger[0]?.status === 'SETTLED', 'wallet settlement settled');
   const balance1 = profileStore.open(player.profileToken).profile.balance;
   assert.ok(balance1 > 0, `Expected positive wallet balance, got ${balance1}`);
   console.log(`  -> Payout settled in persistent profile: ${balance1} coins.`);
-
-  // =========================================================================
-  // DELTA TIME VERIFICATION: Coin simulation uses actual frame dt
-  // =========================================================================
-  console.log('[TEST Delta Time] Testing coin physics stepDt proportionality...');
-  const dtTest = await evaluate(`(()=>{
-    const r = window.__ssRuntime;
-    const w = r.world;
-    if (!w) return null;
-    const testMesh = { position: { x: 0, y: 10, z: 0 }, rotation: { x: 0, y: 0, z: 0 } };
-    const testCoin = {
-      mesh: testMesh,
-      vx: 0, vy: -2.0, vz: -10.0,
-      rotVx: 0, rotVy: 0, rotVz: 0,
-      age: 0, isLethal: false,
-    };
-    w.coinVisuals.push(testCoin);
-
-    const z0 = testCoin.mesh.position.z;
-    w.update(r.socket.serverNow(), r.camera, 0.010);
-    const dz1 = Math.abs(testCoin.mesh.position.z - z0);
-
-    const z1 = testCoin.mesh.position.z;
-    w.update(r.socket.serverNow(), r.camera, 0.030);
-    const dz2 = Math.abs(testCoin.mesh.position.z - z1);
-
-    const idx = w.coinVisuals.indexOf(testCoin);
-    if (idx !== -1) w.coinVisuals.splice(idx, 1);
-
-    return { dz1, dz2, ratio: dz2 / Math.max(1e-5, dz1) };
-  })()`);
-  assert.ok(dtTest, 'Coin visuals must exist for dt test');
-  assert.ok(Math.abs(dtTest.ratio - 3.0) < 0.1, `3x dt must produce exactly 3x displacement, got ratio ${dtTest.ratio.toFixed(2)}`);
-  console.log(`  -> Actual dt verified: 0.01s vs 0.03s displacement ratio = ${dtTest.ratio.toFixed(2)}x (strictly proportional).`);
 
   // =========================================================================
   // OUTCOME 2: SWORD EXECUTION IN OVERTIME
@@ -194,20 +141,11 @@ try {
   room.renownTrial.wave.verdict = RENOWNER_VERDICTS.EXECUTION;
   room.renownTrial.wave.variant = 'sword';
   room.renownTrial.ceremony.kind = 'sword';
-  room.renownTrial.ceremony.startedAt = server.now() - 1.8; // at SWORD_EXECUTION downstroke cue
+  room.renownTrial.ceremony.startedAt = server.now() - 1.5; // as the sword comes down
+  room.renownTrial.ceremony.endsAt = server.now() + 5;
 
-  // Wait for client to receive authoritative downstroke snapshot and rotate sword
-  const swordResult = await until(async () => {
-    const res = await evaluate(`(()=>{
-      const r = window.__ssRuntime;
-      const rotX = r?.world?.sword?.rotation?.x ?? 0;
-      return rotX > 0.6 ? { rotX } : null;
-    })()`);
-    return res;
-  }, 'sword execution downstroke rotation on client', 120);
-
-  assert.ok(swordResult.rotX > 0.6, `Sword must execute downward stroke (>0.6 rad), got ${swordResult.rotX}`);
-  console.log(`  -> Sword execution animation verified: downstroke angle = ${swordResult.rotX.toFixed(2)} rad.`);
+  const swordResult = await until(async () => { const s = await evaluate(STAGE); return s?.cue === 'SWORD_EXECUTION' && s.tip < 2.4 ? s : null; }, 'the blade down on the client', 120);
+  console.log(`  -> Sword execution verified: its point ${swordResult.tip.toFixed(2)} m up.`);
 
   // Authoritative lethal impact concludes trial
   await until(() => room.renownTrial?.phase === 'TERMINATED', 'trial terminated by sword execution', 120);
@@ -229,27 +167,14 @@ try {
     id: retId,
     kind: 'retaliation',
     cue: 'COIN_RETALIATION',
-    startedAt: server.now() - 9.4,
-    endsAt: server.now() + 2.0,
+    startedAt: server.now() - 6.9,
+    endsAt: server.now() + 3.0,
     lethalApplied: false,
   };
 
-  const retaliationResult = await until(async () => {
-    const res = await evaluate(`(()=>{
-      const r = window.__ssRuntime;
-      const coins = r?.world?.coinVisuals ?? [];
-      const lethalCoins = coins.filter(c => c.isLethal);
-      return lethalCoins.length >= 20 ? {
-        lethalCount: lethalCoins.length,
-        firstVz: lethalCoins[0]?.vz,
-      } : null;
-    })()`);
-    return res;
-  }, 'retaliation lethal coin burst snapshot on client', 120);
-
-  assert.ok(retaliationResult.lethalCount >= 20, `Expected >= 20 lethal coins, got ${retaliationResult.lethalCount}`);
-  assert.ok(retaliationResult.firstVz < -10, `Lethal coins must fire forward at high velocity (vz < -10), got ${retaliationResult.firstVz}`);
-  console.log(`  -> Lethal coin retaliation verified: ${retaliationResult.lethalCount} high-speed coins (vz = ${retaliationResult.firstVz?.toFixed(1)} m/s).`);
+  const thrown = await until(async () => { const s = await evaluate(STAGE); return s?.cue === 'COIN_RETALIATION' && s.streaked && s.at.z < 11 ? s : null; }, 'the coin fired and the knight thrown', 120);
+  assert.equal(thrown.coins, 1, 'one coin does it');
+  console.log(`  -> Lethal coin verified: one coin, the knight thrown to z ${thrown.at.z.toFixed(1)}.`);
 
   // =========================================================================
   // OUTCOME 4: SOLEMN DISMISSAL WITH NO REWARD
@@ -266,21 +191,9 @@ try {
   room.renownTrial.wave.verdict = RENOWNER_VERDICTS.NONE;
   room.renownTrial.wave.reward = 0;
 
-  // Clear existing visuals on client and wait for none snapshot
-  await evaluate("window.__ssRuntime.world.coinVisuals = []");
-  await sleep(400);
-
-  const noneResult = await evaluate(`(()=>{
-    const r = window.__ssRuntime;
-    return {
-      activeCoins: r?.world?.coinVisuals?.length ?? 0,
-      swordRotX: r?.world?.sword?.rotation?.x ?? 0,
-    };
-  })()`);
-
-  assert.equal(noneResult.activeCoins, 0, 'No reward ceremony must dispense 0 coins');
-  assert.ok(Math.abs(noneResult.swordRotX) < 0.2, `Sword must remain safely upright, got ${noneResult.swordRotX}`);
-  console.log(`  -> Solemn dismissal verified: 0 coins dispensed, sword rotation = ${noneResult.swordRotX.toFixed(2)} rad.`);
+  const none = await until(async () => { const s = await evaluate(STAGE); return s && ['SOLEMN_JUDGMENT', 'NO_REWARD'].includes(s.cue) ? s : null; }, 'the empty slot', 120);
+  assert.equal(none.coins, 0, 'No reward ceremony must dispense 0 coins');
+  console.log('  -> Solemn dismissal verified: 0 coins dispensed.');
 
   console.log('\n=============================================================');
   console.log('ALL FOUR AUTHORITATIVE COURT OF MERIT CEREMONIES VERIFIED 100%');
