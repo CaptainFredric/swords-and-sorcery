@@ -51,24 +51,40 @@ function addStoneSolid(stone, s, r) {
   const isCliff = s.id.includes('cliff');
   const baseTone = isCliff ? P.cliff : (s.id.includes('cover') ? P.stoneLight : P.stone);
 
-  // Split tall walls/piers into layered masonry courses so faces catch light richly.
+  // Split tall walls/piers into layered masonry courses that overlap slightly so chamfered edges never leave sky seams.
   const tiers = isTall ? Math.min(4, Math.max(2, Math.round(sy / 4.2))) : 1;
   const tierH = sy / tiers;
   for (let t = 0; t < tiers; t++) {
     const shade = t === 0 ? 0.88 : (t === tiers - 1 ? 1.04 : (t % 2 ? 0.96 : 1.0));
     stone.block({
       cx,
-      cy: bottom + t * tierH,
+      cy: bottom + t * tierH - (t > 0 ? 0.04 : 0),
       cz,
       sx,
-      sy: tierH + (t < tiers - 1 ? 0.02 : 0),
+      sy: tierH + (t < tiers - 1 ? 0.08 : 0.04),
       sz,
-      chamfer: isCliff ? 0.04 : Math.min(0.05, Math.min(sx, sz) * 0.08),
-      jitter: isCliff ? 0.04 : 0.008,
+      chamfer: isCliff ? 0.04 : Math.min(0.03, Math.min(sx, sz) * 0.05),
+      jitter: isCliff ? 0.04 : 0.006,
       color: shadeColor(baseTone, shade),
       rand: r,
       shade: isCliff ? 0.14 : 0.08,
     });
+    // Coursed stone belt trim binding tall pier joints visually
+    if (isPier && isTall && t > 0 && sx >= 1.2 && sz >= 1.2) {
+      stone.block({
+        cx,
+        cy: bottom + t * tierH - 0.18,
+        cz,
+        sx: sx + 0.14,
+        sy: 0.36,
+        sz: sz + 0.14,
+        chamfer: 0.04,
+        jitter: 0.006,
+        color: shadeColor(P.stoneDark, 0.96),
+        rand: r,
+        shade: 0.06,
+      });
+    }
   }
 
   // Subtle decorative stone belt / cap trim on architectural piers & cover blocks.
@@ -177,13 +193,19 @@ function addRampStructure(wood, ramp, r) {
   wood.quad(under(b1), under(b0), [b0[0], eY + 0.02, b0[2]], [b1[0], eY + 0.02, b1[2]], P.timberDark);
 
   // Twin heavy oak side stringers running flush along both sloped ramp edges.
-  const sOff = 0.16;
-  const leftStart = zAxis ? [x0 + sOff, sY - 0.22, z0] : [x0, sY - 0.22, z0 + sOff];
-  const leftEnd = zAxis ? [x0 + sOff, eY - 0.22, z1] : [x1, eY - 0.22, z0 + sOff];
-  const rightStart = zAxis ? [x1 - sOff, sY - 0.22, z0] : [x0, sY - 0.22, z1 - sOff];
-  const rightEnd = zAxis ? [x1 - sOff, eY - 0.22, z1] : [x1, eY - 0.22, z1 - sOff];
-  addOrientedBeam(wood, leftStart, leftEnd, 0.34, 0.54, P.timber, r);
-  addOrientedBeam(wood, rightStart, rightEnd, 0.34, 0.54, P.timber, r);
+  const sOff = 0.18;
+  const leftStart = zAxis ? [x0 + sOff, sY - 0.28, z0] : [x0, sY - 0.28, z0 + sOff];
+  const leftEnd = zAxis ? [x0 + sOff, eY - 0.28, z1] : [x1, eY - 0.28, z0 + sOff];
+  const rightStart = zAxis ? [x1 - sOff, sY - 0.28, z0] : [x0, sY - 0.28, z1 - sOff];
+  const rightEnd = zAxis ? [x1 - sOff, eY - 0.28, z1] : [x1, eY - 0.28, z1 - sOff];
+  addOrientedBeam(wood, leftStart, leftEnd, 0.38, 0.64, P.timber, r);
+  addOrientedBeam(wood, rightStart, rightEnd, 0.38, 0.64, P.timber, r);
+  // Central longitudinal spine beam stiffening wide ramps from underneath
+  if ((zAxis ? x1 - x0 : z1 - z0) >= 6) {
+    const midStart = zAxis ? [(x0 + x1) * 0.5, sY - 0.36, z0] : [x0, sY - 0.36, (z0 + z1) * 0.5];
+    const midEnd = zAxis ? [(x0 + x1) * 0.5, eY - 0.36, z1] : [x1, eY - 0.36, (z0 + z1) * 0.5];
+    addOrientedBeam(wood, midStart, midEnd, 0.38, 0.44, P.timberDark, r);
+  }
 
   // Transverse underside cross-ties every ~3.8 m giving clear bridgework silhouette.
   const length = zAxis ? z1 - z0 : x1 - x0;
