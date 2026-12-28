@@ -509,6 +509,11 @@ export class RemotePlayers {
     this.nextRigIndex = 0;
   }
 
+  /** Every body drawn here, mine among them. */
+  roots() {
+    return [...this.rigs.values(), this.self].filter(Boolean).map((shell) => shell.root);
+  }
+
   setLocalId(id) {
     if (id === this.localId) return;
     this.dispose();

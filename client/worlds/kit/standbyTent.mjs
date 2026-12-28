@@ -219,8 +219,8 @@ export function buildStandbyTents(tents = []) {
       dark.quad([ax, ay, d.darkness], [bx, by, d.darkness], [bx, by, back], [ax, ay, back], black);
     }
     // (the exit has no hanging dark: nobody vanishes there, and a third-person camera follows its Spellblade out from
-    // inside, where it would see nothing but black)
-    for (const z of tent.role === 'exit' ? [back] : [d.darkness, back]) {
+    // inside, where it would see nothing but black; unless it is `hung` all the same, to be looked at from in front)
+    for (const z of tent.role === 'exit' && !tent.hung ? [back] : [d.darkness, back]) {
       dark.quad([-inHw, 0.03, z], [inHw, 0.03, z], [inHw, roofIn(inHw), z], [-inHw, roofIn(inHw), z], black);
       dark.tri([-inHw, roofIn(inHw), z], [inHw, roofIn(inHw), z], [0, roofIn(0), z], black);
     }

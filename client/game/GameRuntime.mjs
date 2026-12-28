@@ -93,7 +93,7 @@ import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoin
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
   deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
-  chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
+  chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
@@ -154,6 +154,7 @@ import { BlackbellFoundryRenderer } from '../worlds/BlackbellFoundryRenderer.mjs
 import { OuterworksRenderer } from '../worlds/OuterworksRenderer.mjs';
 import { HighGroundsRenderer } from '../worlds/HighGroundsRenderer.mjs';
 import {RestlessDayRenderer,restlessSun} from '../worlds/RestlessDayRenderer.mjs';
+import { RENOWNER_WINDUP } from '../../shared/worlds/renownerGeometry.mjs';
 import { CourtOfMeritRenderer, COURT_OF_MERIT_LIGHTING } from '../worlds/CourtOfMeritRenderer.mjs';
 
 import {
@@ -1881,13 +1882,19 @@ export class GameRuntime {
       }
       if(event.type==='renownerCoinImpact'&&event.point){
         this.effects.wallClang?.(event.point);
-        this.#play(wallClangRecipe(Math.random),event.point,0.6);
+        this.#play(coinClinkRecipe(),event.point,0.9);
+      }
+      // (the blade taken up, and then the rush of it, as it comes)
+      if(event.type==='renownerSwordWarn'){
+        const at={x:0,y:4,z:56};
+        this.#play(steelTickRecipe(),at,0.9);
+        if(event.attack!=='coin')this.#play(swingRecipe(Math.random,{strike:2}),at,1.5,RENOWNER_WINDUP-(event.attack==='sweep'?0.02:0.16));
       }
       if(event.type==='renownerSwordLanded'){
         this.effects.wallClang?.(event.point);
         this.#play(wallClangRecipe(Math.random),event.point,1.1);
       }
-      if(event.type==='renownerCoinLaunched')this.#play(wallClangRecipe(Math.random),event.projectile.position,.35);
+      if(event.type==='renownerCoinLaunched')this.#play(coinShotRecipe(),event.projectile.position,.6);
       if(event.type==='renownerSwordContact'){
         const pos=this.#bodyPosition(event.targetId);
         if(pos)this.#play(swordHitRecipe(Math.random,{level:1}),event.targetId===this.playerId?null:pos,0.85);
@@ -6639,12 +6646,18 @@ export class GameRuntime {
     const { width, height } = this.#viewSize();
     const camera = this.trialJudgmentCamera ??= new THREE.PerspectiveCamera(45, 1, 0.1, 120);
     camera.aspect = width / height;
-    camera.position.set(5.2, 3.4, 7.6);
-    camera.lookAt(0, 3.4, 15.8);
     camera.updateProjectionMatrix();
+    const court = this.world instanceof CourtOfMeritRenderer ? this.world : this.trialCutawayWorld;
+    // (judged in his own cloth)
+    court?.setJudged({ cloth: this.localAuth?.cloth, emblem: this.localAuth?.emblem }, (kind) => this.#judgmentSound(kind));
+    this.#judgmentLine(snapshot.renownTrial.ceremony);
 
-    if (this.world instanceof CourtOfMeritRenderer) {
-      this.#renderCamera(camera, false);
+    if (court === this.world) {
+      court.frameJudgment(camera);
+      // (the knight before the Renowner is the stage's: nobody else's body stands about in the scene)
+      const bodies = this.remotePlayers?.roots() ?? [], shown = bodies.map((root) => root.visible);
+      for (const root of bodies) root.visible = false;
+      try { this.#renderCamera(camera, false); } finally { bodies.forEach((root, i) => { root.visible = shown[i]; }); }
     } else {
       if (!this.trialCutawayScene) {
         const { hemisphere, sun } = COURT_OF_MERIT_LIGHTING;
@@ -6658,9 +6671,24 @@ export class GameRuntime {
       const now = this.socket.serverNow();
       this.trialCutawayWorld.setTrialState(snapshot, now);
       this.trialCutawayWorld.update(now, camera);
+      this.trialCutawayWorld.frameJudgment(camera);
       this.renderer.render(this.trialCutawayScene, camera);
     }
     return true;
+  }
+
+  #judgmentSound(kind) {
+    const [recipe, gain] = kind === 'coin' ? [coinClinkRecipe(), 0.55] : kind === 'shot' ? [coinShotRecipe(), 1] : kind === 'swing' ? [swingRecipe(Math.random, { strike: 2 }), 1.1]
+      : kind === 'blow' ? [swordHitRecipe(Math.random, { level: 1 }), 1.1] : kind === 'tap' ? [steelTickRecipe(), 0.5] : [wallClangRecipe(), kind === 'hatch' ? 0.35 : 0.9];
+    this.#play(recipe, null, gain);
+  }
+
+  // what he has a recording for, he says: the laugh of a knight who has got away with it, and a word on his footwork
+  #judgmentLine({ id, cue }) {
+    if (this.judgmentSpoke === `${id}:${cue}`) return;
+    this.judgmentSpoke = `${id}:${cue}`;
+    if (cue === 'I_HAVE_SURPASSED_JUDGEMENT') this.#say('laugh', this.playerId, { force: true, cry: true });
+    else if (cue === 'COIN_EVADED' || cue === 'SWORD_EVADED_AGAIN') this.#say('deftlyDodge', this.playerId, { force: true, delay: 0.45 });
   }
 
   #disposeTrialCutaway() {

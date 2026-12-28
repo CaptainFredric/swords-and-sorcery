@@ -78,14 +78,17 @@ export const CHRONICLE_CHAPTERS = Object.freeze([
     { label: 'ULTIMATES', entries: finds((f) => f.kind === 'ultimate') },
     { label: 'REST', entries: finds((f) => f.kind === 'rest') },
   ].map(Object.freeze)) }),
-  Object.freeze({ id: 'engines', label: 'ENGINES', brief: 'The sword, the siege machines, and somebody they are often used on. Choose one, then drag it to turn it round.', groups: Object.freeze([
+  Object.freeze({ id: 'engines', label: 'ENGINES', brief: 'The sword, the siege machines, and two institutions. Choose one, then drag it to turn it round.', groups: Object.freeze([
     { label: 'ARMS', entries: [entry('longsword', 'sword', kit.blade.name, 'SWORD', 'Every Spellblade arrives with one.', [
       'Three cuts to a combo, a Guard, and a Parry for anyone who times it. An open book serves as its crossguard.',
       'In Edge of Victory it is all anyone starts with. Thrown, dropped or knocked away, it has to be fetched.'])] },
     { label: 'SIEGE MACHINES', entries: machines },
     { label: 'INSTITUTIONS', entries: [entry('renowner', 'renowner', 'The Rightful Renowner', 'INSTITUTION', 'It pays out. Eventually.', [
-      'In Rampage to Renown it judges each wave, then settles what was earned.',
-      'In Restless Day it stands at the heart of the castle. Five attackers want it down before sunset, and the defenders would rather keep it.'])] },
+      'In Rampage to Renown it judges each wave. Clear one in time and it pays in Renown, more for being quick. Clear one late and it pays a single coin, or nothing, or puts an end to the matter.',
+      'In Restless Day it stands at the heart of the castle. Five attackers want it down before sunset, and the defenders would rather keep it.']),
+    entry('standby_tents', 'tents', 'The Standby Tents', 'INSTITUTION', 'One Spellblade goes in. Another comes out.', [
+      'Two tents in Decideyard, one marked ENTER and one marked EXIT. A Spellblade walks into the first. Moments later, a different Spellblade walks out of the second.',
+      'Both have the same name, the same wounds and the same spells. They have never met.'])] },
   ].map(Object.freeze)) }),
   Object.freeze({ id: 'places', label: 'PLACES', named: true, brief: 'Every battlefield, small enough to stand on a table. Choose one, then drag it to look round it.', groups: Object.freeze([
     { label: 'EDGE OF VICTORY', entries: PLACES.EDGE },
@@ -131,7 +134,7 @@ const PAIRS = Object.freeze([
   ['medescision', 'affliction:leftUnspeared'], ['medescision', 'affliction:underTreatment'], ['medescision', 'affliction:medicine'],
   ['fightFlight', 'affliction:inDisgrace'], ['fightFlight', 'affliction:inDenial'],
   ['to_the_point', 'longsword'], ['sunder', 'longsword'], ['sunder', 'to_the_point'],
-  ['renowner', 'mode:RENOWN_TRIALS'], ['renowner', 'mode:RESTLESS_DAY'], ['renowner', 'place:court-of-merit'],
+  ['renowner', 'mode:RENOWN_TRIALS'], ['renowner', 'mode:RESTLESS_DAY'], ['renowner', 'place:court-of-merit'], ['standby_tents', 'place:castleward'],
   ...machines.map((machine) => [machine.id, 'mode:SIEGE_BLADES']),
   ...MODES.flatMap(({ id }) => arenasForMode(id.slice(5)).map((world) => [id, `place:${world}`])),
 ].map(Object.freeze));

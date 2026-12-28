@@ -66,7 +66,7 @@ function holdWave(index, label, tries) {
   held.catch(() => {}); // (awaited by the caller; a page failure first is reported as itself)
   return held;
 }
-// A ceremony is over in three or four seconds of the server's clock (its coins fall for less than one), and a page slow
+// A ceremony is over in three or four seconds of the server's clock (its coins fall for a second or two), and a page slow
 // enough draws no frame in it. Hold it `at` seconds in until it is let go: the page still has to draw it all itself.
 function holdCeremony(trial, at) {
   const timer = setInterval(() => {
@@ -210,11 +210,11 @@ try {
     const r=window.__ssRuntime;
     const court=${alternate} ? r.trialCutawayWorld : r.world;
     return r.trialJudgmentCamera && court?.renowner?.model?.visible && court.renowner.sword?.visible
-      && court.handledCues.has('REWARD_COIN') && court.coinVisuals.length > 0;
+      && court.stage?.actor && court.stage.mesh.count > 0;
   })()`);
   await swordDefeat(room,player,enemy);
   await until(()=>room.renownTrial?.phase==='JUDGMENT','authoritative timely victory');
-  const letCoinsFall=holdCeremony(room.renownTrial,2.6);
+  const letCoinsFall=holdCeremony(room.renownTrial,3.9);
   // (it follows the ceremony: as long again as that may be held)
   const secondWave=holdWave(2,'second wave after nonfatal ceremony',550);
   await until(()=>room.renownTrial.ledger[0]?.status==='SETTLED','durable server wallet award');
@@ -258,7 +258,7 @@ try {
       const random=Math.random;
       if(second.endedAt===null) {
         const overtime=Math.max(0,now-second.startedAt-second.deadlineSec);
-        Math.random=()=>overtimeVerdictWeights(overtime).execution*(verdict==='sword' ? 0.25 : 0.75);
+        Math.random=()=>overtimeVerdictWeights(overtime).execution*(verdict==='sword' ? 0.05 : 0.75);
       }
       let result;
       try { result=tick.call(this,now); }
@@ -274,9 +274,12 @@ try {
   await swordDefeat(room,player,secondEnemy);
   await until(()=>room.renownTrial?.phase==='JUDGMENT','single late verdict after last kill');
   if(verdict) assert.equal(room.renownTrial.wave.variant,verdict);
-  assert.equal(room.renownTrial.wave.reward,0);
-  assert.equal(room.renownTrial.ledger[1].status,'NOT_AWARDED');
-  assert.equal(profileStore.open(player.profileToken).profile.balance,balanceAfterWave1,
+  // (one coin is a little Renown; anything else late is none; neither touches what was settled before)
+  const late=room.renownTrial.wave.reward;
+  assert.equal(late>0,room.renownTrial.wave.verdict==='COIN');
+  if(late)await until(()=>room.renownTrial.ledger[1].status==='SETTLED','the one coin settled');
+  else assert.equal(room.renownTrial.ledger[1].status,'NOT_AWARDED');
+  assert.equal(profileStore.open(player.profileToken).profile.balance,balanceAfterWave1+late,
     'late judgment must not erase a previously settled reward');
   const ceremonyId=room.renownTrial.ceremony.id;
   assert.equal(room.events.filter(e=>e.type==='renownTrialCeremonyStarted'&&e.ceremonyId===ceremonyId).length<=1,true);

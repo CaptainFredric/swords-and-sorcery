@@ -20,6 +20,8 @@ export function chroniclePictureInputs() {
     '../../client/menu/chronicleStand.mjs',
     '../../client/menu/modeStandard.mjs',
     '../../client/menu/placeModel.mjs',
+    '../../client/menu/tentExhibit.mjs',
+    '../../client/worlds/renownerFigure.mjs',
     '../../client/worlds/edgeFindModels.mjs',
   ]) {
     hash.update(readFileSync(new URL(file, import.meta.url), 'utf8').replaceAll('\r\n', '\n'));

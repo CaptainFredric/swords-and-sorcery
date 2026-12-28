@@ -59,11 +59,11 @@ test('Authoritative ceremony: Timely ordinary coin payout', () => {
     room.tick(7.0);
     processEvents();
     assert.equal(room.renownTrial.phase, RENOWN_TRIAL_PHASES.JUDGMENT);
-    assert.equal(room.renownTrial.ceremony.kind, 'timely');
+    assert.equal(room.renownTrial.ceremony.kind, 'flood'); // (cleared at once)
     assert.equal(room.renownTrial.wave.verdict, RENOWNER_VERDICTS.AWARD);
     assert.ok(room.renownTrial.wave.reward > 0);
 
-    // Cue progression: SWORD_RAISE -> KNIGHTING -> REWARD_COIN
+    // Cue progression: SWORD_RAISE -> KNIGHTING -> REWARD_FLOOD
     const t0 = room.renownTrial.ceremony.startedAt;
     room.tick(t0 + 0.5);
     let snap = serializeSnapshot(room, t0 + 0.5, player.id);
@@ -73,9 +73,9 @@ test('Authoritative ceremony: Timely ordinary coin payout', () => {
     snap = serializeSnapshot(room, t0 + 1.5, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'KNIGHTING');
 
-    room.tick(t0 + 2.5);
-    snap = serializeSnapshot(room, t0 + 2.5, player.id);
-    assert.equal(snap.renownTrial.ceremony.cue, 'REWARD_COIN');
+    room.tick(t0 + 3.2);
+    snap = serializeSnapshot(room, t0 + 3.2, player.id);
+    assert.equal(snap.renownTrial.ceremony.cue, 'REWARD_FLOOD');
 
     // Verify wallet award settled
     room.tick(room.renownTrial.ceremony.endsAt + 0.5);
@@ -159,16 +159,12 @@ test('Authoritative ceremony: Fatal coin retaliation in overtime', () => {
     snap = serializeSnapshot(room, t0 + 4.0, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'I_HAVE_SURPASSED_JUDGEMENT');
 
-    room.tick(t0 + 6.0);
-    snap = serializeSnapshot(room, t0 + 6.0, player.id);
-    assert.equal(snap.renownTrial.ceremony.cue, 'SWORD_RESET');
-
-    room.tick(t0 + 8.0);
-    snap = serializeSnapshot(room, t0 + 8.0, player.id);
+    room.tick(t0 + 5.6);
+    snap = serializeSnapshot(room, t0 + 5.6, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'RECEIVE_COMPENSATION');
 
-    room.tick(t0 + 9.5);
-    snap = serializeSnapshot(room, t0 + 9.5, player.id);
+    room.tick(t0 + 7.6);
+    snap = serializeSnapshot(room, t0 + 7.6, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'COIN_RETALIATION');
 
     // Step ceremony to completion: player is eliminated by lethal coin burst
@@ -198,11 +194,12 @@ test('Authoritative ceremony: Solemn dismissal with no reward', () => {
     processEvents();
     assert.equal(room.renownTrial.phase, RENOWN_TRIAL_PHASES.JUDGMENT);
     room.renownTrial.wave.verdict = RENOWNER_VERDICTS.NONE;
+    room.renownTrial.wave.reward = 0;
     room.renownTrial.ceremony.kind = 'none';
 
     const t0 = room.renownTrial.ceremony.startedAt;
-    room.tick(t0 + 1.0);
-    const snap = serializeSnapshot(room, t0 + 1.0, player.id);
+    room.tick(t0 + 2.2);
+    const snap = serializeSnapshot(room, t0 + 2.2, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'NO_REWARD');
     assert.equal(room.renownTrial.wave.reward, 0);
 

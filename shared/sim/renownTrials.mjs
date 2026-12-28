@@ -1,6 +1,8 @@
 // Renown Trials: authoritative solo wave director. All numbers in TUNING are provisional
 // playtest parameters, NOT creator-approved balance or permanent Renown economy rules.
 // Never call the client to select or reroll the Rightful Renowner's judgment.
+import { RENOWNER_DRAWS, lethalAt, renownerScene, sceneBeat, sceneRevealed, timelyScene } from './renownerJudgments.mjs';
+
 export const RENOWN_TRIAL_TUNING = Object.freeze({
   introSec: 1.5,
   interWaveSec: 2.5,
@@ -9,10 +11,7 @@ export const RENOWN_TRIAL_TUNING = Object.freeze({
   executionScale: 0.82,
   executionTimeConstantSec: 30,
   nonfatalNoRewardShare: 0.70,
-  ceremonySec: Object.freeze({
-    timely: 3.2, none: 3.5, coin: 5.0,
-    sword: 6.5, retaliation: 11.2,
-  }),
+  coinRewardShare: 0.25, // one coin: this much of the wave's base Renown (never less than 1)
 });
 export const RENOWN_TRIAL_PHASES = Object.freeze({
   PREPARING: 'PREPARING',
@@ -64,17 +63,24 @@ export function overtimeVerdictWeights(seconds, tuning = RENOWN_TRIAL_TUNING) {
   };
 }
 
-/** Exactly one uniform draw chooses among the 3 mutually exclusive outcomes.
- * Execution variant is also chosen by the location of that SAME draw. */
+/** Exactly one uniform draw chooses among the 3 mutually exclusive outcomes. Which of that outcome's scenes is played
+ * (renownerJudgments.mjs) is chosen by where in its share the SAME draw fell, each as likely as the next. */
 export function drawRenownerVerdict(seconds, random = Math.random, tuning = RENOWN_TRIAL_TUNING) {
   const weights = overtimeVerdictWeights(seconds, tuning);
-  const roll = clamp(Number(random()), 0, 1 - Number.EPSILON);
-  if (roll < weights.execution) return {
-    verdict: RENOWNER_VERDICTS.EXECUTION,
-    variant: roll < weights.execution / 2 ? 'sword' : 'retaliation',
-  };
-  if (roll < weights.execution + weights.none) return { verdict: RENOWNER_VERDICTS.NONE, variant: null };
-  return { verdict: RENOWNER_VERDICTS.COIN, variant: null };
+  let roll = clamp(Number(random()), 0, 1 - Number.EPSILON);
+  for (const [verdict, share] of [[RENOWNER_VERDICTS.EXECUTION, weights.execution], [RENOWNER_VERDICTS.NONE, weights.none], [RENOWNER_VERDICTS.COIN, weights.coin]]) {
+    if (roll < share || verdict === RENOWNER_VERDICTS.COIN) {
+      const scenes = RENOWNER_DRAWS[verdict];
+      return { verdict, variant: scenes[Math.min(scenes.length - 1, Math.floor((roll / share) * scenes.length))] };
+    }
+    roll -= share;
+  }
+  return null;
+}
+
+/** What one coin is worth: some of the Renown, for a knight who was late and is alive. */
+export function lateCoinReward(plan, tuning = RENOWN_TRIAL_TUNING) {
+  return Math.max(1, Math.round(plan.baseRenown * tuning.coinRewardShare));
 }
 
 export function timelyWaveReward(plan, completedSec) {
@@ -142,34 +148,14 @@ function beginWave(room, state, nowSec) {
   room.events.push({ type: 'renownTrialWaveStarted', runId: state.runId,
     waveIndex: index, deadlineAt: state.wave.deadlineAt, rivals: plan.count, at: nowSec });
 }
-function ceremonyCue(state, nowSec) {
-  if (!state.ceremony) return null;
-  const t = Math.max(0, nowSec - state.ceremony.startedAt);
-  const kind = state.ceremony.kind;
-  if (kind === 'retaliation') {
-    if (t < 1.8) return 'SWORD_RAISE';
-    if (t < 3.0) return 'SWORD_EVADED';
-    if (t < 5.2) return 'I_HAVE_SURPASSED_JUDGEMENT';
-    if (t < 7.0) return 'SWORD_RESET';
-    if (t < 9.3) return 'RECEIVE_COMPENSATION';
-    return 'COIN_RETALIATION';
-  }
-  if (kind === 'sword') return t < 1.7 ? 'SWORD_RAISE' : t < 3.0 ? 'SWORD_EXECUTION'
-    : t < 4.8 ? 'SWORD_RESET' : 'LATE_COIN';
-  if (kind === 'timely') return t < 1.1 ? 'SWORD_RAISE' : t < 2.3 ? 'KNIGHTING' : 'REWARD_COIN';
-  if (kind === 'coin') return t < 2.1 ? 'SOLEMN_JUDGMENT' : t < 3.1 ? 'CONSOLATION_COIN' : 'CONSOLATION_REACTION';
-  return 'NO_REWARD';
-}
+const ceremonyTime = (state, nowSec) => Math.max(0, nowSec - state.ceremony.startedAt);
 function beginJudgment(room, state, nowSec) {
   const wave = state.wave;
-  let kind = 'timely';
-  if (wave.verdict === RENOWNER_VERDICTS.NONE) kind = 'none';
-  else if (wave.verdict === RENOWNER_VERDICTS.COIN) kind = 'coin';
-  else if (wave.verdict === RENOWNER_VERDICTS.EXECUTION) kind = wave.variant;
+  const kind = wave.variant;
   const ceremonyId = `${state.runId}:w${state.waveIndex}`;
   state.ceremony = {
     id: ceremonyId, kind, startedAt: nowSec,
-    endsAt: nowSec + RENOWN_TRIAL_TUNING.ceremonySec[kind],
+    endsAt: nowSec + renownerScene(kind).seconds,
     lethalApplied: false,
   };
   state.phase = RENOWN_TRIAL_PHASES.JUDGMENT;
@@ -190,9 +176,11 @@ function finishWave(room, state, nowSec, random) {
     const judgment = drawRenownerVerdict(wave.overtimeSec, random);
     wave.verdict = judgment.verdict;
     wave.variant = judgment.variant;
+    if (wave.verdict === RENOWNER_VERDICTS.COIN) wave.reward = lateCoinReward(wave);
   } else {
     wave.verdict = RENOWNER_VERDICTS.AWARD;
     wave.reward = timelyWaveReward(wave, wave.elapsedSec);
+    wave.variant = timelyScene(state.waveIndex, 1 - wave.elapsedSec / wave.deadlineSec);
   }
   const ledgerId = `${state.runId}:w${state.waveIndex}`;
   if (!state.ledger.some((r) => r.id === ledgerId)) {
@@ -300,9 +288,7 @@ export function stepRenownTrial(room, nowSec, random = Math.random) {
     return;
   }
   if (state.phase === RENOWN_TRIAL_PHASES.JUDGMENT) {
-    const cue = ceremonyCue(state, nowSec);
-    const lethalTime = state.ceremony.startedAt
-      + (state.ceremony.kind === 'sword' ? 1.7 : 9.3);
+    const fatal = lethalAt(state.ceremony.kind), lethalTime = state.ceremony.startedAt + (fatal ?? Infinity);
     if (state.wave.verdict === RENOWNER_VERDICTS.EXECUTION
       && !state.ceremony.lethalApplied && nowSec >= lethalTime) {
       // The actual consequence occurs at CONTACT, before the reset/late coin.
@@ -315,7 +301,7 @@ export function stepRenownTrial(room, nowSec, random = Math.random) {
       player.velocity = { x: 0, y: 0, z: 0 };
       room.events.push({
         type: 'renownTrialExecutionImpact', ceremonyId: state.ceremony.id,
-        playerId: player.id, cue: state.ceremony.kind === 'sword' ? 'SWORD_EXECUTION' : 'COIN_RETALIATION',
+        playerId: player.id, cue: sceneBeat(state.ceremony.kind, fatal).cue,
         at: lethalTime,
       });
     }
@@ -341,14 +327,9 @@ export function serializeRenownTrial(room, nowSec) {
   const wave = state.wave;
   const overtimeSec = wave ? Math.max(0, (wave.endedAt ?? nowSec) - wave.deadlineAt) : 0;
   const active = state.phase === RENOWN_TRIAL_PHASES.WAVE_ACTIVE || state.phase === RENOWN_TRIAL_PHASES.WAVE_OVERTIME;
-  const cue = state.ceremony ? ceremonyCue(state, nowSec) : null;
-  const ceremonyKind = state.ceremony?.kind;
-  const verdictRevealed = !state.ceremony || (
-    ceremonyKind === 'timely' ? ['KNIGHTING', 'REWARD_COIN'].includes(cue)
-      : ceremonyKind === 'coin' ? ['CONSOLATION_COIN', 'CONSOLATION_REACTION'].includes(cue)
-        : ceremonyKind === 'retaliation' ? cue === 'COIN_RETALIATION'
-          : ceremonyKind === 'sword' ? cue !== 'SWORD_RAISE' : true
-  );
+  const into = state.ceremony ? ceremonyTime(state, nowSec) : 0;
+  const beat = state.ceremony ? sceneBeat(state.ceremony.kind, into) : null;
+  const verdictRevealed = !state.ceremony || sceneRevealed(state.ceremony.kind, into);
   return {
     runId: state.runId, phase: state.phase, waveIndex: state.waveIndex,
     maxWaves: state.maxWaves,
@@ -359,14 +340,14 @@ export function serializeRenownTrial(room, nowSec) {
     overtimeSec, executionChance: active && overtimeSec > 0
       ? overtimeVerdictWeights(overtimeSec).execution : null,
     potentialReward: wave?.baseRenown ?? 0,
-    waveReward: wave?.reward ?? 0,
+    waveReward: active || !verdictRevealed ? 0 : wave?.reward ?? 0,
     clearTimeSec: wave?.elapsedSec ?? null,
     verdict: active || !verdictRevealed ? null : wave?.verdict ?? null,
     variant: active || !verdictRevealed ? null : wave?.variant ?? null,
     ceremony: state.ceremony ? {
       id: state.ceremony.id,
       startedAt: state.ceremony.startedAt, endsAt: state.ceremony.endsAt,
-      cue,
+      cue: beat.cue, cueAt: state.ceremony.startedAt + beat.at,
       lethalApplied: state.ceremony.lethalApplied,
       // Reveal no final execution variant until the actual physical reversal.
       kind: verdictRevealed ? state.ceremony.kind : null,
@@ -375,6 +356,7 @@ export function serializeRenownTrial(room, nowSec) {
     termination: state.termination,
     // One entry per completed wave; values are explicitly provisional and UNSETTLED.
     ledger: state.ledger.map((r) => (r.wave === state.waveIndex && !verdictRevealed
-      ? { ...r, verdict: null } : { ...r })),
+      // (what it came to, and what it paid, are the scene's to tell)
+      ? { ...r, verdict: null, reward: 0, status: 'UNSETTLED' } : { ...r })),
   };
 }

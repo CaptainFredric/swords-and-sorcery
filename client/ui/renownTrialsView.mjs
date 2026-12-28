@@ -8,14 +8,26 @@ const fixedClock = (seconds) => {
 const cueCopy = Object.freeze({
   SWORD_RAISE: { label: 'THE SWORD RISES', note: 'The solemn ritual begins.' },
   KNIGHTING: { label: 'HONOR ACKNOWLEDGED', note: 'The greatsword dips to confer Renown.' },
+  SWORD_FEINT: { label: 'THE SWORD STOPS', note: 'It was only being thorough.' },
+  REWARD_FLOOD: { label: 'RENOWN IN QUANTITY', note: 'The tray was not built for this.' },
   REWARD_COIN: { label: 'RENOWN CONFERRED', note: 'The tiny tray dispenses its reward.' },
   SOLEMN_JUDGMENT: { label: 'THE RIGHTFUL RENOWNER CONSIDERS', note: 'The mechanism considers your lateness.' },
-  NO_REWARD: { label: 'NO REWARD', note: 'You are permitted to continue.' },
-  CONSOLATION_COIN: { label: 'ONE COIN', note: 'An ordinary harmless consolation coin slides from the dispenser.' },
-  CONSOLATION_REACTION: { label: 'PRIZE OF DISTINCTION', note: 'One coin. No additional Renown.' },
+  NO_REWARD: { label: 'NO REWARD', note: 'The slot opens on nothing. You may continue.' },
+  CONSOLATION_COIN: { label: 'ONE COIN', note: 'Late, but not worthless.' },
+  CONSOLATION_REACTION: { label: 'PRIZE OF DISTINCTION', note: 'One coin, for a little of the Renown.' },
   SWORD_EXECUTION: { label: 'JUDGMENT DESCENDS', note: 'The greatsword falls. The Spellblade does not rise.' },
   SWORD_RESET: { label: 'THE SWORD RETURNS', note: 'The monument calmly resumes its ceremonial position.' },
   LATE_COIN: { label: 'A COIN, TOO LATE', note: 'Clink.' },
+  COIN_PRESENTED: { label: 'THE SLOT OPENS', note: 'A reward appears to be forthcoming.' },
+  COIN_OFFERED: { label: 'ONE COIN', note: 'It slides into the tray, within reach.' },
+  COIN_RECLAIMED: { label: 'THE COIN IS WITHDRAWN', note: 'The Rightful Renowner has reconsidered.' },
+  COIN_EVADED: { label: 'THE COIN MISSES', note: 'At that speed, it was not a reward.' },
+  COIN_EXECUTION: { label: 'PAID IN FULL', note: 'One coin, delivered at once.' },
+  COIN_DELUGE: { label: 'RENOWN BEYOND MEASURE', note: 'The Spellblade is buried with honors.' },
+  CLAIM_REWARD: { label: 'A CLAIM IS MADE', note: 'The sword has not moved.', line: 'I shall claim my rightful reward' },
+  SWORD_AFTERTHOUGHT: { label: 'CLAIM DENIED', note: 'The sword has moved.' },
+  SWORD_EVADED_AGAIN: { label: 'THE SWORD MISSES TOO', note: 'Two judgments, one Spellblade.' },
+  NOTHING_FURTHER: { label: 'NOTHING FURTHER', note: 'Survival is its own reward. There is no other.' },
   SWORD_EVADED: { label: 'THE SWORD MISSES', note: 'The knight steps beyond its reach.' },
   I_HAVE_SURPASSED_JUDGEMENT: {
     label: 'A MOMENT OF TRIUMPH',
@@ -58,13 +70,12 @@ export function renownTrialsView(snapshot, serverNow) {
   if (trial.phase === 'JUDGMENT' && trial.ceremony) {
     const { cue, kind } = trial.ceremony;
     const content = cueCopy[cue] ?? { label: 'THE JUDGMENT', note: 'A solemn determination is in progress.' };
-    const resolved = ['REWARD_COIN', 'NO_REWARD', 'CONSOLATION_COIN',
-      'CONSOLATION_REACTION', 'SWORD_EXECUTION', 'LATE_COIN', 'COIN_RETALIATION'].includes(cue);
+    // (the host says what it came to once the scene has shown it)
+    const resolved = Boolean(trial.verdict) && !['KNIGHTING', 'SWORD_FEINT'].includes(cue);
     const current = ledger.find(entry => entry.wave === trial.waveIndex);
     const rewardStatus = current?.status ?? 'UNSETTLED';
-    const accounting = trial.verdict === 'AWARD'
+    const accounting = trial.waveReward > 0
       ? `WAVE REWARD ${trial.waveReward} · ${rewardStatus.replaceAll('_', ' ')}`
-      : trial.verdict === null ? 'THE JUDGMENT CONTINUES'
       : 'NO WAVE RENOWN AWARDED';
     const cleared = Number.isFinite(trial.clearTimeSec)
       ? ` · CLEARED IN ${fixedClock(trial.clearTimeSec)} / ${fixedClock(trial.deadlineSec)}` : '';
@@ -75,7 +86,7 @@ export function renownTrialsView(snapshot, serverNow) {
     return {
       visible: true, ceremony: true, overtime: false,
       header: `${snapshot.worldId === 'court-of-merit' ? 'THE RIGHTFUL RENOWNER' : 'JUDGMENT AT THE COURT'} · WAVE ${trial.waveIndex}`,
-      title: trial.rehearsal && cue === 'REWARD_COIN' ? 'THE TRAY OPENS' : content.label, details: content.note,
+      title: trial.rehearsal && ['REWARD_COIN', 'REWARD_FLOOD'].includes(cue) ? 'THE TRAY OPENS' : content.label, details: content.note,
       clock: '', footer: trial.rehearsal ? '' : footer, stage: cue ?? 'SOLEMN_JUDGMENT',
       line: spokenLine,
       kind,
@@ -100,3 +111,6 @@ export function renownTrialsView(snapshot, serverNow) {
     stage: 'DONE', line: '',
   };
 }
+
+/** What a judgment came to, in the run's accounts. */
+export const verdictWords = (verdict) => ({ AWARD: 'IN TIME', COIN: 'LATE · ONE COIN', NONE: 'LATE · NOTHING', EXECUTION: 'EXECUTED' }[verdict] ?? 'JUDGED');

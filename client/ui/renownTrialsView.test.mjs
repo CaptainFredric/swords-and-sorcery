@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renownTrialsView } from './renownTrialsView.mjs';
+import { renownTrialsView, verdictWords } from './renownTrialsView.mjs';
+import { RENOWNER_SCENES } from '../../shared/sim/renownerJudgments.mjs';
 
 const sample = (phase, rest = {}) => ({
   mode: 'RENOWN_TRIALS',
@@ -65,4 +66,16 @@ test('rehearsal omits the ceremony reward ledger and discloses the limit at resu
   assert.equal(inCourt.footer, '');
   const done = renownTrialsView(sample('DONE', rehearsal), 88);
   assert.match(done.footer, /NO ACCOUNT RENOWN/);
+});
+
+test('every beat of every judgment has words of its own, and one coin is accounted for', () => {
+  for (const [id, scene] of Object.entries(RENOWNER_SCENES)) for (const [cue] of scene.beats) {
+    const view = renownTrialsView(sample('JUDGMENT', { verdict: null, ceremony: { cue, kind: null } }), 80);
+    assert.notEqual(view.title, 'THE JUDGMENT', `${id}: ${cue}`);
+    assert.equal(view.footer, 'THE VERDICT IS BEING DELIVERED');
+  }
+  const coin = sample('JUDGMENT', { verdict: 'COIN', waveReward: 3, ceremony: { cue: 'CONSOLATION_COIN', kind: 'coin' } });
+  coin.renownTrial.ledger = [{ wave: 3, reward: 3, status: 'SETTLED' }];
+  assert.match(renownTrialsView(coin, 80).footer, /WAVE REWARD 3 . SETTLED/);
+  assert.equal(verdictWords('COIN'), 'LATE · ONE COIN');
 });

@@ -52,7 +52,7 @@
   top: auto; bottom: max(22px, 7%); width: min(430px, calc(100% - 24px));
 }
 #hud:has(.renown-trial-hud.ceremony:not([hidden])) :is(
-  #crosshair, #pointer-hint, .bottom-hud, #kill-feed, .touch-controls, #death-card
+  #crosshair, #pointer-hint, .bottom-hud, #kill-feed, .touch-controls, #death-card, #status-flash
 ) { visibility: hidden; }
 .renown-trial-hud[data-cue="COMBAT"] {
   position: static; transform: none; width: max-content; max-width: 100%;
@@ -68,7 +68,7 @@
   .renown-trial-hud.ceremony { bottom: 6%; padding: 8px 12px; }
 }
 
-.final-row.trial-ledger-row {
+.final-scoreboard .final-row.trial-ledger-row {
   grid-template-columns: 6.5em 1fr minmax(7.5em, auto);
   padding-inline: 8px;
 }

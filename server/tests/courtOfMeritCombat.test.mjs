@@ -109,7 +109,7 @@ test('Nonfatal and fatal judgment verdicts execute correctly in Court of Merit',
   enemy1.respawnAt = Infinity;
   trial1.room.tick(8.0);
   assert.equal(trial1.room.renownTrial.phase, RENOWN_TRIAL_PHASES.JUDGMENT);
-  assert.equal(trial1.room.renownTrial.ceremony.kind, 'timely');
+  assert.equal(trial1.room.renownTrial.ceremony.kind, 'flood');
   assert.ok(trial1.player.alive, 'Player alive during timely knighting ceremony');
 
   // 2. Fatal execution verdict (overtime with execution draw)

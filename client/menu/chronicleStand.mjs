@@ -1,5 +1,5 @@
 // The stone the Chronicles' objects are shown on, out on the green beside the open page (ChroniclesPage.mjs), and the
-// object on it: a find, the sword, a machine as its own model a good deal smaller, the Renowner, a whole battlefield
+// object on it: a find, the sword, a machine as its own model a good deal smaller, the Renowner, the Standby Tents (tentExhibit.mjs), a whole battlefield
 // (placeModel.mjs) or a mode's standard (modeStandard.mjs). It is turned by hand
 // every way round, keeps a little of the swing it was let go with, and goes on by itself once it is left alone.
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { RenownerModel } from '../worlds/RenownerModel.mjs';
 import { swordFrom } from '../game/thrownSwordView.mjs';
 import { buildPlaceModel } from './placeModel.mjs';
 import { buildStandard } from './modeStandard.mjs';
+import { buildTentExhibit } from './tentExhibit.mjs';
 
 export const STAND_TOP = 0.74;
 /** The middle of whatever is being shown, over the foot of the stone. */
@@ -76,7 +77,8 @@ export async function buildExhibit(entry, { kit, machine, knight }) {
     return { object: model.group, turns: true, faces: model.faces, leans: 0.62, wide: 1.6, dispose: model.dispose };
   }
   if (entry.shows === 'mode') return { ...await buildStandard(entry.id.slice('mode:'.length)), turns: false, faces: 0.3 };
-  const object = new THREE.Group(), figure = new RenownerModel(object, [0, 0, 0], { scale: 0.3, carpet: false });
+  if (entry.shows === 'tents') return buildTentExhibit();
+  const object = new THREE.Group(), figure = new RenownerModel(object, [0, 0, 0], { scale: 0.3 });
   if (!await figure.ready) { figure.dispose(); return null; }
   figure.restless(0, null);
   return { object, body: figure.model, update: (t) => figure.restless(t, null), turns: true, faces: figure.group.rotation.y, dispose: () => figure.dispose() };

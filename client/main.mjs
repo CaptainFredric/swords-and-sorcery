@@ -25,6 +25,7 @@ import { ULTIMATES } from '../shared/src/ultimates.mjs';
 import { RenownController } from './menu/RenownController.mjs';
 import { GameLink, LINK_RESTORED, linkStatusView } from './network/GameLink.mjs';
 import { HUD } from './ui/HUD.mjs';
+import { verdictWords } from './ui/renownTrialsView.mjs';
 import {preloadSiegePortraits} from './ui/SiegeMachinePicker.mjs';
 import {appUrl, inviteUrl} from './appUrl.mjs';
 import { gameServerUrl } from './network/GameSocket.mjs';
@@ -1192,7 +1193,7 @@ function updateEnd(snapshot) {
     const pending = entries.reduce((sum, item) => sum + (['PENDING','UNSETTLED'].includes(item.status) ? item.reward ?? 0 : 0), 0);
     const unavailable = entries.reduce((sum, item) => sum + (item.status === 'UNAVAILABLE' ? item.reward ?? 0 : 0), 0);
     finalBoard.innerHTML = `<div class="bt-end-summary"><strong>RAMPAGE TO RENOWN · ${trial?.waveIndex ?? 0} ${trial?.waveIndex === 1 ? 'WAVE' : 'WAVES'}</strong><small>${finished ? 'Every wave endured.' : 'The Rightful Renowner has spoken.'}</small></div>`
-      + (trial?.rehearsal ? [] : entries).map(entry => `<div class="final-row trial-ledger-row"><b>WAVE ${Number(entry.wave)}</b><strong>${Number(entry.reward)} RENOWN</strong><em>${escapeHtml(entry.verdict)} · ${escapeHtml((entry.status ?? 'UNSETTLED').replaceAll('_', ' '))}</em></div>`).join('')
+      + (trial?.rehearsal ? [] : entries).map(entry => `<div class="final-row trial-ledger-row"><b>WAVE ${Number(entry.wave)}</b><strong>${Number(entry.reward)} RENOWN</strong><em>${verdictWords(entry.verdict)}${entry.reward > 0 ? ` · ${escapeHtml((entry.status ?? 'UNSETTLED').replaceAll('_', ' '))}` : ''}</em></div>`).join('')
       + (trial?.rehearsal ? '<p class="panel-copy">Offline rehearsal. No account Renown awarded.</p>'
         : `<p class="panel-copy">SETTLED TO PROFILE: ${settled} · PENDING: ${pending} · UNAVAILABLE: ${unavailable}</p>`);
     seekAnotherButton.classList.add('hidden');

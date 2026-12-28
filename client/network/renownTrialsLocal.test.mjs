@@ -41,6 +41,11 @@ test('local wave victory is explicitly UNAVAILABLE for persistent Renown; no wal
   time=55; host.tick();
   assert.equal(host.room.renownTrial.ledger.length,1);
   assert.equal(host.room.renownTrial.ledger[0].status,'UNAVAILABLE');
+  // (what it paid is not told before the Renowner has given it)
+  assert.equal(host.latestSnapshot.renownTrial.ledger[0].status,'UNSETTLED');
+  assert.equal(host.latestSnapshot.renownTrial.ledger[0].reward,0);
+  for(time=55.1;host.latestSnapshot.renownTrial.verdict===null&&time<60;time+=0.1)host.tick();
+  assert.equal(host.latestSnapshot.renownTrial.verdict,'AWARD');
   assert.equal(host.latestSnapshot.renownTrial.ledger[0].status,'UNAVAILABLE');
   assert.notEqual(host.profile?.lastReward?.reason,'renown-trial');
 });

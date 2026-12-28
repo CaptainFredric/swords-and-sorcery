@@ -380,6 +380,26 @@ export function conductShockRecipe(rand = Math.random, { discharge = false, shar
   ], reverb: 0.3 };
 }
 
+/** One brass coin on brass, or a good many (each its own call): a bright clink and the wobble after it. */
+export function coinClinkRecipe(rand = Math.random) {
+  const note = 3650 * jitter(rand, 0.09);
+  return { layers: [
+    { type: 'noise', filter: 'highpass', freq: 6200, q: 0.8, attack: 0.0005, decay: 0.012, gain: 0.3 },
+    { type: 'ring', partials: [{ freq: note, gain: 0.16, decay: 0.22 }, { freq: note * 1.52, gain: 0.1, decay: 0.16 }, { freq: note * 2.31, gain: 0.05, decay: 0.1 }] },
+    { type: 'ring', partials: [{ freq: note * 1.03, gain: 0.07, decay: 0.12 }, { freq: note * 1.57, gain: 0.04, decay: 0.08 }], at: 0.09 + rand() * 0.05 },
+  ], reverb: 0.22 };
+}
+
+/** The same coin, sent: a hard thump of air out of the slot and a whine going away with it. */
+export function coinShotRecipe(rand = Math.random) {
+  return { layers: [
+    { type: 'noise', filter: 'lowpass', freq: 900, q: 0.8, sweepTo: 160, attack: 0.001, decay: 0.16, gain: 0.9 },
+    { type: 'tone', wave: 'sine', freq: 170 * jitter(rand, 0.05), slideTo: 48, attack: 0.001, decay: 0.2, gain: 0.6 },
+    { type: 'ring', partials: [{ freq: 4100 * jitter(rand, 0.04), gain: 0.12, decay: 0.3 }, { freq: 6200 * jitter(rand, 0.04), gain: 0.06, decay: 0.2 }] },
+    { type: 'noise', filter: 'bandpass', freq: 5200, q: 5, sweepTo: 1500, attack: 0.002, decay: 0.2, gain: 0.35 },
+  ], reverb: 0.35 };
+}
+
 export function wallClangRecipe(rand = Math.random) {
   return {
     layers: [
