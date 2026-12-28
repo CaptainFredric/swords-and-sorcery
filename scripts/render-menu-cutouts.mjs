@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// node scripts/render-menu-cutouts.mjs
+// node scripts/render-menu-cutouts.mjs [name]      (only the cutouts whose file has `name` in it)
 // The front door's cutouts: the game's own models, rendered on nothing and cut out with a paper margin like a
 // photograph trimmed with scissors. The Herald's two engineering notices (Medescision, DRAG-OON) and the small things
 // the Practice & Tutorial button's target has thrown at it (a Spellblade, three machines). The Armory workshop's own
@@ -48,7 +48,7 @@ try {
   await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/?debug=1` });
   for (let end = Date.now() + 30000; Date.now() < end; await sleep(200))
     if (await evaluate(`Boolean(window.__ssMenu)`).catch(() => false)) break;
-  for (const cut of CUTS) {
+  for (const cut of CUTS.filter((c) => c.out.includes(process.argv[2] ?? ''))) {
     const png = await evaluate(String.raw`(async () => {
       const cut = ${JSON.stringify(cut)};
       const THREE = await import('three');
@@ -75,6 +75,9 @@ try {
       let subject;
       if (cut.subject === 'knight') { ws.machinePivot.visible = false; subject = ws.knight.root; }
       else { if (ws.knight) ws.knight.root.visible = false; subject = ws.machinePivot; }
+      // (and whatever else the Workshop has since put about the floor)
+      const own = new Set(); subject.traverse((o) => own.add(o));
+      scene.traverse((o) => { if ((o.isMesh || o.isPoints || o.isSprite || o.isLine) && !own.has(o)) o.layers.disableAll(); });
       scene.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(subject, true);
       const centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());

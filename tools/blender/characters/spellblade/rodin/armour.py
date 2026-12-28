@@ -52,21 +52,22 @@ FOLD = 0.20                               # radians
 BEHIND = 0.030                            # metres: the padding stays this far behind the plate's face
 PROUD = 0.009                             # the trim over the plate
 SCARF_KEEP = 0.42                         # of the scarf's faces
-STRAP = ((-0.100, 0.232), (-0.070, 0.252), (-0.030, 0.266), (0.030, 0.268), (0.075, 0.256), (0.108, 0.234))   # the belt's front: x, y
 BUCKLE = (0.060, 0.034, 1.052, 1.169, 1.079, 1.143, 0.262, 0.309)     # half widths out and in, feet and heads out and in, back, front
 
 
 class Plates(Shell):
     """The helmet's kit, with sheets: plates that are not convex, given as rows of corners."""
 
-    def sheet(self, rows, thick, tone, centre, edge="edge", chamfer=CHAMFER, inside="dark", crease=PANEL / 2):
-        """A plate through `rows` of points, `thick` behind them (toward `centre`), its rims and every fold sharper than `crease` chamfered."""
+    def sheet(self, rows, thick, tone, centre, edge="edge", chamfer=CHAMFER, inside="dark", crease=PANEL / 2, closed=False):
+        """A plate through `rows` of points, `thick` behind them (toward `centre`), its rims and every fold sharper than `crease` chamfered.
+        `closed`: each row runs all the way round, and joins its own beginning."""
         bm = bmesh.new()
         hidden = bm.faces.layers.int.new("hidden")
         face = [[bm.verts.new(p) for p in row] for row in rows]
         for a, b in zip(face, face[1:]):
-            for i in range(len(a) - 1):
-                bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+            for i in range(len(a) - (not closed)):
+                j = (i + 1) % len(a)
+                bm.faces.new((a[i], a[j], b[j], b[i]))
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.normal_update()
         if sum((f.calc_center_median() - Vector(centre)).dot(f.normal) for f in bm.faces) < 0:
@@ -173,13 +174,6 @@ def buckle(texel) -> Plates:
     kit.pair([(x, y, z) for x in (inn, out) for y in (back, front - 0.0005) for z in (low - 0.004, high + 0.004)], pale)
     kit.solid([(x, y, z) for x in (-inn - 0.004, inn + 0.004) for y in (back, front - 0.026) for z in (low - 0.004, high + 0.004)], lambda n, c: "leather", chamfer=0)
     kit.solid([(x, y, z) for x in (-inn - 0.004, 0.008) for y in (front - 0.028, front - 0.008) for z in (1.104, 1.118)], TRIM, chamfer=0.002, edge="goldLight")
-    return kit
-
-
-def belt(texel) -> Plates:
-    """The strap that the old buckle was cast in one with, from where the belt still stands."""
-    kit = Plates(texel)
-    kit.sheet([[(x, y, z) for x, y in STRAP] for z in (1.151, 1.074)], 0.014, by_light("leatherLight", "leather", "leatherShade"), Vector((0, 0.05, 1.11)), edge="leatherLight", crease=FOLD)
     return kit
 
 
@@ -302,6 +296,6 @@ def finish_armour(rig, objects: dict, suit, texels: dict) -> dict:
         return CHEST[-1][0] + 0.004 < c.z < 1.49 and c.y > 0.17 and abs(c.x) < 0.205 and (k.mean() > 0.26 or abs(c.x) < _outline(c.z) + 0.004)
     gone = _drop(body, old)
     share = lambda p: dict(trunk_share(p.z))                                          # noqa: E731
-    report["Breastplate"] = [gone, chest(texel).add_to(body, share), buckle(texel).add_to(body, share), belt(texel).add_to(body, share)]
+    report["Breastplate"] = [gone, chest(texel).add_to(body, share), buckle(texel).add_to(body, share)]
     report["padding"] = tuck_padding(suit)
     return report

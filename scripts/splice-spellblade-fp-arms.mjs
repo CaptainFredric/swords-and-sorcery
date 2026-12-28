@@ -176,6 +176,8 @@ export function spliceArms(baseRaw, bodyRaw) {
         if (painted(A.TEXCOORD_0, face)) continue;                                   // (its own plates instead: armPlates)
         const joint = !/^(hand|finger|thumb)/.test(lead(face[0])), dark = joint && wearsTexel(A.TEXCOORD_0, face[0], swatches.padding);
         if (sleeve && joint && !dark) continue;                                      // (nor the quilted sleeve under the third-person plates)
+        // (nor those plates, built since (limbs.py, armour.py) and no longer painted: above the hand only the cuff's own colours are kept)
+        if (!sleeve && joint && !dark && !['steel', 'steelLight', 'brass'].some((tone) => wearsTexel(A.TEXCOORD_0, face[0], swatches[tone]))) continue;
         if (joint && !dark && wearsTexel(A.TEXCOORD_0, face[0], swatches.brass)) rim.push(...face.map((i) => bring(i)));
         if (dark) { padding.push(face.map(bring)); continue; }
         I.push(...face.map(bring));

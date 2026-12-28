@@ -5,29 +5,29 @@
       "worstCm": 9.6
     },
     "Breastplate pelvis~pelvis": {
-      "edges": 1,
-      "worstCm": 6.2
+      "edges": 41,
+      "worstCm": 7.5
     },
     "Breastplate pelvis~spine": {
-      "edges": 14,
-      "worstCm": 9.4
-    },
-    "Breastplate spine~spine": {
-      "edges": 3,
-      "worstCm": 7.6
+      "edges": 49,
+      "worstCm": 10.4
     },
     "Gauntlet.L forearm.L~hand.L": {
       "edges": 5,
       "worstCm": 7.2
+    },
+    "InnerSkeletonCore chest~pelvis": {
+      "edges": 87,
+      "worstCm": 11.8
     }
   },
   "throughTotal": 0,
   "pokesCm2": {
-    "Breastplate": 6988,
-    "Gauntlet.L": 984,
-    "Gauntlet.R": 4296,
-    "Greave.L": 6698,
-    "Greave.R": 5096
+    "Breastplate": 1646,
+    "Gauntlet.L": 211,
+    "Gauntlet.R": 1411,
+    "Greave.L": 2801,
+    "Greave.R": 3714
   },
   "helmet": {
     "open": 0,

@@ -1002,8 +1002,9 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     from tools.blender.characters.spellblade.rodin.parts import nearest_texels          # (parts imports this module)
     from tools.blender.characters.spellblade.rodin.armour import LEATHER, finish_armour    # (and so does armour)
     from tools.blender.characters.spellblade.rodin.helmet import TONES
+    from tools.blender.characters.spellblade.rodin.limbs import CLOTH, finish_limbs
     armour = [objects[n] for n in ("HelmetShell", "Crest", "Breastplate", "Pauldron.L", "Pauldron.R", "Greave.L")]
-    texels = nearest_texels(armour, {**TONES, **LEATHER})       # (now: the sculpt's paint goes as its plates do)
+    texels = nearest_texels(armour, {**TONES, **LEATHER, **CLOTH})       # (now: the sculpt's paint goes as its plates do)
     report["helmet"] = forge_helmet(objects, padding_uv, lambda colours: nearest_texels(armour, colours))
     report["wrists"] = {side: trim_wrist(objects[f"Gauntlet.{side}"], cuffs[side], padding_uv) for side in "LR"}
     report["vambrace"] = mend_vambrace(objects["Gauntlet.R"], rig)
@@ -1027,7 +1028,9 @@ def build_plates(rig, objects: dict, padding_uv, cuffs: dict) -> dict:
     dark = nearest_texels(armour, {"dark": (40, 40, 50)})["dark"]
     report["shoulders"] = finish_shoulders(rig, objects, suit, dark)
     from tools.blender.characters.spellblade.rodin.legs import finish_legs                # (and so does legs)
-    report["legs"] = finish_legs(rig, objects, suit, dark, nearest_texels([objects["Greave.L"]], {"steel": (56, 55, 64)})["steel"])
-    report["armour"] = finish_armour(rig, objects, suit, {**texels, "dark": dark})
+    texels["dark"] = dark
+    report["legs"] = finish_legs(rig, objects, suit, dark, nearest_texels([objects["Greave.L"]], {"steel": (56, 55, 64)})["steel"], texels.__getitem__)
+    report["armour"] = finish_armour(rig, objects, suit, texels)
+    report["limbs"] = finish_limbs(rig, objects, texels)
     report["tucked"] = {side: tuck_under_cuff(objects[f"Gauntlet.{side}"], cuffs[side]) + tuck_under_cuff(suit, cuffs[side], 0.012, 0.16) for side in "LR"}
     return report
