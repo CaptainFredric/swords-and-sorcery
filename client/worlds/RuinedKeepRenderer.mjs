@@ -190,8 +190,8 @@ export class RuinedKeepRenderer {
     }
   }
 
-  // the Gallery stair: stone steps over its slope (each step's tread at the slope's height at its middle), with the
-  // stair's cheek down to the ground on the open side
+  // the Gallery stair: stone steps over its slope (each step's tread at the slope's height at its middle), with a
+  // coursed ashlar cheek, chamfered coping stringer, and blind arch recess facing the Ward
   #stair(batch, rand, ramp) {
     const rise = Math.abs(ramp.endY - ramp.startY);
     const count = Math.max(2, Math.round(rise / 0.2));
@@ -204,10 +204,22 @@ export class RuinedKeepRenderer {
       const zMid = z0 + run / 2;
       const t = (zMid - ramp.minZ) / (ramp.maxZ - ramp.minZ);
       const top = ramp.startY + (ramp.endY - ramp.startY) * t;
-      batch.stone.block({ cx, cy: 0, cz: zMid, sx: width, sy: Math.max(0.05, top), sz: run + 0.01, chamfer: 0.03, jitter: 0.008, color: i % 2 ? P.stone : shadeColor(P.stone, 1.05), rand, shade: 0.1 });
+      batch.stone.block({ cx, cy: 0, cz: zMid, sx: width, sy: Math.max(0.05, top), sz: run + 0.01, chamfer: 0.03, jitter: 0.008, color: i % 2 ? STONE.mid : shadeColor(STONE.mid, 1.05), rand, shade: 0.1 });
       // a worn nosing
-      batch.stone.block({ cx, cy: top - 0.05, cz: z0 + 0.04, sx: width - 0.06, sy: 0.06, sz: 0.1, chamfer: 0.02, jitter: 0, color: P.stoneLight, rand });
+      batch.stone.block({ cx, cy: top - 0.05, cz: z0 + 0.04, sx: width - 0.06, sy: 0.06, sz: 0.1, chamfer: 0.02, jitter: 0, color: STONE.light, rand });
+      // coursed ashlar cladding along the exposed west face (matches landing-base and gallery-undercroft)
+      const courseH = 0.34;
+      for (let y = 0; y < top - 0.16; y += courseH) {
+        const h = Math.min(courseH - 0.02, top - 0.14 - y);
+        const shift = (Math.floor(y / courseH) % 2) * (run * 0.45);
+        batch.stone.block({ cx: ramp.minX - 0.02, cy: y, cz: zMid + shift * 0.15, sx: 0.06, sy: h, sz: run + 0.03, chamfer: 0.015, jitter: 0.006, color: shadeColor(rand() < 0.3 ? STONE.dark : STONE.mid, 0.94 + rand() * 0.12), rand, shade: 0.08 });
+      }
+      // stepped stringer stone cap edging the exposed stair cheek
+      batch.stone.block({ cx: ramp.minX - 0.01, cy: Math.max(0.02, top - 0.11), cz: zMid, sx: 0.14, sy: 0.12, sz: run + 0.02, chamfer: 0.025, jitter: 0.005, color: STONE.light, rand, shade: 0.05 });
     }
+    // dark recessed blind-arch niche beneath the high end of the stair (clear of ashlar face so zero z-fighting)
+    batch.stone.block({ cx: ramp.minX - 0.06, cy: 0.0, cz: ramp.minZ + 1.05, sx: 0.04, sy: 1.05, sz: 0.92, chamfer: 0, jitter: 0, color: 0x26221e, rand, shade: 0 });
+    batch.stone.block({ cx: ramp.minX - 0.075, cy: 1.05, cz: ramp.minZ + 1.05, sx: 0.09, sy: 0.18, sz: 1.08, chamfer: 0.025, jitter: 0, color: STONE.dark, rand, shade: 0.05 });
   }
 
   #solid(batch, rand, solid) {
@@ -452,41 +464,81 @@ export class RuinedKeepRenderer {
 
   // what stands beyond the playable walls: corner towers, the old donjon behind the hall, the gatehouse's stumps
   #exterior(batch, rand) {
-    // the donjon rises behind the hall, its top broken
-    masonry(batch, rand, box([1.5, 5.5, 17.6], [11, 11, 7.2]), { coping: false, color: P.stone });
+    // the donjon rises behind the hall, seated deep into the crag, its top broken
+    masonry(batch, rand, box([1.5, 2.5, 17.6], [11, 17, 7.2]), { coping: false, color: P.stone });
     this.#ruin(batch, rand, box([1.5, 13.5, 17.6], [11, 5, 7.2]), 0.4);
     for (const [x, y] of [[-2.2, 7.8], [2.2, 7.8], [5.2, 9.6], [-1, 10.5]]) {
       batch.wood.block({ cx: x, cy: y, cz: 13.98, sx: 0.5, sy: 1.2, sz: 0.04, chamfer: 0, jitter: 0, color: 0x1a1512, rand });
     }
-    // corner towers: round, their crowns fallen
+    // corner towers: round, rooted deeply in the crag with corbeled parapet collars so merlons never float from below
     for (const [x, z, h] of [[-10.9, -14.9, 7.4], [14.9, -14.9, 8.8], [14.9, 14.9, 9.6], [-10.9, 14.9, 8.2]]) {
-      batch.stone.prism({ cx: x, cy: -2, cz: z, radiusBottom: 1.9, radiusTop: 1.7, height: h + 2, sides: 9, color: P.stone, rand, rotY: 0.3 });
+      // deep battered rock/stone foundation shaft
+      batch.stone.prism({ cx: x, cy: -10, cz: z, radiusBottom: 2.35, radiusTop: 1.92, height: 10.2, sides: 9, color: STONE.dark, rand, rotY: 0.3 });
+      batch.stone.prism({ cx: x, cy: -1, cz: z, radiusBottom: 1.92, radiusTop: 1.72, height: h + 0.55, sides: 9, color: P.stone, rand, rotY: 0.3 });
+      // corbeled parapet collar ring with solid carved drip-moulding underside so sky never leaks under merlons
+      batch.stone.prism({ cx: x, cy: h - 0.55, cz: z, radiusBottom: 1.66, radiusTop: 1.96, height: 0.55, sides: 9, color: STONE.dark, rand, rotY: 0.3 });
+      batch.stone.prism({ cx: x, cy: h - 0.64, cz: z, radiusBottom: 1.88, radiusTop: 1.96, height: 0.12, sides: 9, color: STONE.deep, rand, rotY: 0.3 });
       for (let k = 0; k < 9; k += 1) {
         const a = (k / 9) * Math.PI * 2 + 0.3;
         if (rand() < 0.35) continue;
-        batch.stone.block({ cx: x + Math.cos(a) * 1.6, cy: h, cz: z + Math.sin(a) * 1.6, sx: 0.8, sy: 0.3 + rand() * 0.7, sz: 0.45, rotY: -a + Math.PI / 2, chamfer: 0.05, jitter: 0.05, color: P.stoneLight, rand, shade: 0.2 });
+        batch.stone.block({ cx: x + Math.cos(a) * 1.56, cy: h - 0.08, cz: z + Math.sin(a) * 1.56, sx: 0.84, sy: 0.38 + rand() * 0.65, sz: 0.48, rotY: -a + Math.PI / 2, chamfer: 0.05, jitter: 0.04, color: P.stoneLight, rand, shade: 0.2, bottom: true });
       }
     }
   }
 
-  // cliffs under every floor, all the way down to the valley (seen sheer below the terrace's edge)
+  // stratified faceted rock cliffs and stone retaining corbels beneath every floor (zero floating slabs or overhang gaps)
   #skirts(batch, rand) {
+    const valley = CRAG.valley - 2;
+    // Heavy stone coping & battered rock buttress shelf carrying the Breach terrace, its return walls, and overhanging lips
+    const terrace = RUINED_KEEP.floors.find((f) => f.id === 'terrace');
+    if (terrace) {
+      const [cx, , cz] = terrace.center;
+      const [sx, , sz] = terrace.size;
+      // Masonry retaining band hugging the underside of the grass terrace and overhanging rubble lips
+      batch.stone.block({ cx: cx - 0.16, cy: -0.92, cz, sx: sx + 0.48, sy: 0.9, sz: sz + 0.82, chamfer: 0.08, jitter: 0.03, color: STONE.dark, rand, shade: 0.12, bottom: true });
+      batch.stone.block({ cx: cx - 0.12, cy: -1.75, cz, sx: sx + 0.28, sy: 0.92, sz: sz + 0.66, chamfer: 0.1, jitter: 0.04, color: STONE.deep, rand, shade: 0.14, bottom: true });
+      // Tapered crag rock buttress pillars plunging beneath the Breach directly down to the valley
+      for (const bz of [cz - 3.0, cz, cz + 3.0]) {
+        batch.stone.prism({ cx: cx - 0.35, cy: valley, cz: bz, radiusBottom: 3.1, radiusTop: 2.05, height: Math.abs(valley) - 1.55, sides: 7, color: shadeColor(P.cliffDark, 0.88 + rand() * 0.16), rand, rotY: rand() * 2, shade: 0.14 });
+      }
+      // Diagonal stone corbel ribs anchoring both overhanging terrace return walls into the rock face
+      for (const rz of [-10.7, -2.3]) {
+        batch.stone.block({ cx: -11.4, cy: -2.6, cz: rz, sx: 3.4, sy: 2.6, sz: 0.72, chamfer: 0.08, jitter: 0.03, color: STONE.dark, rand, shade: 0.1, bottom: true });
+      }
+    }
+    // Faceted rock buttress plinths beneath every floor perimeter so cliffs look natural and rugged instead of flat boxes
     for (const skirt of buildCastlewardTerrainSkirts(RUINED_KEEP)) {
       if (skirt.floorY > 0.5) continue;
       const [cx, , cz] = skirt.center;
       const [sx, , sz] = skirt.size;
       const top = skirt.topY;
-      const bottom = CRAG.valley - 2;
       const x0 = cx - sx / 2; const x1 = cx + sx / 2; const z0 = cz - sz / 2; const z1 = cz + sz / 2;
-      const bands = 4;
-      for (let k = 0; k < bands; k += 1) {
-        const ya = top - ((top - bottom) * k) / bands;
-        const yb = top - ((top - bottom) * (k + 1)) / bands;
-        const tone = shadeColor(k % 2 ? P.cliff : P.cliffDark, 0.9 + (rand() - 0.5) * 0.12);
-        batch.ground.quad([x1, yb, z0], [x0, yb, z0], [x0, ya, z0], [x1, ya, z0], tone);
-        batch.ground.quad([x0, yb, z1], [x1, yb, z1], [x1, ya, z1], [x0, ya, z1], tone);
-        batch.ground.quad([x0, yb, z0], [x0, yb, z1], [x0, ya, z1], [x0, ya, z0], tone);
-        batch.ground.quad([x1, yb, z1], [x1, yb, z0], [x1, ya, z0], [x1, ya, z1], tone);
+      const tiers = 5;
+      for (let k = 0; k < tiers; k += 1) {
+        const f0 = k / tiers, f1 = (k + 1) / tiers;
+        const ya = top - (top - valley) * f0;
+        const yb = top - (top - valley) * f1;
+        const insetA = f0 * -0.9; // flare outward subtly toward the base like a real cliff crag
+        const insetB = f1 * -0.9;
+        const jag = (idx, seed) => (valueNoise(idx * 1.7 + cx * 0.2, seed + k * 2.1, 19) - 0.5) * (0.35 + f1 * 0.85);
+        const tone = shadeColor(k % 2 ? P.cliff : P.cliffDark, 0.84 + (rand() - 0.5) * 0.14);
+        // Subdivide each side into faceted rock ribs
+        const segs = Math.max(2, Math.round(Math.max(sx, sz) / 6));
+        for (let i = 0; i < segs; i += 1) {
+          const u0 = i / segs, u1 = (i + 1) / segs;
+          const vx0 = x0 + (x1 - x0) * u0, vx1 = x0 + (x1 - x0) * u1;
+          const vz0 = z0 + (z1 - z0) * u0, vz1 = z0 + (z1 - z0) * u1;
+          const j0 = jag(i, 1), j1 = jag(i + 1, 1);
+          // South (-z)
+          batch.ground.quad([vx1, yb, z0 + insetB + j1], [vx0, yb, z0 + insetB + j0], [vx0, ya, z0 + insetA + j0 * 0.7], [vx1, ya, z0 + insetA + j1 * 0.7], shadeColor(tone, 0.92 + rand() * 0.12));
+          // North (+z)
+          batch.ground.quad([vx0, yb, z1 - insetB - j0], [vx1, yb, z1 - insetB - j1], [vx1, ya, z1 - insetA - j1 * 0.7], [vx0, ya, z1 - insetA - j0 * 0.7], shadeColor(tone, 0.9 + rand() * 0.12));
+          // West (-x)
+          const jw0 = jag(i, 5), jw1 = jag(i + 1, 5);
+          batch.ground.quad([x0 + insetB + jw0, yb, vz0], [x0 + insetB + jw1, yb, vz1], [x0 + insetA + jw1 * 0.7, ya, vz1], [x0 + insetA + jw0 * 0.7, ya, vz0], shadeColor(tone, 0.88 + rand() * 0.12));
+          // East (+x)
+          batch.ground.quad([x1 - insetB - jw1, yb, vz1], [x1 - insetB - jw0, yb, vz0], [x1 - insetA - jw0 * 0.7, ya, vz0], [x1 - insetA - jw1 * 0.7, ya, vz1], shadeColor(tone, 0.94 + rand() * 0.12));
+        }
       }
     }
   }

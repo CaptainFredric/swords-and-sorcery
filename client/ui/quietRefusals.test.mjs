@@ -26,9 +26,8 @@ test('the socket error handler skips quiet refusals before flashing', () => {
   assert.ok(body.indexOf('isQuietRefusal(errorText)') > 0 && body.indexOf('isQuietRefusal(errorText)') < body.indexOf('hud.flashText'));
 });
 
-test('the crosshair no longer repeats what the player just did or can plainly see', () => {
-  for (const gone of ['Medescision is wrecked', 'Left the bed', 'Line declined', 'left the cradle early', 'Jump to right it', 'Launcher out of action'])
+test('Medescision writes no line of plain text over the crosshair', () => {
+  for (const gone of ['medescision-hint', 'Medescision is wrecked', 'Left the bed', 'Jump to right it', 'Launcher out of action',
+    'Jump to leave', 'Jump to cut the line', 'Dash away to tear it out', 'cut the line`', 'Not enough Charge to stop that shot'])
     assert.equal(view.includes(gone), false, gone);
-  for (const kept of ['Jump to leave', 'Jump to cut the line', 'Dash away to tear it out', 'cut the line`', 'Not enough Charge to stop that shot'])
-    assert.ok(view.includes(kept), kept);
 });

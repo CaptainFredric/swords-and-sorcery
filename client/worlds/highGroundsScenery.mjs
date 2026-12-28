@@ -129,13 +129,14 @@ function createScenicTree(group, mats, x, y, z, scale, seed) {
   return [trunk, crown];
 }
 
-/** Add a faceted highland rock buttress with a closed top cap and stepped ledges. */
-function addCliffFooting(builder, x, z, w, d, top, bottom, seed, r) {
+/** Add a faceted highland rock buttress with a closed top cap and stepped ledges.
+ * `flare` controls skirt widening (0 = shear vertical bedrock cheek; 1 = wide mountain buttress). */
+function addCliffFooting(builder, x, z, w, d, top, bottom, seed, r, flare = 1) {
   const lower = bottom + (seed % 3) * 2;
   const topHalfX = w / 2, topHalfZ = d / 2;
   const midY = top - Math.min(10, (top - lower) * 0.22);
-  const midHalfX = w * 0.56, midHalfZ = d * 0.56;
-  const baseX = w * 0.69, baseZ = d * 0.69;
+  const midHalfX = w * (0.5 + 0.06 * flare), midHalfZ = d * (0.5 + 0.06 * flare);
+  const baseX = w * (0.5 + 0.19 * flare), baseZ = d * (0.5 + 0.19 * flare);
   const topPts = [
     [x - topHalfX, top, z - topHalfZ],
     [x + topHalfX, top, z - topHalfZ],
@@ -306,10 +307,12 @@ function buildRainforestSurroundings(group, world, materials, r) {
       }
     }
   };
-  // Outer canopy cliff rims (east & west sides)
+  // Outer canopy cliff rims (east & west sides) with rocky strata ledges hugging the sheer walls
   for (const sx of [-1, 1]) {
     for (let z = -60; z <= 60; z += 14) {
-      addVineCluster(sx * 43.8, 11.4, z, sx, 0, 2);
+      addVineCluster(sx * 43.35, 11.45, z, sx, 0, 2);
+      // Organic rock shelf strata breaking up the flat cliff flank
+      foliage.lump({ cx: sx * 43.9, cy: 2.5 + (Math.abs(z) % 5) * 1.1, cz: z + 4, rx: 0.75, ry: 0.65, rz: 3.4, color: mossColors[(Math.abs(z)) % mossColors.length], rand: r, detail: 0, shade: 0.12 });
     }
   }
   // Colossal tree rock pillars wrapped in mossy ledges and cascading vines
@@ -472,38 +475,58 @@ export function buildHighGroundsSurroundings(group, world, materials) {
   materials._sceneryCliff = cliffMat;
 
   // Continuous rock foundations flush beneath the camp decks and central road.
-  // Sized to match the actual deck/retaining widths so no scenic rock juts out
-  // into the walkable lower root shelves or clips the root ramps.
+  // Use tight flare along the central road, Crown Span & forward decks so rock skirts
+  // never bulge out into the walkable lower root shelves or ramp trenches.
   const centers = [
-    [0, -100, 46, 34], [0, 100, 46, 34],
-    [0, 0, 20, 24],
-    [0, -52, 20.5, 22], [0, 52, 20.5, 22],
-    [0, -71, 15.8, 30], [0, -41, 14.8, 32], [0, 41, 14.8, 32], [0, 71, 15.8, 30],
+    [0, -100, 46, 34, 0.85], [0, 100, 46, 34, 0.85],
+    [0, 0, 19.6, 24, 0.04],
+    [0, -52, 20.5, 22, 0.08], [0, 52, 20.5, 22, 0.08],
+    [0, -71, 15.8, 30, 0.35],
+    // Split road-azure-front / road-crimson-front bedrock at z=±31.6 so the y=-9 root underpasses at z=±28
+    // are ACTUALLY OPEN walkable vaulted tunnels instead of blocked by a solid fake cliff wall!
+    [0, -44.3, 14.8, 25.4, 0.12], [0, 44.3, 14.8, 25.4, 0.12],
+    [0, 71, 15.8, 30, 0.35],
+    // Seal the previously open underside of road-central-south/north without blocking the y=-9 root underpasses (z=±28)!
+    [0, -18.2, 13.8, 12.2, 0.06], [0, 18.2, 13.8, 12.2, 0.06],
+    // Ground the four road-retaining walls cleanly into bedrock down to -90 (stopping short of the z=±28 cross tunnels)
+    [-8.5, -18.2, 3.2, 12.4, 0.05], [8.5, -18.2, 3.2, 12.4, 0.05],
+    [-8.5, 18.2, 3.2, 12.4, 0.05], [8.5, 18.2, 3.2, 12.4, 0.05],
     // Side gate approaches & side ascent ramp landings (flush under Y=0 slabs)
-    [-26, -99, 16, 12], [26, -99, 16, 12], [-26, 99, 16, 12], [26, 99, 16, 12],
-    [-38, -104, 19, 12], [38, -104, 19, 12], [-38, 104, 19, 12], [38, 104, 19, 12],
-    [-14, -55.75, 13, 3.5], [14, 56.5, 13, 5],
+    [-26, -99, 16, 12, 0.4], [26, -99, 16, 12, 0.4], [-26, 99, 16, 12, 0.4], [26, 99, 16, 12, 0.4],
+    [-38, -104, 19, 12, 0.45], [38, -104, 19, 12, 0.45], [-38, 104, 19, 12, 0.45], [38, 104, 19, 12, 0.45],
+    [-14, -55.75, 13, 3.5, 0.15], [14, 56.5, 13, 5, 0.15],
   ];
-  centers.forEach(([x, z, w, d], i) => addCliffFooting(cliffBuilder, x, z, w, d, -0.46, -90, i, r));
+  centers.forEach(([x, z, w, d, fl], i) => addCliffFooting(cliffBuilder, x, z, w, d, -0.46, -90, i, r, fl));
 
   // Rock foundations supporting the lower root shelves & cross-bridges (Y=-9) and outer piers.
-  for (const [k, [x, z, w, d, top]] of [
-    [-16, -3, 10, 62, -9.45], [16, 3, 10, 62, -9.45],
-    [0, -28, 42, 7, -9.45], [0, 0, 42, 6, -9.45], [0, 28, 42, 7, -9.45],
-    [-16, -41.5, 10, 12, -5.2], [16, 41.5, 10, 12, -5.2],
-    [-14, -57, 4.8, 5.2, -11.2], [14, -57, 4.8, 5.2, -11.2],
-    [-14, 57, 4.8, 5.2, -11.2], [14, 57, 4.8, 5.2, -11.2],
-    [-22.5, 0, 5.2, 5.2, -9.2], [22.5, 0, 5.2, 5.2, -9.2],
+  for (const [k, [x, z, w, d, top, fl]] of [
+    [-16, -3, 10, 62, -9.45, 0.35], [16, 3, 10, 62, -9.45, 0.35],
+    [0, -28, 42, 7, -9.45, 0.2], [0, 0, 42, 6, -9.45, 0.2], [0, 28, 42, 7, -9.45, 0.2],
+    // Stepped bedrock terraces continuously backing root-west-south & root-east-north ramps:
+    // each terrace top sits strictly below the LOWEST ramp height across its Z-span so stone never pokes through timber!
+    [-16, -49.8, 9.6, 8.4, -3.55, 0.1], [-16, -42.0, 9.6, 7.2, -6.15, 0.1], [-16, -35.6, 9.6, 5.6, -8.15, 0.1],
+    [16, 49.8, 9.6, 8.4, -3.55, 0.1], [16, 42.0, 9.6, 7.2, -6.15, 0.1], [16, 35.6, 9.6, 5.6, -8.15, 0.1],
+    // Solid bedrock piers anchoring the outer south/north bridge piers & centre root piers
+    [-14, -57, 4.8, 5.2, -11.2, 0.4], [14, -57, 4.8, 5.2, -11.2, 0.4],
+    [-14, 57, 4.8, 5.2, -11.2, 0.4], [14, 57, 4.8, 5.2, -11.2, 0.4],
+    [-22.5, 0, 5.2, 5.2, -9.2, 0.25], [22.5, 0, 5.2, 5.2, -9.2, 0.25],
+    // Grounding rock pinnacles beneath the upper crown-ramp piers (previously hanging over open valley at y=-9!)
+    [-27, -7.5, 4.6, 5.2, -8.9, 0.28], [27, 7.5, 4.6, 5.2, -8.9, 0.28],
+    // Grounding rock walls beneath the four bloom stairwell cheek walls (previously floating at y=4.5!)
+    [-29.75, -3.755, 8.5, 0.9, -8.9, 0.04], [-29.75, -11.245, 8.5, 0.9, -8.9, 0.04],
+    [29.75, 3.755, 8.5, 0.9, -8.9, 0.04], [29.75, 11.245, 8.5, 0.9, -8.9, 0.04],
+    // Grounding bedrock walls beneath root-approach-cheek-azure/crimson (previously stopping at y=-4.4!)
+    [-10.35, -47.25, 1.8, 13.5, -8.9, 0.05], [10.35, 47.25, 1.8, 13.5, -8.9, 0.05],
   ].entries()) {
-    addCliffFooting(cliffBuilder, x, z, w, d, top, -90, 120 + k, r);
+    addCliffFooting(cliffBuilder, x, z, w, d, top, -90, 120 + k, r, fl);
   }
 
   // Each Bloom's cliff rock mirrors its stairwell cutout so the crown ramps rise
-  // in clean open cuttings between two rock shoulders.
+  // in clean open cuttings between sheer rock shoulders (low flare prevents bulging into the stairwell!).
   for (const [side, i] of [[-1, 5], [1, 6]]) {
-    addCliffFooting(cliffBuilder, side * 42.25, side * 7, 16.5, 25, 11.55, -90, i, r);
-    addCliffFooting(cliffBuilder, side * 29.75, side * -0.75, 8.5, 9.5, 11.55, -90, i + 2, r);
-    addCliffFooting(cliffBuilder, side * 29.75, side * 15.25, 8.5, 8.5, 11.55, -90, i + 4, r);
+    addCliffFooting(cliffBuilder, side * 42.25, side * 7, 16.5, 25, 11.55, -90, i, r, 0.45);
+    addCliffFooting(cliffBuilder, side * 29.75, side * -0.75, 8.5, 9.5, 11.55, -90, i + 2, r, 0.04);
+    addCliffFooting(cliffBuilder, side * 29.75, side * 15.25, 8.5, 8.5, 11.55, -90, i + 4, r, 0.04);
   }
 
   // Full-length cliff buttresses beneath the elevated canopy walkways (Y=12),
@@ -512,13 +535,15 @@ export function buildHighGroundsSurroundings(group, world, materials) {
     [-38, -42, 12, 46, 50], [-38, 34.5, 12, 61, 51],
     [38, -34.5, 12, 61, 52], [38, 42, 12, 46, 53],
   ]) {
-    addCliffFooting(cliffBuilder, x, z, w - 0.5, d - 0.4, 11.55, -90, idx, r);
+    addCliffFooting(cliffBuilder, x, z, w - 0.5, d - 0.4, 11.55, -90, idx, r, 0.4);
   }
 
-  // Cliff spurs supporting the mid and upper piers under each camp ascent ramp.
+  // Cliff spurs supporting the foot, mid, and upper piers under each camp ascent ramp
+  // (closes the previously dangling stepped footings at z=±96..±93!).
   for (const [k, [sx, sz]] of [[-1, -1], [1, -1], [1, 1], [-1, 1]].entries()) {
-    addCliffFooting(cliffBuilder, sx * 38, sz * 81.5, 11, 4.2, -5.9, -90, 20 + k * 3, r);
-    addCliffFooting(cliffBuilder, sx * 38, sz * 71, 11, 4.6, -8.9, -90, 21 + k * 3, r);
+    addCliffFooting(cliffBuilder, sx * 38, sz * 94.5, 12.6, 7.2, -1.55, -90, 19 + k * 4, r, 0.35);
+    addCliffFooting(cliffBuilder, sx * 38, sz * 81.5, 11.4, 5.2, -5.9, -90, 20 + k * 4, r, 0.35);
+    addCliffFooting(cliffBuilder, sx * 38, sz * 71, 11.4, 5.6, -8.9, -90, 21 + k * 4, r, 0.35);
   }
 
   // Octagonal highland rock pillars grounding every colossal flowering tree.
@@ -757,16 +782,95 @@ export function buildHighGroundsDetail(group, world, mats) {
     }
   }
 
-  // 3. Cantilevered timber/stone corbels under Crown Span overhangs (X = ±10..±14.8)
-  //    so the central plaza looks structurally braced from the root shelf without
-  //    intruding onto the walkable lower lane.
+  // 3. Full-height battered stone pilasters & braced oak corbels under Crown Span overhangs (X = ±10..±14.8)
+  //    anchored all the way down to the y=-9 root shelf floor (eliminating the floating bracket pads!).
   for (const sx of [-1, 1]) {
     for (const cz of [-10.2, -3.6, 3.6, 10.2]) {
-      addOrientedBeam(wood, [sx * 9.8, -4.6, cz], [sx * 14.7, -0.52, cz], 0.52, 0.58, P.timberDark, r);
-      stone.block({ cx: sx * 10.1, cy: -5.1, cz, sx: 0.9, sy: 0.95, sz: 0.9, chamfer: 0.06, jitter: 0.01, color: P.stoneDark, rand: r });
+      // Full-height stone pilaster grounded on y=-9
+      stone.block({ cx: sx * 10.05, cy: -9.0, cz, sx: 1.05, sy: 8.6, sz: 1.05, chamfer: 0.05, jitter: 0.01, color: P.stoneDark, rand: r });
+      // Stepped plinth collar seated cleanly at y=-9
+      stone.block({ cx: sx * 10.1, cy: -9.0, cz, sx: 1.38, sy: 0.72, sz: 1.38, chamfer: 0.06, jitter: 0.008, color: P.stone, rand: r });
+      // Heavy projecting corbel capital receiving the diagonal oak strut
+      stone.block({ cx: sx * 10.22, cy: -5.2, cz, sx: 1.25, sy: 1.15, sz: 1.12, chamfer: 0.06, jitter: 0.01, color: P.stoneLight, rand: r });
+      // Primary diagonal oak strut + secondary knee brace into outer deck rim
+      addOrientedBeam(wood, [sx * 10.05, -4.55, cz], [sx * 14.55, -0.58, cz], 0.56, 0.62, P.timberDark, r);
+      addOrientedBeam(wood, [sx * 10.05, -2.6, cz], [sx * 12.6, -0.58, cz], 0.36, 0.36, P.timber, r);
     }
-    // Under-beam tying the corbel tips along the outer rim of the Crown Span.
-    addOrientedBeam(wood, [sx * 14.5, -0.62, -11.6], [sx * 14.5, -0.62, 11.6], 0.48, 0.44, P.timber, r);
+    // Solid underside soffit slab closing the raw underside of the cantilevered Crown Span flagstones
+    wood.quad([sx * 9.8, -0.47, -11.9], [sx * 14.85, -0.47, -11.9], [sx * 14.85, -0.47, 11.9], [sx * 9.8, -0.47, 11.9], shadeColor(P.timberDark, 0.74));
+    // Outer heavy fascia rim beam tying the corbel tips along the Crown Span edge
+    addOrientedBeam(wood, [sx * 14.62, -0.64, -11.9], [sx * 14.62, -0.64, 11.9], 0.52, 0.48, P.timber, r);
+    // Horizontal stone fascia band tying the pilasters into the Crown Span wall
+    stone.block({ cx: sx * 10.0, cy: -1.15, cz: 0, sx: 0.65, sy: 0.72, sz: 23.6, chamfer: 0.04, jitter: 0.008, color: P.stoneLight, rand: r });
+  }
+
+  // 3b. Vaulted underside ceiling, portal arch ribs & unlit iron lanterns for the central road underpasses
+  //     (seals the bright sky sliver and transforms the plain box tunnels at z=±28 / z=0!).
+  for (const tz of [-28, 28]) {
+    const halfD = 3.55;
+    // Solid dark oak soffit slab sealing the entire ceiling cleanly between z-halfD and z+halfD
+    wood.quad([-10.2, -0.48, tz + halfD], [10.2, -0.48, tz + halfD], [10.2, -0.48, tz - halfD], [-10.2, -0.48, tz - halfD], shadeColor(P.timberDark, 0.65));
+    // Heavy stone retaining end-walls closing the shaft edges flush to the soffit
+    for (const px of [-7.35, -3.5, 0, 3.5, 7.35]) {
+      addOrientedBeam(wood, [px, -0.78, tz - halfD], [px, -0.78, tz + halfD], 0.48, 0.58, P.timber, r);
+      for (const side of [-1, 1]) {
+        const edgeZ = tz + side * (halfD - 0.32);
+        // Stone corbel bracket dropping down each side wall to receive the timber ceiling ribs
+        stone.block({ cx: px, cy: -2.0, cz: edgeZ - side * 0.12, sx: 0.72, sy: 1.4, sz: 0.65, chamfer: 0.05, jitter: 0.008, color: P.stoneDark, rand: r });
+        addOrientedBeam(wood, [px, -2.05, tz + side * (halfD - 0.15)], [px, -0.78, tz + side * (halfD - 1.55)], 0.34, 0.36, P.timberDark, r);
+      }
+    }
+    // Framed stone portal arches on the east and west mouths of each underpass
+    for (const sx of [-1, 1]) {
+      const mx = sx * 9.85;
+      stone.block({ cx: mx, cy: -1.15, cz: tz, sx: 0.75, sy: 0.72, sz: halfD * 2 + 0.3, chamfer: 0.06, jitter: 0.01, color: P.stoneLight, rand: r });
+      for (const side of [-1, 1]) {
+        stone.block({ cx: mx, cy: -9.0, cz: tz + side * (halfD - 0.42), sx: 0.85, sy: 8.5, sz: 0.88, chamfer: 0.05, jitter: 0.01, color: P.stoneDark, rand: r });
+      }
+    }
+    // Subtle suspended iron lantern (unlit emissive core — zero GPU light cost!)
+    metal.prism({ cx: 0, cy: -2.15, cz: tz, radiusBottom: 0.04, radiusTop: 0.04, height: 1.5, sides: 4, color: P.iron, rand: r });
+    metal.block({ cx: 0, cy: -2.55, cz: tz, sx: 0.38, sy: 0.14, sz: 0.38, chamfer: 0.02, jitter: 0, color: P.iron, rand: r });
+    glow.lump({ cx: 0, cy: -2.32, cz: tz, rx: 0.16, ry: 0.2, rz: 0.16, color: P.flame, rand: r, detail: 0, shade: 0.05, squash: 0.05 });
+    metal.roof({ cx: 0, cy: -2.14, cz: tz, sx: 0.36, sz: 0.36, height: 0.18, overhang: 0.06, color: P.iron, rand: r });
+  }
+
+  // 3c. Heavy viaduct knee braces & timber bolsters under the 4 camp ascent ramps and 2 crown ramps
+  //     (anchors cleanly into the solid pier faces below their caps — zero tilted/floating stone wedges!).
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const rx = sx * 38;
+    const rampY = (z) => 12 * (98 - Math.abs(z)) / 33;
+    for (const [pz, baseY, reach] of [[81.5, 1.4, 5.4], [71, 4.4, 4.8]]) {
+      const pierFaceHalf = pz === 81.5 ? 1.45 : 1.95;
+      for (const side of [-1, 1]) {
+        const edgeX = rx + side * 4.85;
+        const zIn = sz * (pz - reach);
+        const zOut = sz * (pz + reach);
+        // Anchor directly into the inner & outer stone pier faces so braces never cross outside the shaft
+        addOrientedBeam(wood, [edgeX, baseY, sz * (pz - pierFaceHalf)], [edgeX, rampY(zIn) - 0.54, zIn], 0.4, 0.44, P.timberDark, r);
+        addOrientedBeam(wood, [edgeX, baseY, sz * (pz + pierFaceHalf)], [edgeX, rampY(zOut) - 0.54, zOut], 0.4, 0.44, P.timberDark, r);
+      }
+      // Horizontal oak tie-beam seated flush under the ramp stringers right above the pier
+      addOrientedBeam(wood, [rx - 5.15, rampY(pz) - 0.92, sz * pz], [rx + 5.15, rampY(pz) - 0.92, sz * pz], 0.5, 0.46, P.timberDark, r);
+    }
+    // Lower abutment brace between camp cliff footing (z=±93) and first span
+    for (const side of [-1, 1]) {
+      const edgeX = rx + side * 4.85;
+      addOrientedBeam(wood, [edgeX, -0.95, sz * 93.1], [edgeX, rampY(88) - 0.54, sz * 88], 0.4, 0.42, P.timberDark, r);
+    }
+  }
+  for (const [sx, sz] of [[-1, -1], [1, 1]]) {
+    const cz = sz * 7.5;
+    const rampY = (x) => 12 * (Math.abs(x) - 10) / 24;
+    for (const [px, baseY, reach] of [[20, 0.2, 3.2], [27, 3.4, 3.0]]) {
+      const pierFaceHalf = 0.55;
+      for (const side of [-1, 1]) {
+        const edgeZ = cz + side * 2.35;
+        addOrientedBeam(wood, [sx * (px - pierFaceHalf), baseY, edgeZ], [sx * (px - reach), rampY(px - reach) - 0.52, edgeZ], 0.36, 0.4, P.timberDark, r);
+        addOrientedBeam(wood, [sx * (px + pierFaceHalf), baseY, edgeZ], [sx * (px + reach), rampY(px + reach) - 0.52, edgeZ], 0.36, 0.4, P.timberDark, r);
+      }
+      addOrientedBeam(wood, [sx * px, rampY(px) - 0.88, cz - 2.9], [sx * px, rampY(px) - 0.88, cz + 2.9], 0.46, 0.42, P.timberDark, r);
+    }
   }
 
   // 4. Low masonry coping along the Bloom stairwell cutouts (purely decorative edge rim).
