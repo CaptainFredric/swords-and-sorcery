@@ -152,7 +152,7 @@ test('the banner\'s foot says the server\'s real state in a word; the old detail
 
 test('the Herald leads with a welcome, five recent entries, and a folded archive', () => {
   const markup = heraldMarkup();
-  assert.match(HERALD_NOTICES.latest.title, /GATES OF CASTLEWARD/i);
+  assert.match(HERALD_NOTICES.latest.title, /GATES OF DECIDEYARD/i);
   const recent = markup.split('<details')[0];
   assert.equal((recent.match(/<time /g) ?? []).length, 5);
   assert.match(markup, /<details class="herald-archive"><summary>Older dispatches/);

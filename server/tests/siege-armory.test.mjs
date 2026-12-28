@@ -77,7 +77,7 @@ test('Fight-and-Flight Armory preserves the full authored lore with paragraphs a
  assert.equal(paragraphs.length,9,'all nine paragraphs are retained, without the old short description');
  assert.equal(paragraphs[0],'*Why choose to Fight or Flee? When you could be Free?*');
  assert.equal(paragraphs[1],'...To do both at the same time. And get away with it.');
- assert.match(paragraphs[2],/Castleward's infamous engineers/);
+ assert.match(paragraphs[2],/Decideyard's infamous engineers/);
  assert.match(paragraphs[3],/\*they\* cannot retreat from it/);
  assert.match(paragraphs[4],/Rotor-Blades.*non-existence\./);
  assert.equal(paragraphs[5],'Or yourself.');

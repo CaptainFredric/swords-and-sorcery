@@ -3110,7 +3110,7 @@ function openInspector(category, itemId = null) {
   }
 
   const titles = {
-    technique: { cat: 'TECHNIQUE', title: 'SWORD TECHNIQUES', sub: 'Equip a sword technique for battle. Your Castleward longsword remains your weapon.' },
+    technique: { cat: 'TECHNIQUE', title: 'SWORD TECHNIQUES', sub: 'Equip a sword technique for battle. Your Decideyard longsword remains your weapon.' },
     sorcery: { cat: 'SORCERY', title: 'SPELL, WARD OR SHIELD', sub: 'The Spellblade ordinarily carries one of these into battle.' },
     masterstroke: { cat: 'MASTERSTROKE', title: 'CHOOSE MASTERSTROKE', sub: 'Fill your Prowess meter to use your chosen Masterstroke.' },
   };
@@ -3842,7 +3842,7 @@ const SOUNDTRACK_CHOICES = [
   { value: 'vigil', label: "Sunderer's Vigil" },
   { value: 'drums', label: 'Drums of Iron' },
   { value: 'siege', label: 'Iron Against Stone' },
-  { value: 'hall', label: 'Castleward Hall' },
+  { value: 'hall', label: 'Decideyard' },
 ];
 
 function cycleSoundtrackSetting() {

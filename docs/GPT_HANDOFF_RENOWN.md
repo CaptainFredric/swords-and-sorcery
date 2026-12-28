@@ -10,7 +10,7 @@ Six tabard standards are available:
 
 | Standard | Renown |
 | --- | ---: |
-| Castleward Crimson | Free |
+| Decideyard Crimson | Free |
 | Azure Standard | 40 |
 | Verdant Oath | 40 |
 | Ivory Watch | 60 |
