@@ -166,7 +166,7 @@ registry
       { value: 'vigil', label: "Sunderer's Vigil" },
       { value: 'drums', label: 'Drums of Iron' },
       { value: 'siege', label: 'Iron Against Stone' },
-      { value: 'hall', label: 'Castleward Hall' },
+      { value: 'hall', label: 'Decideyard' },
     ],
     default: 'adaptive',
     hint: 'Adaptive follows the fight; the others keep to one theme',

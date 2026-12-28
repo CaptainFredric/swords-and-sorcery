@@ -117,7 +117,7 @@ Will not leave a scratch.`,
 
 ...To do both at the same time. And get away with it.
 
-This perilous contraption, made possible only through the ambitious aspirations of Castleward's infamous engineers, was conceived to eliminate the meddlesome matter of having to choose between retreating and enjoying the thrill of battle just one last time.
+This perilous contraption, made possible only through the ambitious aspirations of Decideyard's infamous engineers, was conceived to eliminate the meddlesome matter of having to choose between retreating and enjoying the thrill of battle just one last time.
 
 Now, you can enjoy the thrill of battle while ensuring that *they* cannot retreat from it.
 

@@ -24,7 +24,7 @@ The Herald opens with a welcome, five recent dispatches and a folded older archi
 | Credits search | Search the Credits | Search the voice archive |
 | Search placeholder | Search lines, sections, when he says them… | Search dialogue, sections, or combat sounds |
 | Empty search | Nothing in the Credits matches… | No voice lines match… |
-| Herald headline | The front door steps aside | THE GATES OF CASTLEWARD ARE OPEN |
+| Herald headline | The front door steps aside | THE GATES OF DECIDEYARD ARE OPEN |
 
 The welcome says:
 

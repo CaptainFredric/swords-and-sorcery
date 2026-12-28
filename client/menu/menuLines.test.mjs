@@ -49,7 +49,7 @@ test('the veil and the yard sign draw from the pools', () => {
   assert.match(main, /loadingCopy\.textContent = menuLine\('loading'\);/);
   assert.match(main, /raisingLine \?\?= menuLine\('loading'\)/);
   assert.match(main, /yardLine\.textContent = menuLine\('yard'\);/);
-  assert.match(html, /CASTLEWARD <span>·<\/span> THE YARD<small data-yard-line><\/small>/);
+  assert.match(html, /DECIDEYARD <span>·<\/span> THE YARD<small data-yard-line><\/small>/);
 });
 
 test('the practice target: the rare throws rare, never the same twice running, every machine a real one', () => {
