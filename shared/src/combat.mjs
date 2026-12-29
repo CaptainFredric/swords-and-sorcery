@@ -45,23 +45,27 @@ export const SWORD_CHAINS = Object.freeze([
 ]);
 
 // Spells & Chivalry's chain: three strikes, each with a power of its own, on the ordinary chain's clock.
-//   3, the long stab: the blade thrown straight out along the aim, and a lance of light on past its point: farther than
-//      any cut reaches, and as narrow as the blade is;
-//   4, the elemental slash: from the left right across to the right, live the whole way, carrying the spell in hand;
+//   3, the long stab: the blade thrown straight out along the aim, and drawn on past its point: farther than any cut
+//      reaches, as narrow as the blade is, and through everyone in line;
+//   4, the elemental slash: from the left right across to the right, live the whole way, carrying the spell in hand,
+//      through everyone in the arc of it;
 //   5, the spin: on round from where the slash ends, once, level: everyone about the knight is cut once, and while it
 //      goes round nothing physical comes at them from behind (chivalryParries).
+// Each cuts a knight once at most. A Guard, a shield or a ward saves whoever holds it and nobody else; a parry stops the
+// stab or the slash there and then (combat.mjs sweepStrike). A wall shelters whoever is behind it from all three.
 export const CHIVALRY_CHAIN = 2;
 export const STAB = 3;
 export const ELEMENTAL_SLASH = 4;
 export const SPIN = 5;
 export const CHIVALRY_STRIKES = Object.freeze({
-  // from: how far out the blade already reaches as it goes live; reach: at the contact (m from the eyes); steel: how far
-  // the sword itself goes (past it there is only light, which no wall stops or rings: it only hides who is behind it)
-  [STAB]: Object.freeze({ id: 'stab', early: 0.07, live: 0.06, late: 0.11, from: 0.8, reach: 3.7, steel: 2.35 }),
-  [ELEMENTAL_SLASH]: Object.freeze({ id: 'elemental', early: 0.09, live: 0.11, late: 0.11 }),
+  // from: how far out the blade already reaches as it goes live; reach: at the contact (m from the eyes; an ordinary cut
+  // goes 2.35: blade.mjs BLADE); steel: how far the sword itself goes (past it there is only light, which no wall stops
+  // or rings: it only hides who is behind it). The stab stays out a while (`live`): whoever steps into it is caught too
+  [STAB]: Object.freeze({ id: 'stab', early: 0.07, live: 0.1, late: 0.11, from: 0.8, reach: 4.4, steel: 2.35 }),
+  [ELEMENTAL_SLASH]: Object.freeze({ id: 'elemental', early: 0.09, live: 0.11, late: 0.11, reach: 2.8, steel: 2.35 }),
   // one whole turn in `turnSec`, crossing the aim at the contact; droopDeg: how far the blade lies below level;
   // leanDeg: the most it leans with the aim; shove: m/s outward
-  [SPIN]: Object.freeze({ id: 'spin', early: 0.34, live: 0.11, late: 0.11, turnSec: 0.45, droopDeg: 9, leanDeg: 20, shove: 3.2 }),
+  [SPIN]: Object.freeze({ id: 'spin', early: 0.34, live: 0.11, late: 0.11, reach: 2.8, steel: 2.35, turnSec: 0.45, droopDeg: 9, leanDeg: 20, shove: 3.2 }),
 });
 
 /** A strike's stretch about its contact (seconds): live from `early` before it to `live` after; its blade moves until `late`. */

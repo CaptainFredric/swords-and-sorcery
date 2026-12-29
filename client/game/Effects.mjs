@@ -1056,16 +1056,17 @@ export class Effects {
    * strike: 'stab' | 'slash' | 'spin'; way: the way the blade was going (a unit vector); element: the slash's;
    * close: struck by my own hand (smaller, or it fills the view).
    */
-  chivalryHit(point, { strike = 'stab', way = { x: 0, y: 0, z: -1 }, element = 'fire', close = false } = {}) {
+  chivalryHit(point, { strike = 'stab', way = { x: 0, y: 0, z: -1 }, element = 'fire', close = false, first = true } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z), go = new THREE.Vector3(way.x, way.y, way.z).normalize(), size = close ? 0.78 : 1;
     const look = strike === 'slash' ? ELEMENT_LIGHT[element] ?? ELEMENT_LIGHT.fire : strike === 'stab' ? PROWESS_LIGHT : CHIVALRY_GOLD;
     const eye = this.camera.getWorldPosition(new THREE.Vector3()), toEye = eye.clone().sub(at).normalize();
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({ color: look.tip, map: starTexture(), transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     // (stood off the plate toward whoever is looking, or the half of it is inside them)
     flash.position.copy(at).addScaledVector(toEye, 0.35); flash.renderOrder = 17;
-    const wide = (strike === 'slash' ? 2.5 : strike === 'stab' ? 1.5 : 1.6) * size;
+    const wide = (strike === 'slash' ? 2.5 : strike === 'stab' ? 1.5 : 1.6) * size * (first ? 1 : 0.6);
     this.#addTransient(flash, { life: 0.17, own: true, essential: true, tick: (age) => { const u = Math.min(1, age / 0.17); flash.scale.setScalar(wide * (0.45 + 0.55 * Math.sin(Math.min(1, u * 2.4) * Math.PI / 2))); flash.material.opacity = 1 - u * u; } });
-    this.#flashLight(at, look.base, strike === 'slash' ? 9 : 6, 0.16, 6);
+    // (one flare of light to a strike, however many it goes through)
+    if (first) this.#flashLight(at, look.base, strike === 'slash' ? 9 : 6, 0.16, 6);
     if (strike === 'stab') {
       // (the blade of light goes through them and out of their back by itself, chivalryBlade.mjs: here it is only the blow)
       this.#forgeSparks(at.clone().addScaledVector(go, 0.3), go, this.#many(close ? 16 : 22)); if (!close) this.#forgeSparks(at.clone().addScaledVector(go, -0.15), go.clone().negate(), this.#many(8), 0.6);

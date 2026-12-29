@@ -15,7 +15,7 @@
 //
 // Shared, deterministic, and resolution/FOV invariant.
 
-import { BLADE, aimFrame, bladeDirection } from './blade.mjs';
+import { aimFrame, bladeDirection, strikeBlade } from './blade.mjs';
 import { MELEE_CONTACT, swordDamageFor } from './combat.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
@@ -66,17 +66,18 @@ export const STRIKE_HEATMAPS = Object.freeze([
   }),
   // Strike 3: Chivalry's long stab: earned by the point held on them, at any distance it reaches
   Object.freeze({
-    id: 'stab', optimalDt: -0.02, dtSigma: 0.12, optimalReach: 0.62, reachSigmaIn: 0.5, reachSigmaOut: 0.5,
+    id: 'stab', optimalDt: -0.02, dtSigma: 0.12, optimalReach: 0.52, reachSigmaIn: 0.42, reachSigmaOut: 0.63,
     epicenterYawDeg: 0, epicenterPitchDeg: 0, yawSigmaDeg: 11, pitchSigmaDeg: 14, offsetSigma: 0.24,
   }),
   // Strike 4: Chivalry's elemental slash: the backhand's own field, true a little further round (it is live all the way)
+  // (its best is where any cut's is, some 1.8 m out: the length it is drawn out by reaches, and hits no harder)
   Object.freeze({
-    id: 'elemental', optimalDt: -0.004, dtSigma: 0.045, optimalReach: 0.70, reachSigmaIn: 0.22, reachSigmaOut: 0.11,
+    id: 'elemental', optimalDt: -0.004, dtSigma: 0.045, optimalReach: 0.57, reachSigmaIn: 0.18, reachSigmaOut: 0.2,
     epicenterYawDeg: -2.0, epicenterPitchDeg: 4.0, yawSigmaDeg: 22, pitchSigmaDeg: 16,
   }),
   // Strike 5: Chivalry's spin: whoever stands about the knight, by how far out along the blade alone; never the cleanest
   Object.freeze({
-    id: 'spin', optimalDt: 0, dtSigma: Infinity, optimalReach: 0.68, reachSigmaIn: 0.4, reachSigmaOut: 0.25,
+    id: 'spin', optimalDt: 0, dtSigma: Infinity, optimalReach: 0.56, reachSigmaIn: 0.33, reachSigmaOut: 0.3,
     epicenterYawDeg: 0, epicenterPitchDeg: 0, yawSigmaDeg: Infinity, pitchSigmaDeg: Infinity, most: 0.5,
   }),
 ]);
@@ -99,7 +100,7 @@ export function evaluateBladeHeatmap(strikeIndex, {
   along = 1.8,
   direction = null,
   frame = null,
-  blade = BLADE,
+  blade = strikeBlade(strikeIndex, 0),
   offset = 0,
 } = {}) {
   const map = STRIKE_HEATMAPS[strikeIndex] ?? STRIKE_HEATMAPS[0];
@@ -193,7 +194,7 @@ export function sampleStrikeHeatmap(strikeIndex, {
   stepsReach = 8,
   eye = { x: 0, y: 1.58, z: 0 },
   frame = aimFrame(0, 0),
-  blade = BLADE,
+  blade = strikeBlade(strikeIndex, 0),
   contact = MELEE_CONTACT,
 } = {}) {
   const dtMin = -contact.window.early;

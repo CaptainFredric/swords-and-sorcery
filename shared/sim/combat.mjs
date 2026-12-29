@@ -1307,6 +1307,9 @@ function sweepStrike(room, player, nowSec, world) {
   const solids = [...(world.solids ?? []), ...getFleetHitVolumes(room, occupiedMachineId(player), nowSec)];
   const blade = live.slam ? SLAM_STRIKE : live.kind ?? live.strike;
   if (blade === SPIN) { sweepSpin(room, player, live, window, nowSec, until, solids); return; }
+  // Spells & Chivalry's stab and slash go on through whoever they meet, each of them once, to the end of their reach
+  const cleaves = Boolean(CHIVALRY_STRIKES[blade]);
+  if (cleaves) live.cut ??= new Set();
   while (player.attackSweep === live && live.sampledTo < until - 1e-9) {
     const at = Math.min(until, nextSample(window, live.sampledTo));
     const transform = transformFor(player, at);
@@ -1316,19 +1319,30 @@ function sweepStrike(room, player, nowSec, world) {
     const from = live.direction ?? bladeDirection(blade, (live.sampledTo - window.contact) / window.pace, frame);
     const to = bladeDirection(blade, (at - window.contact) / window.pace, frame);
     const bodies = [];
-    for (const target of live.struck ? [] : room.players.values()) {
-      if (target.id === player.id || !target.alive || areAllies(room, player.id, target.id)) continue;
+    for (const target of live.struck && !cleaves ? [] : room.players.values()) {
+      if (target.id === player.id || !target.alive || live.cut?.has(target.id) || areAllies(room, player.id, target.id)) continue;
       const placed = transformFor(target, at);
       bodies.push({ id: target.id, base: placed.position, top: postureOf(placed).crown });
     }
     // (a Sundering slam strikes the ground too: a blade driven into it ruptures it)
     const ground = live.ruptures ? world.floors ?? null : null;
     // (the world stops the blade only up to its contact: past that it is swinging through, not driven)
-    const driven = live.sampledTo < window.contact + MELEE_CONTACT.worldFollow - 1e-9;
+    // (nor is one that has already gone through somebody: a knight with their back to a wall is no reason to recoil)
+    const driven = live.sampledTo < window.contact + MELEE_CONTACT.worldFollow - 1e-9 && !(cleaves && live.struck);
     // (and a Sundering blade only where it is driven straight into something: SUNDER_SWEEP)
     const activeBlade = rustedBlade(player, live.ruptures ? SUNDER_SWEEP.blade : strikeBlade(blade, (at - window.contact) / window.pace));
     const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, ground, world: driven, ...(live.ruptures ? SUNDER_SWEEP : {}), blade: activeBlade });
     const prevSampled = live.sampledTo;
+    if (cleaves && met?.kind === 'body') {
+      // (and the same stretch of the swing is looked at again without them, for whoever else is in it. Whoever the slash
+      // has met has had its spell off the steel: what leaves the blade goes on past them)
+      live.cut.add(met.id); live.spared?.push(met.id);
+      const outcome = landStrike(room, player, live.strike, room.players.get(met.id), prevSampled + (at - prevSampled) * (met.stepFraction ?? 1), nowSec, met, window.contact, blade);
+      live.struck = met.id;
+      if (outcome === 'parry' && player.attackSweep === live) player.attackSweep = null;
+      if (player.attackSweep !== live) { arcOn(room, player, live, nowSec); return; }
+      continue;
+    }
     live.sampledTo = at;
     live.direction = to;
     if (met?.kind === 'body') {
@@ -1336,8 +1350,6 @@ function sweepStrike(room, player, nowSec, world) {
         ? prevSampled + (at - prevSampled) * met.stepFraction
         : at;
       const outcome = landStrike(room, player, live.slam ? SLAM_STRIKE : live.strike, room.players.get(met.id), contactAt, nowSec, met, window.contact, blade);
-      // (whoever the slash itself has met has had its spell off the steel: what leaves the blade goes on past them)
-      live.spared?.push(met.id);
       if (!live.slam || outcome === 'parry' || player.attackSweep !== live) {
         if (player.attackSweep === live) player.attackSweep = null;
         return;
@@ -1382,6 +1394,7 @@ function sweepStrike(room, player, nowSec, world) {
   }
   if (player.attackSweep === live && live.sampledTo >= window.to - 1e-9) {
     player.attackSweep = null;
+    arcOn(room, player, live, nowSec);
     // (a slam that went through someone and found no ground beneath was no miss)
     if (!live.struck) room.events.push({ type: 'swordMiss', playerId: player.id, strikeIndex: live.strike, kind: blade, at: nowSec });
   }
@@ -1407,7 +1420,7 @@ function sweepSpin(room, player, live, window, nowSec, until, solids) {
       const placed = transformFor(target, at);
       bodies.push({ id: target.id, base: placed.position, top: postureOf(placed).crown });
     }
-    const spinBlade = rustedBlade(player, BLADE);
+    const spinBlade = rustedBlade(player, strikeBlade(SPIN));
     while (bodies.length && player.attackSweep === live) {
       const met = sweepBlade(eye, from, to, bodies, solids, { aim: frame.forward, world: false, blade: spinBlade });
       if (met?.kind !== 'body') break;
@@ -1416,7 +1429,8 @@ function sweepSpin(room, player, live, window, nowSec, until, solids) {
       live.struck = met.id;
       landStrike(room, player, live.strike, room.players.get(met.id), before + (at - before) * (met.stepFraction ?? 1), nowSec, met, window.contact, SPIN);
     }
-    for (const touch of bladeTouches(eye, to, solids, spinBlade)) {
+    // (only the steel of it touches the world)
+    for (const touch of bladeTouches(eye, to, solids, { ...spinBlade, to: spinBlade.steelTo })) {
       const { solid, point } = touch;
       const machine = solid.componentId ? bladedMachine(room, solid) : null;
       const key = machine ? `machine:${machine.id}` : `solid:${solid.id}`;
@@ -1453,7 +1467,8 @@ function lethalIncomingCounter(room, defender, opponent, atSec) {
       && steelBlunt(defender.steel, fistBlow(gauntlet).damage, gauntlet.landAt).amount >= defender.health) return true;
   }
   const active = opponent.attackSweep;
-  if (!active || active.struck || !opponent.attackActive) return false;
+  // (a blade that goes on through everyone is done only with those it has cut)
+  if (!active || (active.cut ? active.cut.has(defender.id) : active.struck) || !opponent.attackActive) return false;
   const win = strikeWindow(opponent, active.strike, active.slam);
   const fromAt = Math.max(atSec, active.sampledTo, win.from);
   const toAt = Math.min(atSec + .18, win.to);
@@ -1502,7 +1517,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   // is in (whirlWards). It is NEVER a full-sphere or frontal immunity.
   if(target.swordTechnique && met?.direction){
     const dir=met.direction;
-    const tipTo = rustedBlade(attacker, BLADE).to;
+    const tipTo = rustedBlade(attacker, strikeBlade(kind)).to;
     const incoming={base:{
       x:eye.x+dir.x*BLADE.from,y:eye.y+dir.y*BLADE.from,z:eye.z+dir.z*BLADE.from,
     },tip:{
@@ -1707,9 +1722,11 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   // It is the ATTACKER's status that is read here, never the defender's.
   if (dischargeShockingConduct(room, attacker, target, nowSec, { strikeIndex, kind })) return 'backlash';
   const shove = 1.7 * (1 + MELEE_CONTACT.impactKnockback * physical.impact);
+  const blownAlready = Boolean(attacker.gust?.caught.includes(target.id)) && nowSec - attacker.gust.bornAt < 0.2;
   // (the chop, and every Sundering slam, comes down heavily enough to lift)
   // (the spin throws them outward; Gale in an elemental slash throws them back)
-  const thrown = shove + (kind === SPIN ? CHIVALRY_STRIKES[SPIN].shove : element?.shove ?? 0);
+  const thrown = shove + (kind === SPIN ? CHIVALRY_STRIKES[SPIN].shove : blownAlready ? 0 : element?.shove ?? 0);
+  // (but not twice: the Gale off the blade may have reached them a moment before the blade did)
   const push = { x: g.direction.x * thrown, y: element?.lift ?? (kind === 2 || sunder ? 0.8 : 0.2), z: g.direction.z * thrown };
   // hardened plate turns an ordinary blow toward a glancing one (never the shove); a cancelled Sunder is left alone
   const armour = cancelled ? { quality, strength: 0 } : steelQuality(target.steel, quality, nowSec);
@@ -1768,20 +1785,31 @@ function afflictElement(room, attacker, target, element, point, nowSec) {
     target.chill = strongerChill(target.chill, chill, nowSec);
     if (target.chill === chill) room.events.push({ type: 'chilled', playerId: target.id, by: attacker.id, spell: element.spell, slow: chill.slow, until: chill.until, at: nowSec });
   }
-  if (element.arc) {
-    // lightning goes on from them to the nearest other enemy in reach and in sight
-    const from = playerCenter(target);
-    let near = null, best = element.arc.reach;
-    for (const other of room.players.values()) {
-      if (other.id === attacker.id || other.id === target.id || !other.alive || nowSec < (other.spawnProtectionUntil ?? -Infinity) || areAllies(room, attacker.id, other.id)) continue;
-      const to = playerCenter(other), d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
-      if (d < best && !targetBlockedByWorld(transformFor(target, nowSec), transformFor(other, nowSec), room.world ?? {})) { best = d; near = other; }
-    }
-    if (near) {
-      room.events.push({ type: 'elementalArc', playerId: attacker.id, targetId: near.id, from, to: playerCenter(near), at: nowSec });
-      applyDamage(room, attacker.id, near.id, element.arc.damage, 'line_of_conduct', nowSec, null, { ultimate: true });
-      staggerBy(room, near, element.arc.stagger, nowSec, attacker.id);
-    }
+  // (a slash goes through several: its lightning goes on once, from the last of them, to somebody it did not cut: arcOn)
+  const sweep = attacker.attackSweep;
+  if (element.arc && sweep?.cut) sweep.arc = { from: target.id, element };
+  else if (element.arc) strikeArc(room, attacker, target, element, nowSec);
+}
+
+/** A slash is over: the lightning it carried goes on from the last knight it cut. */
+function arcOn(room, attacker, sweep, nowSec) {
+  const from = sweep.arc && room.players.get(sweep.arc.from);
+  if (from) strikeArc(room, attacker, from, sweep.arc.element, nowSec, sweep.cut);
+}
+
+/** Lightning goes on from `target` to the nearest other enemy in reach and in sight (and never to one of `cut`). */
+function strikeArc(room, attacker, target, element, nowSec, cut = null) {
+  const from = playerCenter(target);
+  let near = null, best = element.arc.reach;
+  for (const other of room.players.values()) {
+    if (other.id === attacker.id || other.id === target.id || cut?.has(other.id) || !other.alive || nowSec < (other.spawnProtectionUntil ?? -Infinity) || areAllies(room, attacker.id, other.id)) continue;
+    const to = playerCenter(other), d = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    if (d < best && !targetBlockedByWorld(transformFor(target, nowSec), transformFor(other, nowSec), room.world ?? {})) { best = d; near = other; }
+  }
+  if (near) {
+    room.events.push({ type: 'elementalArc', playerId: attacker.id, targetId: near.id, from, to: playerCenter(near), at: nowSec });
+    applyDamage(room, attacker.id, near.id, element.arc.damage, 'line_of_conduct', nowSec, null, { ultimate: true });
+    staggerBy(room, near, element.arc.stagger, nowSec, attacker.id);
   }
 }
 

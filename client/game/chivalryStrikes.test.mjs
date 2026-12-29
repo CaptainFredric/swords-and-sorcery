@@ -7,6 +7,7 @@ import { CHIVALRY_CHAIN, CHIVALRY_STRIKES, ELEMENTAL_SLASH, SPIN, STAB, SWORD_CH
 import { spinAngle } from '../../shared/src/blade.mjs';
 import { CHIVALRY_AGAIN, CHIVALRY_CLIP, CHIVALRY_CLIP_SEC, CHIVALRY_CYCLE, SPIN_TURN_ARMS, chivalryChainPresentation, chivalryTurnDegrees, spinHeading } from './chivalryChain.mjs';
 import { SpellbladeComposition } from './spellbladeComposition.mjs';
+import { VORTEX_BLADES } from './vortexBlade.mjs';
 import { chivalryLights, createChivalryBlade, cutMark, drawnBlade } from './chivalryBlade.mjs';
 import { RemotePlayers } from './RemotePlayers.mjs';
 import { ChivalryArms, FP_CHIVALRY_END, chivalryPose } from './fpChivalry.mjs';
@@ -212,6 +213,19 @@ test('the stab\'s blade of light goes to the whole of its reach and never past i
     }
   }
   assert.ok(furthest > reach - 0.05 && furthest < reach + 0.15, `as far as ${furthest.toFixed(2)} m`);
+  lit.dispose();
+});
+
+test('the slash and the spin draw the blade out to where they really cut', () => {
+  const socket = new THREE.Group(), world = new THREE.Group(), eye = new THREE.Vector3(0, 1.6, 0); world.add(socket);
+  // (held out ahead of him at the end of his arm, the point away from him)
+  socket.position.set(0.1, 1.4, -0.95); socket.quaternion.setFromUnitVectors(new THREE.Vector3(...VORTEX_BLADES.thirdPerson.aim).normalize(), new THREE.Vector3(0, 0, -1));
+  const lit = createChivalryBlade({ sockets: { sword: socket }, root: world }, { trailParent: world, end: (v, reach) => v.set(0, 1.6, -reach) });
+  for (const [at, kind] of [[C2, ELEMENTAL_SLASH], [C3, SPIN]]) {
+    lit.set(at, { spell: 'fireball' }, at, { dt: FRAME }); world.updateMatrixWorld(true);
+    const far = lit.steel.localToWorld(new THREE.Vector3(0, 1, 0)).distanceTo(eye);
+    assert.ok(Math.abs(far - CHIVALRY_STRIKES[kind].reach) < 0.12, `${kind}: ${far.toFixed(2)} m`);
+  }
   lit.dispose();
 });
 

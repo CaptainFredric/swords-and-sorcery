@@ -6,13 +6,13 @@
 //               the guard on, and the steel under it cools through orange back to steel
 //   the slash   the spell in hand gathers along the blade as it is wound up, the cut draws a wide arc of it, and as it
 //               crosses the aim a crescent of it is thrown off the edge, with the spell itself (castFromBlade)
-//               (the slash's blade and the spin's are hot too, in their own colours, and a third as long again)
+//               (the slash's blade and the spin's are hot too, in their own colours, and drawn out as far as each of them cuts)
 //   the spin    a ribbon of gold and cyan right round the knight, with a streak of cyan going round opposite the
 //               blade (the dust it draws up: Effects.spinScour)
 // Each is there for its strike and gone. Only that knight's sword.
 import * as THREE from 'three';
 import { spinHeading } from './chivalryChain.mjs';
-import { CHIVALRY_STRIKES, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_STRIKES, ELEMENTAL_SLASH, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { bladeSpell, elementalSlash, slashSpell } from '../../shared/src/chivalryElements.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { shaftTexture, starTexture } from './softTextures.mjs';
@@ -35,9 +35,13 @@ export const ELEMENT_LIGHT = Object.freeze({
 });
 
 // how long each thing thrown off the blade is seen for (seconds)
-const TEAR_SEC = 0.07, WAVE_SEC = 0.36, LANCE_SEC = 0.38;
+const TEAR_SEC = 0.07, WAVE_SEC = 0.36, LANCE_SEC = 0.4;
 /** How fast a slash's crescent goes (m/s): with the spell it was cast with, or on a little way and out, if it carries none away. */
 const waveSpeed = (spell) => { const { speed, kind } = spellFor(spell); return speed ?? (kind === 'cone' ? 20 : kind === 'line' ? 34 : 7); };
+
+// the most a slash or a spin draws the blade out by (times its own length; my own arms' sword is close to my eyes, and
+// any longer fills the view)
+const LONGEST = 2.4, LONGEST_IN_VIEW = 2;
 
 const smooth = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 /**
@@ -56,8 +60,8 @@ export function chivalryLights(time, strikes = Infinity) {
   else if (strikes > 1 && time >= C2 - 0.15 && time <= C2 + 0.17) out.ribbon = 'slash';
   else if (strikes > 2 && time >= C3 - spin.early && time <= C3 + spin.late + 0.04) out.ribbon = 'spin';
   const stab = CHIVALRY_STRIKES[STAB], since = time - (C1 - stab.early);
-  // (out in three frames, held for the hit, then gone after its own point)
-  if (since >= 0 && since < LANCE_SEC) { out.torn = since; out.lance = 1 - (1 - Math.min(1, since / TEAR_SEC)) ** 2; out.lanceTail = smooth((since - 0.15) / 0.2); out.lanceLight = 1 - smooth((since - 0.14) / (LANCE_SEC - 0.14)); }
+  // (out in three frames, held as long as it can still catch anyone, then gone after its own point)
+  if (since >= 0 && since < LANCE_SEC) { const held = stab.early + stab.live; out.torn = since; out.lance = 1 - (1 - Math.min(1, since / TEAR_SEC)) ** 2; out.lanceTail = smooth((since - held) / 0.2); out.lanceLight = 1 - smooth((since - held) / (LANCE_SEC - held)); }
   const outFor = (from, life) => (time >= from && time < from + life ? time - from : null);
   if (strikes > 1) out.wave = outFor(C2, WAVE_SEC);
   if (strikes > 2) { out.gyre = smooth((time - (C3 - spin.early)) / 0.08) * (1 - smooth((time - (C3 - 0.06)) / 0.16)); }
@@ -258,6 +262,15 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
     }
     settle();
   };
+  // how many times its own length the blade is drawn out to, for its point to be `reach` metres from his eyes: where
+  // the server's cut ends (never so far that it is no longer a sword)
+  const drawnTo = (reach) => {
+    if (!end || !socket) return 1.4;
+    socket.localToWorld(_grip.copy(line.foot)); socket.localToWorld(_tip.copy(line.tip)); end(_from, 0);
+    const long = _tip.distanceTo(_grip); _way.copy(_tip).sub(_grip).divideScalar(long || 1); _from.sub(_grip);
+    const nearest = _from.dot(_way), short = _from.lengthSq() - nearest * nearest;
+    return THREE.MathUtils.clamp((nearest + Math.sqrt(Math.max(0, reach * reach - short))) / long, 1.15, over ? LONGEST_IN_VIEW : LONGEST);
+  };
   let shown = null;
 
   return {
@@ -288,7 +301,8 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
       if (steelHot.visible) {
         const metal = now.metal === 'element' ? element : now.metal === 'gold' ? CHIVALRY_GOLD : PROWESS_LIGHT, { uniforms } = steelHot.material;
         uniforms.base.value.setHex(metal.base); uniforms.tip.value.setHex(metal.tip); uniforms.heat.value = now.heat; uniforms.front.value = now.prowess ? 1.25 * now.gathered : 1.25;
-        steelHot.scale.set(1.08 + 0.75 * now.stretch, shape.long * (1 + 0.32 * now.stretch), 1.5 + 0.5 * now.stretch);
+        const longer = now.stretch > 0 ? drawnTo(CHIVALRY_STRIKES[now.metal === 'gold' ? SPIN : ELEMENTAL_SLASH].reach) - 1 : 0;
+        steelHot.scale.set(1.08 + 0.95 * now.stretch, shape.long * (1 + longer * now.stretch), 1.5 + 0.7 * now.stretch);
       }
       lance.visible = Boolean(socket && lance.parent) && now.lanceLight > 0.01;
       if (!lance.visible) return;

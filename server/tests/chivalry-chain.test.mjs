@@ -70,14 +70,55 @@ test('the word of a chain held on is sent, and only of one: another follows, and
 });
 
 test('the stab reaches a knight backing away whom no cut reaches, and misses one who has stepped aside', () => {
-  const far = [[0, -3.9]];
+  const far = [[0, -4.6]];
   assert.equal(hits(chain(yard(far), { until: 0.7, held: 0.1 }), 3).length, 1);
   assert.equal(chain(yard(far, { chivalry: false }), { until: 0.7, held: 0.1 }).filter((e) => e.type === 'swordHit').length, 0);
-  assert.equal(hits(chain(yard([[0, -4.6]]), { until: 0.7, held: 0.1 }), 3).length, 0, 'it has an end');
+  assert.equal(hits(chain(yard([[0, -5.4]]), { until: 0.7, held: 0.1 }), 3).length, 0, 'it has an end');
   assert.equal(hits(chain(yard([[0.8, -3]]), { until: 0.7, held: 0.1 }), 3).length, 0, 'it is as narrow as a blade');
   // held on their middle it is worth more than on their edge
   const [square] = hits(chain(yard([[0, -3]]), { until: 0.7, held: 0.1 }), 3), [edge] = hits(chain(yard([[0.42, -3]]), { until: 0.7, held: 0.1 }), 3);
   assert.ok(square.quality > edge.quality + 0.3, `${square.quality} ${edge.quality}`);
+});
+
+test('the stab goes through everyone in line, each of them once, and whoever steps into it while it is out', () => {
+  const s = yard([[0, -1.6], [0, -3], [0.1, -4.4], [1.2, -3]]);
+  assert.deepEqual(hits(chain(s, { until: 0.7, held: 0.1 }), 3).map((e) => e.targetId), ['b0', 'b1', 'b2']);
+  const late = yard([[2, -3]]), foe = late.foes[0]; let caught = [];
+  combat.beginAttack(late.room, 'a', START); combat.endAttack(late.room, 'a', START + 0.05);
+  for (let t = 1 / 60; t < 0.7; t += 1 / 60) { foe.position = { x: t > 0.45 ? 0 : 2, y: 0, z: -3 }; foe.history = []; combat.stepRoom(late.room, 1 / 60, START + t, flat); }
+  caught = hits(late.room.events, 3); assert.equal(caught.length, 1);
+});
+
+test('the slash cuts everyone in the arc of it, once each, farther out than any ordinary cut, and nobody behind him', () => {
+  const arc = [[-1.7, -1.2], [0, -2], [1.6, -1.3], [0, 1.8]];
+  const s = yard(arc); for (const foe of s.foes) foe.health = 500;
+  const events = chain(s, { until: 1.35, held: 0.9 });
+  assert.deepEqual(hits(events, 4).map((e) => e.targetId), ['b0', 'b1', 'b2'], 'from the left to the right');
+  assert.deepEqual(events.filter((e) => e.type === 'elementalSlash').map((e) => e.targetId), ['b0', 'b1', 'b2']);
+  const out = [[0, -3.1]];
+  assert.equal(hits(chain(yard(out), { until: 1.35, held: 0.9 }), 4).length, 1);
+  assert.equal(chain(yard(out, { chivalry: false }), { until: 1.35, held: 0.9 }).filter((e) => e.type === 'swordHit').length, 0);
+  // two abreast, met in the one instant
+  const pair = yard([[0, -1.5], [0, -2.6]]); for (const foe of pair.foes) foe.health = 500;
+  assert.deepEqual(hits(chain(pair, { until: 1.35, held: 0.9 }), 4).map((e) => e.targetId).sort(), ['b0', 'b1']);
+});
+
+test('a Guard saves whoever holds it and nobody past them; a parry stops the blade there', () => {
+  const guarded = (parried) => {
+    const s = yard([[0, -1.7], [0, -3.2]]), foe = s.foes[0];
+    foe.yaw = Math.PI; foe.input = { ...foe.input, yaw: Math.PI };
+    return chain(s, { until: 0.7, held: 0.1, each: (t) => { if (!foe.guarding && t > START + (parried ? 0.3 : 0)) { foe.input = { ...foe.input, guard: true }; combat.setGuard(s.room, foe.id, true, t); } } });
+  };
+  const block = guarded(false), parry = guarded(true);
+  assert.ok(block.some((e) => e.type === 'block' && e.defenderId === 'b0')); assert.deepEqual(hits(block, 3).map((e) => e.targetId), ['b1']);
+  assert.ok(parry.some((e) => e.type === 'parry' && e.defenderId === 'b0')); assert.equal(hits(parry, 3).length, 0);
+});
+
+test('a wall behind someone run through is no reason to recoil, and still shelters whoever is past it', () => {
+  const s = yard([[0, -1.5], [0, -3.4]], { world: { ...flat, solids: [{ id: 'wall', center: [0, 1.5, -2.2], size: [6, 3, 0.3] }] } });
+  const events = chain(s, { until: 0.9, held: 0.1 });
+  assert.deepEqual(hits(events, 3).map((e) => e.targetId), ['b0']);
+  assert.equal(events.filter((e) => e.type === 'swordWorldImpact').length, 0);
 });
 
 test('a wall stops the stab, near or far, and only the steel of it rings', () => {
@@ -120,6 +161,19 @@ test('lightning in the slash goes on to the nearest other enemy, and not through
   const arcs = events.filter((e) => e.type === 'elementalArc');
   assert.deepEqual(arcs.map((e) => e.targetId), ['b1']);
   assert.equal(s.foes[1].health, 92); assert.equal(s.foes[2].health, 100);
+});
+
+test('a slash through several sends its lightning on once, to somebody it did not cut; Gale throws nobody twice', () => {
+  const s = yard([[-1.2, -1.5], [0, -1.9], [1.2, -1.5], [2.6, -5]], { spell: 'line_of_conduct' }); for (const foe of s.foes) foe.health = 500;
+  const events = chain(s, { until: 1.35, held: 0.9 });
+  assert.equal(hits(events, 4).length, 3);
+  assert.deepEqual(events.filter((e) => e.type === 'elementalArc').map((e) => e.targetId), ['b3']);
+  const g = yard([[-1.4, -1.4], [0.95, -2.2]], { spell: 'gale' }); for (const foe of g.foes) foe.health = 500;
+  const events2 = chain(g, { until: 1.35, held: 0.9 }), cut = hits(events2, 4), blows = events2.filter((e) => e.type === 'damage' && e.source === 'sword' && e.at > START + 0.9 && e.push);
+  assert.deepEqual(cut.map((e) => e.targetId), ['b0', 'b1']);
+  const push = (id) => { const { x, z } = blows.find((e) => e.victimId === id).push; return Math.hypot(x, z); };
+  assert.ok(events2.some((e) => e.type === 'galeBlast' && e.affected?.some((hit) => (hit.playerId ?? hit.id ?? hit) === 'b1')), 'the gust had the second of them first');
+  assert.ok(push('b0') > push('b1') + 5, `${push('b0')} ${push('b1')}`);
 });
 
 test('the spin cuts everyone about the knight once, and leaves whoever is behind a wall alone', () => {

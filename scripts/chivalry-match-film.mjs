@@ -1,13 +1,15 @@
 // Spells & Chivalry as it is played: a real browser, the real practice yard, the server's own rules, from inside the
 // helm (--view mine) or watching another knight do it to a third (--view his), a take for each spell. Frames to a folder, and one sheet of them.
 //
-//   node scripts/chivalry-match-film.mjs [--view mine|his] [--spell fireball,gale] [--near 2|far] [--film dir] [--secs 2.4] [--from 0.3] [--to 2.1] [--frames 20] [--across 4]
+// --with puts more knights about him: right,ahead of the striker in metres, a pair for each ("0,3.6;-1.8,1.6").
+//
+//   node scripts/chivalry-match-film.mjs [--away 3.6 (how far from me he fights another)] [--with "0,3.6;-1.8,1.6"] [--view mine|his] [--spell fireball,gale] [--near 2|far] [--film dir] [--secs 2.4] [--from 0.3] [--to 2.1] [--frames 20] [--across 4]
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { openGame, until, wait } from './lib/browserGame.mjs';
 
 const option = (name, fallback) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
-const view = option('--view', 'mine'), spells = option('--spell', 'fireball').split(','), near = option('--near', '2'), secs = Number(option('--secs', 2.4)), film = option('--film', null);
+const view = option('--view', 'mine'), spells = option('--spell', 'fireball').split(','), near = option('--near', '2'), secs = Number(option('--secs', 2.4)), film = option('--film', null), others = option('--with', '').split(';').filter(Boolean).map((pair) => pair.split(',').map(Number));
 const [from, to, frames, across] = [['--from', 0.3], ['--to', 2.1], ['--frames', 20], ['--across', 4]].map(([name, usual]) => Number(option(name, usual)));
 const game = await openGame({ name: 'chivalry-match', serverPort: 3198, debugPort: 9358 });
 try {
@@ -30,18 +32,21 @@ try {
     const third = mine ? null : room.players.get('third') ?? room.addServerActor({ id: 'third', name: 'The Struck', actorKind: 'dummy', spell: 'fireball' }, L.local.now());
     if (third) { third.practiceMode = 'STAGED'; third.health = 100; third.guarding = false; }
     const who = mine ? me : him;
+    const others = ${JSON.stringify(others)}.map(([right, ahead], i) => ({ right, ahead, body: room.players.get('other' + i) ?? room.addServerActor({ id: 'other' + i, name: 'Another ' + (i + 1), actorKind: 'dummy', spell: 'fireball' }, L.local.now()) }));
+    for (const { body } of others) { body.practiceMode = 'STAGED'; body.guarding = false; body.burn = null; body.chill = null; }
     // (out on the open green, clear of the wall one comes in behind)
     if (!again) me.position = { ...me.position, x: me.position.x + 5 }; await sleep(300);
     const x = me.position.x, z = me.position.z, y = me.position.y;
-    const gap = ${near === 'far' ? 9 : Number(near)};
+    const away = ${Number(option('--away', 3.6))}, gap = ${near === 'far' ? 9 : Number(near)};
     R.input.enabled = true; R.input.pointerLocked = true; R.input.yaw = 0; R.input.pitch = mine ? -0.04 : -0.09;
     // (watching him, he stands across my view and strikes from my left to my right)
-    const hold = () => { if (mine) { him.position = { x, y, z: z - gap }; him.yaw = Math.PI; } else { him.position = { x: x - 1.5, y, z: z - 3.6 }; him.yaw = -Math.PI / 2; third.position = { x: x - 1.5 + gap, y, z: z - 3.6 }; third.yaw = Math.PI / 2; third.velocity = { x: 0, y: 0, z: 0 }; } him.velocity = { x: 0, y: 0, z: 0 }; him.input = { ...him.input, yaw: him.yaw, pitch: 0, forward: 0, right: 0 }; him.health = Math.max(him.health, 100); };
+    const hold = () => { if (mine) { him.position = { x, y, z: z - gap }; him.yaw = Math.PI; } else { him.position = { x: x - 1.5, y, z: z - away }; him.yaw = -Math.PI / 2; third.position = { x: x - 1.5 + gap, y, z: z - away }; third.yaw = Math.PI / 2; third.velocity = { x: 0, y: 0, z: 0 }; } him.velocity = { x: 0, y: 0, z: 0 }; him.input = { ...him.input, yaw: him.yaw, pitch: 0, forward: 0, right: 0 }; him.health = Math.max(him.health, 100);
+      for (const { right, ahead, body } of others) { body.position = mine ? { x: x + right, y, z: z - ahead } : { x: x - 1.5 + ahead, y, z: z - away + right }; body.yaw = mine ? Math.PI : Math.PI / 2; body.velocity = { x: 0, y: 0, z: 0 }; body.input = { ...body.input, yaw: body.yaw, pitch: 0, forward: 0, right: 0 }; body.health = Math.max(body.health, 100); } };
     if (!mine) R.weapon.group.scale.setScalar(1e-4);
     hold(); const pin = setInterval(hold, 15); await sleep(900);
     who.ultimate = 'chivalry'; who.prowess = 100; who.spell = '${spell}'; who.preparedSpells = [...new Set(['${spell}', 'fireball', 'frostfire', 'gale'])].slice(0, 3);
     const took = C.tryUltimate(room, who.id, L.local.now()); await sleep(1100);
-    const events = [], listen = (b) => { for (const e of b.events) if (/^(sword|bladeCast|projectile|gale|lineConduct|steelOn|damage|elemental)/.test(e.type)) events.push([e.type, Number((e.at - began).toFixed(3)), e.spell ?? e.kind ?? null]); };
+    const events = [], listen = (b) => { for (const e of b.events) if (/^(sword|bladeCast|projectile|gale|lineConduct|steelOn|damage|elemental)/.test(e.type)) events.push([e.type, Number((e.at - began).toFixed(3)), e.spell ?? e.kind ?? null, e.targetId ?? e.victimId ?? null]); };
     const began = L.serverNow(), shots = [], cv = R.renderer.domElement; L.on('events', listen);
     const press = (type, code) => document.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
     if (mine) press('keydown', 'KeyF'); else C.beginAttack(room, him.id, L.local.now());
