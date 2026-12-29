@@ -1,7 +1,7 @@
 // What a sword contact looks like from inside the helm, frame by frame: a real browser, the real practice yard, the
 // blade met by a guard or a body, every frame round the contact laid out on one sheet (output/sword-contacts).
 //
-//   node scripts/sword-contact-sheet.mjs [--case my-cut-guarded|his-cut-guarded|my-cut-lands|all] [--large]
+//   node scripts/sword-contact-sheet.mjs [--case my-cut-guarded|his-cut-guarded|my-cut-lands|all] [--large] [--until 0.9]
 import { openGame, until, wait } from './lib/browserGame.mjs';
 
 const option = (name, fallback) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
@@ -10,7 +10,7 @@ const CASES = {
   'my-cut-lands': { dummy: 'PASSIVE', attacker: 'me' },
   'his-cut-guarded': { dummy: 'PASSIVE', attacker: 'him' },
 };
-const wanted = option('--case', 'all');
+const wanted = option('--case', 'all'), until_ = Number(option('--until', 0.9));
 const game = await openGame({ name: 'sword-contacts', serverPort: 3197, debugPort: 9357 });
 try {
   await until(() => game.evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"), 'the menu', { timeout: 120_000 });
@@ -38,11 +38,11 @@ try {
       L.on('events', listen);
       const began = L.serverNow(), frames = [], cv = R.renderer.domElement;
       if (mine) { press('keydown', 'KeyF'); setTimeout(() => press('keyup', 'KeyF'), 60); }
-      else { C.beginAttack(room, him.id, L.local.now()); C.endAttack(room, him.id, L.local.now()); }
+      else { C.beginAttack(room, him.id, L.local.now()); if (${until_} < 1) C.endAttack(room, him.id, L.local.now()); else setTimeout(() => C.endAttack(room, him.id, L.local.now()), 1700); }
       await new Promise((done) => { const grab = () => {
         const t = L.serverNow() - began;
-        if (t > 0.34 && t < 0.86) { const c = document.createElement('canvas'); c.width = 800; c.height = 450; c.getContext('2d').drawImage(cv, 0, 0, 800, 450); frames.push([t, c]); }
-        if (t < 0.9) requestAnimationFrame(grab); else done();
+        if (t > 0.34 && t < ${until_ - 0.04}) { const c = document.createElement('canvas'); c.width = 800; c.height = 450; c.getContext('2d').drawImage(cv, 0, 0, 800, 450); frames.push([t, c]); }
+        if (t < ${until_}) requestAnimationFrame(grab); else done();
       }; requestAnimationFrame(grab); });
       if (!mine) press('keyup', 'KeyG');
       const big = ${large}, across = big ? 2 : 4, w = 1600 / across, h = 900 / across;
