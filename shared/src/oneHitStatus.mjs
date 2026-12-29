@@ -36,11 +36,21 @@ export const ONE_HIT_FIELD = Object.freeze({
 // and gone as they step out of it: held for ever it is a place not to stand, not a way to win.
 export const ONE_HIT_CHARGE_AURA = Object.freeze({
   radius:1.9,bodyRadius:.35,vertical:1.6,
+  fullSec:2.5,fadeSec:12.0,                          // stays full through wind-up & initial aim, then degrades over 12s (Steel ward does NOT decay)
   fire:Object.freeze([0,1,2]),everySec:.6,          // a lick this often (the burning ground: 3 every half second)
   frostDepth:Object.freeze([0,.16,.24]),frostSeconds:.6,
   galeSeverity:Object.freeze([0,.38,.55]),
   conductPotential:Object.freeze([0,4,6]),
 });
+
+/** Strength remaining in the passive charge aura (1 through `fullSec`, then linear fade to 0 over `fadeSec`). Steel's ward is independent. */
+export function oneHitAuraLeft(state, nowSec, rules = ONE_HIT_CHARGE_AURA) {
+  if (!state || state.id !== 'one_hit_of_wonders' || state.phase !== 'startup') return 0;
+  const startedAt = Number.isFinite(state.startedAt) ? state.startedAt : nowSec;
+  const age = Math.max(0, nowSec - startedAt);
+  if (age <= rules.fullSec) return 1;
+  return Math.max(0, 1 - (age - rules.fullSec) / rules.fadeSec);
+}
 
 export const ONE_HIT_CONDUCT = Object.freeze({
   potential: ONE_HIT_FIRST_INFUSION_DAMAGE.lightning, // 12

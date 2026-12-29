@@ -195,9 +195,11 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
   if(state?.id==='one_hit_of_wonders'&&state.phase==='startup'){
     const teleport=Number.isFinite(state.teleportHoldAt)&&!state.teleportReleased;
     const partial=Number.isFinite(state.partialLightningHoldAt)&&!state.partialLightningReleased;
+    const ground=Boolean(state.groundRelease);
     const releaseAt=teleport?state.teleportHoldAt+(demo.behavior==='stay'?.14:.42):
-      partial?state.partialLightningReadyAt+.015:Infinity;
-    if((teleport||partial)&&nowSec>=releaseAt)
+      partial?state.partialLightningReadyAt+.015:
+      ground?state.groundRelease.readyAt:Infinity;
+    if((teleport||partial||ground)&&nowSec>=releaseAt)
       releaseOneHitCharge(room,actor.id,nowSec,
         {yaw:actor.input?.yaw??actor.yaw,pitch:actor.input?.pitch??actor.pitch});
   }

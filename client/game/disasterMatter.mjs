@@ -241,53 +241,62 @@ export class ChargeAura {
     if (has('fire')) { this.flames = new Pieces(FLAMES, FIRE_LOOKS.disaster, 'tongue'); this.group.add(this.flames.mesh); }
     if (has('lightning')) { this.bolt = new THREE.Mesh(new THREE.BufferGeometry(), boltMaterial()); this.bolt.name = 'hoop of lightning'; this.bolt.frustumCulled = false; this.bolt.renderOrder = 4; this.group.add(this.bolt); }
   }
-  update({ at, time, level = 1, progress = 1, ward = 1, blade = null }) {
+  update({ at, time, level = 1, steelLevel = level, progress = 1, ward = 1, blade = null }) {
     const full = (element) => (this.tiers[element] >= 2 ? 1 : 0.76), breath = 1 + 0.05 * Math.sin(time * 4.2);
     if (this.spikes) {
-      const { out, up } = AURA_PLACES.frost;
-      for (let i = 0; i < SPIKES; i += 1) {
-        const a = TAU * (i + 0.3 * hash(i)) / SPIKES - time * 0.55, long = (0.24 + 0.3 * hash(i + 3)) * full('frost') * level * (0.45 + 0.55 * progress), r = out * (0.94 + 0.1 * hash(i + 6));
-        place.position.set(at.x + Math.cos(a) * r, at.y + up + 0.05 * Math.sin(time * 2.1 + i), at.z + Math.sin(a) * r);
-        along.set(Math.cos(a), 0.75 + 0.6 * hash(i + 8), Math.sin(a)).normalize(); place.quaternion.setFromUnitVectors(UP, along); place.rotateY(hash(i + 2) * TAU);
-        place.scale.set(Math.max(1e-4, long * 0.4), Math.max(1e-4, long), Math.max(1e-4, long * 0.4)); place.updateMatrix(); this.spikes.setMatrixAt(i, place.matrix);
+      this.spikes.visible = level > 0.01;
+      if (this.spikes.visible) {
+        const { out, up } = AURA_PLACES.frost;
+        for (let i = 0; i < SPIKES; i += 1) {
+          const a = TAU * (i + 0.3 * hash(i)) / SPIKES - time * 0.55, long = (0.24 + 0.3 * hash(i + 3)) * full('frost') * level * (0.45 + 0.55 * progress), r = out * (0.94 + 0.1 * hash(i + 6));
+          place.position.set(at.x + Math.cos(a) * r, at.y + up + 0.05 * Math.sin(time * 2.1 + i), at.z + Math.sin(a) * r);
+          along.set(Math.cos(a), 0.75 + 0.6 * hash(i + 8), Math.sin(a)).normalize(); place.quaternion.setFromUnitVectors(UP, along); place.rotateY(hash(i + 2) * TAU);
+          place.scale.set(Math.max(1e-4, long * 0.4), Math.max(1e-4, long), Math.max(1e-4, long * 0.4)); place.updateMatrix(); this.spikes.setMatrixAt(i, place.matrix);
+        }
+        this.spikes.instanceMatrix.needsUpdate = true;
       }
-      this.spikes.instanceMatrix.needsUpdate = true;
     }
     if (this.wards) {
       const { out, up } = AURA_PLACES.steel, n = this.wards.count;
       for (let i = 0; i < n; i += 1) {
-        const a = TAU * i / n + time * 1.5, r = out * (1.5 - 0.5 * Math.min(1, level * (0.4 + 0.6 * progress))) * breath, size = Math.max(1e-4, 0.92 * level * ward);
+        const a = TAU * i / n + time * 1.5, r = out * (1.5 - 0.5 * Math.min(1, steelLevel * (0.4 + 0.6 * progress))) * breath, size = Math.max(1e-4, 0.92 * steelLevel * ward);
         place.position.set(at.x + Math.cos(a) * r, at.y + up + 0.06 * Math.sin(time * 3 + i * 2.4), at.z + Math.sin(a) * r);
         // (stood on end, edge outward, leaning a little into the turn)
         along.set(-Math.sin(a) * 0.32, 1, Math.cos(a) * 0.32).normalize(); place.quaternion.setFromUnitVectors(AHEAD, along); place.rotateZ(-a);
         place.scale.set(size * 1.7, size * 1.4, size); place.updateMatrix(); this.wards.setMatrixAt(i, place.matrix);
       }
-      this.wards.instanceMatrix.needsUpdate = true; this.wards.visible = ward > 0.01;
+      this.wards.instanceMatrix.needsUpdate = true; this.wards.visible = ward > 0.01 && steelLevel > 0.01;
     }
     if (this.flames) {
-      const { out, up } = AURA_PLACES.fire, f = this.flames; f.begin(time);
-      for (let i = 0; i < FLAMES; i += 1) {
-        const a = TAU * (i + 0.6 * hash(i + 1)) / FLAMES + time * 1.1, life = 0.7 + 0.3 * Math.sin(time * (6 + 3 * hash(i)) + i * 2.3), h = (0.42 + 0.4 * hash(i + 5)) * full('fire') * (0.5 + 0.5 * progress) * level * life, r = out * (0.93 + 0.14 * hash(i + 7));
-        f.put(at.x + Math.cos(a) * r, at.y + up, at.z + Math.sin(a) * r, h * 0.78, h, hash(i * 2.7), level * (0.7 + 0.3 * life));
+      this.flames.mesh.visible = level > 0.01;
+      if (this.flames.mesh.visible) {
+        const { out, up } = AURA_PLACES.fire, f = this.flames; f.begin(time);
+        for (let i = 0; i < FLAMES; i += 1) {
+          const a = TAU * (i + 0.6 * hash(i + 1)) / FLAMES + time * 1.1, life = 0.7 + 0.3 * Math.sin(time * (6 + 3 * hash(i)) + i * 2.3), h = (0.42 + 0.4 * hash(i + 5)) * full('fire') * (0.5 + 0.5 * progress) * level * life, r = out * (0.93 + 0.14 * hash(i + 7));
+          f.put(at.x + Math.cos(a) * r, at.y + up, at.z + Math.sin(a) * r, h * 0.78, h, hash(i * 2.7), level * (0.7 + 0.3 * life));
+        }
+        f.end();
       }
-      f.end();
     }
     if (this.bolt) {
-      const tick = Math.floor(time * 18); this.bolt.material.uniforms.glow.value = level * (0.55 + 0.4 * progress) * (0.7 + 0.5 * hash(tick));
-      if (tick !== this.struck) {
-        this.struck = tick; const { out, up } = AURA_PLACES.lightning, threads = [], arcs = this.tiers.lightning >= 2 ? 3 : 2;
-        const ring = (a, k) => new THREE.Vector3(at.x + Math.cos(a) * out * (0.94 + 0.12 * hash(tick + k * 3.1)), at.y + up + (hash(tick * 1.7 + k * 5.3) - 0.5) * 0.26, at.z + Math.sin(a) * out * (0.94 + 0.12 * hash(tick * 2.3 + k * 7.7)));
-        for (let k = 0; k < arcs; k += 1) {
-          const from = TAU * (k / arcs + hash(tick + k * 11) * 0.12) + time * 2.4, count = 9;
-          threads.push({ width: 0.016, points: Array.from({ length: count + 1 }, (_, i) => ring(from + TAU / arcs * 0.86 * i / count, k * 20 + i)) });
+      this.bolt.visible = level > 0.01;
+      if (this.bolt.visible) {
+        const tick = Math.floor(time * 18); this.bolt.material.uniforms.glow.value = level * (0.55 + 0.4 * progress) * (0.7 + 0.5 * hash(tick));
+        if (tick !== this.struck) {
+          this.struck = tick; const { out, up } = AURA_PLACES.lightning, threads = [], arcs = this.tiers.lightning >= 2 ? 3 : 2;
+          const ring = (a, k) => new THREE.Vector3(at.x + Math.cos(a) * out * (0.94 + 0.12 * hash(tick + k * 3.1)), at.y + up + (hash(tick * 1.7 + k * 5.3) - 0.5) * 0.26, at.z + Math.sin(a) * out * (0.94 + 0.12 * hash(tick * 2.3 + k * 7.7)));
+          for (let k = 0; k < arcs; k += 1) {
+            const from = TAU * (k / arcs + hash(tick + k * 11) * 0.12) + time * 2.4, count = 9;
+            threads.push({ width: 0.016, points: Array.from({ length: count + 1 }, (_, i) => ring(from + TAU / arcs * 0.86 * i / count, k * 20 + i)) });
+          }
+          // (and now and then a stroke of it thrown up from the hoop into the blade)
+          if (blade && tick % 3 === 0) {
+            const from = ring(hash(tick * 1.1) * TAU, 90), to = blade.grip.clone().lerp(blade.tip, 0.3 + 0.7 * hash(tick)), points = [from];
+            for (let i = 1; i < 6; i += 1) points.push(from.clone().lerp(to, i / 6).add(new THREE.Vector3(hash(tick + i) - 0.5, hash(tick + i * 3) - 0.5, hash(tick + i * 7) - 0.5).multiplyScalar(0.24)));
+            points.push(to); threads.push({ width: 0.024, points });
+          }
+          this.bolt.geometry.dispose(); this.bolt.geometry = boltStrips(threads);
         }
-        // (and now and then a stroke of it thrown up from the hoop into the blade)
-        if (blade && tick % 3 === 0) {
-          const from = ring(hash(tick * 1.1) * TAU, 90), to = blade.grip.clone().lerp(blade.tip, 0.3 + 0.7 * hash(tick)), points = [from];
-          for (let i = 1; i < 6; i += 1) points.push(from.clone().lerp(to, i / 6).add(new THREE.Vector3(hash(tick + i) - 0.5, hash(tick + i * 3) - 0.5, hash(tick + i * 7) - 0.5).multiplyScalar(0.24)));
-          points.push(to); threads.push({ width: 0.024, points });
-        }
-        this.bolt.geometry.dispose(); this.bolt.geometry = boltStrips(threads);
       }
     }
   }

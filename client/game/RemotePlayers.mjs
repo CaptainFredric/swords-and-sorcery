@@ -10,6 +10,7 @@ import { restlessFinalePoseTurns, sampleRestlessActorPlacement } from '../worlds
 import { createChivalryLink } from './chivalryLink.mjs';
 import * as THREE from 'three';
 import { clothDetailFor } from './clothGrid.mjs';
+import { ambientClothWind } from './clothWind.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from './SpellbladeAssets.mjs';
 import { createSpellbladeRig } from './SpellbladeModel.mjs';
 import { resolveSpellbladeAnimationPlan } from './spellbladeAnimationPlan.mjs';
@@ -422,13 +423,18 @@ function createRemoteShell(index, player, pendingCast, nowMs) {
 }
 
 // his cloth stepped with less detail while he is far off as he looks (clothDetailFor: distance over magnification)
-function clothDetail(shell, view, player) {
+function clothDetail(shell, view, player, snapshot = null, nowSec = 0) {
   // (one at a machine is posed by it as well, every frame, on top of his own pose: never skipped)
   const aboard = player?.operatingBallistaId || player?.operatingRamId || player?.operatingFightFlightId || player?.operatingDragOonId
     || player?.aboardDragOonId || player?.operatingMedescisionId || player?.medescisionPatientOf;
   shell.unseen = Boolean(view?.sees && !aboard && !view.sees(shell.root.position));
   const cloth = shell.visualInstance?.animator?.cloth;
-  if (!cloth?.setDetail) return;
+  if (!cloth) return;
+  if (cloth.setAmbientWind) {
+    const insideMachine = Boolean(player?.operatingDragOonId || player?.aboardDragOonId || player?.operatingMedescisionId || player?.medescisionPatientOf);
+    cloth.setAmbientWind(insideMachine || !player?.alive ? null : ambientClothWind(player, snapshot, nowSec));
+  }
+  if (!cloth.setDetail) return;
   const p = shell.root.position;
   const distance = view?.from ? Math.hypot(p.x - view.from.x, p.y - view.from.y, p.z - view.from.z) : null;
   shell.clothFar = clothDetailFor(distance, view?.zoom, shell.clothFar) === 'far';
@@ -871,7 +877,7 @@ export class RemotePlayers {
         }
       }
       seatInMachine(shell, pb);
-      clothDetail(shell, view, pb);
+      clothDetail(shell, view, pb, this.latestSnapshot, renderTime);
 
       const d = shell.root.userData;
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
@@ -913,6 +919,7 @@ export class RemotePlayers {
         shell.chivalryBlade?.reset();
         shell.cutTrail?.reset();
         shell.integrity?.tidy(); shell.dust?.clear(); shell.ascent?.clear();
+        shell.visualInstance?.animator?.cloth?.setAmbientWind?.(null);
       }
       shell.root.visible = false;
       return;
@@ -932,7 +939,13 @@ export class RemotePlayers {
       }
     }
     seatInMachine(shell, player);
-    this.#pose(null, shell, { ...player, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw }, serverNow, nowMs, dt);
+    const selfPlayer = { ...player, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw };
+    const selfCloth = shell.visualInstance?.animator?.cloth;
+    if (selfCloth?.setAmbientWind) {
+      const insideMachine = Boolean(player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf);
+      selfCloth.setAmbientWind(insideMachine || !player.alive ? null : ambientClothWind(selfPlayer, this.latestSnapshot, serverNow));
+    }
+    this.#pose(null, shell, selfPlayer, serverNow, nowMs, dt);
     shell.root.visible = true;
   }
 

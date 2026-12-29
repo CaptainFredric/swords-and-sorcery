@@ -3,7 +3,7 @@ import { takeFind } from './edgeFinds.mjs';
 import { machinesAbout } from './edgeOfVictory.mjs';
 import { edgeDuelOf } from './edgeDuels.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../src/collision.mjs';
-import { beginAttack, endAttack, setGuard, tryCastSpell, tryDash, tryUltimate } from './combat.mjs';
+import { beginAttack, endAttack, setGuard, tryCastSpell, tryDash, tryUltimate, releaseOneHitCharge } from './combat.mjs';
 import { SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../src/combat.mjs';
 import { boutHold, boutOf, distanceIn, lesson, nextContactAt, observe, readOf, showsFight } from './botJudgment.mjs';
 import { PROWESS } from '../src/prowess.mjs';
@@ -1420,6 +1420,25 @@ export function stepBotControllers(
     } else if (teamGoal.target && teamGoal.target !== target) {
       target = teamGoal.target;
       ai.targetId = target.id;
+    }
+
+    // Release held All-Natural Disaster charges (Full/Half Lightning or grounded hold) so bots never stall forever.
+    const uState = actor.ultimateState;
+    if (uState?.id === 'one_hit_of_wonders' && uState.phase === 'startup') {
+      const teleport = Number.isFinite(uState.teleportHoldAt) && !uState.teleportReleased;
+      const partial = Number.isFinite(uState.partialLightningHoldAt) && !uState.partialLightningReleased;
+      const ground = Boolean(uState.groundRelease);
+      const releaseAt = teleport ? uState.teleportHoldAt + 0.38
+        : partial ? (uState.partialLightningReadyAt ?? uState.startedAt) + 0.02
+        : ground ? uState.groundRelease.readyAt
+        : Infinity;
+      if ((teleport || partial || ground) && nowSec >= releaseAt) {
+        const aim = target?.alive ? aimDirection(actor, target) : null;
+        const yaw = aim ? Math.atan2(-aim.x, -aim.z) : (actor.input?.yaw ?? actor.yaw);
+        const pitch = aim ? Math.asin(Math.max(-1, Math.min(1, aim.y))) : (actor.input?.pitch ?? actor.pitch);
+        releaseOneHitCharge(room, actor.id, nowSec, { yaw, pitch });
+        continue;
+      }
     }
 
     if (!target) {

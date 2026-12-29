@@ -4,8 +4,9 @@ import {Room} from '../../shared/sim/Room.mjs';
 import {tryUltimate,stepRoom,interruptHitActions} from '../../shared/sim/combat.mjs';
 import {ONE_HIT_RULES} from '../../shared/src/oneHitOfWondersRules.mjs';
 import {serializeSnapshot} from '../../shared/sim/wire.mjs';
-import {blusterSeverity,fieldStrength,fieldSeconds,ONE_HIT_CHARGE_AURA} from '../../shared/src/oneHitStatus.mjs';
-import {oneHitBacklashRemaining} from '../../shared/src/oneHitInfusions.mjs';
+import {blusterSeverity,fieldStrength,fieldSeconds,ONE_HIT_CHARGE_AURA,oneHitAuraLeft} from '../../shared/src/oneHitStatus.mjs';
+import {oneHitBacklashRemaining,oneHitWardLeft} from '../../shared/src/oneHitInfusions.mjs';
+import {stepBotControllers} from '../../shared/sim/BotController.mjs';
 
 const DT=1/30;
 const world={floors:[{id:'wide-ground',center:[0,-.1,0],size:[240,.2,240],y:0}],
@@ -162,4 +163,58 @@ test('actual Full Steel ground slam transmits nondecaying Fire, Frost and Gale f
  assert.ok(licks.length>0,'late Full Fire deals genuine periodic damage');
  assert.equal(licks[0].amount,3,'Full Steel preserves the FULL three-point lick');
  assert.ok(target.health<before);
+});
+
+test('passive charge aura degrades over time while Steel ward stays ready for the next hit',()=>{
+ const {room,caster,target}=setup({fire:2,frost:2,gale:2,lightning:2,steel:2});
+ assert.equal(tryUltimate(room,'caster',9,{held:true}),true);
+ assert.equal(oneHitAuraLeft(caster.ultimateState,9.5),1,'full strength during grace window');
+ const mid=oneHitAuraLeft(caster.ultimateState,9+ONE_HIT_CHARGE_AURA.fullSec+ONE_HIT_CHARGE_AURA.fadeSec/2);
+ assert.ok(Math.abs(mid-0.5)<1e-6,'fades halfway mid-window');
+ const expiredAt=9+ONE_HIT_CHARGE_AURA.fullSec+ONE_HIT_CHARGE_AURA.fadeSec+0.2;
+ assert.equal(oneHitAuraLeft(caster.ultimateState,expiredAt),0,'reaches zero after fadeSec');
+ assert.equal(oneHitWardLeft(caster),0.85,'Steel ward does NOT degrade over time');
+
+ // After the aura fully degrades, stepping next to the caster applies no Fire/Frost/Gale/Lightning aura effects.
+ tick(room,expiredAt);
+ target.position={x:1.2,y:0,z:0};target.velocity={x:0,y:0,z:0};
+ target.oneHitFrostSlow=null;target.blustered=null;target.electricalBacklash=null;
+ const hpBefore=target.health;
+ for(let i=0;i<30;i++)tick(room,expiredAt+i*DT);
+ assert.equal(target.health,hpBefore,'expired Fire aura stops dealing ticks');
+ assert.equal(target.oneHitFrostSlow,null,'expired Frost aura stops chilling');
+ assert.equal(target.blustered,null,'expired Gale aura stops blustering');
+ assert.equal(target.electricalBacklash,null,'expired Lightning aura stops conducting');
+
+ // Steel's ward is still intact and resists the next interruption before being spent.
+ interruptHitActions(room,caster,'target',expiredAt+1.05,'sunder');
+ assert.equal(caster.ultimateState?.phase,'startup','Steel ward still protects from the next hit after aura expires');
+ interruptHitActions(room,caster,'target',expiredAt+1.2,'sunder');
+ assert.equal(caster.ultimateState,null,'Steel ward is spent after that hit');
+});
+
+test('ordinary match bots release held All-Natural Disaster Lightning charges instead of stalling',()=>{
+ const room=new Room('BOT-DISASTER',{mode:'FFA'});room.world=world;
+ const bot=room.addServerActor({id:'bot-1',name:'StormBot',actorKind:'bot'},0);
+ const foe=room.addPlayer({id:'foe-1',token:'foe-1',name:'Foe'},0);
+ room.setReady('foe-1',true,0);
+ room.startMatch(1);
+ bot.position={x:0,y:0,z:0};bot.velocity={x:0,y:0,z:0};bot.grounded=true;bot.yaw=0;
+ foe.position={x:0,y:0,z:-4};foe.velocity={x:0,y:0,z:0};foe.spawnProtectionUntil=0;
+ bot.ultimate='one_hit_of_wonders';
+ Object.assign(bot.oneHitInfusions,{fire:1,frost:1,gale:1,lightning:2,steel:2});
+ bot.prowess=100;bot.spawnProtectionUntil=0;
+ room.events.length=0;
+
+ assert.equal(tryUltimate(room,bot.id,10),true);
+ assert.ok(Number.isFinite(bot.ultimateState?.teleportHoldAt),'Full Lightning enters held charge');
+ assert.equal(bot.ultimateState?.phase,'startup');
+ // Step the bot forward across the hold duration; it must release and commit the Disaster.
+ for(let i=0;i<24;i++){
+  const now=10+i*0.05;
+  stepBotControllers(room,now,world);
+  stepRoom(room,0.05,now,world);
+ }
+ assert.ok(bot.ultimateState?.teleportReleased||room.events.some(e=>e.type==='oneHitImpact'&&e.playerId===bot.id),
+  'bot released the held Full Lightning charge and fired All-Natural Disaster');
 });

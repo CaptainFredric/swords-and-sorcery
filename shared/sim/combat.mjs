@@ -39,7 +39,7 @@ import { ONE_HIT_BASE_DAMAGE, ONE_HIT_GROUND_RADIUS, ONE_HIT_AERIAL_DURATION,
   oneHitDamage, oneHitForm, oneHitCommit, oneHitBacklashRemaining, applyOneHitShaken,
   shakenSprintFactor, creditOneHitEncounter, elementForSpell, normalizeInfusions,
   ONE_HIT_WARD, oneHitWardLeft, oneHitGlide, oneHitChargingLightning, oneHitChargeIntent, oneHitSteelFloorActive, emptyInfusions, ONE_HIT_STATUS_SECONDS } from '../src/oneHitInfusions.mjs';
-import { ONE_HIT_FIELD, ONE_HIT_BLUSTER, ONE_HIT_STEEL, ONE_HIT_CHARGE_AURA, fieldStrength, fieldContact, shakenHeldBack, fieldGuardLoss,
+import { ONE_HIT_FIELD, ONE_HIT_BLUSTER, ONE_HIT_STEEL, ONE_HIT_CHARGE_AURA, oneHitAuraLeft, fieldStrength, fieldContact, shakenHeldBack, fieldGuardLoss,
   burnZoneLick, fieldFrostDepth, mergeFrostSlow, frostSlowScale, directConduct, mergeConduct, fieldConduct,
   blusterSeverity, blusteredFacing, gustBluster, galeFieldBluster, steelFractureRules, ONE_HIT_REACH, ONE_HIT_FROST_LINGER_SEC, fieldSeconds, groundReach,
   fireGaleShove, groundFootprintRadius, groundFootprintContains,
@@ -2890,6 +2890,8 @@ function stepOneHitChargeAura(room,caster,nowSec,world) {
   if(state?.id!=='one_hit_of_wonders'||state.phase!=='startup')return;
   const tiers=state.preparedTiers??{};
   if(!['fire','frost','gale','lightning'].some(e=>(tiers[e]??0)>0))return;
+  const aura=oneHitAuraLeft(state,nowSec);
+  if(aura<=0.005)return;
   const met=state.chargeAuraMet??={},A=ONE_HIT_CHARGE_AURA,stage=e=>Math.min(2,tiers[e]??0);
   const center=oneHitChest(caster),radius=ONE_HIT_CHARGE_AURA.radius;
   for(const target of room.players.values()){
@@ -2911,26 +2913,26 @@ function stepOneHitChargeAura(room,caster,nowSec,world) {
     const affected=[];
     if(tiers.fire>=1){
       if(nowSec>=here.lickAt-1e-8){
-        here.lickAt=nowSec+A.everySec;
-        applyDamage(room,caster.id,target.id,Math.max(1,Math.round(A.fire[stage('fire')]*contact)),'one_hit_charge_fire',
+        here.lickAt=nowSec+A.everySec/Math.max(.25,aura);
+        applyDamage(room,caster.id,target.id,Math.max(1,Math.round(A.fire[stage('fire')]*contact*aura)),'one_hit_charge_fire',
           nowSec,null,{ultimate:true,ongoing:true,infusionTiers:tiers});
       }
       affected.push('fire');
     }
     if(tiers.frost>=1&&target.alive){
       target.oneHitFrostSlow=mergeFrostSlow(target.oneHitFrostSlow,
-        {until:nowSec+A.frostSeconds,depth:A.frostDepth[stage('frost')]*contact},nowSec);
+        {until:nowSec+A.frostSeconds,depth:A.frostDepth[stage('frost')]*contact*aura},nowSec);
       affected.push('frost');
     }
     if(tiers.gale>=1&&target.alive){
-      const offered={at:nowSec,severity:A.galeSeverity[stage('gale')]*contact,
+      const offered={at:nowSec,severity:A.galeSeverity[stage('gale')]*contact*aura,
         sourceId:caster.id};
       if(blusterSeverity(offered,nowSec)>blusterSeverity(target.blustered,nowSec)+.012)
         target.blustered=offered;
       affected.push('gale');
     }
     if(tiers.lightning>=1&&target.alive){
-      oneHitConduct(room,target,{at:nowSec,initial:A.conductPotential[stage('lightning')]*contact,
+      oneHitConduct(room,target,{at:nowSec,initial:A.conductPotential[stage('lightning')]*contact*aura,
         sourceId:caster.id,fieldId:'charge:'+caster.id},nowSec);
       affected.push('lightning');
     }
