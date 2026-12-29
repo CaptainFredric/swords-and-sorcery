@@ -56,6 +56,7 @@ button, input { touch-action: manipulation; }
 .touch-spell.frost { color: #a6e2ff; border-color: rgba(120, 200, 240, .62); }
 .touch-spell.gale { color: #e6eee3; border-color: rgba(220, 232, 216, .6); }
 .touch-spell.prowess { color: #ffc766; border-color: rgba(255, 190, 90, .6); }
+.touch-spell.life { color: #ff6b62; border-color: rgba(255, 96, 84, .6); }
 .touch-spell.steel { color: #dfe6ee; border-color: rgba(214, 224, 236, .6); }
 .touch-jump { --size: 58px; right: calc(var(--safe-r) + 21px * var(--s)); bottom: calc(var(--safe-b) + 154px * var(--s)); }
 .touch-guard.drained { opacity: .5; }

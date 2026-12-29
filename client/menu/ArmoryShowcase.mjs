@@ -33,6 +33,7 @@ import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { freshShield } from '../../shared/src/shield.mjs';
 import { LooseSwords, rightFist, throwPosture } from '../game/thrownSwordView.mjs';
 import { fistTurns } from '../game/gauntletJab.mjs';
+import { LifeStream } from '../game/lifeStream.mjs';
 import { gauntletHitRecipe, gauntletSwingRecipe, swordDrawRecipe, swordThrowRecipe } from '../game/sound/soundRecipes.mjs';
 import { HeldShield, LooseShields, bashTurns, throwPose } from '../game/shieldView.mjs';
 import { medescisionRecipe } from '../game/sound/MedescisionSound.mjs';
@@ -181,6 +182,9 @@ export class ArmoryShowcase {
     });
     this.whirlBlade?.set(false, this.time, { interrupted: true });
     this.chivalryBlade?.reset();
+    this.lifeStream?.dispose();
+    this.lifeStream = null;
+    this.lifeAt = null;
     this.elements?.dispose();
     this.elements = null;
     this.#clearStatus(again);
@@ -350,6 +354,7 @@ export class ArmoryShowcase {
       } });
       this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, { spell: 'fireball' }, t, { dt, weather: pose.infused ? 'prowess' : null });
     }
+    this.#life(Boolean(pose.lifeLoose), dt);
     if (this.sheet.loops) this.#suffer(pose, t, dt);
     else if (pose.disaster || pose.sparking) this.#elements(pose, dt);
     this.#palm(pose.palm, t);
@@ -357,6 +362,15 @@ export class ArmoryShowcase {
     if (pose.carriage) this.#crew(pose.carriage, dt);
     this.#stepProjectiles(dt);
     this.shake *= Math.exp(-SLAM_SHAKE.decay * dt);
+  }
+
+  // (Let Life Loose: what he sheds as he runs on his health)
+  #life(running, dt) {
+    if (!(dt > 0) || (!running && !this.lifeStream)) return;
+    const feet = this.instance.root.getWorldPosition(new THREE.Vector3()), from = this.lifeAt ?? feet;
+    this.lifeAt = feet;
+    const pace = (axis) => (feet[axis] - from[axis]) / dt;
+    (this.lifeStream ??= new LifeStream(this.scene)).update(dt, running ? [{ id: 'armory', x: feet.x, y: feet.y, z: feet.z, vx: pace('x'), vz: pace('z') }] : []);
   }
 
   /** The camera's shake now: an offset to add to its position (metres). */
@@ -607,6 +621,11 @@ export class ArmoryShowcase {
         effects.killBurst(met.point);
         this.#play(riposteHitRecipe(Math.random, { clean: true }), met.point, 0.85);
         this.#play(killRecipe(), met.point, 0.45);
+        break;
+      }
+      case 'lifeBurst': {
+        const feet = this.instance.root.getWorldPosition(new THREE.Vector3());
+        (this.lifeStream ??= new LifeStream(this.scene)).burst({ id: 'armory', x: feet.x, y: feet.y, z: feet.z });
         break;
       }
       case 'prowess': {

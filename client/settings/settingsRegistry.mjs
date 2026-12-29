@@ -219,6 +219,7 @@ registry
       { value: 'steel', label: 'Sheathe in Steel' },
       { value: 'line_of_conduct', label: 'Line of Conduct' },
       { value: 'more_prowess', label: 'More Prowess to You' },
+      { value: 'let_life_loose', label: 'Let Life Loose' },
       { value: 'heater', label: 'Heater Shield' },
       { value: 'pavise', label: 'Pavise' },
     ],

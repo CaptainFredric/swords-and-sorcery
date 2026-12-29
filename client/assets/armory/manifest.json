@@ -79,6 +79,11 @@
       "file": "more_prowess",
       "seconds": 0.78,
       "channels": 2
+    },
+    "let_life_loose": {
+      "file": "let_life_loose",
+      "seconds": 0.88,
+      "channels": 2
     }
   }
 }

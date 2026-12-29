@@ -570,6 +570,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       prowess: p.prowess ?? 0,
       // (More Prowess to You, waiting on the hands: everybody sees the blade lit with it)
       ...(handsInfused(p, nowSec) ? { prowessTheft: { calledAt: p.prowessTheft.calledAt, until: p.prowessTheft.until } } : {}),
+      // (Let Life Loose: sprinting on their own health, for everybody to see)
+      ...(p.lifeLoose && p.alive ? { lifeLoose: true } : {}),
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
       shaken: p.shaken ? { ...p.shaken } : null,
