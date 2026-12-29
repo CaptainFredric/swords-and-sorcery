@@ -22,8 +22,21 @@ const REWRITES = [
   ['client/main.mjs', 'One on one. Fight a bot now or seek another player.', 'One on one, against a rival of your choosing.'],
   ['client/main.mjs', 'Train at your own pace, alone or with friends.', 'Train at your own pace.'],
   ['client/menu/renownView.mjs', 'Its Renown is paid the next time you are online.', ''],
+  ['client/menu/renownView.mjs', 'Fight online, or come back tomorrow.', 'Come back tomorrow.'],
   ['client/menu/ChallengesController.mjs', 'Duels against bots count, online or not: a feat mastered offline is paid the next time you are online. ', 'Duels against bots count. '],
+  ['client/menu/ChallengesController.mjs', ' · RENOWN WHEN NEXT ONLINE', ''],
+  ['client/menu/ChallengesController.mjs', 'WHEN NEXT ONLINE', 'EARNED'],
+  ['client/main.mjs', 'Solo waves on the server with account Renown', 'Solo waves, paid in Renown'],
+  ['client/main.mjs', ' Offline rehearsal awards no account Renown.', ''],
 ];
+// and the three places where the game waits for its server to settle Renown: here crazygames/SoloLink.mjs does it, by the
+// server's own rules
+const SETTLED_HERE = [
+  ['client/menu/RenownController.mjs', "online() { return this.socket.status === 'online' && this.socket.remote.profileReady; }", 'online() { return Boolean(this.profile); }'],
+  ['client/network/LocalHost.mjs', 'if (message.renownTrial) message.renownTrial.rehearsal = true;', ''],
+  ['client/network/LocalHost.mjs', "if (row) row.status = row.reward > 0 ? 'UNAVAILABLE' : 'NOT_AWARDED';", "if (row) row.status = row.reward > 0 ? this.payTrialWave(event.runId, row) : 'NOT_AWARDED';"],
+];
+const CHANGES = [...REWRITES, ...SETTLED_HERE];
 
 const plugin = {
   name: 'crazygames',
@@ -32,10 +45,13 @@ const plugin = {
     build.onResolve({ filter: /^three$/ }, () => ({ path: path.join(vendor, 'build/three.module.min.js') }));
     build.onResolve({ filter: /^three\/addons\// }, (args) => ({ path: path.join(vendor, 'examples/jsm', args.path.slice('three/addons/'.length)) }));
     build.onResolve({ filter: /\/network\/GameLink\.mjs$/ }, (args) => (args.importer.endsWith('SoloLink.mjs') ? null : { path: path.join(root, 'crazygames/SoloLink.mjs') }));
-    for (const file of new Set(REWRITES.map(([name]) => name))) {
+    // (server/src/ProfileStore.mjs names three Node modules for its disk; in the browser its rules are all that is used)
+    build.onResolve({ filter: /^node:(fs|path|crypto)$/ }, (args) => ({ path: args.path, namespace: 'no-node' }));
+    build.onLoad({ filter: /.*/, namespace: 'no-node' }, () => ({ contents: 'export default {};' }));
+    for (const file of new Set(CHANGES.map(([name]) => name))) {
       build.onLoad({ filter: new RegExp(`${file.replace(/[./]/g, '\\$&')}$`) }, async (args) => {
         let contents = await readFile(args.path, 'utf8');
-        for (const [, from, to] of REWRITES.filter(([name]) => name === file)) {
+        for (const [, from, to] of CHANGES.filter(([name]) => name === file)) {
           if (!contents.includes(from)) throw new Error(`${file} no longer says "${from}"`);
           contents = contents.replaceAll(from, to);
         }
@@ -55,13 +71,17 @@ export function portalHtml(html, { first: opens, packed, preview: trial }) {
   // (hidden here, but the page's own code still looks them up: they stay, and lead nowhere)
   html = html.replace(/ href="https:\/\/(?:captainfredric\.itch\.io|buymeacoffee\.com)[^"]*" target="_blank"/g, '');
   swap('Train at your own pace, alone or with friends.', 'Train at your own pace.');
+  swap('<b>+20</b> for a Duel, Bot Duel or online Free-for-All.', '<b>+20</b> for a duel.');
+  swap('Bot Duels played on this device pay when you reconnect, up to 150 Renown a day.', 'Duels pay up to 150 Renown a day.');
   swap('Challenge another player or fight a bot', 'Fight a bot, one on one');
   swap('</head>', `  <link rel="stylesheet" href="crazygames.css" />
   <script>globalThis.STABBORN_PORTAL=${JSON.stringify({ first: opens, packed, ...(trial ? { preview: true } : {}) })}</script>
   <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" data-crazygames-sdk async></script>
   <script src="platform.js"></script>
+  <link rel="modulepreload" href="game.js" />
 </head>`);
-  swap('<script type="module" src="client/main.mjs"></script>', '<script type="module" src="game.js"></script>');
+  // (platform.js starts the game, once it has the player's save)
+  swap('<script type="module" src="client/main.mjs"></script>', '');
   const outside = html.match(/https?:\/\/(?!sdk\.crazygames\.com|www\.w3\.org)[^"'\s<]+/g);
   if (outside) throw new Error(`Outside links left in the page: ${outside.join(', ')}`);
   return html;

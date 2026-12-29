@@ -1,6 +1,6 @@
 // Plays the CrazyGames build in a real Chrome, as its reviewers would meet it: what loads before the first fight, whether
 // the site's SDK hears of it, every battle PLAY can lead to, and text too small to read in their smallest frame.
-//   node scripts/check-crazygames.mjs first | tutorial | menus | siege-blades | breakthrough | high-grounds | edge-of-victory | restless-day
+//   node scripts/check-crazygames.mjs first | tutorial | renown | menus | siege-blades | breakthrough | high-grounds | edge-of-victory | restless-day
 // (after scripts/export-crazygames.mjs; CHROME_BIN names the browser. One part at a time, so they can run side by side.)
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { launchAcceptanceChrome } from './acceptance-chrome.mjs';
 
 const part = process.argv[2] ?? 'first';
 const BATTLES = ['bot-duel', 'siege-blades', 'breakthrough', 'high-grounds', 'edge-of-victory', 'restless-day'];
-assert(['first', 'tutorial', 'menus', ...BATTLES.slice(1)].includes(part), `no such part: ${part}`);
+assert(['first', 'tutorial', 'renown', 'menus', ...BATTLES.slice(1)].includes(part), `no such part: ${part}`);
 const root = path.resolve('dist/crazygames/site');
 const shots = path.resolve('dist/crazygames/pictures');
 await fs.rm(shots, { recursive: true, force: true });
@@ -116,6 +116,55 @@ try {
     await sleep(6000);
     await picture('tutorial');
     result.tutorial = { mode: await evaluate('__ssRuntime.latestSnapshot?.mode'), world: await evaluate('__ssRuntime.worldId'), downloadMB: total(), log: await evaluate('StabbornPortal.log') };
+  } else if (part === 'renown') {
+    // --- the first duel lost, the tutorial offered, Renown paid, spent, worn and still there on the next visit
+    const duel = async (won) => {
+      await until(`${visible('#copy-link')} && window.__ssLink?.local.room`, 'a duel waiting');
+      await press('#copy-link');
+      await until("__ssRuntime?.latestSnapshot?.roomState==='PLAYING'", 'the duel starting', 90_000);
+      await evaluate(`(()=>{const l=__ssLink.local,r=l.room,me=l.player,foe=[...r.players.values()].find(p=>p!==me);r.matchStartedAt-=60;(${won}?me:foe).kills=10;r.finish((${won}?me:foe).id,l.now())})()`);
+      await until(visible('#end-screen'), 'the end of the duel');
+      await sleep(1500);
+    };
+    const shown = `(()=>{const b=document.querySelector('#first-lesson');return {offered:!!b&&!b.hidden&&b.getBoundingClientRect().height>0,first:b?.parentElement.classList.contains('lesson-first')??false,reward:document.querySelector('#renown-reward').textContent}})()`;
+    const saves = `JSON.parse(localStorage.getItem('ss-wallet'))`;
+    await cdp.send('Page.navigate', { url: `${base}?debug` });
+    await duel(false);
+    result.lost = await evaluate(shown);
+    await picture('lost');
+    await size(800, 450); await sleep(400); await picture('lost-small-frame'); result.smallText = { end: await small() }; await size(1216, 684);
+    assert(result.lost.offered && result.lost.first && result.lost.reward.includes('20 Renown'), JSON.stringify(result.lost));
+    await press('#first-lesson');
+    await until("StabbornPortal.log.some(e=>e.event==='open:lesson') && __ssRuntime?.worldId==='greener-pastures'", 'the tutorial after the duel', 90_000);
+    // --- the next visit: a duel from the menu, won
+    await cdp.send('Page.navigate', { url: `${base}?debug&again` });
+    await until("StabbornPortal?.log.some(e=>e.event==='open:menu')", 'the menu on a second visit', 90_000);
+    await sleep(1500);
+    await press('#duel-button'); await sleep(900);
+    await evaluate("[...document.querySelectorAll('#solo-menu button')].find(b=>b.textContent.includes('START BOT DUEL')).click()");
+    await duel(true);
+    result.won = await evaluate(shown);
+    await picture('won');
+    assert(!result.won.offered && result.won.reward.includes('30 Renown'), JSON.stringify(result.won));
+    assert.equal((await evaluate(saves)).balance, 50);
+    await press('#end-armory'); await until(visible('#armory-menu'), 'the Armory'); await sleep(900);
+    await press('#armory-heraldry-tab'); await sleep(600);
+    await press('#show-standards'); await press('[data-cloth="azure"]'); await sleep(400);
+    await press('#cloth-action'); await sleep(500);
+    await press('#cloth-action'); await sleep(1500);
+    await picture('armory-azure');
+    result.armory = await evaluate("document.querySelector('.heraldry-inspector').innerText");
+    // --- and a Rampage's first wave, cleared here
+    await cdp.send('Page.navigate', { url: `${base}?debug&third` });
+    await until("StabbornPortal?.log.some(e=>e.event==='open:menu')", 'the menu on a third visit', 90_000);
+    result.kept = await evaluate(`(({balance,owned,equipped})=>({balance,owned,equipped}))(${saves})`);
+    assert.deepEqual(result.kept, { balance: 10, owned: ['crimson', 'azure'], equipped: 'azure' });
+    await evaluate("__ssLink.startSolo('RENOWN_TRIALS','Stabborn','court-of-merit')");
+    await until("__ssLink.local.room?.renownTrial?.wave", 'the first wave', 90_000);
+    await evaluate("(()=>{for(const p of __ssLink.local.room.players.values())if(p.trialRunId)p.alive=false})()");
+    await until(`${saves}.balance>10`, 'the wave being paid');
+    result.rampage = { balance: (await evaluate(saves)).balance, ledger: await evaluate('__ssLink.local.room.renownTrial.ledger') };
+    result.copy = await evaluate("Boolean(CrazyGames?.SDK?.data?.getItem('stabborn-save'))").catch(() => null);
   } else {
     await evaluate('1'); // (storage belongs to the site's address: opened once, set, and opened again)
     await cdp.send('Page.navigate', { url: base.replace('index.html', 'platform.js') });
@@ -147,7 +196,7 @@ try {
     words.credits = await evaluate("document.querySelector('#credits').innerText");
     // (nothing in them asks for a server or leads off the site)
     result.promises = Object.entries(words).flatMap(([name, text]) => (text.match(/[^\n]*\b(online|multiplayer|itch\.io|coffee|youtube|room code|friends)\b[^\n]*/gi) ?? []).map((line) => `${name}: ${line}`));
-  } else if (!['first', 'tutorial'].includes(part)) {
+  } else if (!['first', 'tutorial', 'renown'].includes(part)) {
     // --- a battle PLAY leads to
     await press('#play-button');
     await sleep(1200);
