@@ -509,7 +509,7 @@ export function stepClothGrid(grid, dt, frame) {
   for (let s = 1; s <= steps; s += 1) {
     const t = s / steps;
     grid.phase = (grid.phase ?? 0) + h * (10.5 + Math.min(6.0, trueSpeed * 0.45 + ambientFlutter * 4.5));
-    grid.heroPhase = (grid.heroPhase ?? 0) + h * 5.2;
+    grid.heroPhase = (grid.heroPhase ?? 0) + h * 6.8;
     // the drape and where it hangs from, moved through the frame a substep at a time (no snap per frame)
     const target = (c, r) => lerp(fromTargets[c][r], frame.targets[c][r], t);
     const colliders = (frame.colliders ?? []).map((capsule, k) => (fromColliders
@@ -547,11 +547,11 @@ export function stepClothGrid(grid, dt, frame) {
         const billow = flutterAmp > 0 ? (0.35 + 0.65 * Math.sin(grid.phase * 0.78 - rowShare * 2.6 + c * 0.55)) * flutterAmp * 0.55 * edgeWeight : 0;
         const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.18 - rowShare * 3.1 + c * 0.7) * flutterAmp * 0.34 * edgeWeight : 0;
         // Heroic wave eases smoothly out of the rigid scarf collar (no sharp hinge at row 1)
-        // and blooms into a deep rolling S-curve across rows 2..4.
-        const heroWeight = r === 1 ? 0.05 : r === 2 ? 0.48 : r === 3 ? 0.88 : 1.0;
+        // and flaps energetically in a rolling S-curve across rows 2..4.
+        const heroWeight = r === 1 ? 0.05 : r === 2 ? 0.50 : r === 3 ? 0.90 : 1.0;
         const heroArg = grid.heroPhase - rowShare * 6.4;
-        const heroY = heroWave > 0 ? (4.2 + 19.5 * Math.sin(heroArg)) * heroWave * heroWeight : 0;
-        const heroBack = heroWave > 0 ? (3.5 + 10.5 * Math.sin(heroArg - 1.5)) * heroWave * heroWeight : 0;
+        const heroY = heroWave > 0 ? (5.0 + 24.5 * Math.sin(heroArg)) * heroWave * heroWeight : 0;
+        const heroBack = heroWave > 0 ? (4.4 + 13.0 * Math.sin(heroArg - 1.5)) * heroWave * heroWeight : 0;
         grid.prev[i] = [...p];
         for (let k = 0; k < 3; k += 1) {
           const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY + heroY : 0) + flutterSide[k] * wave + flutterBack[k] * (billow + heroBack);
@@ -560,7 +560,7 @@ export function stepClothGrid(grid, dt, frame) {
         // the pull back toward the drape: a shape, not a force (it moves the node and its last place together, so it
         // adds no speed: the cloth keeps its own momentum, and trails, swings and settles by it)
         // relaxed at high wind speeds so the vertical rest drape does not pull a pole-stiff cape downward
-        const heroFolMult = r === 1 ? 1.15 : r === 2 ? 0.44 : r === 3 ? 0.20 : 0.14;
+        const heroFolMult = r === 1 ? 1.15 : r === 2 ? 0.42 : r === 3 ? 0.18 : 0.12;
         const followScale = baseFollowScale * (1 - heroWave) + heroFolMult * heroWave;
         const follow = 1 - Math.exp(-grid.spec.follow[r] * followScale * h);
         const goal = target(c, r);
