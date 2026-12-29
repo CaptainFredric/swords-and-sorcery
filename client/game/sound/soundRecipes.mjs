@@ -188,12 +188,8 @@ export function swingRecipe(rand = Math.random, { strike = 0 } = {}) {
   return { layers, reverb: 0.08 };
 }
 
-// Steel under strain: a low note and another a hair off it, grinding against each other. Never a chord: anything in tune
-// with itself (a fifth, an octave, notes running up) chimes, and a chime has no place in a blow (the playtest: the stab
-// and the spin "sound way too cheery").
-const growl = (rand, freq, to, { attack = 0.004, decay = 0.26, gain = 0.3, at = 0 } = {}) => [1, 1.063].map((off, i) => (
-  { type: 'tone', wave: 'sawtooth', freq: freq * off * jitter(rand, 0.02), slideTo: to * off, attack, decay, gain: gain * (i ? 0.7 : 1), at }));
-// ...and heavy steel struck: a CLANG. The hard tick of contact, and then many notes at once with none of them in tune with
+// Heavy steel struck: a CLANG (never a chord: anything in tune with itself, a fifth, an octave, notes running up, chimes,
+// and the playtest heard that as "way too cheery" for a blow). The hard tick of contact, and then many notes at once with none of them in tune with
 // another, the low ones each split in two so that they waver and rasp. Struck well under the parry's bright TING
 // (parryRecipe) and over in half its time: a blow landing, not one turned aside. (Noise swept down and pushed until it
 // broke up was tried for these; it was heard as "a tray or some plastic being crushed". Steel rings.)
@@ -205,33 +201,52 @@ const clang = (rand, base, { at = 0, gain = 0.2, decay = 0.55, partials = CLANG.
     return i < 2 ? [note, { ...note, freq: freq * 1.031, gain: note.gain * 0.6 }] : [note];
   }) },
 ];
+// ...and coming back off the walls: the same clang again, and again, each time fainter and with less of its edge.
+const echoing = (struck) => {
+  const steel = struck.findLast((layer) => layer.type === 'ring');
+  return [...struck, ...[[0.16, 0.42, 7], [0.33, 0.21, 5], [0.51, 0.1, 4]].map(([after, share, notes]) => (
+    { ...steel, at: steel.at + after, partials: steel.partials.slice(0, notes).map((note) => ({ ...note, gain: note.gain * share, attack: 0.006 })) }))];
+};
+// Thunder close by, without its lightning: a clap that is several claps falling over each other, and the roll after them.
+// Wide open noise, low and never swept far (a narrow band sweeping down is plastic), and no deeper than a chest.
+const thunder = (rand) => [
+  ...[[0, 1], [0.021, 0.75], [0.052, 0.9], [0.094, 0.6]].map(([at, gain]) => (
+    { type: 'noise', filter: 'lowpass', freq: 2300 * jitter(rand, 0.15), q: 0.4, sweepTo: 900, attack: 0.0012, decay: 0.075 * jitter(rand, 0.2), gain: 1.15 * gain, at: at * jitter(rand, 0.2) })),
+  { type: 'noise', filter: 'lowpass', freq: 780 * jitter(rand, 0.08), q: 0.5, sweepTo: 420, attack: 0.006, decay: 0.42, gain: 1.25, at: 0.012 },
+  // (rolling away)
+  ...[[0.15, 0.7], [0.27, 0.48], [0.41, 0.3]].map(([at, gain]) => (
+    { type: 'noise', filter: 'lowpass', freq: 520 * jitter(rand, 0.15), q: 0.5, sweepTo: 300, attack: 0.05, decay: 0.3, gain, at: at * jitter(rand, 0.1) })),
+  { type: 'tone', wave: 'triangle', freq: 196 * jitter(rand, 0.05), slideTo: 78, attack: 0.002, decay: 0.26, gain: 0.55 },
+];
+// One lash of the wind round him: it tears up to its height as the blade comes by, cracks, and is gone.
+const lash = (rand, at, { low = 420, high = 2300, up = 0.075, gain = 1 } = {}) => {
+  const top = high * jitter(rand, 0.07), over = at + up;
+  return [
+    { type: 'noise', filter: 'bandpass', freq: low, q: 2.2, sweepTo: top, attack: up * 0.92, decay: up * 0.3, gain: 1.5 * gain, at },
+    { type: 'noise', filter: 'bandpass', freq: top, q: 1.8, sweepTo: low * 1.25, attack: 0.004, decay: 0.1, gain: 1.25 * gain, at: over },
+    { type: 'noise', filter: 'highpass', freq: 2700, q: 0.7, attack: 0.0006, decay: 0.02, gain: 0.42 * gain, at: over },
+  ];
+};
 
 /**
  * Spells & Chivalry's strikes through the air (shared/src/combat.mjs kinds): each falls, hard, and has weight under it.
- * The stab: the blade let go, a hard rush of air with the steel ringing in it. The elemental slash: the heavy cut, the
- * steel ringing lower, with the spell in hand in it (`element`, chivalryElements.mjs). The spin: the whole weight of him
- * coming round, a heave of air that swells and then drops as the blade goes by.
+ * The stab: a blast like thunder as the blade is let go. The elemental slash: the heavy cut, the steel ringing in it, with
+ * the spell in hand (`element`, chivalryElements.mjs). The spin: a gale whipped round him, a lash of it each time the
+ * blade comes by.
  */
 export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', element = 'fire' } = {}) {
   if (strike === 'spin') {
     return { layers: [
-      // (wound up, then let go)
-      { type: 'noise', filter: 'bandpass', freq: 190 * jitter(rand, 0.06), q: 1.2, sweepTo: 820, attack: 0.11, decay: 0.1, gain: 0.945 },
-      { type: 'noise', filter: 'bandpass', freq: 1250 * jitter(rand, 0.06), q: 0.9, sweepTo: 170, attack: 0.05, decay: 0.32, gain: 1.28, at: 0.13 },
-      { type: 'noise', filter: 'lowpass', freq: 260, q: 0.8, sweepTo: 90, attack: 0.09, decay: 0.38, gain: 0.72, at: 0.06 },
-      { type: 'tone', wave: 'sine', freq: 88 * jitter(rand, 0.04), slideTo: 36, attack: 0.07, decay: 0.36, gain: 0.252, at: 0.1 },
-      ...growl(rand, 112, 52, { attack: 0.08, decay: 0.28, gain: 0.143, at: 0.08 }),
-      // the edge dragged through it
-      { type: 'noise', filter: 'bandpass', freq: 2100 * jitter(rand, 0.06), q: 2.6, sweepTo: 620, attack: 0.05, decay: 0.24, gain: 0.297, at: 0.14 },
-    ], reverb: 0.2 };
+      ...lash(rand, 0, { low: 360, high: 1700, up: 0.07, gain: 0.8 }),
+      ...lash(rand, 0.115, { low: 430, high: 2200, up: 0.065, gain: 0.92 }),
+      ...lash(rand, 0.225, { low: 480, high: 2800, up: 0.06 }),
+      // the gale they are lashes of, round him the whole while and blowing out after
+      { type: 'noise', filter: 'bandpass', freq: 520 * jitter(rand, 0.06), q: 0.9, sweepTo: 760, attack: 0.08, decay: 0.42, gain: 0.7 },
+      { type: 'noise', filter: 'lowpass', freq: 260, q: 0.7, sweepTo: 150, attack: 0.06, decay: 0.4, gain: 0.5 },
+    ], reverb: 0.22 };
   }
   if (strike === 'stab') {
-    return { layers: [
-      { type: 'noise', filter: 'bandpass', freq: 1900 * jitter(rand, 0.07), q: 1.4, sweepTo: 420, attack: 0.012, decay: 0.15, gain: 0.7 },
-      { type: 'noise', filter: 'lowpass', freq: 300, q: 0.8, sweepTo: 110, attack: 0.01, decay: 0.2, gain: 0.5 },
-      { type: 'tone', wave: 'sine', freq: 130 * jitter(rand, 0.05), slideTo: 40, attack: 0.003, decay: 0.24, gain: 0.34 },
-      ...clang(rand, 610, { gain: 0.085, decay: 0.42 }),
-    ], reverb: 0.26 };
+    return { layers: [...thunder(rand), ...clang(rand, 610, { gain: 0.05, decay: 0.42 })], reverb: 0.4, hall: 0.24 };
   }
   const cut = swingRecipe(rand, { strike: 2 });
   const spell = {
@@ -264,7 +279,8 @@ export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', elem
 
 /**
  * One of Spells & Chivalry's strikes landing on someone, over the ordinary sound of the hit (Effects.chivalryHit and
- * elementalCut are what is seen). All of them are steel on steel first (clang). The stab: struck, and struck again, lower,
+ * elementalCut are what is seen). All of them are steel on steel first (clang), and
+ * the last of it echoes. The stab: struck, and struck again, lower,
  * as the blade bursts out of their back. The spin: blow after blow as the edge goes round, each lower and harder than the
  * last. The slash: one great clang, and the spell going into them, each its own way: a sear, rock breaking, ice going to
  * pieces, air winding round them, two blows of a hammer, a crack of lightning; the spell itself is still to land on
@@ -276,21 +292,24 @@ export function chivalryHitRecipe(rand = Math.random, { strike = 'slash', elemen
       ...clang(rand, 590, { gain: 0.15, decay: 0.5 }),
       { type: 'tone', wave: 'sine', freq: 128 * jitter(rand, 0.05), slideTo: 44, attack: 0.002, decay: 0.16, gain: 0.5 },
       // out of their back
-      ...clang(rand, 430, { at: 0.062, gain: 0.18, decay: 0.75 }),
+      ...echoing(clang(rand, 430, { at: 0.062, gain: 0.18, decay: 1.05 })),
       { type: 'tone', wave: 'sine', freq: 96 * jitter(rand, 0.05), slideTo: 34, attack: 0.002, decay: 0.34, gain: 0.7, at: 0.062 },
-    ], reverb: 0.36, hall: 0.1 };
+    ], reverb: 0.5, hall: 0.3 };
   }
   if (strike === 'spin') {
     const layers = [];
     for (let i = 0; i < 4; i += 1) {
       const at = i * 0.055, weight = 0.62 + i * 0.13;
-      layers.push(...clang(rand, 690 - i * 82, { at, gain: 0.16 * weight, decay: 0.3 + i * 0.12, partials: 8 }),
+      const struck = clang(rand, 690 - i * 82, { at, gain: 0.16 * weight, decay: i < 3 ? 0.3 + i * 0.12 : 0.95, partials: 8 });
+      layers.push(...(i < 3 ? struck : echoing(struck)),
         { type: 'tone', wave: 'sine', freq: (150 - i * 17) * jitter(rand, 0.05), slideTo: 46 - i * 3, attack: 0.001, decay: 0.09 + i * 0.06, gain: 0.55 * weight, at });
     }
-    return { layers, reverb: 0.32, hall: 0.08 };
+    return { layers, reverb: 0.46, hall: 0.26 };
   }
   const landed = elementLanding(rand, element, spell);
-  return { ...landed, layers: [...clang(rand, 500, { gain: 0.17, decay: 0.62 }), ...landed.layers] };
+  const struck = clang(rand, 500, { gain: 0.17, decay: 0.95 });
+  // (the hammer's second blow is the one that echoes)
+  return { layers: [...(element === 'steel' ? struck : echoing(struck)), ...landed.layers], reverb: 0.46, hall: 0.26 };
 }
 
 /** ...and the spell of the slash, going into them. */
@@ -319,7 +338,7 @@ function elementLanding(rand, element, spell) {
     // (struck, and struck again, the second lower and harder)
     return { layers: [
       { type: 'tone', wave: 'sine', freq: 170 * jitter(rand, 0.04), slideTo: 60, attack: 0.001, decay: 0.13, gain: 0.5 },
-      ...clang(rand, 385, { at: 0.11, gain: 0.21, decay: 0.9 }),
+      ...echoing(clang(rand, 385, { at: 0.11, gain: 0.21, decay: 1.1 })),
       { type: 'tone', wave: 'sine', freq: 130 * jitter(rand, 0.04), slideTo: 40, attack: 0.001, decay: 0.24, gain: 0.75, at: 0.11 },
     ], reverb: 0.36, hall: 0.12 };
   }

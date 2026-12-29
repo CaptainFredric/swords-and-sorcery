@@ -181,7 +181,7 @@ test('each of Spells & Chivalry\'s landings has a sound of its own, sound in eve
   assert.equal(new Set(made.map((recipe) => JSON.stringify(recipe.layers))).size, kinds.length);
 });
 
-test('Spells & Chivalry\'s blows are heavy steel: a clang well under the parry\'s ring, sooner over, and never a chime', () => {
+test('Spells & Chivalry\'s blows are heavy steel: a clang well under the parry\'s ring, echoing, and never a chime', () => {
   const rings = (recipe) => recipe.layers.filter((layer) => layer.type === 'ring');
   const loudest = (layer) => layer.partials.reduce((most, note) => (note.gain > most.gain ? note : most));
   const parry = loudest(rings(parryRecipe(seeded(5))).reduce((most, layer) => (loudest(layer).gain > loudest(most).gain ? layer : most)));
@@ -189,17 +189,21 @@ test('Spells & Chivalry\'s blows are heavy steel: a clang well under the parry\'
   const landings = ['stab', 'spin'].map((strike) => chivalryHitRecipe(seeded(5), { strike })).concat(slashes.map(([element, spell]) => chivalryHitRecipe(seeded(5), { strike: 'slash', element, spell })));
   for (const recipe of landings) {
     assert.ok(rings(recipe).length > 0, 'steel in every one of them');
-    for (const layer of rings(recipe)) {
+    // (what comes back off the walls: the last blow's own notes, fainter each time)
+    const heard = rings(recipe), echoes = heard.filter((layer) => layer.partials[0].attack > 0.001).sort((a, b) => a.at - b.at);
+    assert.equal(echoes.length, 3);
+    for (let i = 1; i < 3; i += 1) assert.ok(loudest(echoes[i]).gain < loudest(echoes[i - 1]).gain);
+    for (const layer of heard) {
       const note = loudest(layer);
       assert.ok(layer.partials[0].freq < parry.freq * 0.6 && note.decay < parry.decay, 'not to be taken for a parry');
-      assert.ok(layer.partials.length >= 8, 'a clang is many notes');
+      if (!echoes.includes(layer)) assert.ok(layer.partials.length >= 8, 'a clang is many notes');
       // (no fifth, third or octave over the note it is struck on)
       const root = layer.partials[0].freq;
       for (const { freq } of layer.partials) for (const chime of [1.25, 1.26, 1.5, 2]) assert.ok(Math.abs(freq / root / chime - 1) > 0.012, `${freq / root}`);
     }
   }
   // (each of the spin's blows is lower than the one before it: running up, it was a glockenspiel)
-  const blows = rings(landings[1]).map((layer) => [layer.at, layer.partials[0].freq]).sort((a, b) => a[0] - b[0]);
+  const blows = rings(landings[1]).filter((layer) => layer.partials[0].attack <= 0.001).map((layer) => [layer.at, layer.partials[0].freq]).sort((a, b) => a[0] - b[0]);
   assert.equal(blows.length, 4);
   for (let i = 1; i < blows.length; i += 1) assert.ok(blows[i][1] < blows[i - 1][1]);
 });
