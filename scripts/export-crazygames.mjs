@@ -21,8 +21,6 @@ export const LIMITS = Object.freeze({ files: 1500, bytes: 250 * 1000 ** 2 });
 const REWRITES = [
   ['client/main.mjs', 'One on one. Fight a bot now or seek another player.', 'One on one, against a rival of your choosing.'],
   ['client/main.mjs', 'Train at your own pace, alone or with friends.', 'Train at your own pace.'],
-  ['client/menu/renownView.mjs', 'Its Renown is paid the next time you are online.', ''],
-  ['client/menu/renownView.mjs', 'Fight online, or come back tomorrow.', 'Come back tomorrow.'],
   ['client/menu/ChallengesController.mjs', 'Duels against bots count, online or not: a feat mastered offline is paid the next time you are online. ', 'Duels against bots count. '],
   ['client/menu/ChallengesController.mjs', ' · RENOWN WHEN NEXT ONLINE', ''],
   ['client/menu/ChallengesController.mjs', 'WHEN NEXT ONLINE', 'EARNED'],
@@ -35,7 +33,11 @@ const SETTLED_HERE = [
   ['client/menu/RenownController.mjs', "online() { return this.socket.status === 'online' && this.socket.remote.profileReady; }", 'online() { return Boolean(this.profile); }'],
   ['client/network/LocalHost.mjs', 'if (message.renownTrial) message.renownTrial.rehearsal = true;', ''],
   ['client/network/LocalHost.mjs', "if (row) row.status = row.reward > 0 ? 'UNAVAILABLE' : 'NOT_AWARDED';", "if (row) row.status = row.reward > 0 ? this.payTrialWave(event.runId, row) : 'NOT_AWARDED';"],
+  // (a wave takes a minute or so: at the website's rate a Rampage would pay five times what any other battle here does)
+  ['shared/sim/renownTrials.mjs', 'const baseRenown = 6 + index * 4;', 'const baseRenown = 2 + index;'],
 ];
+// the modules that this version has its own of
+const OWN = ['shared/src/cosmetics.mjs', 'client/menu/renownView.mjs'];
 const CHANGES = [...REWRITES, ...SETTLED_HERE];
 
 const plugin = {
@@ -45,6 +47,10 @@ const plugin = {
     build.onResolve({ filter: /^three$/ }, () => ({ path: path.join(vendor, 'build/three.module.min.js') }));
     build.onResolve({ filter: /^three\/addons\// }, (args) => ({ path: path.join(vendor, 'examples/jsm', args.path.slice('three/addons/'.length)) }));
     build.onResolve({ filter: /\/network\/GameLink\.mjs$/ }, (args) => (args.importer.endsWith('SoloLink.mjs') ? null : { path: path.join(root, 'crazygames/SoloLink.mjs') }));
+    build.onResolve({ filter: /\/(cosmetics|renownView)\.mjs$/ }, (args) => {
+      const asked = path.relative(root, path.resolve(args.resolveDir, args.path)).split(path.sep).join('/');
+      return OWN.includes(asked) && !args.importer.includes(`${path.sep}crazygames${path.sep}`) ? { path: path.join(root, 'crazygames', path.basename(asked)) } : null;
+    });
     // (server/src/ProfileStore.mjs names three Node modules for its disk; in the browser its rules are all that is used)
     build.onResolve({ filter: /^node:(fs|path|crypto)$/ }, (args) => ({ path: args.path, namespace: 'no-node' }));
     build.onLoad({ filter: /.*/, namespace: 'no-node' }, () => ({ contents: 'export default {};' }));
@@ -71,8 +77,10 @@ export function portalHtml(html, { first: opens, packed, preview: trial }) {
   // (hidden here, but the page's own code still looks them up: they stay, and lead nowhere)
   html = html.replace(/ href="https:\/\/(?:captainfredric\.itch\.io|buymeacoffee\.com)[^"]*" target="_blank"/g, '');
   swap('Train at your own pace, alone or with friends.', 'Train at your own pace.');
-  swap('<b>+20</b> for a Duel, Bot Duel or online Free-for-All.', '<b>+20</b> for a duel.');
-  swap('Bot Duels played on this device pay when you reconnect, up to 150 Renown a day.', 'Duels pay up to 150 Renown a day.');
+  swap(/<p><b>\+20<\/b> for a Duel[\s\S]*?<\/p>\s*<p>Bot Duels played on this device[\s\S]*?<\/p>/,
+    `<p>Every battle fought to its end pays: <b>4</b> Renown a minute, and half as much again for a win. Leaving early pays nothing.</p>
+              <p>Your first three battles of the day pay double. The next three pay half as much again. Rampage waves and challenges also earn Renown.</p>`);
+  swap('<p id="renown-reward" role="status"></p>', '<p id="renown-reward" role="status"></p>\n        <p id="renown-next" hidden><span></span><b><i></i></b></p>');
   swap('Challenge another player or fight a bot', 'Fight a bot, one on one');
   swap('</head>', `  <link rel="stylesheet" href="crazygames.css" />
   <script>globalThis.STABBORN_PORTAL=${JSON.stringify({ first: opens, packed, ...(trial ? { preview: true } : {}) })}</script>

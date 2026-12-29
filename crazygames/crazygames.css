@@ -48,3 +48,10 @@ input { user-select: text; -webkit-user-select: text; }
 .end-actions.lesson-first > #first-lesson { order: -1; }
 .end-actions.lesson-first > #end-next.primary-command { background: linear-gradient(180deg, var(--heraldry-iron-light), var(--heraldry-iron)); border-color: rgba(201, 156, 82, .5); color: var(--heraldry-cream); }
 .end-actions.lesson-first > #end-next.primary-command small { color: inherit; }
+
+/* where a battle ends: how close the next color is */
+#renown-next { margin: 10px auto 0; max-width: 300px; font: 700 13px/1.3 var(--font-script); color: #ffe9b8; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+#renown-next[hidden] { display: none; }
+#renown-next b { display: block; height: 8px; margin-top: 6px; overflow: hidden; border: 1px solid #c99c52; border-radius: 5px; background: rgba(20, 8, 6, .55); }
+#renown-next i { display: block; height: 100%; width: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+@media (max-height: 520px) { #renown-next { margin-top: 6px; font-size: 12px; } }

@@ -1,7 +1,7 @@
 // The pictures CrazyGames asks for, taken from the game itself: the Spellblade in Decideyard, with room left for the
 // title (tools add it afterwards). Every shot is a line in crazygames/covers.json: a clip and a moment for the body, and,
 // where the game has no such pose, another clip for the spell arm (arm), the way its palm and fingers face (palmTo, fingers), a point for the
-// blade to aim at (aim) and small turns of single bones (bend).
+// blade to aim at (aim), how far it is rolled (edge) and small turns of single bones (bend).
 //   node scripts/render-crazygames-covers.mjs   (after scripts/export-crazygames.mjs)
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -68,8 +68,13 @@ try {
           const at = blade.geometry.attributes.position;
           for (let i = 0; i < at.count; i += 1) { const v = V().fromBufferAttribute(at, i); blade.applyBoneTransform(i, v); blade.localToWorld(v); socket.worldToLocal(v); if (v.length() > point.length()) point.copy(v); }
         }
-        const grip = socket.getWorldPosition(V());
-        swing(bone('hand.R'), socket.localToWorld(point.clone()).sub(grip).normalize(), m.stage.localToWorld(V().set(...s.aim)).sub(grip).normalize());
+        const grip = socket.getWorldPosition(V()), hand = bone('hand.R'), along = m.stage.localToWorld(V().set(...s.aim)).sub(grip).normalize();
+        swing(hand, socket.localToWorld(point.clone()).sub(grip).normalize(), along);
+        if (s.edge) { // and rolls the blade about its own length, to show its flat
+          update();
+          const half = Math.sin(s.edge / 2), roll = Q().set(along.x * half, along.y * half, along.z * half, Math.cos(s.edge / 2));
+          hand.quaternion.copy(hand.parent.getWorldQuaternion(Q()).invert().multiply(roll).multiply(hand.getWorldQuaternion(Q())));
+        }
       }
       if (s.palmTo) {
         const socket = bone('socket_sorcery'), arm = bone('forearm.L'), rest = arm.quaternion.clone();

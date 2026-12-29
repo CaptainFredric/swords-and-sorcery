@@ -5,6 +5,7 @@
 import { GameLink as WebLink } from '../client/network/GameLink.mjs';
 import { soloReportId } from '../client/progression/soloRecord.mjs';
 import { BrowserWallet } from './BrowserWallet.mjs';
+import { lastBattle, nextColor } from './renownPay.mjs';
 
 export { LINK_RESTORED, linkStatusView } from '../client/network/GameLink.mjs';
 
@@ -17,6 +18,12 @@ export class GameLink extends WebLink {
     this.remote.profileReady = true;
     this.remote.send = (message) => this.#serve(message);
     this.local.on('soloReport', () => this.#payDuels());
+    this.local.on('events', ({ events }) => {
+      for (const event of events) {
+        if (event.type === 'matchStarted') lastBattle.receipt = null;
+        if (event.type === 'matchEnded') this.#payBattle(event);
+      }
+    });
     // (St. Perry's feat is judged and kept by the local host; the wallet hears of it from there)
     this.local.on('profile', ({ prestigeFeat }) => { if (prestigeFeat) this.#later(() => wallet.completePrestigeChallenge(null, prestigeFeat)); });
     // (a wave cleared in a Rampage: the build has LocalHost ask here instead of calling it a rehearsal)
@@ -52,6 +59,19 @@ export class GameLink extends WebLink {
   #wear(profile) {
     this.local.setProfileCloth(profile.equipped);
     this.local.setProfile(profile);
+    this.#showNext(profile);
+  }
+
+  /** The end screen's line and bar: how close the next color is. */
+  #showNext(profile) {
+    const line = globalThis.document?.querySelector?.('#renown-next'), next = nextColor(profile);
+    if (!line) return;
+    line.hidden = !next;
+    if (!next) return;
+    line.querySelector('span').textContent = next.text;
+    const bar = line.querySelector('i');
+    bar.style.width = `${Math.round(next.share * 100)}%`;
+    bar.style.background = next.color;
   }
 
   /** One change to the wallet, answered in its own time like a message from a server. */
@@ -73,16 +93,28 @@ export class GameLink extends WebLink {
     else if (message.type === 'profileHello') this.#later(() => wallet.current);
   }
 
-  /** Every finished duel not yet paid, by the server's own rules. */
+  /** Every finished duel not yet paid. The local host reports these itself, with their feats. */
   #payDuels() {
     const progress = this.local.soloRecord?.progress ?? {};
     for (const report of [...(this.local.soloReports ?? [])]) {
+      lastBattle.receipt = `battle:${report.id}`;
       this.#later(() => {
-        const profile = this.wallet.settleSoloDuel(null, { ...report, progress });
+        const profile = this.wallet.settleBattle({ ...report, mode: 'BOT_DUEL', progress });
         this.local.settleSoloReport(report.id);
         return profile;
       });
     }
+  }
+
+  /** Any other battle fought to its end (one that is left early never gets here). A Rampage pays by its waves. */
+  #payBattle(event) {
+    const { room, player } = this.local;
+    if (!room || !player || ['BOT_DUEL', 'PRACTICE', 'RENOWN_TRIALS'].includes(room.mode) || room.localTutorial || event.reason === 'forfeit'
+      || this.local.inspectionEnabled || this.local.inspectionControlUsed || !Number.isFinite(room.matchStartedAt)) return;
+    const battle = { id: soloReportId(), mode: room.mode, durationSec: (event.at ?? this.local.now()) - room.matchStartedAt,
+      won: event.winnerTeam ? event.winnerTeam === player.team : event.winnerId === player.id };
+    lastBattle.receipt = `battle:${battle.id}`;
+    this.#later(() => this.wallet.settleBattle(battle));
   }
 
   #payWave(runId, row) {

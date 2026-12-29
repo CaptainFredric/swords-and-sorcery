@@ -122,18 +122,18 @@ try {
       await until(`${visible('#copy-link')} && window.__ssLink?.local.room`, 'a duel waiting');
       await press('#copy-link');
       await until("__ssRuntime?.latestSnapshot?.roomState==='PLAYING'", 'the duel starting', 90_000);
-      await evaluate(`(()=>{const l=__ssLink.local,r=l.room,me=l.player,foe=[...r.players.values()].find(p=>p!==me);r.matchStartedAt-=60;(${won}?me:foe).kills=10;(${won}?foe:me).deaths=10;r.finish((${won}?me:foe).id,l.now())})()`);
+      await evaluate(`(()=>{const l=__ssLink.local,r=l.room,me=l.player,foe=[...r.players.values()].find(p=>p!==me);r.matchStartedAt-=300;(${won}?me:foe).kills=10;(${won}?foe:me).deaths=10;r.finish((${won}?me:foe).id,l.now())})()`);
       await until(visible('#end-screen'), 'the end of the duel');
       await sleep(1500);
     };
-    const shown = `(()=>{const b=document.querySelector('#first-lesson');return {offered:!!b&&!b.hidden&&b.getBoundingClientRect().height>0,first:b?.parentElement.classList.contains('lesson-first')??false,reward:document.querySelector('#renown-reward').textContent}})()`;
+    const shown = `(()=>{const b=document.querySelector('#first-lesson');return {offered:!!b&&!b.hidden&&b.getBoundingClientRect().height>0,first:b?.parentElement.classList.contains('lesson-first')??false,reward:document.querySelector('#renown-reward').textContent,next:document.querySelector('#renown-next').innerText}})()`;
     const saves = `JSON.parse(localStorage.getItem('ss-wallet'))`;
     await cdp.send('Page.navigate', { url: `${base}?debug` });
     await duel(false);
     result.lost = await evaluate(shown);
     await picture('lost');
     await size(800, 450); await sleep(400); await picture('lost-small-frame'); result.smallText = { end: await small() }; await size(1216, 684);
-    assert(result.lost.offered && result.lost.first && result.lost.reward.includes('+20 RENOWN'), JSON.stringify(result.lost));
+    assert(result.lost.offered && result.lost.first && /\+4\d RENOWN.*daily bonus/.test(result.lost.reward) && /ready to unlock|of 40 Renown/.test(result.lost.next), JSON.stringify(result.lost));
     await press('#first-lesson');
     await until("StabbornPortal.log.some(e=>e.event==='open:lesson') && __ssRuntime?.worldId==='greener-pastures'", 'the tutorial after the duel', 90_000);
     // --- the next visit: a duel from the menu, won
@@ -145,24 +145,34 @@ try {
     await duel(true);
     result.won = await evaluate(shown);
     await picture('won');
-    assert(!result.won.offered && result.won.reward.includes('+30 RENOWN'), JSON.stringify(result.won));
-    assert.equal((await evaluate(saves)).balance, 50);
+    assert(!result.won.offered && /\+6\d RENOWN.*victory/.test(result.won.reward), JSON.stringify(result.won));
+    const earned = (await evaluate(saves)).balance;
+    assert(earned >= 100 && earned < 110, String(earned));
     await press('#end-armory'); await until(visible('#armory-menu'), 'the Armory'); await sleep(900);
     await press('#armory-renown-pill'); await sleep(900);
     await press('[data-cloth="azure"]'); await sleep(400);
     await press('#cloth-action'); await sleep(500);
     await press('#cloth-action'); await sleep(1500);
     await picture('armory-azure');
+    for (const id of ['teal','orange','rose','navy','white','gold']) { await press(`[data-cloth="${id}"]`); await sleep(900); await picture(`cloth-${id}`); } // SHOWN ONCE
+    await size(800, 450); await sleep(500); result.smallText.armory = await small(); await picture('armory-small-frame'); await size(1216, 684);
     result.armory = await evaluate("document.querySelector('.heraldry-inspector').innerText");
     // --- and a Rampage's first wave, cleared here
     await cdp.send('Page.navigate', { url: `${base}?debug&third` });
     await until("StabbornPortal?.log.some(e=>e.event==='open:menu')", 'the menu on a third visit', 90_000);
     result.kept = await evaluate(`(({balance,owned,equipped})=>({balance,owned,equipped}))(${saves})`);
-    assert.deepEqual(result.kept, { balance: 10, owned: ['crimson', 'azure'], equipped: 'azure' });
+    assert.deepEqual(result.kept, { balance: earned - 40, owned: ['crimson', 'azure'], equipped: 'azure' });
+    // --- a battle that is no duel pays too
+    await evaluate("__ssLink.startSolo('HIGH_GROUNDS','Stabborn','high-grounds')");
+    await until("__ssRuntime?.latestSnapshot?.roomState==='PLAYING'", 'High Grounds starting', 90_000);
+    await evaluate("(()=>{const l=__ssLink.local,r=l.room;r.matchStartedAt-=600;r.finish(l.player.team,l.now(),'territory')})()");
+    await until(visible('#end-screen'), 'the end of High Grounds'); await sleep(1500);
+    result.highGrounds = await evaluate(shown); await picture('won-high-grounds');
+    assert(/\+1\d\d RENOWN/.test(result.highGrounds.reward), JSON.stringify(result.highGrounds));
     await evaluate("__ssLink.startSolo('RENOWN_TRIALS','Stabborn','court-of-merit')");
     await until("__ssLink.local.room?.renownTrial?.wave", 'the first wave', 90_000);
     await evaluate("(()=>{for(const p of __ssLink.local.room.players.values())if(p.trialRunId)p.alive=false})()");
-    await until(`${saves}.balance>10`, 'the wave being paid');
+    await until(`${saves}.bonus.fought===3 && ${saves}.lastReward.reason==='renown-trial'`, 'the wave being paid');
     result.rampage = { balance: (await evaluate(saves)).balance, ledger: await evaluate('__ssLink.local.room.renownTrial.ledger') };
     result.copy = await evaluate("Boolean(CrazyGames?.SDK?.data?.getItem('stabborn-save'))").catch(() => null);
   } else {

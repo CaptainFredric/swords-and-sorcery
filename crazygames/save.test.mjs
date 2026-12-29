@@ -4,33 +4,62 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { BrowserWallet, WALLET_KEY, readWallet } from './BrowserWallet.mjs';
-import { CLOTH } from '../shared/src/cosmetics.mjs';
+import { CLOTH } from './cosmetics.mjs';
+import { battlePay, nextColor } from './renownPay.mjs';
+import { CLOTH as WEBSITE } from '../shared/src/cosmetics.mjs';
 
 const store = (values = {}) => {
   const kept = new Map(Object.entries(values));
   return { kept, getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, String(value)); }, removeItem: (key) => { kept.delete(key); } };
 };
-const duel = (n, won = true) => ({ id: `0000000${n}-0000-4000-8000-000000000000`, durationSec: 90, won, kills: 10, deaths: 3, parries: 1, progress: {} });
+const duel = (n, won = true) => ({ id: `0000000${n}-0000-4000-8000-000000000000`, mode: 'BOT_DUEL', durationSec: 300, won, kills: 10, deaths: 3, parries: 1, progress: {} });
 const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
 
-test('duels pay once, buy a cloth, and are still there on the next visit', () => {
-  const storage = store();
-  const wallet = new BrowserWallet(storage);
-  assert.equal(wallet.settleSoloDuel(null, duel(1)).balance, 30);
-  assert.equal(wallet.settleSoloDuel(null, duel(1)).balance, 30);
-  assert.throws(() => wallet.purchase(null, 'azure'), /Earn more Renown/);
-  wallet.settleSoloDuel(null, duel(2, false));
-  wallet.purchase(null, 'azure');
-  wallet.equip(null, 'azure');
-  const again = new BrowserWallet(storage).current;
-  assert.deepEqual([again.balance, again.owned, again.equipped], [50 - CLOTH.azure.price, ['crimson', 'azure'], 'azure']);
+const today = new Date(2026, 11, 29, 12).getTime();
+
+test('a battle pays by its length, more for a win, and more again for the first ones of a day', () => {
+  const pay = (battle, fought = 9) => battlePay({ mode: 'HIGH_GROUNDS', durationSec: 300, ...battle }, fought).amount;
+  assert.deepEqual([pay({}), pay({ won: true }), pay({ durationSec: 720 }), pay({ durationSec: 36_000 })], [20, 30, 48, 52]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 40].map((fought) => pay({}, fought)), [40, 40, 40, 30, 30, 30, 20, 20]);
+  assert.deepEqual([pay({ durationSec: 20 }), pay({ mode: 'BOT_DUEL' })], [0, 0]);
+});
+
+test('battles pay once, buy a cloth, and are still there on the next visit', () => {
+  const storage = store(), wallet = new BrowserWallet(storage);
+  assert.equal(wallet.settleBattle(duel(1), { now: today }).balance, 60);
+  assert.equal(wallet.settleBattle(duel(1), { now: today }).balance, 60);
+  assert.throws(() => wallet.purchase(null, 'gold'), /Earn more Renown/);
+  wallet.settleBattle(duel(2, false), { now: today });
+  wallet.purchase(null, 'teal');
+  wallet.equip(null, 'teal');
+  const again = new BrowserWallet(storage);
+  assert.deepEqual([again.current.balance, again.current.owned, again.current.equipped], [0, ['crimson', 'teal'], 'teal']);
+  again.settleBattle(duel(3), { now: today });
+  assert.equal(again.settleBattle(duel(4), { now: today }).lastReward.bonus, 15);
+  assert.equal(again.settleBattle(duel(5), { now: today + 24 * 3600e3 }).lastReward.bonus, 30);
+});
+
+test('a save from before the new pay keeps its Renown and colors, and is never paid twice', () => {
+  const before = { version: 2, balance: 27, owned: ['crimson', 'azure'], equipped: 'azure', receipts: [`solo:${duel(1).id}`], solo: { day: '2026-12-29', paid: 150 },
+    challenges: { version: 1, progress: {}, completed: {}, rewarded: [] } };
+  const wallet = new BrowserWallet(store({ [WALLET_KEY]: JSON.stringify(before) }));
+  assert.deepEqual([wallet.current.balance, wallet.current.owned, wallet.current.equipped], [27, ['crimson', 'azure'], 'azure']);
+  assert.equal(wallet.settleBattle(duel(1)).balance, 27);
+  assert.equal(wallet.settleBattle(duel(2), { now: today }).balance, 87);
+});
+
+test('the next color is the cheapest one left, and the website keeps its own', () => {
+  assert.deepEqual([nextColor({ balance: 20, owned: ['crimson'] }).text, nextColor({ balance: 20, owned: ['crimson'] }).share], ['20 of 40 Renown to Azure Standard', 0.5]);
+  assert.match(nextColor({ balance: 60, owned: ['crimson', 'azure'] }).text, /Verdant Oath is ready/);
+  assert.equal(nextColor({ balance: 0, owned: Object.keys(CLOTH) }), null);
+  assert.deepEqual([Object.keys(WEBSITE).length, Object.keys(CLOTH).length], [6, 12]);
 });
 
 test('a broken save begins a new one, and a closed store still plays', () => {
   for (const raw of [null, '{', '[]', '{"version":2,"balance":-4}', '{"version":2,"balance":5,"owned":["azure"],"equipped":"azure","receipts":[]}']) assert.equal(readWallet(raw).balance, 0);
   const closed = new BrowserWallet({ getItem() { throw new Error('closed'); }, setItem() { throw new Error('closed'); } });
-  assert.equal(closed.settleSoloDuel(null, duel(1)).balance, 30);
-  assert.equal(closed.current.balance, 30);
+  assert.equal(closed.settleBattle(duel(1)).balance, 60);
+  assert.equal(closed.current.balance, 60);
 });
 
 test('the link answers the Armory from the wallet, and pays a Rampage wave once', async () => {
@@ -48,17 +77,28 @@ test('the link answers the Armory from the wallet, and pays a Rampage wave once'
   local.soloReports = [duel(1), duel(2)];
   for (const pay of handlers.soloReport) pay({});
   await settle();
-  assert.equal(heard.at(-1).balance, 60);
+  assert.equal(heard.at(-1).balance, 120);
   assert.deepEqual(local.soloReports, []);
+  // any other battle, won or lost, and nothing for practice
+  Object.assign(local, { player: { id: 'me', team: 'ATTACKERS' }, room: { mode: 'SIEGE_BLADES', matchStartedAt: 100 } });
+  const end = (event) => { for (const hear of handlers.events) hear({ events: [{ type: 'matchEnded', at: 400, ...event }] }); };
+  end({ winnerTeam: 'ATTACKERS', winnerId: 'ATTACKERS' });
+  await settle();
+  assert.deepEqual([heard.at(-1).lastReward.battle, heard.at(-1).lastReward.victory, heard.at(-1).balance], [20, 10, 180]);
+  local.room.mode = 'PRACTICE'; end({ winnerId: 'me' });
+  local.room.mode = 'HIGH_GROUNDS'; end({ winnerTeam: 'DEFENDERS', reason: 'forfeit' });
+  await settle();
+  assert.equal(heard.at(-1).balance, 180);
   link.remote.send({ type: 'purchaseCloth', cloth: 'charcoal' });
   link.remote.send({ type: 'purchaseCloth', cloth: 'ivory' });
+  link.remote.send({ type: 'purchaseCloth', cloth: 'violet' });
   link.remote.send({ type: 'equipCloth', cloth: 'ivory' });
   await settle();
   assert.equal(refused.length, 1);
-  assert.deepEqual([heard.at(-1).balance, local.cloth], [0, 'ivory']);
+  assert.deepEqual([heard.at(-1).balance, local.cloth], [40, 'ivory']);
   assert.equal(local.payTrialWave('run', { wave: 1, reward: 10 }), 'SETTLED');
   assert.equal(local.payTrialWave('run', { wave: 1, reward: 10 }), 'SETTLED');
-  assert.equal(wallet.current.balance, 10);
+  assert.equal(wallet.current.balance, 50);
 });
 
 // --- platform.js, given a browser of its own
