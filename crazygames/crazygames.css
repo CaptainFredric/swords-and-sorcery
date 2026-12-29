@@ -13,7 +13,7 @@
 .mettle-group-label, #armory-challenges-tab span, #armory-kit-tab, #armory-siege-tab,
 .armory-slot-plaque .plaque-label, #armory-nav-siege .nav-label, .armory-turn-hint, #armory-reset-hero,
 #hud .ability em, #hud #duel-score i, #hud .health-label small,
-#end-next small, #first-lesson small, #renown-balance-header, #armory-heraldry-tab { font-size: 11px !important; }
+#end-next small, #first-lesson small, .end-figures dt, #end-rival > span, #renown-balance-header, #armory-heraldry-tab { font-size: 11px !important; }
 #hud .ability em, .armory-slot-plaque .plaque-label { letter-spacing: 0 !important; }
 
 body { user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
