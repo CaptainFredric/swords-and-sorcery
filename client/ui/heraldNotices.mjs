@@ -32,7 +32,7 @@ export const HERALD_NOTICES = Object.freeze({
     Object.freeze({
       title: 'THE MEDESCISION',
       image: '/client/assets/herald/medescision-cutout.webp',
-      alt: 'The Medescision: a green rescue carriage on wooden wheels, red crosses on its sides, a harpoon on its roof',
+      alt: 'The Medescision: a green rescue carriage on wooden wheels, its emblem on its sides (a harpoon and its rope, a scythe and its blade), a harpoon on its roof',
       width: 576, height: 351, pin: [47, 34],
       text: 'New from Decideyard’s engineers: a rescue carriage. It harpoons fallen allies into its cradle and carries them clear. Enemies are harpooned too, into the nearest wall. Dr.\u00a0Mal\u00a0Practice attends every call.',
     }),

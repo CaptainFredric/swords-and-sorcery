@@ -1,6 +1,7 @@
 {
   "asset_name": "Medescision",
   "version": "3.2.0",
+  "note": "The sizes, hashes and triangle counts below are of the models as supplied. tools/medescision/paint_emblem.py has since put the emblem on them in place of the red cross.",
   "baseline_v31_sha256": "887fa350224525526a77ef46eb1b7c4b150c076a75122ba55c692608d732737e",
   "coordinate_system": "+Z forward, +X left, +Y up, meters (native 1:1 game length, no runtime Z-scaling)",
   "wheel_outer_radii_m": {
