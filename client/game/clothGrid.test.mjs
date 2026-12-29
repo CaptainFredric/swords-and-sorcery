@@ -348,28 +348,34 @@ test('ambient flutter ripples a stationary knight\'s cape smoothly without break
   assert.ok(maxStep < 0.14, `ambient flutter should stay smooth, maxStep=${maxStep.toFixed(4)}m`);
 });
 
-test('heroWave creates an exaggerated up-and-down rolling wave without breaking constraints or rising over shoulders', () => {
-  const frame = { ...bodyFrame([0, 0, 0]), wind: [0, 0.2, 3.2], flutter: 0.2, heroWave: 1 };
+test('heroWave permeates from upper shoulders to hem in a rolling vertical wave without breaking constraints', () => {
+  const frame = { ...bodyFrame([0, 0, 0]), wind: [0, 0.25, 4.5], flutter: 0.12, heroWave: 1 };
   const grid = createClothGrid(cape, frame.targets);
-  let minY = Infinity;
-  let maxY = -Infinity;
+  const minY = [Infinity, Infinity, Infinity, Infinity, Infinity];
+  const maxY = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity];
   let maxRise = -Infinity;
   let worstSegErr = 0;
   for (let i = 0; i < 240; i += 1) {
     stepClothGrid(grid, 1 / 60, frame);
-    const hem = clothNode(grid, 1, 4);
     const top = clothNode(grid, 1, 0);
-    if (i >= 45) {
-      minY = Math.min(minY, hem[1] - top[1]);
-      maxY = Math.max(maxY, hem[1] - top[1]);
-    }
-    for (let c = 0; c < 3; c += 1) for (let r = 1; r <= 4; r += 1) {
-      maxRise = Math.max(maxRise, clothNode(grid, c, r)[1] - top[1]);
-      worstSegErr = Math.max(worstSegErr, Math.abs(dist(clothNode(grid, c, r), clothNode(grid, c, r - 1)) - 0.28));
+    for (let r = 1; r <= 4; r += 1) {
+      const node = clothNode(grid, 1, r);
+      if (i >= 45) {
+        minY[r] = Math.min(minY[r], node[1] - top[1]);
+        maxY[r] = Math.max(maxY[r], node[1] - top[1]);
+      }
+      for (let c = 0; c < 3; c += 1) {
+        maxRise = Math.max(maxRise, clothNode(grid, c, r)[1] - top[1]);
+        worstSegErr = Math.max(worstSegErr, Math.abs(dist(clothNode(grid, c, r), clothNode(grid, c, r - 1)) - 0.28));
+      }
     }
   }
-  const verticalSpan = maxY - minY;
-  assert.ok(verticalSpan > 0.75, `expected exaggerated up-and-down wave (>0.75m), got ${verticalSpan.toFixed(3)}m`);
+  const span1 = maxY[1] - minY[1];
+  const span2 = maxY[2] - minY[2];
+  const span4 = maxY[4] - minY[4];
+  assert.ok(span1 > 0.12, `upper shoulder row should wave visibly (>0.12m), got ${span1.toFixed(3)}m`);
+  assert.ok(span2 > 0.22, `mid-cape row should wave visibly (>0.22m), got ${span2.toFixed(3)}m`);
+  assert.ok(span4 > 0.65, `hem should sweep deeply (>0.65m), got ${span4.toFixed(3)}m`);
   assert.ok(maxRise <= cape.rise + 0.01, `heroWave rose ${maxRise.toFixed(3)}m above shoulders`);
   assert.ok(worstSegErr < 0.02, `segment stretched by ${worstSegErr.toFixed(4)}m`);
 });
