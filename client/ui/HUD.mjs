@@ -1069,7 +1069,7 @@ export class HUD {
     const signature = view.spells.map(entry => entry.id).join(':');
     if (signature !== this.preparedSignature) {
       this.preparedSignature = signature;
-      this.preparedPanel.innerHTML = '<small><span>Spells & Chivalry</span><b></b></small><div class="prepared-spell-row"></div><em></em>';
+      this.preparedPanel.innerHTML = '<small><span>Spells & Chivalry</span><b></b></small><div class="chivalry-blade" aria-hidden="true"><i></i></div><div class="prepared-spell-row"></div><em></em>';
       this.preparedHeader = this.preparedPanel.querySelector('small>span');
       this.preparedTimer = this.preparedPanel.querySelector('small>b');
       this.preparedHint = this.preparedPanel.querySelector('em');
@@ -1093,12 +1093,13 @@ export class HUD {
       this.preparedOrder = order;
     }
     const activeSec = ultimateFor('chivalry').activeSec;
-    this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : view.phase === 'startup' ? 'Prepare your spells' : 'Spells & Chivalry';
-    // (docked, the R tile beside it already counts Chivalry down)
+    this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : 'Spells & Chivalry';
+    // (docked, the R tile beside it has the seconds; the blade under its name burns down with them)
     this.preparedTimer.textContent = view.phase === 'active' && !docked ? `${view.left.toFixed(1)}s` : '';
     this.preparedPanel.style.setProperty('--chivalry-left', `${Math.min(100, view.left / activeSec * 100)}%`);
     // how to use them, while that is worth saying: preparing, choosing, and the first moments of it
     const fresh = view.phase === 'active' && view.left > activeSec - PREPARED_HINT_SEC;
+    this.preparedPanel.classList.toggle('rising', view.phase === 'startup');
     this.preparedPanel.classList.toggle('quiet', docked && view.phase === 'active' && !fresh && !this.preparedSelector);
     for (const entry of view.spells) {
       const tile = this.preparedSlots.get(entry.id);

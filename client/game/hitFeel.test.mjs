@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blowDirection, flinchScale, hitKick, hitstopSeconds, impactPoint, REBOUND, reboundStop } from './hitFeel.mjs';
 import {
-  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe, automaticParryRecipe, chivalryHitRecipe, chivalryStrikeRecipe,
+  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe, automaticParryRecipe, chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe,
 } from './sound/soundRecipes.mjs';
 
 function seeded(seed) {
@@ -202,19 +202,28 @@ test('Spells & Chivalry\'s blows are heavy steel: a clang well under the parry\'
       for (const { freq } of layer.partials) for (const chime of [1.25, 1.26, 1.5, 2]) assert.ok(Math.abs(freq / root / chime - 1) > 0.012, `${freq / root}`);
     }
   }
-  // (each of the spin's blows is lower than the one before it: running up, it was a glockenspiel)
-  const blows = rings(landings[1]).filter((layer) => layer.partials[0].attack <= 0.001).map((layer) => [layer.at, layer.partials[0].freq]).sort((a, b) => a[0] - b[0]);
-  assert.equal(blows.length, 4);
-  for (let i = 1; i < blows.length; i += 1) assert.ok(blows[i][1] < blows[i - 1][1]);
+  // (the spin's is the loud one: one blow, bigger than the others, and its echoes with it)
+  const most = (recipe, echo) => Math.max(...rings(recipe).filter((layer) => (layer.partials[0].attack > 0.001) === echo).map((layer) => loudest(layer).gain));
+  for (const other of [landings[0], ...landings.slice(2)]) for (const echo of [false, true]) assert.ok(most(landings[1], echo) > 1.3 * most(other, echo));
 });
 
-test('the stab\'s blast and the spin\'s gale crack: bright, at once, and louder than all the wind about them', () => {
+test('the stab goes out with a zap and a crash and the spin with a whip, hit or miss; the clang is only for a hit', () => {
   const cracks = (recipe) => recipe.layers.filter((layer) => layer.type === 'noise' && layer.attack <= 0.0003 && layer.freq > 1300 && layer.decay < 0.05);
-  const rest = (recipe) => Math.max(...recipe.layers.filter((layer) => layer.type === 'noise' && layer.attack > 0.0003).map((layer) => layer.gain));
-  const starts = (recipe) => [...new Set(cracks(recipe).map((layer) => layer.at))].sort((a, b) => a - b);
   const stab = chivalryStrikeRecipe(seeded(5), { strike: 'stab' }), spin = chivalryStrikeRecipe(seeded(5), { strike: 'spin' });
-  assert.equal(starts(stab)[0], 0, 'the flash first, the thunder after');
-  assert.equal(starts(spin).length, 3, 'one for each time round');
-  for (const recipe of [stab, spin]) assert.ok(Math.max(...cracks(recipe).map((layer) => layer.gain)) > 2 * rest(recipe));
-  assert.equal(starts(chivalryHitRecipe(seeded(5), { strike: 'spin' })).filter((at) => cracks(chivalryHitRecipe(seeded(5), { strike: 'spin' })).filter((layer) => layer.at === at).length > 1).length, 2, 'and on the steel');
+  // the zap: rough voices falling from a shriek to a growl, more than one (alone it is a toy's), at once
+  const falling = stab.layers.filter((layer) => layer.type === 'tone' && layer.wave !== 'sine' && layer.freq > 2000 && layer.slideTo < 300);
+  assert.ok(falling.length >= 3 && falling.every((layer) => !layer.at && layer.attack < 0.002 && layer.attack + layer.hold + layer.decay < 0.2));
+  assert.ok(stab.layers.some((layer) => layer.type === 'noise' && layer.freq > 5000 && layer.decay > 0.3 && layer.gain > 1 && layer.at > 0.04), 'the crash after it');
+  // the whip: it whistles up, and then the crack
+  const whistle = spin.layers.filter((layer) => layer.type === 'noise' && layer.sweepTo > 4000).at(-1);
+  assert.ok(whistle.sweepTo > 5 * whistle.freq && cracks(spin).some((layer) => layer.gain > 1.5 && layer.at >= whistle.at + whistle.attack));
+  for (const recipe of [stab, spin]) assert.ok(!recipe.layers.some((layer) => layer.type === 'ring'), 'no steel rung on nobody');
+});
+
+test('Spells & Chivalry is taken up with no tune: the blade hauled out, and a charge let into it', () => {
+  const start = chivalryRiseRecipe(seeded(5)), ready = chivalryRiseRecipe(seeded(5), { ready: true });
+  assert.ok(!start.layers.some((layer) => layer.type === 'ring'));
+  const root = ready.layers.find((layer) => layer.type === 'ring').partials[0].freq;
+  for (const { freq } of ready.layers.find((layer) => layer.type === 'ring').partials) for (const chime of [1.25, 1.26, 1.5, 2]) assert.ok(Math.abs(freq / root / chime - 1) > 0.012);
+  for (const { layers } of [start, ready]) for (const layer of layers) for (const part of layer.partials ?? [layer]) assert.ok(part.gain < 2.5 && part.freq > 20 && part.freq < 16000);
 });

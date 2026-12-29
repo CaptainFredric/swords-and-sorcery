@@ -94,7 +94,7 @@ import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoin
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
   deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
-  chivalryHitRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
+  chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
@@ -449,7 +449,7 @@ export class GameRuntime {
       const kind = strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike), own = slam ? null : this.#chivalrySwing(kind, this.localAuth);
       if (kind === STAB && !slam) { this.effects.stabScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[STAB].reach); this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (kind === SPIN && !slam) this.effects.spinScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[SPIN].early);
-      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind }), null, 0.85);
+      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind }), null, own ? 1 : 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
       // (under the Sunder sentence, a word to a slam, the ordinary breath of a swing keeps quiet)
       if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#swingEffort(this.playerId, heavy, this.socket.serverNow());
@@ -2457,7 +2457,7 @@ export class GameRuntime {
         if (body) this.effects.vortexIgnite({ x: body.x, y: body.y + 1.2, z: body.z }, { mine: event.playerId === me, element: this.#danced(event.playerId) });
         this.#sayUltimate(event.playerId, ['vortexSpin']);
       } else if (event.type === 'ultimateActive' && event.ultimate === 'chivalry') {
-        this.#play(ultimateReadyRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.7);
+        this.#play(chivalryRiseRecipe(Math.random, { ready: true }), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 1 : 0.85);
         this.#sayUltimate(event.playerId, ['ultimateActive']);
       } else if (event.type === 'ultimateActive') {
         this.#play(sunderDongRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.95 : 0.8);
@@ -2597,7 +2597,7 @@ export class GameRuntime {
       if (event.type === 'swordSwing' && event.playerId !== me) {
         const heavy = event.slam || event.strikeIndex >= 2;
         const own = event.slam ? null : this.#chivalrySwing(event.kind, this.latestSnapshot?.players.find((p) => p.id === event.playerId));
-        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), own ? 0.7 : 0.55);
+        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), own ? 0.9 : 0.55);
         if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#swingEffort(event.playerId, heavy, event.at);
       }
       this.#warm(event, me);
@@ -4560,9 +4560,9 @@ export class GameRuntime {
       this.#ultimateCry(event.playerId, cry, voice);
       if (me) {
         this.hud.flashText('SPELLS & CHIVALRY', 'chivalry', 620);
-        // my own Chivalry, taken up: the strings swell into the light under the cry (the music is mine alone to hear)
-        this.music?.stinger('chivalry');
       }
+      // (no tune to it: the blade hauled out, and a charge climbing in the steel under the cry)
+      this.#play(chivalryRiseRecipe(), me ? null : this.#bodyPosition(event.playerId), me ? 0.9 : 0.75);
       return;
     }
     this.#play(sunderDropRecipe(), me ? null : this.#bodyPosition(event.playerId), me ? 1 : 0.8);
@@ -4753,7 +4753,9 @@ export class GameRuntime {
 
   #swordHit(event) {
     const first = !CHIVALRY_STRIKES[event.kind] || this.#firstCaught(event);
-    this.#chivalryLanding(event, first);
+    // (a stab or a spin of Spells & Chivalry's has a landing of its own, and the ordinary hit steps back under it:
+    // at its full weight, over the top, nothing else was to be heard)
+    const under = this.#chivalryLanding(event, first) ? 0.4 : 1;
     const me = this.playerId;
     // (which cut it was: the burst follows the blade's way through)
     const strike = event.kind ?? event.strikeIndex ?? 0;
@@ -4800,7 +4802,7 @@ export class GameRuntime {
     if (event.playerId === me) {
       this.hud.hit(glancing(quality) ? 'glance' : 'hit');
       if (first) this.weapon.hitstop(hitstopSeconds({ strike, quality }), hitKick({ strike, quality }));
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), null, 1);
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), null, under);
       if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: hitDamage, strike: event.strikeIndex ?? 0, kind: strike,
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.level === 'elevated' ? 'sunder' : 'hit', heat: event.heat ?? null, at: performance.now() });
     } else if (event.targetId === me) {
@@ -4809,7 +4811,7 @@ export class GameRuntime {
         this.#play(hurtRecipe(Math.random, { heavy: landsLike(strike) >= 2 || impact > 0.5, amount: hitDamage }), null, 1);
       }
     } else {
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), point, 0.8);
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), point, 0.8 * under);
     }
   }
 
@@ -4825,9 +4827,11 @@ export class GameRuntime {
   // a stab or a spin of Spells & Chivalry's heard going home (the slash's is its element's: #elementalCut): once, not
   // once for each it catches
   #chivalryLanding(event, first) {
-    if (![STAB, SPIN].includes(event.kind) || event.level === 'elevated' || !first) return;
+    if (![STAB, SPIN].includes(event.kind) || event.level === 'elevated') return false;
+    if (!first) return true;
     const mine = event.playerId === this.playerId || event.targetId === this.playerId;
-    this.#play(chivalryHitRecipe(Math.random, { strike: event.kind === STAB ? 'stab' : 'spin' }), mine ? null : event.point ?? this.#bodyPosition(event.targetId), mine ? 0.7 : 0.6);
+    this.#play(chivalryHitRecipe(Math.random, { strike: event.kind === STAB ? 'stab' : 'spin' }), mine ? null : event.point ?? this.#bodyPosition(event.targetId), mine ? 1.15 : 0.95);
+    return true;
   }
 
   // a Sword Technique's blow landing (swordTechniqueHit: it has no swordHit of its own). The Riposte's thrust has its
