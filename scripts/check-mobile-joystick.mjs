@@ -28,7 +28,9 @@ function send(method, params = {}) {
   const id = ++seq;
   socket.send(JSON.stringify({ id, method, params }));
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 15000);
+    // (a touch is answered only once the page has dealt with it, and while the menu builds its world a slow runner can
+    // keep it waiting some 20 s)
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 60000);
     pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); },
       reject: error => { clearTimeout(timer); reject(error); } });
   });
