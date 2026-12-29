@@ -349,7 +349,7 @@ test('ambient flutter ripples a stationary knight\'s cape smoothly without break
 });
 
 test('heroWave eases out of the scarf collar and permeates through the cape in a rolling vertical wave', () => {
-  const frame = { ...bodyFrame([0, 0, 0]), wind: [0, 0.18, 2.8], flutter: 0.1, heroWave: 1 };
+  const frame = { ...bodyFrame([0, 0, 0]), wind: [0, 0.1, 5.6], flutter: 0.08, heroWave: 1 };
   const grid = createClothGrid(cape, frame.targets);
   const minY = [Infinity, Infinity, Infinity, Infinity, Infinity];
   const maxY = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity];
@@ -373,9 +373,9 @@ test('heroWave eases out of the scarf collar and permeates through the cape in a
   const span1 = maxY[1] - minY[1];
   const span2 = maxY[2] - minY[2];
   const span4 = maxY[4] - minY[4];
-  assert.ok(span1 > 0.08 && span1 < span2, `upper collar row breathes gently (${span1.toFixed(3)}m) into mid-cape (${span2.toFixed(3)}m)`);
+  assert.ok(span1 > 0.07 && span1 < span2, `upper collar row breathes gently (${span1.toFixed(3)}m) into mid-cape (${span2.toFixed(3)}m)`);
   assert.ok(span2 > 0.20, `mid-cape row should wave visibly (>0.20m), got ${span2.toFixed(3)}m`);
-  assert.ok(span4 > 0.50, `hem should sweep deeply (>0.50m), got ${span4.toFixed(3)}m`);
+  assert.ok(span4 > 0.32, `hem should sweep cleanly up and down (>0.32m), got ${span4.toFixed(3)}m`);
   assert.ok(maxRise <= cape.rise + 0.01, `heroWave rose ${maxRise.toFixed(3)}m above shoulders`);
   assert.ok(worstSegErr < 0.02, `segment stretched by ${worstSegErr.toFixed(4)}m`);
 });

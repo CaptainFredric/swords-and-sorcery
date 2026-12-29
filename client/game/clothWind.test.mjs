@@ -124,10 +124,10 @@ test('Spells & Chivalry drives an exaggerated vertical wave behind the knight in
   const wTurned = ambientClothWind(turned, { players: [turned] }, 1);
 
   assert.ok(wActive.heroWave >= 0.99, `active heroWave=${wActive.heroWave}`);
-  assert.ok(wActive.z > 3.0 && wActive.z < 5.0, `moderate float breeze with lively flap: z=${wActive.z}`);
-  assert.ok(wActive.flutter >= 0.35, `active flap flutter=${wActive.flutter}`);
+  assert.ok(wActive.z > 4.5 && wActive.z < 6.8, `steady float breeze for clean sine wave: z=${wActive.z}`);
+  assert.ok(wActive.flutter <= 0.25, `low lateral noise keeps sine wave clean: flutter=${wActive.flutter}`);
   assert.ok(wStartup.heroWave > 0.7 && wStartup.heroWave < wActive.heroWave, `startup ramps below active: ${wStartup.heroWave}`);
-  assert.ok(wTurned.x > 3.0 && wTurned.x < 5.0, `facing -X (yaw=PI/2) drifts behind toward +X: ${JSON.stringify(wTurned)}`);
+  assert.ok(wTurned.x > 4.5 && wTurned.x < 6.8, `facing -X (yaw=PI/2) drifts behind toward +X: ${JSON.stringify(wTurned)}`);
 });
 
 test('active Gale-infused or venting DRAG-OON adds outflow wind and all outputs stay strictly clamped', () => {
