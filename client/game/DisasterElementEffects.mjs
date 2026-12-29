@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { windbladeSpeed, windbladeTrailSpan, windbladeSurfacePoint } from './disasterWavePresentation.mjs';
 import { oneHitBacklashRemaining, shakenSprintFactor } from '../../shared/src/oneHitInfusions.mjs';
 import { blusterSeverity, fieldStrength, groundFootprintRadius, groundFootprintWarp,
-  directionalBlastRadius } from '../../shared/src/oneHitStatus.mjs';
+  directionalBlastRadius, oneHitAuraLeft } from '../../shared/src/oneHitStatus.mjs';
 import { BrokenPlates, warmBrokenGround } from './brokenGround.mjs';
 import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
 import { frostSuspensionProfile } from './frostSuspensionPlan.mjs';
@@ -546,17 +546,21 @@ export class DisasterElementEffects {
     const floor = feet.y + 0.03;
     const state = player.ultimateState;
     const held = Number.isFinite(state.teleportHoldAt);
-    // how far through the wind-up (a held aim keeps gathering at its full pace)
+    const auraLeft = oneHitAuraLeft(state, now);
+    // how far through the wind-up (a held aim keeps gathering at its full pace, while the passive aura degrades over time)
     const span = Math.max(0.2, (state.commitAt ?? now) - (state.startedAt ?? now));
     const progress = held ? 1 : clamp01(1 - ((state.commitAt ?? now) - now) / Math.min(span, 0.92));
     const emit = (key, perSec, fn) => {
-      entry.acc[key] = (entry.acc[key] ?? 0) + perSec * this.density * dt * (0.45 + 0.75 * progress);
+      const rate = key === 'dust' || key === 'steel' ? perSec : perSec * auraLeft;
+      if (!(rate > 0)) return;
+      entry.acc[key] = (entry.acc[key] ?? 0) + rate * this.density * dt * (0.45 + 0.75 * progress);
       while (entry.acc[key] >= 1) { entry.acc[key] -= 1; fn(); }
     };
     const rim = (radius) => { const a = rand(TAU); return new THREE.Vector3(feet.x + Math.cos(a) * radius, floor, feet.z + Math.sin(a) * radius); };
     const home = { x: heart.x, y: heart.y, z: heart.z };
     entry.age += dt;
     const settled = Math.min(1, entry.age / 0.25);
+    const auraLevel = settled * auraLeft;
     // (what is laid over everything, the wind and the light on the ground, gives way to the others: he is to be seen in it)
     const others = ['fire', 'frost', 'lightning', 'steel'].filter((element) => tiers[element]).length, veil = 1 / (1 + 0.42 * Math.max(0, others - 1));
     if (tiers.gale) {
@@ -564,7 +568,7 @@ export class DisasterElementEffects {
       const whirl = entry.whirl ??= this.#add(new Whirl('gale', { shells: this.#shells() }), 'group');
       const full = tiers.gale === 2 ? 1 : 0.7;
       whirl.group.position.set(feet.x, floor, feet.z);
-      whirl.update({ time: entry.age * (0.8 + 0.7 * progress), level: settled * (0.3 + 0.45 * progress) * full * veil, foot: 0.75 + (others ? 0.75 : 0.25) * progress, top: 1.15 + (others ? 0.85 : 0.5) * progress * full, height: 1.1 + 1.3 * progress * full, lean: 0.08 });
+      whirl.update({ time: entry.age * (0.8 + 0.7 * progress), level: auraLevel * (0.3 + 0.45 * progress) * full * veil, foot: 0.75 + (others ? 0.75 : 0.25) * progress, top: 1.15 + (others ? 0.85 : 0.5) * progress * full, height: 1.1 + 1.3 * progress * full, lean: 0.08 });
     }
     // (what is on the ground is left there, and goes, while he is off it)
     entry.stood = clamp01((entry.stood ?? 1) + (player.grounded ? dt : -dt) / 0.18);
@@ -572,19 +576,19 @@ export class DisasterElementEffects {
       // the ground whitens under them, and cold air pours in along it
       const skin = entry.rime ??= this.#add(new GroundSkin('frost', { radius: 1.5, seed: rand(9) }), 'mesh');
       if (player.grounded) skin.mesh.position.set(feet.x, feet.y, feet.z);
-      skin.update({ time: this.clock, left: settled * (0.35 + 0.4 * progress) * veil * entry.stood, spread: 0.25 + 0.75 * progress });
+      skin.update({ time: this.clock, left: auraLevel * (0.35 + 0.4 * progress) * veil * entry.stood, spread: 0.25 + 0.75 * progress });
       emit('fog', tiers.frost === 2 ? 11 : 7, () => { const at = rim(rand(0.9, 1.7)); this.#fog({ ...at, y: floor + 0.12 }, { x: (feet.x - at.x) * 1.1, y: 0.1, z: (feet.z - at.z) * 1.1 }, rand(0.24, 0.4), rand(0.7, 1), 0.26); });
     }
     if (tiers.lightning) {
       const skin = entry.charge ??= this.#add(new GroundSkin('lightning', { radius: 1.6, seed: rand(9) }), 'mesh');
       if (player.grounded) skin.mesh.position.set(feet.x, feet.y, feet.z);
-      skin.update({ time: this.clock, left: settled * (0.35 + 0.5 * progress) * veil * entry.stood, spread: 0.2 + 0.8 * progress });
+      skin.update({ time: this.clock, left: auraLevel * (0.35 + 0.5 * progress) * veil * entry.stood, spread: 0.2 + 0.8 * progress });
     }
     // Each infusion has a place of its own round him, and with all five they close up into one thing (disasterMatter.mjs):
-    // it is as wide as what it does to whoever comes near, and it does it for as long as it is there.
+    // Fire/Frost/Gale/Lightning degrade over time while held, while Steel's ward stays at full strength until spent.
     if (['fire', 'frost', 'lightning', 'steel'].some((element) => tiers[element])) {
       const aura = entry.aura ??= this.#add(new ChargeAura(tiers, this.iceMaterial), 'group'), spent = Number.isFinite(state.wardSpentAt);
-      aura.update({ at: feet, time: this.clock, level: settled, progress, ward: spent ? 0 : 1, blade });
+      aura.update({ at: feet, time: this.clock, level: auraLevel, steelLevel: settled, progress, ward: spent ? 0 : 1, blade });
     }
     // every Disaster: grit lifted off the ground toward the blade (the simple one is only this)
     emit('dust', 16, () => {
