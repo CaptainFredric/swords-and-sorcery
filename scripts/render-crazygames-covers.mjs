@@ -1,5 +1,7 @@
 // The pictures CrazyGames asks for, taken from the game itself: the Spellblade in Decideyard, with room left for the
-// title (tools add it afterwards). Every shot is a line in crazygames/covers.json.
+// title (tools add it afterwards). Every shot is a line in crazygames/covers.json: a clip and a moment for the body, and,
+// where the game has no such pose, another clip for the spell arm (arm), the way its palm faces (palm), a point for the
+// blade to aim at (aim) and small turns of single bones (bend).
 //   node scripts/render-crazygames-covers.mjs   (after scripts/export-crazygames.mjs)
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -33,11 +35,57 @@ try {
   for (let i = 0; i < 400 && !await evaluate('Boolean(globalThis.__ssMenu?.assetInstance)').catch(() => false); i += 1) await sleep(150);
   await evaluate(`(() => {
     const m = __ssMenu; m.setVisible(false); m.setTouring(false); m.resizeObserver.disconnect(); m.showSpell('fireball');
+    // (made before the hand it belongs in, the menu's own flame can be left out of it)
+    if (m.armoryElemental && m.spellOrb) {
+      m.spellOrb.add(m.armoryElemental); m.armoryElemental.userData.update(1.3);
+      m.armoryElemental.children[0].material.color.setHex(0xffcc7c); m.armoryElemental.children[1].material.color.setHex(0xff7a1e);
+    }
+    const root = m.assetInstance.root, bones = {}; let blade = null;
+    root.traverse((o) => { if (o.isBone) bones[o.name] ??= o; if (o.isSkinnedMesh && /^HeroSword/.test(o.name)) blade ??= o; });
+    const bone = (name) => bones[name] ?? bones[name.replace(/\\./g, '')];
+    const V = () => m.camera.position.clone(), Q = () => bones.head.quaternion.clone(), update = () => m.scene.updateMatrixWorld(true);
+    const spellArm = Object.values(bones).filter((b) => /(clavicle|pauldron|upper_arm|elbow|forearm|hand|finger.*|thumb.*)[._]?L$/.test(b.name));
+    // turns a bone so that what points along from points along to (both in the world)
+    const swing = (b, from, to, by = 1) => {
+      const turn = Q().identity().slerp(Q().setFromUnitVectors(from, to), by);
+      b.quaternion.copy(b.parent.getWorldQuaternion(Q()).invert().multiply(turn).multiply(b.getWorldQuaternion(Q())));
+    };
+    let point = null; // the sword's point, in its socket
+    const pose = (s) => {
+      const a = m.assetInstance.animator, hold = (clip, time) => { for (let i = 0; i < 40; i += 1) a.apply({ clip, loop: false, time }, 1 / 30); };
+      let kept = [];
+      if (s.arm) { hold(s.arm.clip, s.arm.time); kept = spellArm.map((b) => [b, b.quaternion.clone()]); }
+      hold(s.clip, s.time);
+      for (const [b, q] of kept) b.quaternion.copy(q);
+      for (const [name, [x, y, z]] of Object.entries(s.bend ?? {})) { const b = bone(name), e = b.rotation.clone(); e.set(x, y, z); b.quaternion.multiply(Q().setFromEuler(e)); }
+      update();
+      if (s.aim) {
+        const socket = bone('socket_sword');
+        if (!point) {
+          blade.skeleton.update(); point = V().set(0, 0, 0);
+          const at = blade.geometry.attributes.position;
+          for (let i = 0; i < at.count; i += 1) { const v = V().fromBufferAttribute(at, i); blade.applyBoneTransform(i, v); blade.localToWorld(v); socket.worldToLocal(v); if (v.length() > point.length()) point.copy(v); }
+        }
+        const grip = socket.getWorldPosition(V());
+        swing(bone('hand.R'), socket.localToWorld(point.clone()).sub(grip).normalize(), m.stage.localToWorld(V().set(...s.aim)).sub(grip).normalize());
+      }
+      if (s.palmTo) {
+        const socket = bone('socket_sorcery'), arm = bone('forearm.L'), rest = arm.quaternion.clone();
+        const goal = m.stage.localToWorld(V().set(...s.palmTo)).sub(m.stage.localToWorld(V().set(0, 0, 0))).normalize();
+        const facing = () => { update(); return socket.localToWorld(V().set(0, 1, 0)).sub(socket.getWorldPosition(V())).normalize(); };
+        const twist = (angle) => arm.quaternion.copy(rest).multiply(Q().set(0, Math.sin(angle / 2), 0, Math.cos(angle / 2)));
+        let best = -2, angle = 0;
+        for (let i = -16; i <= 16; i += 1) { twist(i / 10); const d = facing().dot(goal); if (d > best) { best = d; angle = i / 10; } }
+        twist(angle);
+        swing(bone('hand.L'), facing(), goal, .6);
+        m.spellOrb?.position.set(0, s.lift ?? .06, 0);
+      }
+    };
     globalThis.shoot = (s, W, H) => {
-      const r = m.renderer, c = m.camera, k = m.characterRoot, a = m.assetInstance.animator;
+      const r = m.renderer, c = m.camera, k = m.characterRoot;
       r.setPixelRatio(1); r.setSize(W, H, false);
       k.position.set(...(s.at ?? [0, 0, 0])); k.rotation.set(0, Math.PI + (s.turn ?? 0), 0);
-      for (let i = 0; i < 40; i += 1) a.apply({ clip: s.clip, loop: false, time: s.time }, 1 / 30);
+      m.stage.updateMatrixWorld(true); pose(s);
       if (m.spellOrb) m.spellOrb.scale.setScalar(s.orb ?? 1.6);
       m.magicLight.intensity = s.palm ?? 5; m.magicLight.distance = 4;
       c.fov = s.fov ?? 34; c.aspect = W / H; c.clearViewOffset();

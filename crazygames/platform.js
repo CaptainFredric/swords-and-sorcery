@@ -225,6 +225,8 @@
     const offered = up('#end-screen') && up('#end-next') && !saved(LESSON) && parsed(saved('ss-tutorial-1'))?.status !== 'completed'
       && (fought === 1 || (lost && fought <= 4));
     lesson.hidden = !offered;
+    // (a first duel lost is not answered with a stronger rival: the Squire again, until the player picks another)
+    if (up('#end-screen') && lost && fought === 1 && !saved('ss-bot-skill')) $('#end-rival [data-skill="squire"]')?.click();
     actions.classList.toggle('lesson-first', offered && lost);
     lesson.classList.toggle('primary-command', offered && lost);
   }

@@ -122,7 +122,7 @@ try {
       await until(`${visible('#copy-link')} && window.__ssLink?.local.room`, 'a duel waiting');
       await press('#copy-link');
       await until("__ssRuntime?.latestSnapshot?.roomState==='PLAYING'", 'the duel starting', 90_000);
-      await evaluate(`(()=>{const l=__ssLink.local,r=l.room,me=l.player,foe=[...r.players.values()].find(p=>p!==me);r.matchStartedAt-=60;(${won}?me:foe).kills=10;r.finish((${won}?me:foe).id,l.now())})()`);
+      await evaluate(`(()=>{const l=__ssLink.local,r=l.room,me=l.player,foe=[...r.players.values()].find(p=>p!==me);r.matchStartedAt-=60;(${won}?me:foe).kills=10;(${won}?foe:me).deaths=10;r.finish((${won}?me:foe).id,l.now())})()`);
       await until(visible('#end-screen'), 'the end of the duel');
       await sleep(1500);
     };
