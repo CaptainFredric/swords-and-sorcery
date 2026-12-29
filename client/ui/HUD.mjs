@@ -924,8 +924,10 @@ export class HUD {
         ['[data-trial-footer]', trialView.footer],
       ]) say(this.trialPanel.querySelector(selector), value);
       const spoken = this.trialPanel.querySelector('[data-trial-line]');
-      spoken.hidden = !trialView.line;
-      say(spoken, trialView.line || '');
+      // (as far as he has got with it, when he is heard saying it: GameRuntime #judgmentLine)
+      const words = trialView.line && this.trialSpoken?.cue === trialView.stage ? this.trialSpoken.text : trialView.line;
+      spoken.hidden = !words;
+      say(spoken, words || '');
     }
     const duel = duelScoreView(local, snapshot);
     if (this.duelScore) {

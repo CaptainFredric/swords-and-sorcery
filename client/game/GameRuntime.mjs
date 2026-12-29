@@ -217,6 +217,15 @@ const FORETOLD_CLANG_MS = 700;
 // my case for not having fallen ("Why I should not fall. One... Two... Three-"): begun this long after the fall at the
 // soonest; meant to be cut this far before its end (its last word just begun: "Thr-") by my return; and, back on my
 // feet a moment before that word, let run on this long at most to reach it (the take is never hurried to fit)
+// what he says before the Renowner, by the beat of the judgement (after: seconds into it; passing: a word in passing,
+// subtitled as any other, where the rest are written on the scene's own plate; words, before: how the plate has it)
+const JUDGMENT_WORDS = Object.freeze({
+  COIN_EVADED: [{ line: 'deftlyDodge', after: 0.45, passing: true }],
+  I_HAVE_SURPASSED_JUDGEMENT: [{ line: 'laugh', after: 0.3, words: 'AHAHAHA!' }, { moment: 'judgementSurpassed', before: 'AHAHAHA! ' }],
+  RECEIVE_COMPENSATION: [{ moment: 'judgementCompensation', after: 0.1 }],
+  // (as he gets back to his place)
+  CLAIM_REWARD: [{ moment: 'judgementClaim', after: 0.4 }],
+});
 const APPEAL = Object.freeze({ leadSec: 0.1, interruptBeforeEnd: 0.4, runOnSec: 0.45 });
 // the paired "Oof!" of a Steel ram: the one rammed a breath behind the rammer (nearly together, not in unison)
 const RAM_OOF_LAG = 0.06;
@@ -4151,7 +4160,8 @@ export class GameRuntime {
   // a line said, written out at the foot of the view: another knight's with his name, my own without
   // (a line with a pause that carries the joke, a beat at a time as he gets to each: never a word before it is said)
   #subtitle({ line, speaker, delay = 0, seconds = 2, part = null, beats = null, textOverride = null }) {
-    if (!this.view.subtitles) return;
+    // (before the Renowner his words are on the scene's own plate)
+    if (!this.view.subtitles || this.judgmentPlated) return;
     const plan = captionPlan(line, { part, beats });
     const shown = textOverride ? { text: textOverride, after: 0, cues: [] } : plan;
     if (!shown) return;
@@ -6678,17 +6688,41 @@ export class GameRuntime {
   }
 
   #judgmentSound(kind) {
+    // (what the blow lands on stops talking, and has no complaint to make about being interrupted)
+    if (kind === 'blow') this.voice?.cut(this.playerId, 0.03, { done: true });
     const [recipe, gain] = kind === 'coin' ? [coinClinkRecipe(), 0.55] : kind === 'shot' ? [coinShotRecipe(), 1] : kind === 'swing' ? [swingRecipe(Math.random, { strike: 2 }), 1.1]
       : kind === 'blow' ? [swordHitRecipe(Math.random, { level: 1 }), 1.1] : kind === 'tap' ? [steelTickRecipe(), 0.5] : [wallClangRecipe(), kind === 'hatch' ? 0.35 : 0.9];
     this.#play(recipe, null, gain);
   }
 
-  // what he has a recording for, he says: the laugh of a knight who has got away with it, and a word on his footwork
+  // What he says before the Renowner, a line after another where there are two, begun once the one before it is done;
+  // the scene's own caption has the words, as far as he has got with them.
   #judgmentLine({ id, cue }) {
-    if (this.judgmentSpoke === `${id}:${cue}`) return;
-    this.judgmentSpoke = `${id}:${cue}`;
-    if (cue === 'I_HAVE_SURPASSED_JUDGEMENT') this.#say('laugh', this.playerId, { force: true, cry: true });
-    else if (cue === 'COIN_EVADED' || cue === 'SWORD_EVADED_AGAIN') this.#say('deftlyDodge', this.playerId, { force: true, delay: 0.45 });
+    const now = this.socket.serverNow(), key = `${id}:${cue}`;
+    if (this.judgmentSpoke?.key !== key) {
+      const lines = JUDGMENT_WORDS[cue] ?? [];
+      this.judgmentSpoke = { key, queue: [...lines], next: now + (lines[0]?.after ?? 0), cues: [] };
+      this.hud.trialSpoken = null;
+    }
+    const spoke = this.judgmentSpoke, [line] = spoke.queue;
+    if (line && now >= spoke.next) {
+      // (a moment with more than one reading of its line: one of them, whichever)
+      const id = line.moment ? linesFor(this.playerId, [line.moment])[0]?.line : line.line;
+      this.judgmentPlated = !line.passing;
+      const said = id && this.#say(id, this.playerId, { force: true, cry: !line.passing });
+      this.judgmentPlated = false;
+      // (his mouth still busy with the line before: a moment more; and if he is not to be heard at all, none of it)
+      if (said || now > spoke.next + 0.5) spoke.queue.shift();
+      if (said) {
+        spoke.next = now + said.seconds + 0.08;
+        const plan = line.passing ? null : line.words ? { text: line.words, cues: [] } : captionPlan(id, { beats: said.beats });
+        let text = line.before ?? '';
+        for (const unit of plan ? [{ at: 0, text: plan.text }, ...plan.cues] : []) spoke.cues.push({ at: now + unit.at, text: text += unit === plan.cues[0] ? ` ${unit.text}` : unit.text });
+      } else if (!spoke.queue.includes(line)) spoke.queue.length = spoke.cues.length = 0;
+    }
+    // (not to be heard: the whole of it, written)
+    const written = spoke.cues.findLast((entry) => now >= entry.at);
+    this.hud.trialSpoken = written ? { cue, text: written.text } : null;
   }
 
   #disposeTrialCutaway() {

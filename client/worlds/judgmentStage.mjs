@@ -70,7 +70,7 @@ const HE = {
   COIN_EXECUTION: (t) => ({ stance: kicked(drawnAside(1.05), kickAt(t, 0.1)), rest: { hatch: 1 + kickAt(t, 0.1) * 0.25, tray: -0.5 * kickAt(t, 0.1), nod: 0.26 - kickAt(t, 0.1) * 0.2 } }),
   COIN_OFFERED: (t) => ({ stance: drawnAside(1.05), rest: { hatch: 1, tray: 0.35 * seg(t, 0.1, 0.4), nod: 0.32 } }),
   COIN_RECLAIMED: (t) => ({ stance: drawnAside(1.05), rest: { hatch: 1 - seg(t, 0.42, 0.52), tray: mix(0.35, -1, seg(t, 0.05, 0.3)) * (1 - seg(t, 0.8, 1.3)), nod: 0.32 }, home: 1.1 }),
-  CLAIM_REWARD: (t) => ({ stance: drawnAside(1.05), rest: { hatch: 1 - seg(t, 1.5, 2.0), nod: 0.26 }, home: 1.35 }),
+  CLAIM_REWARD: (t) => ({ stance: drawnAside(1.05), rest: { hatch: 1 - seg(t, 1.5, 2.0), nod: 0.26 }, home: 2.0 }),
   SWORD_AFTERTHOUGHT: (t) => ({ stance: renownerStance('downstroke', t < 0.4 ? mix(-1.05, HELD, smooth(t / 0.4)) : Math.min(0.5, HELD + t - 0.4) + Math.max(0, t - 1.5) * 0.7), rest: { nod: 0.08 }, settle: 0.1 }),
   NOTHING_FURTHER: (t) => ({ stance: rest(), rest: { nod: 0.2 }, settle: 1.0 }),
 };
@@ -128,7 +128,7 @@ const KNIGHT = {
   SWORD_EVADED_AGAIN: (t, d, from, side) => dodge(t, 0.44, from, -side),
   COIN_EVADED: (t, d, from, side) => dodge(t, 0.04, from, side),
   // (he takes his time over it, and one more look at the thing that missed)
-  I_HAVE_SURPASSED_JUDGEMENT: (t) => ({ plan: idle, extra: looks(0.1), gestures: played('emote:laugh', t, 0.05) }),
+  I_HAVE_SURPASSED_JUDGEMENT: (t) => ({ plan: idle, extra: looks(0.1), gestures: t < 2.75 ? played('emote:laugh', t, 0.3) : played('emote:boast', t, 2.75) }),
   RECEIVE_COMPENSATION: (t, d, from) => { const walk = comesBack(t, from); return { ...walk, extra: bows(seg(t, 1.0, 1.3) * (1 - 0.7 * seg(t, 1.6, 2.0))), gestures: t > 1.0 ? asks(seg(t, 1.1, 1.5)) : [] }; },
   CLAIM_REWARD: (t, d, from) => { const walk = comesBack(t, from); return { ...walk, extra: looks(0.35 * seg(t, 1.0, 1.4)), gestures: t > 0.95 ? asks(seg(t, 1.0, 1.4)) : [] }; },
   COIN_PRESENTED: (t) => ({ x: 0, plan: idle, extra: [...bows(0.7 * seg(t, 0.5, 0.8) * (1 - seg(t, 1.0, 1.4))), ...looks(-0.1)], gestures: asks(seg(t, 0.8, 1.2)) }),

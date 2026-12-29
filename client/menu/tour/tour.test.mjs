@@ -76,7 +76,7 @@ test('any fight can be staged at any stop: room around the rival, both knights o
 });
 
 test('each round stages the fights in another order: the first as written, never the same twice running', () => {
-  // (the first round as written, but for its first stop: the Slush opens every visit to the front door)
+  // (the first round as written, but for its first stop, which the visit's opener has: the Slush if none is named)
   assert.deepEqual(lineupFor(0), ['slush', 'whirlwind', 'whiteFlag']);
   const seen = new Set();
   const slushAt = [];
@@ -207,7 +207,7 @@ test('every fight is filmed in clear view: nothing solid between the camera and 
   assert.deepEqual(fightShot([0, 0], [30, 0], [0, 1], { held: 0 }), fightShot([0, 0], [0, 0], [0, 1]));
   const [, , whiteFlag] = FIGHTS;
   assert.equal(whiteFlag.rival(6).framed, 1);
-  assert.equal(whiteFlag.rival(9.5).framed, 0, 'the White Flag lets him go as he runs');
+  assert.equal(whiteFlag.rival(10.4).framed, 0, 'the White Flag lets him go as he runs');
   // and the pair lands in the clear part of the screen, whatever its shape
   for (const aspect of [4 / 3, 16 / 9, 2.16]) {
     const shot = fightShot([0, 0], [2, 0], [0, 1], { aspect });

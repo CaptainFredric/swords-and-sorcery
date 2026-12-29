@@ -32,7 +32,7 @@ test('groupShelfEntries consolidates Moral Rotation from 4 separate entries to 1
     ['rotorMoralityV1', 'rotorMoralityV2', 'rotorMoralityV3', 'rotorMoralityV4']
   );
   // Ensure the section list length is reduced by consolidating duplicates
-  assert.equal(groups.length, remarks.length - 5, 'consolidates moral rotation, prowess, and machine loan');
+  assert.equal(groups.length, remarks.length - 6, 'consolidates moral rotation, prowess, machine loan and the claimed reward');
 });
 
 test('groupShelfEntries consolidates enjoyRest variations', () => {

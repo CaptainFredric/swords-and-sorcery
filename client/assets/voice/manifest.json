@@ -262,6 +262,22 @@
         "seconds": 2.73
       }
     ],
+    "claimReward": [
+      {
+        "file": "claim-reward-1",
+        "seconds": 3.94,
+        "beats": [
+          0.0,
+          2.14
+        ]
+      }
+    ],
+    "claimRewardClear": [
+      {
+        "file": "claim-reward-clear-1",
+        "seconds": 3.02
+      }
+    ],
     "coldHurt": [
       {
         "file": "cold-hurt-1",
@@ -1273,6 +1289,12 @@
         "seconds": 2.07
       }
     ],
+    "receiveCompensation": [
+      {
+        "file": "receive-compensation-1",
+        "seconds": 2.24
+      }
+    ],
     "reconsidering": [
       {
         "file": "reconsidering-1",
@@ -1669,6 +1691,12 @@
       {
         "file": "sunder-leave-12",
         "seconds": 2.23
+      }
+    ],
+    "surpassedJudgement": [
+      {
+        "file": "surpassed-judgement-1",
+        "seconds": 2.32
       }
     ],
     "surviveInSpirit": [
@@ -2304,6 +2332,10 @@
     "restInPieces": "2026-12-24",
     "outAlive": "2026-12-24",
     "lastThingIDo": "2026-12-24",
-    "sheerMagnitude": "2026-12-24"
+    "sheerMagnitude": "2026-12-24",
+    "surpassedJudgement": "2026-12-29",
+    "claimReward": "2026-12-29",
+    "receiveCompensation": "2026-12-29",
+    "claimRewardClear": "2026-12-29"
   }
 }

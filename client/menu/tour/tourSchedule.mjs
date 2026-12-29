@@ -107,28 +107,44 @@ export const RARE_FIGHTS = Object.freeze({
   galeLiftoff: Object.freeze({ every: 6, from: 2, slot: 1, yields: true }),
 });
 
+// What a visit to the front door opens with: any of these, the whirlwind likelier than any other (and the wind always
+// takes his rival when it opens: FIGHT_POOL.whirlwind). Never the one the last visit opened with.
+export const OPENERS = Object.freeze({ whirlwind: 2, slush: 1, fireball: 1, whiteFlag: 1 });
+
+export function pickOpener(random = Math.random, last = null) {
+  const open = Object.entries(OPENERS).filter(([name]) => name !== last);
+  let roll = random() * open.reduce((sum, [, share]) => sum + share, 0);
+  return (open.find(([, share]) => (roll -= share) < 0) ?? open[0])[0];
+}
+
 /**
  * Which fight each stop stages in round `round`: the first round is the order the fights were written in; after that
  * the round steps through every other order, so no two rounds running are the same. Now and then a rarer fight takes
  * one stop's place (RARE_FIGHTS: the Slush has the first round's first stop). Names from FIGHT_POOL.
  *
+ * opener: the fight that opens the visit (OPENERS), at the first round's first stop in the Slush's place.
+ *
  * skyBaited: the stop whose rival has been sky-baited and remembers it (TourDirector's memory), or null. That stop
  * stages the payoff (whatever it would have had), and no new setup is staged anywhere until it has been paid off: the
  * payoff never happens without its setup having been seen, and one rival at a time remembers.
  */
-export function lineupFor(round, pool = FIGHT_POOL, { skyBaited = null } = {}) {
+export function lineupFor(round, pool = FIGHT_POOL, { skyBaited = null, opener = null } = {}) {
   const names = Object.keys(pool);
   const orders = ORDERS.filter((order) => order.every((name) => names.includes(name)));
   if (!orders.length) return names.slice(0, FIGHT_DISTANCES.length);
   const r = Math.max(0, Math.floor(round));
   // (the orders drift by one each time round, so a rarer fight's rounds fall on every order in turn, and every order
   // also comes round whole)
-  const lineup = [...orders[(r + Math.floor(r / orders.length)) % orders.length]];
+  const opens = r === 0 && names.includes(opener) ? opener : null;
+  // (the last order that begins with it: not the one the second round has)
+  const lineup = [...((opens && orders.findLast((each) => each[0] === opens)) || orders[(r + Math.floor(r / orders.length)) % orders.length])];
   const order = [...lineup];
   for (const [name, { every, from, slot = 0 }] of Object.entries(RARE_FIGHTS)) {
     if (!names.includes(name) || r < from || (r - from) % every) continue;
-    lineup[(Math.floor((r - from) / every) + slot) % lineup.length] = name;
+    const at = (Math.floor((r - from) / every) + slot) % lineup.length;
+    if (!(opens && at === 0)) lineup[at] = name;
   }
+  if (opens) lineup[0] = opens;
   if (Number.isInteger(skyBaited) && skyBaited >= 0 && skyBaited < lineup.length && names.includes('skyBaitPayoff')) {
     for (let slot = 0; slot < lineup.length; slot += 1) if (lineup[slot] === 'skyBait') lineup[slot] = order[slot];
     // (a rarer fight that yields steps aside to another stop, one that is no rarer fight's own)
@@ -140,8 +156,8 @@ export function lineupFor(round, pool = FIGHT_POOL, { skyBaited = null } = {}) {
         lineup[skyBaited] = order[skyBaited];
       }
     }
-    // (not over another rarer fight's stop, the Slush that opens a visit: he waits a round, still remembering)
-    if (!(lineup[skyBaited] in RARE_FIGHTS)) lineup[skyBaited] = 'skyBaitPayoff';
+    // (not over another rarer fight's stop, nor what opens a visit: he waits a round, still remembering)
+    if (!(lineup[skyBaited] in RARE_FIGHTS) && !(opens && skyBaited === 0)) lineup[skyBaited] = 'skyBaitPayoff';
   }
   return lineup;
 }

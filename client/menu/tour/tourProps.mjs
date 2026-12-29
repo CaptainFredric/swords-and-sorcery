@@ -367,6 +367,36 @@ export function mendSword(instance, stub) {
   instance.root.traverse((object) => { if (object.isMesh && /^HeroSword/i.test(object.name)) object.visible = true; });
 }
 
+/**
+ * A glint far off in the sky at `at`: a four-pointed star that opens, turns a little and closes in under a second.
+ * update(time, camera, visible) is false once it is over.
+ */
+export function skyGlint(scene, at, since, { seconds = 0.8, size = 0.055 } = {}) {
+  const shape = new THREE.Shape();
+  for (let i = 0; i < 8; i += 1) {
+    const r = i % 2 ? 0.13 : 1, a = (i * Math.PI) / 4;
+    shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const star = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: 0xfffbe6, transparent: true, depthWrite: false, depthTest: false, fog: false, side: THREE.DoubleSide, toneMapped: false }));
+  star.name = 'SkyGlint';
+  star.position.copy(at);
+  star.visible = false;
+  scene.add(star);
+  return {
+    update(time, camera, visible = true) {
+      const t = (time - since) / seconds;
+      if (t >= 1 || t < 0) return false;
+      star.visible = visible;
+      // (as big in the view however far off it is)
+      star.scale.setScalar(Math.max(1e-3, Math.sin(Math.PI * Math.sqrt(t)) * size * star.position.distanceTo(camera.position)));
+      star.quaternion.copy(camera.quaternion).multiply(_turn.setFromAxisAngle(_axis, t * 0.9));
+      return true;
+    },
+    dispose() { scene.remove(star); star.geometry.dispose(); star.material.dispose(); },
+  };
+}
+const _turn = new THREE.Quaternion(), _axis = new THREE.Vector3(0, 0, 1);
+
 export { whiteFlag } from '../../game/whiteFlagView.mjs';
 
 /**
