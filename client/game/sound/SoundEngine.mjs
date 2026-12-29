@@ -21,6 +21,15 @@ export const DEFAULT_LEVELS = Object.freeze({ muted: false, master: 0.8, effects
 // which of them a browser counts as the gesture differs (a mouse's press; a finger's lift).
 export const UNLOCK_GESTURES = Object.freeze(['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown', 'keyup']);
 
+// how a sound pushed by `drive` breaks up: quiet parts of it lifted by that much, loud ones pressed against the top. (A
+// shaper only looks at -1..1: what goes in is brought down by DRIVE_ROOM first, so the layers piled up on a blow bend
+// against the curve and are never simply cut off flat)
+const DRIVE_ROOM = 5, CURVES = new Map();
+export function driveCurve(drive) {
+  if (!CURVES.has(drive)) CURVES.set(drive, Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * DRIVE_ROOM * drive)));
+  return CURVES.get(drive);
+}
+
 export class SoundEngine {
   /**
    * listen: start with the page (false: a context is handed in later, useContext: offline renders, tests).
@@ -328,7 +337,14 @@ export class SoundEngine {
     this.#send(out, this.hall, recipe.hall);
     let end = start;
     const sources = [], nodes = [];
-    for (const layer of recipe.layers) end = Math.max(end, this.#layer(layer, out, start + (layer.at ?? 0), sources, nodes));
+    // (pushed as loud as it was made, and only then set to its distance: far off, it is the same sound, quieter)
+    let into = out;
+    if (recipe.drive > 0 && ctx.createWaveShaper) {
+      const shaper = ctx.createWaveShaper(); shaper.curve = driveCurve(recipe.drive); shaper.oversample = '2x';
+      into = ctx.createGain(); into.gain.value = 1 / DRIVE_ROOM;
+      into.connect(shaper).connect(out); nodes.push(into, shaper);
+    }
+    for (const layer of recipe.layers) end = Math.max(end, this.#layer(layer, into, start + (layer.at ?? 0), sources, nodes));
     this.#release([out, panner, ...nodes], end);
     let stopped = false;
     return {

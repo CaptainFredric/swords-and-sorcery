@@ -99,7 +99,7 @@ import {
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
-  whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
+  whirlSpinRecipe, automaticParryRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
   ascentRecipe, glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
@@ -4712,7 +4712,7 @@ export class GameRuntime {
       point = { x: defender.x + dx / away * 1.25, y: defender.y + 1.35, z: defender.z + dz / away * 1.25 };
     }
     this.effects.automaticParry(point, { close: mine });
-    this.#play(riposteTwinkleRecipe(), mine ? null : point, mine ? 0.7 : 0.55);
+    this.#play(automaticParryRecipe(), mine ? null : point, mine ? 0.7 : 0.55);
   }
 
   // a sword biting into a body: burst, flash, sound and (for the attacker) hit-stop and kick

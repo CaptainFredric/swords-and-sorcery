@@ -1,8 +1,9 @@
+import { driveCurve } from './sound/SoundEngine.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blowDirection, flinchScale, hitKick, hitstopSeconds, impactPoint, REBOUND, reboundStop } from './hitFeel.mjs';
 import {
-  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe, chivalryHitRecipe,
+  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe, automaticParryRecipe, chivalryHitRecipe, chivalryStrikeRecipe,
 } from './sound/soundRecipes.mjs';
 
 function seeded(seed) {
@@ -179,4 +180,24 @@ test('each of Spells & Chivalry\'s landings has a sound of its own, sound in eve
     assert.ok((layer.at ?? 0) >= 0 && (layer.at ?? 0) < 0.7);
   }
   assert.equal(new Set(made.map((recipe) => JSON.stringify(recipe.layers))).size, kinds.length);
+});
+
+test('Spells & Chivalry\'s blows never chime: no bright notes, nothing in tune with itself, and weight under every one', () => {
+  const kinds = [[chivalryStrikeRecipe, 'stab'], [chivalryStrikeRecipe, 'spin'], [chivalryHitRecipe, 'stab'], [chivalryHitRecipe, 'spin']];
+  const made = [...kinds.map(([make, strike]) => make(seeded(5), { strike })), chivalryHitRecipe(seeded(5), { strike: 'slash', element: 'frost', spell: 'frostfire' }), automaticParryRecipe(seeded(5))];
+  for (const { layers } of made) {
+    const notes = layers.filter((layer) => layer.type === 'ring').flatMap((layer) => layer.partials);
+    assert.ok(notes.every((note) => note.freq < 1500), 'steel, not bells');
+    assert.ok(layers.some((layer) => layer.type === 'tone' && (layer.slideTo ?? layer.freq) < 60), 'something heavy in it');
+  }
+  // (each of the spin's bites is lower than the one before it: running up, it was a glockenspiel)
+  const bites = made[3].layers.filter((layer) => layer.type === 'ring').map((layer) => [layer.at, layer.partials[0].freq]).sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < bites.length; i += 1) assert.ok(bites[i][1] < bites[i - 1][1]);
+});
+
+test('a sound that is pushed breaks up smoothly: the same either way about silence, never past the top', () => {
+  const curve = driveCurve(2), middle = (curve.length - 1) / 2;
+  assert.equal(curve[middle], 0);
+  for (let i = 1; i < curve.length; i += 1) assert.ok(curve[i] >= curve[i - 1] && Math.abs(curve[i]) <= 1);
+  assert.ok(Math.abs(curve[0] + curve[curve.length - 1]) < 1e-6);
 });
