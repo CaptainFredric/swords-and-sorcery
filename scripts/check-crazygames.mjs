@@ -133,7 +133,7 @@ try {
     result.lost = await evaluate(shown);
     await picture('lost');
     await size(800, 450); await sleep(400); await picture('lost-small-frame'); result.smallText = { end: await small() }; await size(1216, 684);
-    assert(result.lost.offered && result.lost.first && result.lost.reward.includes('20 Renown'), JSON.stringify(result.lost));
+    assert(result.lost.offered && result.lost.first && result.lost.reward.includes('+20 RENOWN'), JSON.stringify(result.lost));
     await press('#first-lesson');
     await until("StabbornPortal.log.some(e=>e.event==='open:lesson') && __ssRuntime?.worldId==='greener-pastures'", 'the tutorial after the duel', 90_000);
     // --- the next visit: a duel from the menu, won
@@ -145,7 +145,7 @@ try {
     await duel(true);
     result.won = await evaluate(shown);
     await picture('won');
-    assert(!result.won.offered && result.won.reward.includes('30 Renown'), JSON.stringify(result.won));
+    assert(!result.won.offered && result.won.reward.includes('+30 RENOWN'), JSON.stringify(result.won));
     assert.equal((await evaluate(saves)).balance, 50);
     await press('#end-armory'); await until(visible('#armory-menu'), 'the Armory'); await sleep(900);
     await press('#armory-heraldry-tab'); await sleep(600);

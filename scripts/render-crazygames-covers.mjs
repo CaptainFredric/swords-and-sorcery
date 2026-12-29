@@ -1,6 +1,6 @@
 // The pictures CrazyGames asks for, taken from the game itself: the Spellblade in Decideyard, with room left for the
 // title (tools add it afterwards). Every shot is a line in crazygames/covers.json: a clip and a moment for the body, and,
-// where the game has no such pose, another clip for the spell arm (arm), the way its palm faces (palm), a point for the
+// where the game has no such pose, another clip for the spell arm (arm), the way its palm and fingers face (palmTo, fingers), a point for the
 // blade to aim at (aim) and small turns of single bones (bend).
 //   node scripts/render-crazygames-covers.mjs   (after scripts/export-crazygames.mjs)
 import fs from 'node:fs/promises';
@@ -38,8 +38,10 @@ try {
     // (made before the hand it belongs in, the menu's own flame can be left out of it)
     if (m.armoryElemental && m.spellOrb) {
       m.spellOrb.add(m.armoryElemental); m.armoryElemental.userData.update(1.3);
-      m.armoryElemental.children[0].material.color.setHex(0xffcc7c); m.armoryElemental.children[1].material.color.setHex(0xff7a1e);
+      m.armoryElemental.children[0].material.color.setHex(0xffb060); m.armoryElemental.children[1].material.color.setHex(0xff6a14);
     }
+    const clouds = m.scene.getObjectByName('horizon-clouds'); // (they would lie behind the flame)
+    if (clouds) clouds.visible = false;
     const root = m.assetInstance.root, bones = {}; let blade = null;
     root.traverse((o) => { if (o.isBone) bones[o.name] ??= o; if (o.isSkinnedMesh && /^HeroSword/.test(o.name)) blade ??= o; });
     const bone = (name) => bones[name] ?? bones[name.replace(/\\./g, '')];
@@ -71,13 +73,19 @@ try {
       }
       if (s.palmTo) {
         const socket = bone('socket_sorcery'), arm = bone('forearm.L'), rest = arm.quaternion.clone();
-        const goal = m.stage.localToWorld(V().set(...s.palmTo)).sub(m.stage.localToWorld(V().set(0, 0, 0))).normalize();
+        const heading = (p) => m.stage.localToWorld(V().set(...p)).sub(m.stage.localToWorld(V().set(0, 0, 0))).normalize();
+        const goal = heading(s.palmTo);
         const facing = () => { update(); return socket.localToWorld(V().set(0, 1, 0)).sub(socket.getWorldPosition(V())).normalize(); };
         const twist = (angle) => arm.quaternion.copy(rest).multiply(Q().set(0, Math.sin(angle / 2), 0, Math.cos(angle / 2)));
         let best = -2, angle = 0;
         for (let i = -16; i <= 16; i += 1) { twist(i / 10); const d = facing().dot(goal); if (d > best) { best = d; angle = i / 10; } }
         twist(angle);
-        swing(bone('hand.L'), facing(), goal, .6);
+        const hand = bone('hand.L');
+        swing(hand, facing(), goal);
+        if (s.fingers) {
+          const palm = facing(), flat = (v) => v.addScaledVector(palm, -v.dot(palm)).normalize();
+          swing(hand, flat(bone('finger_middle_1.L').getWorldPosition(V()).sub(hand.getWorldPosition(V()))), flat(heading(s.fingers)));
+        }
         m.spellOrb?.position.set(0, s.lift ?? .06, 0);
       }
     };
