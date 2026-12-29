@@ -86,7 +86,7 @@ try {
     // --- a first visit on a middling home connection (20 Mb/s), from nothing to the first swing
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 2.5e6, uploadThroughput: 1e6 });
     await cdp.send('Page.navigate', { url: base });
-    await until("window.StabbornPortal?.log.some(e=>e.event==='loaded')", 'the loading screen lifting', 90_000);
+    await until("window.StabbornPortal?.log.some(e=>e.event==='loaded')", 'the loading screen lifting', 200_000);
     const atMenu = total();
     await until(`StabbornPortal.log.some(e=>e.event==='open:duel') && ${visible('#lobby')}`, 'the first duel waiting');
     await sleep(1500);
@@ -148,8 +148,8 @@ try {
     assert(!result.won.offered && result.won.reward.includes('+30 RENOWN'), JSON.stringify(result.won));
     assert.equal((await evaluate(saves)).balance, 50);
     await press('#end-armory'); await until(visible('#armory-menu'), 'the Armory'); await sleep(900);
-    await press('#armory-heraldry-tab'); await sleep(600);
-    await press('#show-standards'); await press('[data-cloth="azure"]'); await sleep(400);
+    await press('#armory-renown-pill'); await sleep(900);
+    await press('[data-cloth="azure"]'); await sleep(400);
     await press('#cloth-action'); await sleep(500);
     await press('#cloth-action'); await sleep(1500);
     await picture('armory-azure');

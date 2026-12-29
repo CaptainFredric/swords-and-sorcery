@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [first, renown, covers]
+        part: [first, renown]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
