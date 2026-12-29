@@ -490,7 +490,9 @@ function chooseCombatIntent(room, actor, target, distance, ai, nowSec, random, a
   if (!retreating && profile.spells && galeWorth && !unfair && (answerGuard || waiting || castNow || (patient && distance > 3.3 && !target.attackActive) || random() < 0.42 * aggression)) {
     // one that turns through its spells casts the next in turn that can reach (a Gale only from close by)
     const spell = profile.spellCycle ? nextCycledSpell(profile.spellCycle, ai.lastSpell, distance, (id) => castRange(spellFor(id))) : actor.spell;
-    if (spell && distance <= castRange(spellFor(spell))) {
+    // (Let Life Loose is for one out of breath, who can afford it)
+    const worthIt = spell !== 'let_life_loose' || ((actor.guardStamina ?? 0) < 25 && (actor.health ?? 0) > 55);
+    if (spell && worthIt && distance <= castRange(spellFor(spell))) {
       const carried = actor.spell;
       actor.spell = spell;
       // A line of lightning is instant: aim where the opponent actually is.

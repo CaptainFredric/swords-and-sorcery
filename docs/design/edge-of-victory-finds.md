@@ -43,3 +43,10 @@ An ordinary spell too (`shared/src/prowessTheft.mjs`). Called on the hands; the 
 takes that much Prowess with it, for the caster. A foe with less than 10 has nothing worth taking, and the spell is kept.
 Damage that goes on by itself (a burn) neither spends it nor carries it. The blade is lit gold for everybody while it
 waits. In Spells & Chivalry it may be one of the three prepared, and with it in hand the elemental slash casts the next spell prepared.
+
+## Let Life Loose
+
+An ordinary spell too (`shared/src/lifeLoose.mjs`), and mostly a habit: whoever carries it goes on sprinting with the
+stamina gone, at 6 health a second, and never below the last 1 (so nobody runs themselves to death, or cheats a foe of
+the kill). Its key pays 20 health for all the stamina back at once. None of it mends while it is being spent. Everybody
+sees it going: red slivers off the armour (`client/game/lifeStream.mjs`). In Spells & Chivalry it goes as More Prowess does.

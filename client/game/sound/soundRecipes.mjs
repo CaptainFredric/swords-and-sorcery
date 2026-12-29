@@ -923,6 +923,30 @@ export function prowessCallRecipe(rand = Math.random) {
   };
 }
 
+// one beat of a heart, felt more than heard: the two dull knocks of it, and the armour they are heard through
+const heartbeat = (rand, at, hard = 1) => [[0, 1], [0.15, 0.72]].flatMap(([after, k]) => [
+  { type: 'tone', wave: 'sine', freq: 92 * jitter(rand, 0.04), slideTo: 41, attack: 0.004, decay: 0.15, gain: 0.5 * k * hard, at: at + after },
+  { type: 'noise', filter: 'lowpass', freq: 260 * jitter(rand, 0.1), q: 0.8, attack: 0.002, decay: 0.06, gain: 0.55 * k * hard, at: at + after },
+]);
+
+/** Let Life Loose, on its key: one hard beat, a breath torn in, and the harness thrown forward with it. */
+export function lifeLooseRecipe(rand = Math.random) {
+  return {
+    layers: [
+      ...heartbeat(rand, 0, 1.25),
+      { type: 'noise', filter: 'bandpass', freq: 620 * jitter(rand, 0.08), sweepTo: 1500, q: 0.9, attack: 0.16, decay: 0.2, gain: 0.3, at: 0.1 },
+      { type: 'noise', filter: 'lowpass', freq: 900 * jitter(rand, 0.1), sweepTo: 170, q: 0.7, attack: 0.01, decay: 0.42, gain: 0.5, at: 0.36 },
+      { ...ring(rand, 430 * jitter(rand, 0.04), { decay: 0.2, gain: 0.07, partials: 5, bright: 0.7 }), at: 0.37 },
+    ],
+    reverb: 0.12,
+  };
+}
+
+/** ...and a sprint that has gone on past the end of the stamina: the heart that is paying for it. low: 0..1, how little is left. */
+export function lifeSpentRecipe(rand = Math.random, { low = 0 } = {}) {
+  return { layers: heartbeat(rand, 0, 0.75 + 0.45 * low), reverb: 0.05 };
+}
+
 /** ...and what it drains. mine: siphoned out of the foe and pulled into my own hands; lost: wrenched out of mine. */
 export function prowessTakenRecipe(rand = Math.random, { lost = false } = {}) {
   const from = lost ? 540 : 180;

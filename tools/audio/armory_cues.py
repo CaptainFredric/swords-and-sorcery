@@ -564,6 +564,24 @@ def more_prowess(rng):
     return finish(room(out, rng, 0.14), low_cut=90)
 
 
+def let_life_loose(rng):
+    """a fist struck on a breastplate -> the heart under it, two hard knocks -> a breath torn in, and the harness thrown
+    forward with it. All low: it costs something."""
+    n = frames(0.88)
+    out = np.zeros((2, n))
+    place(out, impact(rng, 300, 2600, 0.004), 0.05, 1.2, pan=-0.1)
+    place(out, dense_plate(frames(0.2), 360, rng, count=9, decay=0.09, gain=0.4, roll=0.8), 0.05, 0.8, pan=-0.1)
+    for at, hard in ((0.2, 1.0), (0.36, 0.75)):
+        place(out, catch(frames(0.24), 96, 44, 0.004, 0.17), at, 1.35 * hard, pan=0.0)
+        place(out, impact(rng, 120, 700, 0.006), at, 0.9 * hard, pan=0.0)
+    m = frames(0.2)
+    place(out, svf(rng.standard_normal(m), 'band', sweep(m, 500, 1500), 0.9) * np.linspace(0, 1, m) ** 2, 0.36, 0.55, pan=np.linspace(-0.2, 0.0, m))
+    m = frames(0.36)
+    place(out, svf(rng.standard_normal(m), 'low', sweep(m, 1100, 160), 0.7) * np.exp(-np.linspace(0, 5, m)), 0.56, 0.9, pan=np.linspace(0.0, 0.6, m))
+    place(out, dense_plate(frames(0.22), 300, rng, count=8, decay=0.1, gain=0.3, roll=0.85), 0.57, 0.6, pan=0.25)
+    return finish(room(out, rng, 0.12), low_cut=50)
+
+
 def one_hit_of_wonders(rng):
     """five elements caught, one after another and faster -> the fist closed on them. Flame, ice, wind, lightning and
     steel, each a single quick stroke across the field, then all of it shut in. The Disaster itself is the card's
@@ -616,6 +634,7 @@ CUES = {
     'heater': (heater, 23),
     'pavise': (pavise, 24),
     'more_prowess': (more_prowess, 26),
+    'let_life_loose': (let_life_loose, 27),
 }
 
 

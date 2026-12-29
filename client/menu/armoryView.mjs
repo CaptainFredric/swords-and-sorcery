@@ -8,6 +8,7 @@ import { SPELLS, isCast } from '../../shared/src/spells.mjs';
 import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
 import { PROWESS_THEFT } from '../../shared/src/prowessTheft.mjs';
+import { LIFE_LOOSE } from '../../shared/src/lifeLoose.mjs';
 import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -96,6 +97,11 @@ const SPELL_WORDS = Object.freeze({
     facts: (s) => `takes as much Prowess as the blow does damage · waits ${PROWESS_THEFT.holdsSec}s for its blow · any blow will do · ${s.cooldownSec}s cooldown`,
     lore: 'It is said warmly, and meant literally.',
   },
+  let_life_loose: {
+    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to pay health for all of your stamina back at once.',
+    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: ${LIFE_LOOSE.price} health for full stamina · ${s.cooldownSec}s cooldown`,
+    lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
+  },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
   heater: {
     line: 'A shield on your sorcery arm. Whatever strikes it does not strike you. Guard raises it in front; Dash bashes with it; the spell key throws it. Keep Jump held as you leap from a Sprint and you land riding it. Broken, it is gone until your next life.',
@@ -153,6 +159,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
   more_prowess:'Your next strike siphons that much prowess from the struck enemy.',
+  let_life_loose:'Out of stamina, keep sprinting on your health. Press it to buy the stamina back.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',

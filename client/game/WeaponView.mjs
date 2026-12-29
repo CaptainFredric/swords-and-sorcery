@@ -188,9 +188,9 @@ function addMagicWisp(parent, material, name, position, size, rotation) {
 
 
 // what a spell looks like gathering in the palm
-const SPELL_GLOW = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0xe4ece2, more_prowess: 0xffb03a });
+const SPELL_GLOW = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0xe4ece2, more_prowess: 0xffb03a, let_life_loose: 0xff3a2c });
 // the light the palm throws on the arms while a spell gathers (air is pale, but lights them only a little)
-const SPELL_LIGHT = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0x7d9282, more_prowess: 0xffa02e });
+const SPELL_LIGHT = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0x7d9282, more_prowess: 0xffa02e, let_life_loose: 0xff3a2c });
 
 // a value moved toward a target by at most `step`
 function approach(value, target, step) {

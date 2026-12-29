@@ -1,0 +1,27 @@
+/* Sunder's slab of iron (ultimateTiles.mjs; the frame it fills is disasterTile.css's). --slams: 0 until it is begun, 1 as
+   it is, and one more for every slam. */
+.sunder-art .under { fill: #140c08; }
+.sunder-art .slab { transform: translate(calc(var(--x) * var(--slams, 0) * .42px), calc(var(--y) * var(--slams, 0) * .42px)); transition: transform .22s cubic-bezier(.2, 1.500, .4, 1); }
+.sunder-art .iron { fill: #575b5e; stroke: #575b5e; stroke-width: .8; transition: fill .8s; }
+[data-slams]:not([data-slams="0"]) .sunder-art .iron { fill: #55483e; stroke: #55483e; }
+.sunder-art .rust { fill: #8c4a22; stroke: none; opacity: calc((var(--slams, 0) - var(--i)) * .5 * min(1, var(--slams, 0))); transition: opacity .5s; }
+.sunder-art .rust.deep { fill: #5f2c14; } .sunder-art .rust.pale { fill: #a85f2c; }
+.sunder-art .crack { opacity: calc(var(--slams, 0) - 1 - var(--i)); }
+.sunder-art .gap { fill: none; stroke: #0e0806; stroke-width: calc(1.500px + var(--slams, 0) * .32px); stroke-linejoin: miter; }
+.sunder-art .hot { fill: none; stroke: #ff8b3d; stroke-width: 1.500; opacity: .75; }
+/* the corners are knocked out at the last */
+:is([data-slams="8"], [data-slams="9"]) .sunder-art .slab:nth-of-type(3n + 1) { transform: translate(calc(var(--x) * 13px), 11px) rotate(5deg); }
+.sunder-art .edge { fill: #0d0907; stroke: #0d0907; stroke-width: 4; stroke-linejoin: round; }
+.sunder-art .blade { fill: #a9afb3; transition: fill .8s; stroke: none; } .sunder-art .facet { fill: #7d8488; transition: fill .8s; stroke: none; }
+.sunder-art .fuller { fill: none; stroke: #4b5154; stroke-width: 1.600; }
+.sunder-art .guard { fill: #c79f58; stroke: none; } .sunder-art .grip { fill: #54361f; stroke: none; } .sunder-art .notch { fill: #0d0907; stroke: none; opacity: 0; }
+[data-slams]:not([data-slams="0"]) .sunder-art .blade { fill: #a87a57; } [data-slams]:not([data-slams="0"]) .sunder-art .facet { fill: #7a4c30; }
+[data-slams]:not([data-slams="0"]) .sunder-art .guard { fill: #8f5a2c; } [data-slams]:not([data-slams="0"], [data-slams="1"], [data-slams="2"]) .sunder-art .notch { opacity: 1; }
+
+/* a Ballet's mark turns about the middle of its petals */
+.ability.ultimate .ability-icon svg:not(.disaster-art), .touch-ultimate .touch-face svg:not(.disaster-art) { transform-origin: 50% 51.700%; }
+
+@media (prefers-reduced-motion: reduce) { .sunder-art .slab { transition: none; } }
+
+/* (a wind Ballet's longest word, on the phone's small round button) */
+.touch-ultimate.active[data-danced="gale"] .touch-face span { font-size: 6.500px; letter-spacing: 0; }

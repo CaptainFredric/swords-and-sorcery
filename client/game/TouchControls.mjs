@@ -19,6 +19,7 @@ import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { disasterArt, dressDisaster } from '../ui/disasterTile.mjs';
+import { balletTurns, dressSunder, spinMark, sunderArt } from '../ui/ultimateTiles.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
 // how far a thumb travels sideways across the Skill button to swap the machine's Skill (px)
 const SKILL_SWIPE_PX = 34;
@@ -1409,7 +1410,9 @@ export class TouchControls {
       btn.hidden = false;
       if (spec.icon && btn.dataset.icon !== spec.icon) {
         const svgEl = btn.querySelector('svg');
-        if (svgEl && ICONS[spec.icon]) svgEl.innerHTML = ICONS[spec.icon];
+        // (a picture that filled the button, a Disaster's or a Sunder's, is taken out whole: its frame is not a mark's)
+        if (svgEl?.classList?.contains('disaster-art')) svgEl.replaceWith(document.createRange().createContextualFragment(iconSvg(spec.icon)));
+        else if (svgEl && ICONS[spec.icon]) svgEl.innerHTML = ICONS[spec.icon];
         btn.dataset.icon = spec.icon;
       }
       const span = btn.querySelector('span');
@@ -1430,6 +1433,7 @@ export class TouchControls {
     const uSpec = view.actions.ultimate;
     if (uBtn && uSpec) {
       dressDisaster(uBtn, null, { carried: false });
+      dressSunder(uBtn, { carried: false }); spinMark(uBtn, 0, { still: true });
       uBtn.dataset.action = 'ultimate';
       uBtn.dataset.ultimate = uSpec.icon ?? 'chivalry';
       uBtn.dataset.rite = uSpec.active ? 'active' : uSpec.eligible ? 'eligible' : uSpec.committed ? 'committed' : 'idle';
@@ -1526,9 +1530,11 @@ export class TouchControls {
       button.dataset.icon = mark;
       const name = (view.ultimate.short ?? view.ultimate.label).toUpperCase();
       button.setAttribute('aria-label', name);
-      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(mark === 'one_hit_of_wonders' ? disasterArt() : iconSvg(mark, 'sunder')));
+      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(mark === 'one_hit_of_wonders' ? disasterArt() : mark === 'sunder' ? sunderArt() : iconSvg(mark, 'sunder')));
     }
     dressDisaster(button, local, { carried: mark === 'one_hit_of_wonders', round: true });
+    dressSunder(button, { carried: mark === 'sunder', active: view.state === 'active' });
+    spinMark(button, balletTurns(local.ultimateState, serverNow));
     // All Full Lightning charges have free thumb-look. The label clarifies
     // that only a simultaneous Full Gale permits AIRBORNE teleport movement.
     // A second finger can still drag the ordinary look area instead.
@@ -1614,6 +1620,7 @@ export class TouchControls {
     button.classList.toggle('gale', spell.id === 'gale');
     button.classList.toggle('steel', spell.id === 'steel');
     button.classList.toggle('prowess', spell.id === 'more_prowess');
+    button.classList.toggle('life', spell.id === 'let_life_loose');
     button.classList.toggle('coreflagration', spell.id === 'coreflagration');
     button.classList.toggle('fist', Boolean(shield ? shield.fist : cooling));
     if (!shield) button.setAttribute('aria-label', bare ? 'GAUNTLET' : cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());

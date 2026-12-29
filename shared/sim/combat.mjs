@@ -32,6 +32,7 @@ import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '.
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
+import { LIFE_LOOSE, letLooseRefusal, lifeAfter, spendsLife, sprintStamina } from '../src/lifeLoose.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
 import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
@@ -717,6 +718,7 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
   if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
+  if (spell.kind === 'bargain') return letLifeLoose(room, player, spell, nowSec);
   recordSpellUse(player, spell, nowSec, practice);
   player.castEndsAt = nowSec + spell.gatherSec;
   const policy = combatActionPolicy(player, nowSec);
@@ -791,6 +793,21 @@ function moreProwess(room, player, spell, nowSec) {
   room.events.push({ type: 'prowessInfused', playerId: player.id, at: nowSec, until: player.prowessTheft.until, readyAt: player.spellReadyAt });
   return true;
 }
+
+// Let Life Loose, on its key: health paid, and the whole bar of stamina back at once (nothing is spent if it is refused)
+function letLifeLoose(room, player, spell, nowSec) {
+  const capacity = rustedGuardCapacity(player, guardProfile(player.knightClass).capacity);
+  if (letLooseRefusal(player, capacity)) return false;
+  player.health -= LIFE_LOOSE.price;
+  player.guardStamina = capacity;
+  lifeSpent(player, nowSec);
+  recordSpellUse(player, spell, nowSec, practising(room, player));
+  player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
+  room.events.push({ type: 'lifeLoosed', playerId: player.id, health: LIFE_LOOSE.price, at: nowSec, readyAt: player.spellReadyAt });
+  return true;
+}
+// (what a knight spends of their own is nobody's blow; it only puts off its mending as one does)
+const lifeSpent = (player, nowSec) => { player.coreRegenPausedUntil = Math.max(player.coreRegenPausedUntil ?? -Infinity, nowSec + HEALTH_REGEN_DELAY_SEC); };
 
 // ...and spent on the first blow to take health off an enemy who has any Prowess to give
 function takeProwess(room, attacker, victim, taken, had, nowSec) {
@@ -4927,13 +4944,16 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       forward: player.input?.forward,
       right: player.input?.right,
       grounded: player.grounded,
-      stamina: player.guardStamina,
+      stamina: sprintStamina(player),
       sprinting: player.sprinting,
       blocked: disasterBraced || shieldGait(player).noSprint || combatBlocksSprint(player, nowSec) || Boolean(player.tornGround) || Boolean(player.operatingRamId) || Boolean(player.operatingFightFlightId) || Boolean(player.operatingDragOonId) || Boolean(player.aboardDragOonId),
       crouched: Boolean(player.crouched),
     });
     // (torn ground breaks a sprint outright: the speed it had built goes with it)
     if (player.tornGround) player.sprintBlend = 0;
+    // (Let Life Loose: with the bar empty, it is health that is spent)
+    player.lifeLoose = spendsLife(player);
+    if (player.lifeLoose) { player.health = lifeAfter(player.health, dt, shakenSprintFactor(player.shaken, nowSec)); lifeSpent(player, nowSec); }
     if (player.sprinting) {
       player.guardStamina = Math.max(0, player.guardStamina - SPRINT.staminaPerSec * dt *
         shakenSprintFactor(player.shaken,nowSec));

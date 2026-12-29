@@ -96,25 +96,25 @@
 @keyframes masterpiece { to { transform: rotate(360deg); } }
 
 /* the desktop tile: the picture fills its face, and what spills from it is not cut off */
-body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] { overflow: visible; }
-body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] .ability-icon { overflow: hidden; border-radius: 3px 3px 0 0; background: none; }
-body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] .ability-icon svg { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; opacity: 1; stroke-width: initial; filter: none; }
-body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] em { overflow: hidden; border-radius: 0 0 3px 3px; }
-body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] :is(b, strong) { z-index: 7; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) { overflow: visible; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) .ability-icon { overflow: hidden; border-radius: 3px 3px 0 0; background: none; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) .ability-icon svg { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; opacity: 1; stroke-width: initial; filter: none; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) em { overflow: hidden; border-radius: 0 0 3px 3px; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) :is(b, strong) { z-index: 7; }
 /* (the share earned goes under the name, off the picture) */
-body:not(.touch-ui) .abilities .ability.ultimate[data-gathered][data-says="share"] em { padding-bottom: 9px; }
-body:not(.touch-ui) .abilities .ability.ultimate[data-gathered][data-says="share"] strong { left: 0; right: 0; bottom: 3px; text-align: center; font-size: 10px; text-shadow: none; color: #d8c49c; }
-body:not(.touch-ui) .abilities .ability.ultimate.ready[data-gathered][data-says="share"] strong { color: #4a3012; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams])[data-says="share"] em { padding-bottom: 9px; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams])[data-says="share"] strong { left: 0; right: 0; bottom: 3px; text-align: center; font-size: 10px; text-shadow: none; color: #d8c49c; }
+body:not(.touch-ui) .abilities .ability.ultimate:is(.ready, .active):is([data-gathered], [data-slams])[data-says="share"] strong { color: #4a3012; }
 body:not(.touch-ui) .abilities .ability.ultimate[data-picture="finished"] { border-color: #ffdf94; box-shadow: 0 0 0 1px #17120e, 0 0 18px rgba(255, 214, 120, .6); }
 
 /* the phone's button */
-.touch-btn.touch-ultimate[data-gathered] { overflow: visible; }
-.touch-btn.touch-ultimate[data-gathered]::after { display: none; }
-.touch-btn.touch-ultimate[data-gathered] .touch-face svg.disaster-art { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; stroke-width: initial; }
-.touch-btn.touch-ultimate[data-gathered] > .disaster-aura { width: 100%; height: 100%; stroke-width: initial; }
+.touch-btn.touch-ultimate:is([data-gathered], [data-slams]) { overflow: visible; }
+.touch-btn.touch-ultimate:is([data-gathered], [data-slams])::after { display: none; }
+.touch-btn.touch-ultimate:is([data-gathered], [data-slams]) .touch-face svg.disaster-art { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; stroke-width: initial; }
+.touch-btn.touch-ultimate:is([data-gathered], [data-slams]) > .disaster-aura { width: 100%; height: 100%; stroke-width: initial; }
 /* (the picture is its name: words only when there is something to do) */
-.touch-btn.touch-ultimate[data-gathered] .touch-face span { position: absolute; z-index: 2; left: 10%; right: 10%; line-height: 1.05; bottom: 7px; padding: 2px 0; opacity: 1; text-align: center; font-size: 6.500px; letter-spacing: 0; color: #fff3d6; background: #0d0a08b8; text-shadow: 0 1px 2px #000; }
-.touch-btn.touch-ultimate[data-gathered]:not(.asks) .touch-face span { display: none; }
+.touch-btn.touch-ultimate:is([data-gathered], [data-slams]) .touch-face span { position: absolute; z-index: 2; left: 10%; right: 10%; line-height: 1.05; bottom: 7px; padding: 2px 0; opacity: 1; text-align: center; font-size: 6.500px; letter-spacing: 0; color: #fff3d6; background: #0d0a08b8; text-shadow: 0 1px 2px #000; }
+.touch-btn.touch-ultimate:is([data-gathered], [data-slams]):not(.asks) .touch-face span { display: none; }
 
 /* the quiet line by the health: what is gathered, and how much of each (two pips) */
 .gathered-line { display: flex; gap: 11px; align-items: center; pointer-events: none; color: #e9dfc8; opacity: .78; font: 700 11px/1 'Alegreya Sans', sans-serif; letter-spacing: .03em; text-shadow: 0 1px 2px #000, 0 0 4px #000a; }

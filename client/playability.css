@@ -214,6 +214,9 @@
 }
 .guard-fill { background: linear-gradient(180deg, #8fe0ec, #4fa9bd 55%, #2f7486); box-shadow: inset 0 1px 0 rgba(230, 250, 255, .35); }
 .guard-block.sprinting .guard-fill { background: linear-gradient(180deg, #f2d78a, #c9a44e 55%, #8f7031); }
+/* (Let Life Loose: the bar is empty and the health is what is running out) */
+.guard-block.on-life span { color: #ff8d80; }
+.guard-block.on-life .guard-track { border-color: #ff6b62; box-shadow: 0 0 9px rgba(255, 74, 60, .5); }
 .guard-block.winded .guard-fill { background: linear-gradient(180deg, #d97a6c, #a8473c 55%, #74302a); }
 /* a mark for each block the guard can take (a block costs a fifth and a bit of a full bar) */
 .guard-track::after {
@@ -311,6 +314,7 @@
 }
 .ability[data-spell="gale"] .ability-icon { color: #bfe8c4; }
 .ability[data-spell="more_prowess"] .ability-icon, .ability[data-spell="more_prowess"] .ability-badge { color: #ffc766; }
+.ability[data-spell="let_life_loose"] .ability-icon, .ability[data-spell="let_life_loose"] .ability-badge { color: #ff6b62; }
 .ability[data-spell="steel"] .ability-icon { color: #d8e1ea; }
 /* the spell tile says no with a small shake when its key can do nothing */
 .ability.denied { animation: ability-denied .3s ease-out; }

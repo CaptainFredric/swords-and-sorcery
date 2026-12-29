@@ -243,6 +243,38 @@ const prowess = Object.freeze({
   framing: framing(PROW.seconds, [[0, 0.9], [4.0, 0.8]]),
 });
 
+// Let Life Loose: a rival walks off, sure of the distance. A fist to the chest, and there is no distance.
+const LOOSE = Object.freeze({ call: 0.1, struck: 0.34, run: 1.1, there: 2.05, hit: 2.05 + 0.12, back: 3.35, home: 5.7, seconds: 6.3 });
+const LOOSE_OUT = 5.0;
+const loose = Object.freeze({
+  id: 'let_life_loose', keepsCue: true, duration: LOOSE.seconds, palmLight: { color: 0xff3a2c, intensity: 0.9 }, level: 1.4, beats: LOOSE,
+  hero(t) {
+    if (t >= LOOSE.back) return hero({ ...walkBack(t, LOOSE.back, LOOSE.home, LOOSE_OUT), empty: true });
+    const called = t < 1.05 ? armoryPose('let_life_loose', t) : null, cut = LOOSE.hit - SWORD_STRIKE_TIMES[0];
+    if (called) {
+      const fade = 1 - between(t, 0.8, 1.05);
+      for (const arm of ['spell', 'sword']) if (called[arm]) called[arm] = { ...called[arm], weight: called[arm].weight * fade };
+      called.fist *= fade;
+    }
+    const u = between(t, LOOSE.run, LOOSE.there), running = u > 0 && t < cut;
+    return hero({
+      plan: running ? { clip: 'Sprint', time: t - LOOSE.run, loop: true } : t >= cut && t < cut + 1.05 ? { clip: 'Slash_1', time: t - cut, loop: false } : idle(t),
+      gesture: called, empty: t >= LOOSE.struck, lifeLoose: u > 0 && u < 1,
+      turn: keyed([[0, 0], [0.75, 0], [1.05, RANGE_TURN]], t), ...stood(LOOSE_OUT * (0.35 * u * u + 0.65 * u)),
+    });
+  },
+  rivals: [rival({
+    path: [[0.05, 0, 4.2], [LOOSE.hit, 0, LOOSE_OUT + 1.65]], heading: () => Math.PI, blows: [LOOSE.hit], dies: LOOSE.hit,
+    clips: [[0, 'Walk', { loop: true }]],
+  })],
+  cues: [
+    { at: LOOSE.struck, type: 'lifeBurst' },
+    { at: LOOSE.hit - 0.16, type: 'swing' },
+    { at: LOOSE.hit, type: 'hit', rival: 0 },
+  ],
+  framing: framing(LOOSE.seconds, [[0, 0.9], [LOOSE_OUT + 2.2, 0.8]]),
+});
+
 // --- the Sword Techniques --------------------------------------------------------------------------------------------
 // Rigid Riposte: a rival's cut is met on the way in, and the point goes on through it.
 const RIPOSTE = SWORD_TECHNIQUE_CONTRACTS.rigid_riposte;
@@ -513,5 +545,5 @@ const pavise = Object.freeze({
 
 export const KIT_SHEETS = Object.freeze({
   heater, pavise,
-  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, more_prowess: prowess, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
+  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, more_prowess: prowess, let_life_loose: loose, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
 });

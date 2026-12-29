@@ -63,6 +63,10 @@ import { dashPlan } from '../../shared/src/dashFlip.mjs';
 import { SHIELDS, SHIELD_BASH, isShield, shieldGait, shieldInHand, standingShields } from '../../shared/src/shield.mjs';
 import { LooseShields } from './shieldView.mjs';
 import { LooseSwords } from './thrownSwordView.mjs';
+import { LifeStream } from './lifeStream.mjs';
+import { slamStruck } from '../ui/ultimateTiles.mjs';
+import { letLooseRefusal, sprintStamina } from '../../shared/src/lifeLoose.mjs';
+import { guardProfile } from '../../shared/src/combat.mjs';
 import { swordAwayView } from '../../shared/src/thrownSword.mjs';
 import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../../shared/src/movement.mjs';
 import { separateLocal } from '../../shared/src/separation.mjs';
@@ -93,7 +97,7 @@ import { whirlRevolution } from './techniqueMotion.mjs';
 import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoint, landsLike, steelHitFeel } from './hitFeel.mjs';
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
-  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
+  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
@@ -120,7 +124,7 @@ import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disas
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
-import { bladeSnapped, lackingIntegrity, rustedSwing, rustedTurn } from '../../shared/src/rust.mjs';
+import { bladeSnapped, guardCapacity, lackingIntegrity, rustedSwing, rustedTurn } from '../../shared/src/rust.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
@@ -469,6 +473,7 @@ export class GameRuntime {
     // the shields thrown, lying, set down and broken (the ones on an arm are their knight's: RemotePlayers, WeaponView)
     this.looseShields = new LooseShields(this.scene);
     this.looseSwords = new LooseSwords(this.scene);
+    this.lifeStream = new LifeStream(this.scene);
     this.effects.setDamageNumberScale(this.view.damageNumberScale ?? 1);
     this.oneHitEffects = new OneHitLiveEffects(this.scene,this.remotePlayers,this.weapon);
     this.oneHitEffects.elements.viewer = this.camera.position;
@@ -769,6 +774,20 @@ export class GameRuntime {
         this.weapon.clench();
         this.localSteelAt = now;
         this.#play(steelCallRecipe(), null, 0.9);
+        return;
+      }
+      // Let Life Loose: paid at once (or refused, and the reason given)
+      if (spell.kind === 'bargain') {
+        const refused = letLooseRefusal(this.localAuth, guardCapacity(this.localAuth, guardProfile(this.localAuth.knightClass).capacity));
+        if (refused) {
+          if (practice) this.localGate = { ...this.localGate, spell: now };
+          this.hud.denied?.('spell');
+          this.#play(deniedRecipe(), null, 0.6);
+          this.hud.flashText(refused === 'full' ? 'NOT WINDED YET' : 'NOT ENOUGH LIFE LEFT', refused === 'full' ? 'gold' : 'danger', 1000);
+          return;
+        }
+        this.weapon.clench();
+        this.#play(lifeLooseRecipe(), null, 1);
         return;
       }
       // More Prowess to You: laid on the hands, and nothing thrown
@@ -2433,6 +2452,12 @@ export class GameRuntime {
         return Boolean(p?.operatingFightFlightId || p?.operatingBallistaId || p?.operatingRamId);
       };
       if (event.type === 'steelOn' && event.playerId !== me && !isMountedKnight(event.playerId)) this.#play(steelCallRecipe(), this.#bodyPosition(event.playerId), 0.7);
+      if (event.type === 'lifeLoosed') {
+        const from = event.playerId === me ? this.localAuth?.position : this.#bodyPosition(event.playerId);
+        if (from) this.lifeStream.burst({ ...from, inside: event.playerId === me && !this.#ownBodySeen });
+        if (event.playerId === me) this.hud.flashText('LIFE LET LOOSE', 'danger', 1100, `${event.health} HEALTH FOR ALL YOUR STAMINA`);
+        else this.#play(lifeLooseRecipe(), this.#bodyPosition(event.playerId), 0.6);
+      }
       if (event.type === 'prowessInfused' && event.playerId !== me) this.#play(prowessCallRecipe(), this.#bodyPosition(event.playerId), 0.6);
       if (event.type === 'prowessTaken') this.#prowessTaken(event, me);
       if (event.type === 'prowessNone' && event.playerId === me) this.hud.flashText('NOTHING TO TAKE', 'gold', 1300, `${this.#nameOf(event.victimId).toUpperCase()} HAS EARNED NO PROWESS YET`);
@@ -2524,6 +2549,7 @@ export class GameRuntime {
       if (event.type === 'ultimateEnded') this.ultimateLines.end(event.playerId);
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
       if (event.type === 'groundStrike') this.scenes.groundSlam(event.playerId, event.at);
+      if (event.type === 'groundStrike' && event.playerId === me && !event.oneHit) slamStruck();
       if (event.type === 'groundStrike') {
         this.#asHeLands(event.playerId, event.at, () => {
           if (event.playerId === me) this.weapon.sunderStruck(1.2); else this.remotePlayers.sunderStruck(event.playerId, 1.2);
@@ -5375,6 +5401,22 @@ export class GameRuntime {
 
   #nameOf(id) { return this.latestSnapshot?.players.find((p) => p.id === id)?.name ?? 'A Spellblade'; }
 
+  // Let Life Loose: whoever is sprinting on their health sheds it, and mine is heard going (faster, the less there is)
+  #spentLife(dt) {
+    const players = this.latestSnapshot?.players;
+    const runners = (players?.some((p) => p.lifeLoose) ? players : []).filter((p) => p.lifeLoose && p.alive).map((p) => {
+      const mine = p.id === this.playerId, at = mine ? this.localState?.position ?? p.position : this.#bodyPosition(p.id) ?? p.position, v = (mine ? this.localState?.velocity : null) ?? p.velocity ?? { x: 0, z: 0 };
+      return { id: p.id, x: at.x, y: at.y, z: at.z, vx: v.x, vz: v.z, inside: mine && !this.#ownBodySeen };
+    });
+    this.lifeStream.update(dt, runners);
+    if (!runners.some((r) => r.id === this.playerId)) { this.heartDue = 0; return; }
+    this.heartDue = (this.heartDue ?? 0) - dt;
+    if (this.heartDue > 0) return;
+    const low = Math.max(0, Math.min(1, 1 - (this.localAuth?.health ?? 100) / 70));
+    this.heartDue = 0.72 - 0.26 * low;
+    this.#play(lifeSpentRecipe(Math.random, { low }), null, 0.9);
+  }
+
   // More Prowess to You has found its blow: the gold goes from the one to the other, and each is told which they are
   #prowessTaken(event, me) {
     const from = this.#bodyPosition(event.victimId), mine = event.playerId === me, lost = event.victimId === me, amount = Math.max(1, Math.round(event.amount));
@@ -5904,7 +5946,7 @@ export class GameRuntime {
         forward: wanted.forward,
         right: wanted.right,
         grounded: this.localState.grounded,
-        stamina: this.localAuth.guardStamina,
+        stamina: sprintStamina(this.localAuth),
         sprinting: this.localState.sprinting,
         blocked: freelyCharging || shieldGait(this.localAuth).noSprint || Boolean(this.localAuth?.operatingRamId) || reeling || torn || combatBlocksSprint(this.localAuth, serverNow, {
           guarding: this.input.guardHeld || this.weapon.guard,
@@ -6565,6 +6607,7 @@ export class GameRuntime {
     this.#followGusts();
     this.effects.update(dt);
     this.looseShields.update(this.latestSnapshot?.players, this.latestSnapshot?.serverTime ?? 0, this.socket.serverNow(), dt);
+    this.#spentLife(dt);
     this.looseSwords.update(this.latestSnapshot?.players, this.latestSnapshot?.serverTime ?? 0, this.socket.serverNow(), dt,
       { body: (id) => this.remotePlayers.modelOf(id), me: this.playerId, inside: !this.onFootThirdPerson });
     this.dragOonEffects?.update(this.latestSnapshot, this.socket.serverNow(), dt, (machineId, nodeName) =>
@@ -6951,6 +6994,7 @@ export class GameRuntime {
     this.disposed = true;
     this.looseShields.dispose();
     this.looseSwords.dispose();
+    this.lifeStream.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);
       this.pendingEffectTimers.clear();

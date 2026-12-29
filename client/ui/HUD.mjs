@@ -25,6 +25,7 @@ import { steelStrength } from '../../shared/src/steel.mjs';
 import { iconSvg } from './icons.mjs';
 import { ultimateView } from './ultimateView.mjs';
 import { disasterArt, dressDisaster, gatheredElements, gatheredLine, gatheredWords } from './disasterTile.mjs';
+import { balletTurns, dressSunder, spinMark, sunderArt } from './ultimateTiles.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
@@ -264,7 +265,7 @@ export class HUD {
     this.ultimate = document.querySelector('#ultimate-ability');
     const ultimateIcon = this.ultimate?.querySelector('.ability-icon');
     if (ultimateIcon) ultimateIcon.innerHTML = iconSvg('sunder');
-    this.ultimateShown = 'sunder';
+    this.ultimateShown = null;
     this.ultimateReady = false;
     // The same standard cooldown tile follows the operator between all
     // three siege machines; it never replaces the Spellblade's own abilities.
@@ -607,7 +608,7 @@ export class HUD {
     this.guardFill.style.width = `${guard}%`;
     say(this.guardLabel, (local.staggerUntil ?? 0) > serverNow ? 'GUARD · STAGGERED'
       : local.guarding && local.sprinting ? 'GUARD + SPRINT'
-        : local.guarding ? 'GUARDING' : local.sprinting ? 'SPRINTING'
+        : local.guarding ? 'GUARDING' : local.lifeLoose ? 'SPRINTING ON LIFE' : local.sprinting ? 'SPRINTING'
           : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA');
     // balance lost: a thin bar under the stamina, filling toward the break (red and pulsing near it)
     const stagger = Math.max(0, Math.min(1, (local.stagger?.level ?? 0) / STAGGER.max));
@@ -622,6 +623,7 @@ export class HUD {
     this.guardBlock.classList.toggle('faded', !inFlight && !local.guarding && !local.sprinting && guard >= 99.5 && stagger <= 0.01);
     this.guardBlock.classList.toggle('flight-persistent', inFlight);
     this.guardBlock.classList.toggle('sprinting', Boolean(local.sprinting));
+    this.guardBlock.classList.toggle('on-life', Boolean(local.lifeLoose));
     this.guardBlock.classList.toggle('winded', !local.sprinting && guard < SPRINT.restartStamina);
 
     // the Q tile shows whichever spell was carried in from the Armory; while it cools, the key is the gauntlet's (the
@@ -1263,10 +1265,12 @@ export class HUD {
     if (this.ultimateShown !== mark) {
       this.ultimateShown = mark;
       tile.dataset.ultimate = view.ultimate.id;
-      tile.querySelector('.ability-icon').innerHTML = mark === 'one_hit_of_wonders' ? disasterArt() : iconSvg(mark, 'sunder');
+      tile.querySelector('.ability-icon').innerHTML = mark === 'one_hit_of_wonders' ? disasterArt() : mark === 'sunder' ? sunderArt() : iconSvg(mark, 'sunder');
     }
     // (a Disaster's is a puzzle: each element gathered is a pane set into it)
     dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
+    // (a Sunder's cracks and rusts with every slam; a Ballet's turns as the knight does)
+    dressSunder(tile, { carried: mark === 'sunder', active: view.state === 'active' });
     // its name; while a Vortex runs, what it has been steered to (BLADE, FIRE), and the tile takes that on
     const word = view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase();
     const name = tile.querySelector('em');
@@ -1277,6 +1281,7 @@ export class HUD {
     const emphasis = view.emphasis ?? '';
     if ((tile.dataset.emphasis ?? '') !== emphasis) tile.dataset.emphasis = emphasis;
     if ((tile.dataset.danced ?? '') !== (view.element ?? '')) tile.dataset.danced = view.element ?? '';
+    spinMark(tile, balletTurns(local.ultimateState, serverNow));
     // (while it runs: how much of its stretch is left, as a ring drawn round the tile)
     tile.style.setProperty('--left', view.state === 'active' ? view.charge.toFixed(3) : '0');
     tile.classList.toggle('ready', view.state === 'ready');
