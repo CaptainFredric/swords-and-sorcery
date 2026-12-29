@@ -5,6 +5,7 @@ import { THIRD_PERSON_SPELL_ARM, THIRD_PERSON_SWORD_ARM, solveArm } from '../../
 import { performanceAt } from '../menuReactions.mjs';
 import {
   armourFallRecipe, blockRecipe, burnLickRecipe, castRecipe, fireballImpactRecipe, freezeRecipe, frostImpactRecipe, galeReleaseRecipe, groundSlamRecipe,
+  pillowRecipe, riposteTwinkleRecipe,
   meltHissRecipe, parryRecipe, scoopRecipe, slushCollapseRecipe, spatialize, splashRecipe, swingRecipe, swordHitRecipe, vesselRecipe, vortexEndRecipe,
   vortexWhooshRecipe, wallClangRecipe,
 } from '../../game/sound/soundRecipes.mjs';
@@ -18,12 +19,12 @@ import { footstepRecipe, gaitFootfall, plannedGait, surfaceAt, variantPicker } f
 import {
   COMPACT_SHOT, FIGHT_SHOT, clearEye, fightPair, fightShot, followAim, followEye, followPlan, frameSide, lookFor, placeFight,
 } from './tourCamera.mjs';
-import { FIGHT_POOL, galeTurns } from './tourFights.mjs';
+import { FIGHT_POOL, FLAG_AT_SIDE, galeTurns } from './tourFights.mjs';
 import { buildSchedule, lineupFor, roundRandom, tourMoment } from './tourSchedule.mjs';
 import { TOUR_MAP_IDS, mapPlan, nextLeg } from './tourMaps.mjs';
 import { HERO, changeHands, createCast, handOver } from './tourCast.mjs';
 import { pickFall } from './tourChunks.mjs';
-import { Debris, cutSword, dizzyStars, dressRival, galeFunnel, iceCrust, mendSword, readyToShatter, shatterKnight, slushPile, vesselProp, whiteFlag } from './tourProps.mjs';
+import { Debris, cutSword, dizzyStars, dressRival, galeFunnel, iceCrust, mendSword, readyToShatter, shatterKnight, slushPile, vesselProp, skyGlint, whiteFlag } from './tourProps.mjs';
 
 // The Spellblade's round behind the front door, played out: he runs the path, stops at each rival, and they fight to
 // the script in tourFights.mjs; the camera follows him and frames each fight to the right of the menu banner. Three
@@ -184,6 +185,8 @@ export class TourDirector {
       if (record) { this.#restoreRival(record, index); record.holder.visible = false; record.resetPending = false; }
     }
     if (this.hero?.root) this.hero.root.visible = cast.traveller === HERO;
+    // (flown off end over end, he comes back the right way up)
+    this.hero?.root?.rotation.set(0, this.hero.root.rotation.y, 0);
   }
 
   // this round's fights at the three stops, their frames and the schedule they make
@@ -289,6 +292,8 @@ export class TourDirector {
   #resetRivals() {
     this.stars?.dispose();
     this.stars = null;
+    this.glint?.dispose();
+    this.glint = null;
     this.debris.clear();
     this.projectiles = [];
     this.effects.syncProjectiles([]);
@@ -317,11 +322,15 @@ export class TourDirector {
     rival.heatAt = null;
     rival.holder.scale.set(1, 1, 1);
     this.effects.afflict(`tour-frost-${index}`, null);
-    rival.flag?.dispose();
-    rival.flag = null;
     if (rival.stub) mendSword(rival.instance, rival.stub);
     rival.stub = null;
-    rival.instance?.root?.traverse?.((object) => { if (object.isMesh && /^HeroSword/i.test(object.name)) object.visible = true; });
+    // (the one making the round keeps the flag he won it with, for as long as the round is his)
+    if (rival !== this.knights[this.cast.traveller]) {
+      rival.flag?.dispose();
+      rival.flag = null;
+      rival.instance?.root?.traverse?.((object) => { if (object.isMesh && /^HeroSword/i.test(object.name)) object.visible = true; });
+    }
+    rival.holder.rotation.set(0, rival.holder.rotation.y, 0);
     rival.dress.restore();
     rival.charred = 0;
     rival.shattered = false;
@@ -434,8 +443,17 @@ export class TourDirector {
     this.#stepProjectiles();
     this.#stepBurns(dt);
     this.debris.update(dt);
-    for (const rival of this.rivals) rival?.flag?.update(this.time + (rival.retiredTime ?? 0));
+    // (the one who makes the round with a flag for a sword among them)
+    for (const knight of this.knights) {
+      if (!knight?.flag) continue;
+      // (up out of the puff, a little past its size and back; on a clock of its own, the round's starting over)
+      knight.flagAge = (knight.flagAge ?? 0) + dt;
+      const grown = Math.min(1, knight.flagAge / 0.38);
+      knight.flag.group.scale.setScalar(Math.max(0.01, 1 + 2.2 * (grown - 1) ** 3 + 1.2 * (grown - 1) ** 2));
+      knight.flag.update(this.time + (knight.retiredTime ?? 0));
+    }
     this.#stepStars();
+    if (this.glint && !this.glint.update(this.time, this.camera, this.visible)) { this.glint.dispose(); this.glint = null; }
     this.#stepWind(moment, dt);
     if (this.ownsEffects) this.effects.update(dt);
     this.lastMoment = moment;
@@ -498,7 +516,11 @@ export class TourDirector {
     this.stars?.dispose();
     this.stars = null;
     // (after the first handover, now and then, out of sight: the round changes hands)
-    if (this.cast.handovers > 0 && this.random() < 0.6) this.#applyCast(changeHands(this.cast, this.random));
+    // (but whoever won it with a flag has one whole map of his own first)
+    const bearer = this.traveller.record;
+    const his = Boolean(bearer?.flag && !bearer.flagTravelled);
+    if (his) bearer.flagTravelled = true;
+    if (!his && this.cast.handovers > 0 && this.random() < 0.6) this.#applyCast(changeHands(this.cast, this.random));
     this.view = null;
     this.heroYaw = undefined;
   }
@@ -525,6 +547,9 @@ export class TourDirector {
     let yaw;
     let snap = false;
     let away = false;
+    let tumble = 0;
+    let fighting = false;
+    this.framedHero = null;
     this.flying = false;
     // how far round the path he really is (a fight can walk him on down it)
     this.heroDistance = moment.distance;
@@ -554,6 +579,11 @@ export class TourDirector {
       away = Boolean(pose.away);
       // a spin is too quick to ease after: he faces exactly where the script says
       snap = Boolean(pose.snap);
+      tumble = pose.tumble ?? 0;
+      // (walking off down the road he has it upright already: the fight's own last steps)
+      fighting = !Number.isFinite(pose.path);
+      // (flown off far away: the camera keeps to the place the script gives it)
+      if (tumble && pose.framedAt) this.framedHero = this.#place(frame, { ...pose.framedAt, heading: 0 }).position;
       plan = this.#plan(pose);
       // the White Flag's finale: he raises his sword to the sky as the rival runs for it
       if (pose.rally !== null && pose.rally !== undefined) plan = this.#performancePlan('rally', pose.rally, plan);
@@ -578,8 +608,15 @@ export class TourDirector {
     this.travellerAway = away;
     root.position.copy(position);
     // the turn is eased (a knight turns in a moment, never snaps), except in a spin, which is all turn
-    root.rotation.y = this.heroYaw === undefined || snap ? yaw : angleLerp(this.heroYaw, yaw, Math.min(1, dt * 12));
-    this.heroYaw = root.rotation.y;
+    this.heroYaw = this.heroYaw === undefined || snap ? yaw : angleLerp(this.heroYaw, yaw, Math.min(1, dt * 12));
+    root.rotation.set(0, this.heroYaw, 0);
+    if (tumble) {
+      // (blown away: end over end about his middle, across the way he is going)
+      const middle = _p.set(0, 1.05, 0);
+      root.quaternion.premultiply(_q.setFromAxisAngle(this.frames[moment.fight].v, tumble));
+      root.position.add(middle).sub(_p.set(0, 1.05, 0).applyQuaternion(_q));
+    }
+    plan = this.#carryFlag(plan, dt, fighting);
     if (this.traveller.kind === HERO) this.onHeroPlan?.(plan, dt);
     instance.animator.apply(plan, dt);
     if (!this.flying) this.#footfall('hero', instance, root.position, plan.clip);
@@ -628,6 +665,17 @@ export class TourDirector {
     this.stepVariant ??= variantPicker();
     const recipe = footstepRecipe(Math.random, { surface: surfaceAt(this.world, position.x, position.z, position.y), variant: this.stepVariant(key) });
     this.#play(recipe, position, TOUR_STEPS);
+  }
+
+  // the one who makes the round with a flag for a sword carries it upright, like a standard, except when a fight has
+  // work for that arm
+  #carryFlag(plan, dt, busy) {
+    const knight = this.traveller.record;
+    this.flagCarried = knight?.flag ? Math.max(0, Math.min(1, (this.flagCarried ?? 0) + (busy ? -dt : dt) / 0.3)) : 0;
+    const weight = this.flagCarried * this.flagCarried * (3 - 2 * this.flagCarried);
+    if (weight < 1e-3) return plan;
+    const { motion = {} } = plan;
+    return { ...plan, motion: { ...motion, solve: (bones) => { motion.solve?.(bones); solveArm(bones, THIRD_PERSON_SWORD_ARM, FLAG_AT_SIDE, weight); } } };
   }
 
   // an animator plan from a fight pose: its clip, and the procedural layer (bends, crouch, the arms by the solver)
@@ -931,10 +979,39 @@ export class TourDirector {
           // the sword the flag replaces is gone too
           rival.instance.root.traverse((object) => { if (object.isMesh && /^HeroSword/i.test(object.name)) object.visible = false; });
           rival.flag = whiteFlag(rival.instance, { aim: THIRD_PERSON_SWORD_ARM.aim });
-          this.effects.sparks(point, 0xbfefff, 22);
-          this.#play(castRecipe(Math.random, { spell: 'frostfire', release: 0 }), point, 0.45);
+          // a soft puff of it along where the blade was, no flash, and the flag coming up out of it
+          rival.flagAge = 0;
+          rival.flagTravelled = false;
+          rival.flag.group.scale.setScalar(0.01);
+          const along = new THREE.Vector3(...THIRD_PERSON_SWORD_ARM.aim).applyQuaternion(rival.instance.animator.bone('socket_sword').getWorldQuaternion(_q)).normalize();
+          for (const far of [0.05, 0.35, 0.65]) this.effects.steam(point.clone().addScaledVector(along, far), { count: 5, spread: 0.3, rise: 0.45 });
+          this.effects.sparks(point.clone().addScaledVector(along, 0.3), 0xf6f3ea, 4);
+          this.#play(pillowRecipe(Math.random, { over: true }), point, 0.6);
         }
         break;
+      case 'blownAway': {
+        // the flag has come round on him: all the air it brought with it, and he goes
+        if (!rivalRoot) break;
+        const chest = this.#chest(heroRoot), way = this.frames[index].u.clone().negate();
+        const feet = heroRoot.getWorldPosition(new THREE.Vector3());
+        const groundAt = (x, z, y) => surfaceHeightAt(x, z, y + 0.5, this.world);
+        this.effects.hitBurst(chest, way, { strike: 2 });
+        this.effects.galeBlast({ x: chest.x - way.x * 0.7, y: chest.y - 0.3, z: chest.z - way.z * 0.7 }, { x: way.x, y: 0.5, z: way.z }, BLOWN_CONE, { groundAt });
+        this.effects.groundShock(feet, { radius: 2.4 });
+        this.#play(groundSlamRecipe(), chest, 0.45);
+        this.#play(swordHitRecipe(Math.random, { strike: 2 }), chest, 0.6);
+        this.#play(galeReleaseRecipe(), chest, 1);
+        break;
+      }
+      case 'twinkle': {
+        // the last of him: a glint in the sky, and a good while later all of him coming down somewhere else
+        const point = heroRoot.getWorldPosition(new THREE.Vector3());
+        this.glint?.dispose();
+        this.glint = skyGlint(this.scene, point, this.time);
+        this.#play(riposteTwinkleRecipe(), point, 1);
+        this.#play(armourFallRecipe(), this.#chest(rivalRoot), 0.16, 1.5);
+        break;
+      }
       case 'dizzy':
         // stars round his head while the world goes round
         this.stars?.dispose();
@@ -1131,7 +1208,7 @@ export class TourDirector {
   // following him on the run (from behind and to his left, so he runs on the right of the frame, closer and higher
   // where scenery is in the way: tourCamera.mjs), and framing each fight to the right of the banner; eased between
   #camera(moment, dt) {
-    const hero = this.traveller.root.getWorldPosition(new THREE.Vector3());
+    const hero = this.framedHero?.clone() ?? this.traveller.root.getWorldPosition(new THREE.Vector3());
     // (the camera stays on the ground with whoever is left when he flies off)
     hero.y = 0;
     const onPath = this.heroDistance ?? moment.distance;

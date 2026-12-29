@@ -207,7 +207,7 @@ test('every fight is filmed in clear view: nothing solid between the camera and 
   assert.deepEqual(fightShot([0, 0], [30, 0], [0, 1], { held: 0 }), fightShot([0, 0], [0, 0], [0, 1]));
   const [, , whiteFlag] = FIGHTS;
   assert.equal(whiteFlag.rival(6).framed, 1);
-  assert.equal(whiteFlag.rival(9.5).framed, 0, 'the White Flag lets him go as he runs');
+  assert.equal(whiteFlag.rival(10.4).framed, 0, 'the White Flag lets him go as he runs');
   // and the pair lands in the clear part of the screen, whatever its shape
   for (const aspect of [4 / 3, 16 / 9, 2.16]) {
     const shot = fightShot([0, 0], [2, 0], [0, 1], { aspect });

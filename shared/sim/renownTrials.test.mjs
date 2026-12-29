@@ -153,8 +153,8 @@ test('coin retaliation preserves both creator lines in order and remains lethal'
   stepRenownTrial(r, now, () => chance * 0.75);
   assert.equal(r.renownTrial.wave.variant, 'retaliation');
   assert.equal(serializeRenownTrial(r, now + 4).ceremony.cue, 'I_HAVE_SURPASSED_JUDGEMENT');
-  assert.equal(serializeRenownTrial(r, now + 6).ceremony.cue, 'RECEIVE_COMPENSATION');
-  assert.equal(serializeRenownTrial(r, now + 8).ceremony.cue, 'COIN_RETALIATION');
+  assert.equal(serializeRenownTrial(r, now + 8).ceremony.cue, 'RECEIVE_COMPENSATION');
+  assert.equal(serializeRenownTrial(r, now + 10.5).ceremony.cue, 'COIN_RETALIATION');
   stepRenownTrial(r, now + renownerScene('retaliation').seconds + 0.01);
   assert.equal(r.results.length, 1);
   assert.equal(r.results[0].reason, 'renown-trial-executed');
@@ -236,17 +236,17 @@ test('coin execution is concealed throughout apparent evasion and kills at coin 
   const cleared=wave.deadlineAt+7;
   const weights=overtimeVerdictWeights(7);
   stepRenownTrial(r,cleared,()=>weights.execution*.75);
-  for(const offset of [0.2,2.1,4.0,6.0,7.1]){
+  for(const offset of [0.2,2.1,4.0,8.0,9.8]){
     const view=serializeRenownTrial(r,cleared+offset);
     assert.equal(view.variant,null);
     assert.equal(view.verdict,null);
     assert.equal(r.players.get('human').alive,true);
   }
-  stepRenownTrial(r,cleared+7.5);
+  stepRenownTrial(r,cleared+10.1);
   assert.equal(r.players.get('human').alive,false);
-  assert.equal(serializeRenownTrial(r,cleared+7.5).variant,'retaliation');
+  assert.equal(serializeRenownTrial(r,cleared+10.1).variant,'retaliation');
   assert.equal(r.events.filter(e=>e.type==='renownTrialExecutionImpact').length,1);
-  stepRenownTrial(r,cleared+11.3);
+  stepRenownTrial(r,cleared+13.8);
   assert.equal(r.results[0].reason,'renown-trial-executed');
 });
 test('wave ceiling is configurable and can explicitly be endless without changing escalation', () => {

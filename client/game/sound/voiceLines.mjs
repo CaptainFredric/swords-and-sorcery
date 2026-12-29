@@ -207,6 +207,9 @@ export const VOICE_TAGS = Object.freeze({
   // the menu round's own moments (client/menu/tour/tourFights.mjs): one line each time, chosen by share (the cue's
   // chance says whether he speaks at all), so the same fight does not always end in the same words
   tourBested: { rank: 20, cry: true, about: 'the menu round: a rival bested in front of the banner (burned down by his Fireball, cut down at the end of the Whirlwind)' },
+  judgementSurpassed: { rank: 20, cry: true, about: 'Rampage to Renown: the laugh over, having got out of the way of the Renowner\'s judgement' },
+  judgementCompensation: { rank: 20, cry: true, about: 'Rampage to Renown: he comes back before the Renowner to be paid for it' },
+  judgementClaim: { rank: 20, cry: true, about: 'Rampage to Renown: the coin having missed him, he comes back for his reward' },
   tourSurrender: { rank: 20, cry: true, about: 'the menu round: a rival waving a white flag at him' },
   // the Attack Effort series (effortString.mjs): each blow traded between two knights says the next effort of one string
   exchangeEffort1: { rank: 8, about: 'the first blow of an exchange with a foe in reach: the string of efforts begins' },
@@ -1910,6 +1913,43 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
     section: 'Kills & Triumphs',
     credits: { title: 'Lifetime of Fun', description: 'Rarely after eliminating an active opponent, or supplying them with a lifetime of warm showers.', note: 'Their recreational allowance has expired.' },
     file: 'YouHadEnoughFunForALifetime.mp3',
+  },
+  {
+    id: 'surpassedJudgement',
+    text: 'I have surpassed judgement!',
+    trigger: 'judgementSurpassed',
+    priority: 'high', rarity: 1, cooldown: 0,
+    section: 'Kills & Triumphs',
+    credits: { title: 'Beyond Judgement', description: 'In Rampage to Renown, after he avoids the Rightful Renowner’s judgement.', note: 'Judgement had not finished.' },
+    file: 'IHaveSurpassedJudgement.mp3',
+  },
+  {
+    id: 'receiveCompensation',
+    text: 'I shall receive your compensation.',
+    trigger: 'judgementCompensation',
+    priority: 'high', rarity: 1, cooldown: 0,
+    section: 'Remarks & Oddities',
+    credits: { title: 'Compensation', description: 'In Rampage to Renown, when he returns to the Rightful Renowner to be paid.', note: 'He did not ask how fast.' },
+    file: 'IShallReceive.mp3',
+  },
+  {
+    // (he very nearly says another word; the pause carries it. Both takes end in a laugh, which the sword may cut short)
+    id: 'claimReward',
+    text: 'I shall claim my rightful Re... ward!',
+    beats: [{ words: 'I shall claim my rightful Re...' }, { at: 2.44, words: 'ward!' }],
+    trigger: 'judgementClaim', family: 'claimReward',
+    priority: 'high', rarity: 1, cooldown: 0,
+    section: 'Remarks & Oddities',
+    credits: { title: 'The Rightful Claim', description: 'In Rampage to Renown, when he returns for his reward after the Rightful Renowner’s coin misses him.', note: 'He corrected himself in time.' },
+    file: 'IShallClaim.mp3',
+  },
+  {
+    id: 'claimRewardClear',
+    text: 'I shall claim my rightful reward!',
+    trigger: 'judgementClaim', family: 'claimReward',
+    priority: 'high', rarity: 1, cooldown: 0,
+    section: 'Remarks & Oddities',
+    credits: { title: 'The Rightful Claim, Restated', description: 'The other reading of the same claim, at the same moment.', note: 'No correction was needed.' },
   },
   {
     id: 'aboveYou',

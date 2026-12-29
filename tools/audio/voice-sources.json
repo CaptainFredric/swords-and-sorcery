@@ -115,6 +115,12 @@
   "choseNotSurvive": [
     "chose-not-survive-1.mp3"
   ],
+  "claimReward": [
+    "claim-reward-1.mp3"
+  ],
+  "claimRewardClear": [
+    "claim-reward-clear-1.mp3"
+  ],
   "coldHurt": [
     "cold-hurt-1.mp3"
   ],
@@ -553,6 +559,9 @@
   "rebuttal": [
     "rebuttal-1.mp3"
   ],
+  "receiveCompensation": [
+    "receive-compensation-1.mp3"
+  ],
   "reconsidering": [
     "reconsidering-1.mp3"
   ],
@@ -716,6 +725,9 @@
     "SunderLeave_1.mp3:6.50-7.20",
     "SunderLeave_1.mp3:7.20-7.95",
     "SunderLeave_1.mp3:7.95-10.20"
+  ],
+  "surpassedJudgement": [
+    "surpassed-judgement-1.mp3"
   ],
   "surviveInSpirit": [
     "survive-in-spirit-1.mp3"
