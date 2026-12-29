@@ -167,8 +167,9 @@ try {
     id: retId,
     kind: 'retaliation',
     cue: 'COIN_RETALIATION',
-    startedAt: server.now() - 6.9,
-    endsAt: server.now() + 3.0,
+    // (just before the coin: his words over the sword he dodged come first)
+    startedAt: server.now() - 9,
+    endsAt: server.now() + 3.5,
     lethalApplied: false,
   };
 

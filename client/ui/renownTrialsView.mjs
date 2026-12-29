@@ -24,7 +24,7 @@ const cueCopy = Object.freeze({
   COIN_EVADED: { label: 'THE COIN MISSES', note: 'At that speed, it was not a reward.' },
   COIN_EXECUTION: { label: 'PAID IN FULL', note: 'One coin, delivered at once.' },
   COIN_DELUGE: { label: 'RENOWN BEYOND MEASURE', note: 'The Spellblade is buried with honors.' },
-  CLAIM_REWARD: { label: 'A CLAIM IS MADE', note: 'The sword has not moved.', line: 'I shall claim my rightful reward' },
+  CLAIM_REWARD: { label: 'A CLAIM IS MADE', note: 'The sword has not moved.', line: 'I shall claim my rightful Re... ward!' },
   SWORD_AFTERTHOUGHT: { label: 'CLAIM DENIED', note: 'The sword has moved.' },
   SWORD_EVADED_AGAIN: { label: 'THE SWORD MISSES TOO', note: 'Two judgments, one Spellblade.' },
   NOTHING_FURTHER: { label: 'NOTHING FURTHER', note: 'Survival is its own reward. There is no other.' },

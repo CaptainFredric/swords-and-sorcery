@@ -166,12 +166,12 @@ test('Authoritative ceremony: Fatal coin retaliation in overtime', () => {
     snap = serializeSnapshot(room, t0 + 4.0, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'I_HAVE_SURPASSED_JUDGEMENT');
 
-    room.tick(t0 + 5.6);
-    snap = serializeSnapshot(room, t0 + 5.6, player.id);
+    room.tick(t0 + 8);
+    snap = serializeSnapshot(room, t0 + 8, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'RECEIVE_COMPENSATION');
 
-    room.tick(t0 + 7.6);
-    snap = serializeSnapshot(room, t0 + 7.6, player.id);
+    room.tick(t0 + 10.5);
+    snap = serializeSnapshot(room, t0 + 10.5, player.id);
     assert.equal(snap.renownTrial.ceremony.cue, 'COIN_RETALIATION');
 
     // Step ceremony to completion: player is eliminated by lethal coin burst

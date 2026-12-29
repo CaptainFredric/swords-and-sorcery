@@ -8,7 +8,9 @@
 const scene = (verdict, beats, { reveal, lethal = null } = {}) => Object.freeze({ verdict, beats: Object.freeze(beats.map(Object.freeze)), reveal, lethal: lethal && Object.freeze(lethal),
   seconds: beats.reduce((sum, [, seconds]) => sum + seconds, 0) });
 
-const RAISE = ['SWORD_RAISE', 1.6], SHOWN = ['COIN_PRESENTED', 1.6], SWORD_MISSES = ['SWORD_EVADED', 1.2], COIN_MISSES = ['COIN_EVADED', 1.1], TRIUMPH = ['I_HAVE_SURPASSED_JUDGEMENT', 2.3];
+const RAISE = ['SWORD_RAISE', 1.6], SHOWN = ['COIN_PRESENTED', 1.6], SWORD_MISSES = ['SWORD_EVADED', 1.2], COIN_MISSES = ['COIN_EVADED', 1.1], TRIUMPH = ['I_HAVE_SURPASSED_JUDGEMENT', 4.6],
+  // (as long as his words over them take; the claim's sword comes down on the laugh after it)
+  CLAIM = ['CLAIM_REWARD', 3.1], TO_BE_PAID = ['RECEIVE_COMPENSATION', 2.5];
 
 /** lethal: [beat, seconds into it] the blow lands. */
 export const RENOWNER_SCENES = Object.freeze({
@@ -25,15 +27,15 @@ export const RENOWNER_SCENES = Object.freeze({
 
   // Late, and one coin: a little of the Renown.
   coin: scene('COIN', [['SOLEMN_JUDGMENT', 1.7], ['CONSOLATION_COIN', 1.5], ['CONSOLATION_REACTION', 2.2]], { reveal: 'CONSOLATION_COIN' }),
-  coinAfterDodge: scene('COIN', [RAISE, SWORD_MISSES, TRIUMPH, ['RECEIVE_COMPENSATION', 2.1], ['CONSOLATION_COIN', 1.5], ['CONSOLATION_REACTION', 2.2]], { reveal: 'CONSOLATION_COIN' }),
+  coinAfterDodge: scene('COIN', [RAISE, SWORD_MISSES, TRIUMPH, TO_BE_PAID, ['CONSOLATION_COIN', 1.5], ['CONSOLATION_REACTION', 2.2]], { reveal: 'CONSOLATION_COIN' }),
 
   // Late, and the end of it.
   sword: scene('EXECUTION', [RAISE, ['SWORD_EXECUTION', 1.6], ['SWORD_RESET', 1.3], ['LATE_COIN', 2.0]], { reveal: 'SWORD_EXECUTION', lethal: ['SWORD_EXECUTION', 0.24] }),
   coinShot: scene('EXECUTION', [SHOWN, ['COIN_EXECUTION', 2.6]], { reveal: 'COIN_EXECUTION', lethal: ['COIN_EXECUTION', 0.16] }),
-  claimed: scene('EXECUTION', [SHOWN, COIN_MISSES, ['CLAIM_REWARD', 2.4], ['SWORD_AFTERTHOUGHT', 2.8]], { reveal: 'SWORD_AFTERTHOUGHT', lethal: ['SWORD_AFTERTHOUGHT', 0.64] }),
+  claimed: scene('EXECUTION', [SHOWN, COIN_MISSES, CLAIM, ['SWORD_AFTERTHOUGHT', 2.8]], { reveal: 'SWORD_AFTERTHOUGHT', lethal: ['SWORD_AFTERTHOUGHT', 0.64] }),
   deluge: scene('EXECUTION', [['SWORD_RAISE', 1.1], ['KNIGHTING', 1.7], ['REWARD_FLOOD', 2.8], ['COIN_DELUGE', 3.4]], { reveal: 'COIN_DELUGE', lethal: ['COIN_DELUGE', 1.5] }),
-  retaliation: scene('EXECUTION', [RAISE, SWORD_MISSES, TRIUMPH, ['RECEIVE_COMPENSATION', 2.1], ['COIN_RETALIATION', 2.6]], { reveal: 'COIN_RETALIATION', lethal: ['COIN_RETALIATION', 0.16] }),
-  doubleDodge: scene('EXECUTION', [SHOWN, COIN_MISSES, ['CLAIM_REWARD', 2.4], ['SWORD_EVADED_AGAIN', 1.5], ['I_HAVE_SURPASSED_JUDGEMENT', 1.9], ['COIN_RETALIATION', 2.6]], { reveal: 'COIN_RETALIATION', lethal: ['COIN_RETALIATION', 0.16] }),
+  retaliation: scene('EXECUTION', [RAISE, SWORD_MISSES, TRIUMPH, TO_BE_PAID, ['COIN_RETALIATION', 2.6]], { reveal: 'COIN_RETALIATION', lethal: ['COIN_RETALIATION', 0.16] }),
+  doubleDodge: scene('EXECUTION', [SHOWN, COIN_MISSES, CLAIM, ['SWORD_EVADED_AGAIN', 1.5], TRIUMPH, ['COIN_RETALIATION', 2.6]], { reveal: 'COIN_RETALIATION', lethal: ['COIN_RETALIATION', 0.16] }),
 });
 
 /** The late scenes a verdict may play, in the order the one draw falls through them. */
