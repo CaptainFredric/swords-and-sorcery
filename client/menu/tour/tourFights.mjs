@@ -15,6 +15,7 @@
 // `up` (0..1: how much the camera looks up) and the rival's `looking` (0..1: his eyes on the sky).
 
 import { reactionPose } from '../../game/spellbladeMotion.mjs';
+import { MEETS, withBlocks } from './tourBlocks.mjs';
 import { FIRE_DANCE, fireDanceTurns } from '../../game/spellbladeAnimationPlan.mjs';
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
@@ -68,7 +69,7 @@ export function makeFireball({ ending = 'stops' } = {}) {
   const last = falls ? B.follows : B.alone;
   // how much of the flap he puts into it: a try at it first, then all of it, then none
   const heart = (t) => (0.34 * smooth(between(t, B.joins, B.joins + 0.12)) + 0.66 * smooth(between(t, B.wholly - 0.25, B.wholly))) * (falls ? 1 : 1 - smooth(between(t, last - 0.12, last + 0.2)));
-  return {
+  return withBlocks({
     id: 'fireball',
     key: `fireball:${ending}`,
     reach: 1.9,
@@ -137,11 +138,11 @@ export function makeFireball({ ending = 'stops' } = {}) {
     },
     cues: [
       { at: 0.3, type: 'swing', by: 'hero' },
-      { at: 0.72, type: 'clash' },
+      { at: 0.3 + MEETS.Slash_1, type: 'clash' },
       { at: 1.15, type: 'swing', by: 'rival' },
-      { at: 1.55, type: 'clash' },
+      { at: 1.15 + MEETS.Slash_2, type: 'clash' },
       { at: 1.95, type: 'swing', by: 'hero', heavy: true },
-      { at: 2.36, type: 'clash', heavy: true },
+      { at: 1.95 + MEETS.Slash_3, type: 'clash', heavy: true },
       { at: 3.5, type: 'gather', by: 'hero', spell: 'fireball' },
       { at: 3.86, type: 'cast', by: 'hero', spell: 'fireball', flight: 0.3 },
       { at: 4.16, type: 'impact', on: 'rival', spell: 'fireball' },
@@ -150,7 +151,7 @@ export function makeFireball({ ending = 'stops' } = {}) {
       ...(falls ? [{ at: B.follows + 0.45, type: 'thud', on: 'hero' }] : []),
       { at: LEAVE - 0.25, type: 'voice', moment: 'tourBested', chance: 0.5 },
     ],
-  };
+  });
 }
 const FIREBALL = makeFireball();
 
@@ -172,7 +173,7 @@ export function makeWhirlwind({ turns = 4, fall = null } = {}) {
   // the dizzy spell: strongest as the spin runs out, gone as he steadies
   const dizzy = (t) => between(t, SPIN[1] - 0.5, SPIN[1] + 0.1) * (1 - between(t, DIZZY - 0.4, DIZZY + 0.15));
   const sway = (t) => 4.4 * Math.max(0, t - SPIN[1] + 0.5);
-  return {
+  return withBlocks({
     id: 'whirlwind',
     key: `whirlwind:${turns}${fall ? `:${fall}` : ''}`,
     reach: 1.9,
@@ -238,9 +239,9 @@ export function makeWhirlwind({ turns = 4, fall = null } = {}) {
     },
     cues: [
       { at: 0.35, type: 'swing', by: 'rival' },
-      { at: 0.76, type: 'clash' },
+      { at: 0.35 + MEETS.Slash_1, type: 'clash' },
       { at: 1.15, type: 'swing', by: 'hero' },
-      { at: 1.56, type: 'clash' },
+      { at: 1.15 + MEETS.Slash_2, type: 'clash' },
       { at: 2.0, type: 'spin', by: 'hero', seconds: 1.4 },
       { at: 2.25, type: 'hit', on: 'rival' },
       { at: 2.55, type: 'hit', on: 'rival' },
@@ -249,7 +250,7 @@ export function makeWhirlwind({ turns = 4, fall = null } = {}) {
       { at: 7.25, type: 'shatter', on: 'rival', ...(fall ? { manner: fall } : {}) },
       { at: 7.9, type: 'voice', moment: 'tourBested', chance: 0.5 },
     ],
-  };
+  });
 }
 const WHIRLWIND = makeWhirlwind();
 
@@ -368,9 +369,9 @@ function mixArm(a, b, t) {
 
 const FLAG_CUES = Object.freeze([
   { at: 0.3, type: 'swing', by: 'hero' },
-  { at: 0.72, type: 'clash' },
+  { at: 0.3 + MEETS.Slash_1, type: 'clash' },
   { at: 1.15, type: 'swing', by: 'rival' },
-  { at: 1.55, type: 'clash' },
+  { at: 1.15 + MEETS.Slash_2, type: 'clash' },
   { at: 2.3, type: 'gather', by: 'rival', spell: 'fireball' },
   { at: 2.62, type: 'cast', by: 'rival', spell: 'fireball', flight: 0.55, over: true },
   { at: 3.17, type: 'impact', on: 'behind', spell: 'fireball' },
@@ -388,7 +389,7 @@ export function makeWhiteFlag({ flee = [12.5, 1], look = 'flag' } = {}) {
   const RUN = W.done;
   const GONE = RUN + 2.5;
   const duration = GONE + 1.9;
-  return {
+  return withBlocks({
     key: `whiteFlag:${fleeU},${fleeV}:${look}`,
     id: 'whiteFlag',
     reach: 1.9,
@@ -421,15 +422,15 @@ export function makeWhiteFlag({ flee = [12.5, 1], look = 'flag' } = {}) {
       };
     },
     cues: [...FLAG_CUES, { at: RUN + 1.25, type: 'voice', moment: 'tourSurrender', chance: 0.6 }],
-  };
+  });
 }
 
 /** The fight that follows when he keeps the flag and does not run: when each blow is, the turn, and the flight. */
 export const FLAG_BEARER = Object.freeze({
   // his swing and where it is turned, theirs in turn; the last is both at once
-  first: Object.freeze({ swing: 9.0, clash: 9.42 }),
-  second: Object.freeze({ swing: 9.95, clash: 10.36 }),
-  both: Object.freeze({ swing: 10.95, clash: 11.37 }),
+  first: Object.freeze({ swing: 9.0, clash: 9.0 + MEETS.Slash_1 }),
+  second: Object.freeze({ swing: 9.95, clash: 9.95 + MEETS.Slash_2 }),
+  both: Object.freeze({ swing: 10.95, clash: 10.95 + MEETS.Slash_2 }),
   stand: 1.9,
   wind: Object.freeze([11.7, 12.15]),        // drawn back...
   spin: Object.freeze([12.15, 12.85]),       // ...and once round
@@ -462,7 +463,7 @@ export function makeFlagBearer() {
     const down = smooth(between(t, F.regardEnd[0], F.walk[0] + 0.4));
     return { target: mixArm(upheld(1).target, FLAG_AT_SIDE, down), weight: 1 };
   };
-  return {
+  return withBlocks({
     id: 'flagBearer',
     key: 'flagBearer',
     reach: 1.9,
@@ -550,7 +551,7 @@ export function makeFlagBearer() {
       { at: landed, type: 'twinkle', on: 'hero' },
       { at: F.handover, type: 'handover', on: 'rival' },
     ],
-  };
+  });
 }
 const WHITE_FLAG = makeWhiteFlag();
 
@@ -610,7 +611,7 @@ export function makeSlush({ vessel = 'cup', opening = 'charge', drink = 'quaff',
     const q = between(t, take(-0.6), take(-0.15)) * (1 - between(t, away[0], away[1]));
     return carry.map((c, i) => c + (across[i] - c) * q);
   };
-  return {
+  return withBlocks({
     id: 'slush',
     key: `slush:${vessel}:${opening}:${drink}:${finish}`,
     variant: Object.freeze({ vessel, opening, drink, finish }),
@@ -647,7 +648,7 @@ export function makeSlush({ vessel = 'cup', opening = 'charge', drink = 'quaff',
       ], t);
       // in a step to swing (pressing), back a half step to cast; over to the heap in a hurry; back to the path
       const u = keyed([
-        [0.5, 0], ...(press ? [[0.75, 0.25], [1.1, 0.25], [1.35, 0]] : []),
+        [0.5, 0], ...(press ? [[0.75, 0.05], [1.1, 0.05], [1.35, 0]] : []),
         [1.95, 0], [2.35, S.backTo], [6.0, S.backTo], [6.5, S.scoopFrom], [walk[0], S.scoopFrom], [walk[1], 0],
       ], t);
       // the scoop: down quickly, a bend over the heap, one sweep through it, and straight back up
@@ -748,8 +749,8 @@ export function makeSlush({ vessel = 'cup', opening = 'charge', drink = 'quaff',
     },
     cues: [
       ...(opening === 'press'
-        ? [{ at: 0.6, type: 'swing', by: 'hero' }, { at: 1.0, type: 'clash' }, { at: 1.3, type: 'swing', by: 'rival' }, { at: 1.72, type: 'clash' }]
-        : [{ at: 0.7, type: 'swing', by: 'rival' }, { at: 1.12, type: 'clash' }, { at: 1.4, type: 'swing', by: 'hero' }, { at: 1.82, type: 'clash' }]),
+        ? [{ at: 0.6, type: 'swing', by: 'hero' }, { at: 0.6 + MEETS.Slash_1, type: 'clash' }, { at: 1.3, type: 'swing', by: 'rival' }, { at: 1.3 + MEETS.Slash_2, type: 'clash' }]
+        : [{ at: 0.7, type: 'swing', by: 'rival' }, { at: 0.7 + MEETS.Slash_1, type: 'clash' }, { at: 1.4, type: 'swing', by: 'hero' }, { at: 1.4 + MEETS.Slash_2, type: 'clash' }]),
       { at: 2.4, type: 'gather', by: 'hero', spell: 'frostfire', release: 0.32 },
       { at: 2.72, type: 'cast', by: 'hero', spell: 'frostfire', flight: 0.34 },
       { at: S.freezeAt, type: 'impact', on: 'rival', spell: 'frostfire', radius: 1.6 },
@@ -767,7 +768,7 @@ export function makeSlush({ vessel = 'cup', opening = 'charge', drink = 'quaff',
       ...(pour ? [{ at: take(5.9), type: 'dregs', by: 'hero', kind: vessel }] : []),
       { at: away[1] - 0.05, type: 'stow', by: 'hero', kind: vessel },
     ],
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -787,7 +788,7 @@ export function makeSlush({ vessel = 'cup', opening = 'charge', drink = 'quaff',
 export const SKY_BAIT = Object.freeze({
   reach: 1.9,
   // the setup: the two blows his Guard meets, the thought, the cast up into the sky, his looking up, the walk away
-  tinks: Object.freeze([0.82, 1.57]),
+  tinks: Object.freeze([0.4 + MEETS.Slash_1, 1.15 + MEETS.Slash_2]),
   gather: 2.15,
   release: 2.55,
   climb: 1.6,           // seconds the upward Fireball is followed for, rising out of the scene, before it is gone
@@ -837,7 +838,7 @@ function skyGaze(up, t) {
 
 export function makeSkyBait() {
   const S = SKY_BAIT;
-  return {
+  return withBlocks({
     id: 'skyBait',
     reach: S.reach,
     duration: S.walk[1],
@@ -896,7 +897,7 @@ export function makeSkyBait() {
       { at: S.release, type: 'cast', by: 'hero', spell: 'fireball', flight: S.climb, up: true },
       { at: S.remember, type: 'remember', on: 'rival' },
     ],
-  };
+  });
 }
 
 export function makeSkyBaitPayoff() {
@@ -969,7 +970,7 @@ export function makeSkyBaitPayoff() {
 export const GALE_LIFTOFF = Object.freeze({
   reach: 1.9,
   // his two blows: the swing begins, and its blade is turned aside
-  blows: Object.freeze([Object.freeze({ swing: 0.3, parry: 0.72, clip: 'Slash_1' }), Object.freeze({ swing: 1.2, parry: 1.62, clip: 'Slash_2' })]),
+  blows: Object.freeze([Object.freeze({ swing: 0.3, parry: 0.3 + MEETS.Slash_1, clip: 'Slash_1' }), Object.freeze({ swing: 1.2, parry: 1.2 + MEETS.Slash_2, clip: 'Slash_2' })]),
   spin: Object.freeze([2.3, 6.1]),   // from standing (slowly, then faster) until he leaves the ground...
   topSpin: 3.4,                      // ...at this many turns a second, and faster still in the air
   gather: 2.45,                      // the wind drawn in to him from here
@@ -1038,7 +1039,7 @@ export function makeGaleLiftoff() {
     for (let i = 0; i < 40; i += 1) { const mid = (lo + hi) / 2; if (galeTurns(mid) < k) lo = mid; else hi = mid; }
     if (!whooshes.length || hi - whooshes[whooshes.length - 1] > 0.34) whooshes.push(hi);
   }
-  return {
+  return withBlocks({
     id: 'galeLiftoff',
     reach: G.reach,
     duration: G.walk[1] + 0.1,
@@ -1145,7 +1146,7 @@ export function makeGaleLiftoff() {
       { at: G.fly[0], type: 'skyward', by: 'hero' },
       { at: G.handover, type: 'handover', on: 'rival' },
     ],
-  };
+  });
 }
 
 export const FIGHTS = Object.freeze([FIREBALL, WHIRLWIND, WHITE_FLAG]);
