@@ -64,6 +64,23 @@ export function ambientClothWind(player, snapshot, nowSec = 0) {
     out.flutter = Math.max(out.flutter, 0.7 + 0.3 * grip);
   }
 
+  // 0b. Spells & Chivalry — always flows heroically behind the knight with a proud billowing sway
+  const selfUlt = player.ultimateState;
+  if (selfUlt?.id === 'chivalry' && (selfUlt.phase === 'active' || selfUlt.phase === 'startup')) {
+    const yaw = Number.isFinite(player.yaw) ? player.yaw : 0;
+    const ramp = selfUlt.phase === 'active' ? 1 : 0.78;
+    const backX = Math.sin(yaw);
+    const backZ = Math.cos(yaw);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const sway = Math.sin(nowSec * 1.45) * 1.6;
+    const speed = 8.4 * ramp;
+    out.x += backX * speed + rightX * sway * ramp;
+    out.z += backZ * speed + rightZ * sway * ramp;
+    out.y += 1.15 * ramp;
+    out.flutter = Math.max(out.flutter, 0.62 * ramp);
+  }
+
   const players = snapshot.players ?? [];
   for (const other of players) {
     if (!other?.alive) continue;

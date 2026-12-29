@@ -105,6 +105,30 @@ test('nearby opponents add subtle wake and duel presence flutter, stronger than 
   assert.ok(runFoeWind.x > 1, 'opponent wake pushes along their velocity');
 });
 
+test('Spells & Chivalry always blows a heroic billowing breeze behind the knight', () => {
+  const active = knight('me', 0, 0, {
+    yaw: 0,
+    ultimateState: { id: 'chivalry', phase: 'active', until: 15 },
+  });
+  const startup = knight('me', 0, 0, {
+    yaw: 0,
+    ultimateState: { id: 'chivalry', phase: 'startup', commitAt: 2 },
+  });
+  const turned = knight('me', 0, 0, {
+    yaw: Math.PI / 2,
+    ultimateState: { id: 'chivalry', phase: 'active', until: 15 },
+  });
+  const observer = knight('other', 3, 0, { team: 'red' });
+  const wActive = ambientClothWind(active, { players: [active, observer] }, 1);
+  const wStartup = ambientClothWind(startup, { players: [startup] }, 1);
+  const wTurned = ambientClothWind(turned, { players: [turned] }, 1);
+
+  assert.ok(wActive.z > 7.5 && wActive.y > 0.9, `active should sweep proudly behind (+z) and up: ${JSON.stringify(wActive)}`);
+  assert.ok(wActive.flutter >= 0.6, `active heroic flutter=${wActive.flutter}`);
+  assert.ok(wStartup.z > 5.5 && wStartup.z < wActive.z, `startup should ramp smoothly below active: ${wStartup.z} vs ${wActive.z}`);
+  assert.ok(wTurned.x > 7.5, `facing -X (yaw=PI/2) should stream behind toward +X: ${JSON.stringify(wTurned)}`);
+});
+
 test('active Gale-infused or venting DRAG-OON adds outflow wind and all outputs stay strictly clamped', () => {
   const me = knight('me', 3, 0);
   const dragon = {
