@@ -1,4 +1,3 @@
-import { driveCurve } from './sound/SoundEngine.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blowDirection, flinchScale, hitKick, hitstopSeconds, impactPoint, REBOUND, reboundStop } from './hitFeel.mjs';
@@ -182,22 +181,25 @@ test('each of Spells & Chivalry\'s landings has a sound of its own, sound in eve
   assert.equal(new Set(made.map((recipe) => JSON.stringify(recipe.layers))).size, kinds.length);
 });
 
-test('Spells & Chivalry\'s blows never chime: no bright notes, nothing in tune with itself, and weight under every one', () => {
-  const kinds = [[chivalryStrikeRecipe, 'stab'], [chivalryStrikeRecipe, 'spin'], [chivalryHitRecipe, 'stab'], [chivalryHitRecipe, 'spin']];
-  const made = [...kinds.map(([make, strike]) => make(seeded(5), { strike })), chivalryHitRecipe(seeded(5), { strike: 'slash', element: 'frost', spell: 'frostfire' }), automaticParryRecipe(seeded(5))];
-  for (const { layers } of made) {
-    const notes = layers.filter((layer) => layer.type === 'ring').flatMap((layer) => layer.partials);
-    assert.ok(notes.every((note) => note.freq < 1500), 'steel, not bells');
-    assert.ok(layers.some((layer) => layer.type === 'tone' && (layer.slideTo ?? layer.freq) < 60), 'something heavy in it');
+test('Spells & Chivalry\'s blows are heavy steel: a clang well under the parry\'s ring, sooner over, and never a chime', () => {
+  const rings = (recipe) => recipe.layers.filter((layer) => layer.type === 'ring');
+  const loudest = (layer) => layer.partials.reduce((most, note) => (note.gain > most.gain ? note : most));
+  const parry = loudest(rings(parryRecipe(seeded(5))).reduce((most, layer) => (loudest(layer).gain > loudest(most).gain ? layer : most)));
+  const slashes = [['fire', 'fireball'], ['fire', 'coreflagration'], ['frost', 'frostfire'], ['gale', 'gale'], ['steel', 'steel'], ['lightning', 'line_of_conduct']];
+  const landings = ['stab', 'spin'].map((strike) => chivalryHitRecipe(seeded(5), { strike })).concat(slashes.map(([element, spell]) => chivalryHitRecipe(seeded(5), { strike: 'slash', element, spell })));
+  for (const recipe of landings) {
+    assert.ok(rings(recipe).length > 0, 'steel in every one of them');
+    for (const layer of rings(recipe)) {
+      const note = loudest(layer);
+      assert.ok(layer.partials[0].freq < parry.freq * 0.6 && note.decay < parry.decay, 'not to be taken for a parry');
+      assert.ok(layer.partials.length >= 8, 'a clang is many notes');
+      // (no fifth, third or octave over the note it is struck on)
+      const root = layer.partials[0].freq;
+      for (const { freq } of layer.partials) for (const chime of [1.25, 1.26, 1.5, 2]) assert.ok(Math.abs(freq / root / chime - 1) > 0.012, `${freq / root}`);
+    }
   }
-  // (each of the spin's bites is lower than the one before it: running up, it was a glockenspiel)
-  const bites = made[3].layers.filter((layer) => layer.type === 'ring').map((layer) => [layer.at, layer.partials[0].freq]).sort((a, b) => a[0] - b[0]);
-  for (let i = 1; i < bites.length; i += 1) assert.ok(bites[i][1] < bites[i - 1][1]);
-});
-
-test('a sound that is pushed breaks up smoothly: the same either way about silence, never past the top', () => {
-  const curve = driveCurve(2), middle = (curve.length - 1) / 2;
-  assert.equal(curve[middle], 0);
-  for (let i = 1; i < curve.length; i += 1) assert.ok(curve[i] >= curve[i - 1] && Math.abs(curve[i]) <= 1);
-  assert.ok(Math.abs(curve[0] + curve[curve.length - 1]) < 1e-6);
+  // (each of the spin's blows is lower than the one before it: running up, it was a glockenspiel)
+  const blows = rings(landings[1]).map((layer) => [layer.at, layer.partials[0].freq]).sort((a, b) => a[0] - b[0]);
+  assert.equal(blows.length, 4);
+  for (let i = 1; i < blows.length; i += 1) assert.ok(blows[i][1] < blows[i - 1][1]);
 });
