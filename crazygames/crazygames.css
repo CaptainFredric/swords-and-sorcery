@@ -9,9 +9,9 @@
 
 /* nothing under 11 px: their floor, in their smallest frame (800 x 450) */
 #menu .field-label, #menu .menu-button small, #play-button small, #duel-button small, #siege-blades-button small,
-#breakthrough-button small, #solo-button small, .menu-more span, .identity-pill-edit, #siege-orders-summary,
+#breakthrough-button small, #solo-button small, .menu-scroll-cue span, .identity-pill-edit, #siege-orders-summary,
 #siege-hub-size span, #siege-hub-format span, #siege-hub-arena span, #siege-hub-rounds span, #siege-hub-rival span,
-.mettle-group-label, #breakthrough-menu .menu-more span, #armory-challenges-tab span, #armory-kit-tab, #armory-siege-tab,
+.mettle-group-label, #armory-challenges-tab span, #armory-kit-tab, #armory-siege-tab,
 .armory-slot-plaque .plaque-label, #armory-nav-siege .nav-label, .armory-turn-hint, #armory-reset-hero,
 #hud .ability em, #hud #duel-score i, #hud .health-label small { font-size: 11px !important; }
 #hud .ability em, .armory-slot-plaque .plaque-label { letter-spacing: 0 !important; }
