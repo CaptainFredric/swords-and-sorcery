@@ -134,10 +134,10 @@ test('the march fills its bars, keeps to D minor, and builds in layers like the 
   assert.ok(second.some((event) => event.inst === 'horn' && event.layer === 2));
   for (const bar of bars) for (const event of bar.events) assert.ok(event.beat < MARCH.beatsPerBar, 'every note starts inside its bar');
   // each match fights to one of its arena's pieces, the same for everyone in it
-  assert.ok(PIECES.march && FIGHT_MUSIC.castleward.includes('march') && FIGHT_MUSIC.castleward.includes('battle') && FIGHT_MUSIC.castleward.includes('vigil') && FIGHT_MUSIC.castleward.includes('drums') && FIGHT_MUSIC.castleward.includes('siege'));
+  assert.ok(PIECES.march && FIGHT_MUSIC.castleward.includes('march') && FIGHT_MUSIC.castleward.includes('battle') && FIGHT_MUSIC.castleward.includes('vigil') && FIGHT_MUSIC.castleward.includes('siege') && !('drums' in PIECES));
   const picks = new Set();
   for (let start = 0; start < 100; start += 1) picks.add(fightPieceFor({ worldId: 'castleward', roomCode: 'ABCD', matchStartedAt: 1000 + start * 7.3 }));
-  assert.deepEqual([...picks].sort(), ['battle', 'drums', 'march', 'siege', 'vigil'], 'all five are heard across matches');
+  assert.deepEqual([...picks].sort(), ['battle', 'march', 'siege', 'vigil'], 'all four fight pieces are heard across matches');
   const match = { worldId: 'castleward', roomCode: 'ROOM', matchStartedAt: 55.5 };
   assert.equal(fightPieceFor(match), fightPieceFor({ ...match }));
   assert.ok(FIGHT_MUSIC.castleward.includes(fightPieceFor({ worldId: 'nowhere' })));
@@ -166,35 +166,40 @@ test('the vigil theme fills its bars, keeps to D minor, and builds in layers', a
   assert.ok(PIECES.vigil && FIGHT_MUSIC.castleward.includes('vigil'));
 });
 
-test('Drums of Iron and Iron Against Stone fill their bars, stay in D minor, use known instruments, and rotate in Siege Blades & matches', async () => {
-  const { DRUMS, drumsBars, SIEGE, siegeBars, PIECES, MODE_FIGHT_MUSIC, fightPieceFor } = await import('./score.mjs');
-  for (const [piece, gen] of [[DRUMS, drumsBars], [SIEGE, siegeBars]]) {
-    for (const [name, line] of Object.entries(piece.melody)) {
-      line.forEach((bar, i) => assert.equal(bar.reduce((sum, note) => sum + note.beats, 0), piece.beatsPerBar, `${piece.name} ${name} bar ${i + 1}`));
-      assert.equal(line.length, piece.chords[name].length, `${piece.name} ${name} has a bar for every chord`);
-      for (const note of line.flat()) if (note.midi !== null) assert.ok(D_MINOR.has(pitchClass(note.midi)), `${piece.name} note ${note.midi}`);
-      line.forEach((bar, i) => {
-        const tones = new Set(CHORDS[piece.chords[name][i]].lute.map(pitchClass));
-        const first = bar.find((note) => note.midi !== null);
-        assert.ok(tones.has(pitchClass(first.midi)), `${piece.name} ${name} bar ${i + 1} lands on its chord`);
-      });
-    }
-    const bars = take(gen(), 28);
-    for (const bar of bars) {
-      for (const event of bar.events) {
-        assert.ok(INSTRUMENT_LEVELS[event.inst] > 0, `known instrument ${event.inst}`);
-        assert.ok(event.beat >= 0 && event.beat < piece.beatsPerBar, `${piece.name} event starts inside bar`);
-      }
-    }
-    assert.ok(bars.slice(0, 4).some((b) => b.events.some((e) => e.inst === 'war')), `${piece.name} intro drives war drums`);
-    assert.ok(bars.some((b) => b.events.some((e) => e.inst === 'kettle')), `${piece.name} uses kettle drums`);
-    assert.ok(bars.some((b) => b.events.some((e) => e.inst === 'anvil')), `${piece.name} uses anvil accents`);
-    assert.ok(PIECES[piece.name]);
+test('Iron Against Stone fills every section continuously, stays in D minor, Drums of Iron is removed, and Practice plays Sheer Stabbornness', async () => {
+  const { SIEGE, siegeBars, PIECES, FIGHT_MUSIC, MODE_FIGHT_MUSIC, fightPieceFor } = await import('./score.mjs');
+  assert.equal(PIECES.drums, undefined);
+  assert.ok(!FIGHT_MUSIC.castleward.includes('drums'));
+  for (const list of Object.values(MODE_FIGHT_MUSIC)) assert.ok(!list.includes('drums'));
+  assert.equal(fightPieceFor({ mode: 'PRACTICE', worldId: 'castleward', roomCode: 'PRACTICE', matchStartedAt: 0 }), 'battle');
+  assert.equal(fightPieceFor({ mode: 'PRACTICE', worldId: 'castleward', roomCode: 'XYZ', matchStartedAt: 42 }), 'battle');
+  for (const [name, line] of Object.entries(SIEGE.melody)) {
+    line.forEach((bar, i) => assert.equal(bar.reduce((sum, note) => sum + note.beats, 0), SIEGE.beatsPerBar, `${SIEGE.name} ${name} bar ${i + 1}`));
+    assert.equal(line.length, SIEGE.chords[name].length, `${SIEGE.name} ${name} has a bar for every chord`);
+    for (const note of line.flat()) if (note.midi !== null) assert.ok(D_MINOR.has(pitchClass(note.midi)), `${SIEGE.name} note ${note.midi}`);
+    line.forEach((bar, i) => {
+      const tones = new Set(CHORDS[SIEGE.chords[name][i]].lute.map(pitchClass));
+      const first = bar.find((note) => note.midi !== null);
+      assert.ok(tones.has(pitchClass(first.midi)), `${SIEGE.name} ${name} bar ${i + 1} lands on its chord`);
+    });
   }
+  const bars = take(siegeBars(), 28);
+  for (const bar of bars) {
+    for (const event of bar.events) {
+      assert.ok(INSTRUMENT_LEVELS[event.inst] > 0, `known instrument ${event.inst}`);
+      assert.ok(event.beat >= 0 && event.beat < SIEGE.beatsPerBar, `${SIEGE.name} event starts inside bar`);
+    }
+    assert.ok(bar.events.some((e) => e.inst === 'lute'), `siege ${bar.section} keeps lute pulse alive`);
+    assert.ok(bar.events.some((e) => e.inst === 'horn'), `siege ${bar.section} keeps horn voice alive`);
+    assert.ok(bar.events.some((e) => e.inst === 'strings'), `siege ${bar.section} keeps strings pad alive`);
+  }
+  assert.ok(bars.slice(0, 4).some((b) => b.events.some((e) => e.inst === 'war')), 'siege intro drives war drums');
+  assert.ok(bars.some((b) => b.events.some((e) => e.inst === 'kettle')), 'siege uses kettle drums');
+  assert.ok(bars.some((b) => b.events.some((e) => e.inst === 'anvil')), 'siege uses anvil accents');
   const sbPicks = new Set();
   for (let i = 0; i < 60; i += 1) sbPicks.add(fightPieceFor({ mode: 'SIEGE_BLADES', worldId: 'castleward', roomCode: 'SB', matchStartedAt: i * 11.7 }));
-  assert.ok(sbPicks.has('siege') && sbPicks.has('drums'), 'Siege Blades rotates both new war-drum tracks');
-  assert.ok(MODE_FIGHT_MUSIC.RESTLESS_DAY.includes('drums') && MODE_FIGHT_MUSIC.RESTLESS_DAY.includes('siege'));
+  assert.ok(sbPicks.has('siege') && !sbPicks.has('drums'), 'Siege Blades keeps Iron Against Stone without Drums of Iron');
+  assert.ok(MODE_FIGHT_MUSIC.RESTLESS_DAY.includes('siege') && !MODE_FIGHT_MUSIC.RESTLESS_DAY.includes('drums'));
 });
 
 test('MusicPlayer reuses pooled panners, disconnects finished sources, resyncs after stalls, and stops its timer on silence', async () => {

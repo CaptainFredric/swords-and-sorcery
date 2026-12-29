@@ -164,7 +164,6 @@ registry
       { value: 'battle', label: 'Sheer Stabbornness' },
       { value: 'march', label: 'The Keep Holds' },
       { value: 'vigil', label: "Sunderer's Vigil" },
-      { value: 'drums', label: 'Drums of Iron' },
       { value: 'siege', label: 'Iron Against Stone' },
       { value: 'hall', label: 'Decideyard' },
     ],
