@@ -128,6 +128,8 @@ test('Spells & Chivalry drives an exaggerated vertical wave behind the knight in
   assert.ok(wActive.flutter <= 0.25, `low lateral noise keeps sine wave clean: flutter=${wActive.flutter}`);
   assert.ok(wStartup.heroWave > 0.7 && wStartup.heroWave < wActive.heroWave, `startup ramps below active: ${wStartup.heroWave}`);
   assert.ok(wTurned.x > 4.5 && wTurned.x < 6.8, `facing -X (yaw=PI/2) drifts behind toward +X: ${JSON.stringify(wTurned)}`);
+  const wNoSnap = ambientClothWind(active, null, 1);
+  assert.ok(wNoSnap.heroWave >= 0.99, `heroWave still activates even if snapshot is temporarily absent`);
 });
 
 test('active Gale-infused or venting DRAG-OON adds outflow wind and all outputs stay strictly clamped', () => {

@@ -149,7 +149,8 @@ export class ClothGridRig {
       ? [0, 0, 0]
       : [this.wind[0] + this.ambientWind[0], this.wind[1] + this.ambientWind[1], this.wind[2] + this.ambientWind[2]];
     const flutter = seat ? 0 : this.ambientFlutter;
-    const heroWave = seat ? 0 : this.ambientHeroWave;
+    // Keep Spells & Chivalry sine wave alive on open seats too; only suppress it when pressed against a chair back.
+    const heroWave = seat?.back ? 0 : this.ambientHeroWave;
     // where he is and which way he faces (the cloth is carried with all but its inertia share of that)
     const body = { position: _v.toArray(), quaternion: turnOf(this.root, _world).toArray() };
     for (const grid of this.grids) {

@@ -53,9 +53,7 @@ function addSwirl(out, dx, dz, radius, strength, spin = 0.85, outward = 0.35, up
  */
 export function ambientClothWind(player, snapshot, nowSec = 0) {
   const out = { x: 0, y: 0, z: 0, flutter: 0, heroWave: 0 };
-  if (!player?.alive || !snapshot) return out;
-  const me = posOf(player);
-  if (!me) return out;
+  if (!player?.alive) return out;
 
   // 0. Caught inside a Gale tornado's grip
   if ((player.tornadoGrip ?? 0) > 0) {
@@ -64,7 +62,7 @@ export function ambientClothWind(player, snapshot, nowSec = 0) {
     out.flutter = Math.max(out.flutter, 0.7 + 0.3 * grip);
   }
 
-  // 0b. Spells & Chivalry — exaggerated rolling up-and-down wave behind the knight (not a rigid tailwind)
+  // 0b. Spells & Chivalry — exaggerated rolling up-and-down wave behind the knight (works even without snapshot)
   const selfUlt = player.ultimateState;
   if (selfUlt?.id === 'chivalry' && (selfUlt.phase === 'active' || selfUlt.phase === 'startup')) {
     const yaw = Number.isFinite(player.yaw) ? player.yaw : 0;
@@ -80,6 +78,14 @@ export function ambientClothWind(player, snapshot, nowSec = 0) {
     out.y += 0.1 * ramp;
     out.flutter = Math.max(out.flutter, 0.08 * ramp);
     out.heroWave = Math.max(out.heroWave, ramp);
+  }
+
+  const me = posOf(player);
+  if (!snapshot || !me) {
+    out.y = clamp(out.y, MIN_VERTICAL, MAX_VERTICAL);
+    out.flutter = clamp(out.flutter, 0, 1);
+    out.heroWave = clamp(out.heroWave, 0, 1);
+    return out;
   }
 
   const players = snapshot.players ?? [];

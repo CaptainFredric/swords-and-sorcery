@@ -549,9 +549,10 @@ export function stepClothGrid(grid, dt, frame) {
         const billow = flutterAmp > 0 ? (0.35 + 0.65 * Math.sin(grid.phase * 0.78 - rowShare * 2.6 + c * 0.55)) * flutterAmp * 0.55 * edgeWeight : 0;
         const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.18 - rowShare * 3.1 + c * 0.7) * flutterAmp * 0.34 * edgeWeight : 0;
         grid.prev[i] = [...p];
+        const envDamp = 1 - 0.85 * heroWave;
         for (let k = 0; k < 3; k += 1) {
-          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave + flutterBack[k] * billow;
-          p[k] += v[k] + ((CLOTH_GRAVITY[k] + ramForce) * h + wind[k] * air) * h;
+          const ramForce = (galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave + flutterBack[k] * billow) * envDamp;
+          p[k] += v[k] + ((CLOTH_GRAVITY[k] * envDamp + ramForce) * h + wind[k] * envDamp * air) * h;
         }
         // the pull back toward the drape: a shape, not a force (it moves the node and its last place together, so it
         // adds no speed: the cloth keeps its own momentum, and trails, swings and settles by it)
@@ -571,7 +572,7 @@ export function stepClothGrid(grid, dt, frame) {
           const arg = grid.heroPhase - rowShare * 7.0 + c * 0.14;
           const offUp = -0.10 - 0.18 * rowShare + 0.42 * sineWeight * Math.sin(arg);
           const offBack = rowShare * colLengths[c] * 0.72;
-          const sinePull = (1 - Math.exp(-28 * h)) * heroWave;
+          const sinePull = (1 - Math.exp(-34 * h)) * heroWave;
           for (let k = 0; k < 3; k += 1) {
             const targetK = anchor[k] + flutterBack[k] * offBack + upDir[k] * offUp;
             const d = (targetK - p[k]) * sinePull;

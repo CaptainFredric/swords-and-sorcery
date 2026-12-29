@@ -379,3 +379,30 @@ test('heroWave eases out of the scarf collar and permeates through the cape in a
   assert.ok(maxRise <= cape.rise + 0.01, `heroWave rose ${maxRise.toFixed(3)}m above shoulders`);
   assert.ok(worstSegErr < 0.02, `segment stretched by ${worstSegErr.toFixed(4)}m`);
 });
+
+test('heroWave keeps flowing cleanly even while sprinting/charging at 12 m/s with strong crosswind', () => {
+  const minY = [Infinity, Infinity, Infinity, Infinity, Infinity];
+  const maxY = [-Infinity, -Infinity, -Infinity, -Infinity, -Infinity];
+  const at = (t) => ({ ...bodyFrame([0, 0, -12 * t]), wind: [8, 0.5, 10], flutter: 0.9, heroWave: 1 });
+  const grid = createClothGrid(cape, at(0).targets);
+  let worstSegErr = 0;
+  for (let i = 0; i < 240; i += 1) {
+    stepClothGrid(grid, 1 / 60, at((i + 1) / 60));
+    const top = clothNode(grid, 1, 0);
+    for (let r = 1; r <= 4; r += 1) {
+      const node = clothNode(grid, 1, r);
+      if (i >= 45) {
+        minY[r] = Math.min(minY[r], node[1] - top[1]);
+        maxY[r] = Math.max(maxY[r], node[1] - top[1]);
+      }
+      for (let c = 0; c < 3; c += 1) {
+        worstSegErr = Math.max(worstSegErr, Math.abs(dist(clothNode(grid, c, r), clothNode(grid, c, r - 1)) - 0.28));
+      }
+    }
+  }
+  const span2 = maxY[2] - minY[2];
+  const span4 = maxY[4] - minY[4];
+  assert.ok(span2 > 0.22, `mid-cape sine wave should not flatten at 12 m/s, got ${span2.toFixed(3)}m`);
+  assert.ok(span4 > 0.40, `hem sine wave should not flatten at 12 m/s, got ${span4.toFixed(3)}m`);
+  assert.ok(worstSegErr < 0.02, `segment stretched by ${worstSegErr.toFixed(4)}m`);
+});
