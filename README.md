@@ -120,7 +120,7 @@ Play or share the game from either of these:
 
 Render runs the multiplayer server both of them connect to. Its own address opens the game too, but don't share it: every visit there downloads the game out of the server's free monthly traffic.
 
-The repository includes a Render Blueprint for a free web service with Docker, `/health`, and deployment after CI passes. [Deploy a copy to Render](https://render.com/deploy?repo=https://github.com/CaptainFredric/swords-and-sorcery). An idle free service can incur a cold start.
+The repository includes a Render Blueprint for a free web service with Docker, `/health`, and deployment after CI passes. An idle free service can incur a cold start.
 
 The itch.io project is being prepared separately. Its saved build, page and publication status are recorded in the release documentation. Local validation does not establish compatibility with every embedded browser or physical phone.
 
@@ -132,4 +132,12 @@ Ordinary voice definitions live in `client/game/sound/voiceLines.mjs`; tutorial 
 
 ## License
 
-No license has been selected. The repository is source visible; it does not currently grant general reuse rights.
+Copyright © 2026 CaptainFredric. All rights reserved.
+
+The source is visible so people can read it. Beyond what GitHub's own terms allow, nobody may copy, change, re-upload or sell the game, its code, art, writing or voice recordings without written permission from CaptainFredric.
+
+This notice doesn't cover other people's work, which keeps its own terms:
+
+- Three.js in `client/vendor/three/` ([MIT License](client/vendor/three/LICENSE.txt))
+- The Alegreya Sans and IM Fell English SC fonts in `client/vendor/fonts/` ([SIL Open Font License](client/vendor/fonts/OFL.txt))
+- The test animation in `client/lab/assets/`, generated with NVIDIA's Kimodo

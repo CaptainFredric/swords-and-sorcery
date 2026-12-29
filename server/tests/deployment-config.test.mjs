@@ -17,12 +17,10 @@ test('Render blueprint uses the free web-service plan and waits for CI before de
   assert.match(blueprint, /HOST[\s\S]*?0\.0\.0\.0/);
 });
 
-test('README exposes an explicit one-click Render deploy for this repository', async () => {
+test('README reserves the rights, offers no one-click copy, and says what the free Render service costs in waiting', async () => {
   const readme = await read('README.md');
-  assert.match(
-    readme,
-    /https:\/\/render\.com\/deploy\?repo=https:\/\/github\.com\/CaptainFredric\/swords-and-sorcery/
-  );
+  assert.match(readme, /Copyright © \d{4} CaptainFredric\. All rights reserved\./);
+  assert.doesNotMatch(readme, /render\.com\/deploy/);
   assert.match(readme, /free web service/i);
   assert.match(readme, /cold start/i);
 });

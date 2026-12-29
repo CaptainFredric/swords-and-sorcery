@@ -495,7 +495,7 @@ export function stepClothGrid(grid, dt, frame) {
   const galeFactor = Math.max(0, Math.min(1, (trueSpeed - 8.2) / 3.8));
   const ambientFlutter = Math.max(0, Math.min(1, Number.isFinite(frame.flutter) ? frame.flutter : 0));
   const rawHeroWave = Math.max(0, Math.min(1, Number.isFinite(frame.heroWave) ? frame.heroWave : 0));
-  const heroWave = rawHeroWave * (grid.spec.prefix === 'cape' ? 1 : 0.25);
+  const heroWave = grid.spec.prefix === 'cape' ? rawHeroWave : 0;
   const galeDir = trueSpeed > 1e-4 ? trueAir.map((x) => x / trueSpeed) : [0, 0, 0];
   const ramAccel = 11 * flowFactor + 55 * galeFactor * galeFactor;
   const galeLift = 1.6 * flowFactor + 4.6 * galeFactor * galeFactor;
@@ -504,12 +504,14 @@ export function stepClothGrid(grid, dt, frame) {
   const flutterAmp = 2.1 * flowFactor * (1 - 0.55 * galeFactor) + 1.45 * galeFactor * galeFactor + 3.4 * ambientFlutter;
   const flutterSide = frame.outward ? unit(cross(frame.outward, frame.up ?? [0, 1, 0])) : [1, 0, 0];
   const flutterBack = frame.outward ? unit(frame.outward) : [0, 0, 1];
+  const upDir = frame.up ? unit(frame.up) : [0, 1, 0];
+  const colLengths = frame.targets.map((column) => len(sub(column[grid.rows], column[0])) || 1.1);
   const fromColliders = grid.colliders && grid.colliders.length === (frame.colliders ?? []).length ? grid.colliders : null;
   let bodyAt = carrying ? bodyFrom : null;
   for (let s = 1; s <= steps; s += 1) {
     const t = s / steps;
     grid.phase = (grid.phase ?? 0) + h * (10.5 + Math.min(6.0, trueSpeed * 0.45 + ambientFlutter * 4.5));
-    grid.heroPhase = (grid.heroPhase ?? 0) + h * 5.2;
+    grid.heroPhase = (grid.heroPhase ?? 0) + h * 6.6;
     // the drape and where it hangs from, moved through the frame a substep at a time (no snap per frame)
     const target = (c, r) => lerp(fromTargets[c][r], frame.targets[c][r], t);
     const colliders = (frame.colliders ?? []).map((capsule, k) => (fromColliders
@@ -546,28 +548,36 @@ export function stepClothGrid(grid, dt, frame) {
         const wave = flutterAmp > 0 ? Math.sin(grid.phase - rowShare * 3.4 + c * 0.95) * flutterAmp * edgeWeight : 0;
         const billow = flutterAmp > 0 ? (0.35 + 0.65 * Math.sin(grid.phase * 0.78 - rowShare * 2.6 + c * 0.55)) * flutterAmp * 0.55 * edgeWeight : 0;
         const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.18 - rowShare * 3.1 + c * 0.7) * flutterAmp * 0.34 * edgeWeight : 0;
-        // Heroic wave eases smoothly out of the rigid scarf collar (no sharp hinge at row 1)
-        // and blooms into a deep rolling S-curve across rows 2..4.
-        const heroWeight = r === 1 ? 0.05 : r === 2 ? 0.48 : r === 3 ? 0.88 : 1.0;
-        const heroArg = grid.heroPhase - rowShare * 6.4;
-        const heroY = heroWave > 0 ? (4.2 + 19.5 * Math.sin(heroArg)) * heroWave * heroWeight : 0;
-        const heroBack = heroWave > 0 ? (3.5 + 10.5 * Math.sin(heroArg - 1.5)) * heroWave * heroWeight : 0;
         grid.prev[i] = [...p];
         for (let k = 0; k < 3; k += 1) {
-          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY + heroY : 0) + flutterSide[k] * wave + flutterBack[k] * (billow + heroBack);
+          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave + flutterBack[k] * billow;
           p[k] += v[k] + ((CLOTH_GRAVITY[k] + ramForce) * h + wind[k] * air) * h;
         }
         // the pull back toward the drape: a shape, not a force (it moves the node and its last place together, so it
         // adds no speed: the cloth keeps its own momentum, and trails, swings and settles by it)
         // relaxed at high wind speeds so the vertical rest drape does not pull a pole-stiff cape downward
-        const heroFolMult = r === 1 ? 1.15 : r === 2 ? 0.44 : r === 3 ? 0.20 : 0.14;
-        const followScale = baseFollowScale * (1 - heroWave) + heroFolMult * heroWave;
+        const followScale = baseFollowScale * (1 - heroWave);
         const follow = 1 - Math.exp(-grid.spec.follow[r] * followScale * h);
         const goal = target(c, r);
         for (let k = 0; k < 3; k += 1) {
           const d = (goal[k] - p[k]) * follow;
           p[k] += d;
           grid.prev[i][k] += d;
+        }
+        // Spells & Chivalry: guide the banner onto a clean travelling up-and-down sine wave along the cape
+        if (heroWave > 0.001) {
+          const anchor = target(c, 0);
+          const sineWeight = r === 1 ? 0.42 : r === 2 ? 0.92 : 1.0;
+          const arg = grid.heroPhase - rowShare * 6.8 + c * 0.12;
+          const offUp = -0.14 - 0.24 * rowShare + 0.30 * sineWeight * Math.sin(arg);
+          const offBack = rowShare * colLengths[c] * 0.78;
+          const sinePull = (1 - Math.exp(-24 * h)) * heroWave;
+          for (let k = 0; k < 3; k += 1) {
+            const targetK = anchor[k] + flutterBack[k] * offBack + upDir[k] * offUp;
+            const d = (targetK - p[k]) * sinePull;
+            p[k] += d;
+            grid.prev[i][k] += d * 0.72;
+          }
         }
       }
       grid.x[index(grid, c, 0)] = target(c, 0);
