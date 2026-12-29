@@ -448,6 +448,7 @@ export class GameRuntime {
       const heavy = slam || strike >= 2;
       const kind = strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike), own = slam ? null : this.#chivalrySwing(kind, this.localAuth);
       if (kind === STAB && !slam) { this.effects.stabScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[STAB].reach); this.cameraKick = Math.max(this.cameraKick, 0.05); }
+      if (kind === SPIN && !slam) this.effects.spinScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[SPIN].early);
       this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind }), null, 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
       // (under the Sunder sentence, a word to a slam, the ordinary breath of a swing keeps quiet)
@@ -2587,9 +2588,11 @@ export class GameRuntime {
       if (event.type === 'flagHit') this.#flagHit(event);
       // (the tutorial's Rival, answering an emote with something any knight might say)
       if (event.type === 'rivalRemark') this.#say(event.line, event.playerId, { force: true, earned: true });
-      if (event.type === 'swordSwing' && event.playerId !== me && event.kind === STAB && !event.slam) this.remotePlayers.asDrawn(event.playerId, event.at, () => {
+      if (event.type === 'swordSwing' && event.playerId !== me && (event.kind === STAB || event.kind === SPIN) && !event.slam) this.remotePlayers.asDrawn(event.playerId, event.at, () => {
         const his = this.remotePlayers.bodyAim(event.playerId);
-        if (his) this.effects.stabScour({ x: his.x, y: his.y + 1.62, z: his.z }, aimFrame(his.yaw, his.pitch).forward, CHIVALRY_STRIKES[STAB].reach);
+        if (!his) return;
+        const eye = { x: his.x, y: his.y + 1.62, z: his.z }, { forward } = aimFrame(his.yaw, his.pitch);
+        if (event.kind === STAB) this.effects.stabScour(eye, forward, CHIVALRY_STRIKES[STAB].reach); else this.effects.spinScour(eye, forward, CHIVALRY_STRIKES[SPIN].early);
       });
       if (event.type === 'swordSwing' && event.playerId !== me) {
         const heavy = event.slam || event.strikeIndex >= 2;

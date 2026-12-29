@@ -27,16 +27,17 @@ const k = (t, wrist, blade, edge, { shoulder = [0, 0, 0], body = [0, 0, 0], look
   ({ t, wrist, blade, edge, shoulder, body, look, counter, grip: 0, ...(ease === undefined ? {} : { ease }) });
 const { loaded } = FP_RIPOSTE;
 // driven home: lower and further to the right than the Riposte's hand, so that the length of the blade is seen running out
-// to the aim past its broad guard
-const AIMED = (wrist) => { const v = [0 - wrist[0], 0.02 - wrist[1], -1.9 - wrist[2]], l = Math.hypot(...v); return v.map((x) => x / l); };
-const HOME_AT = [0.27, -0.33, -0.74];
+// to the aim past its broad guard; and laid on the place where the stab ends, not on the air just ahead of it: with its
+// point on the aim already, the light that goes on from there was all behind it
+const AIMED = (wrist) => { const v = [0 - wrist[0], -0.02 - wrist[1], -3.7 - wrist[2]], l = Math.hypot(...v); return v.map((x) => x / l); };
+const HOME_AT = [0.31, -0.4, -0.68];
 const driven = { wrist: HOME_AT, blade: AIMED(HOME_AT), edge: FP_RIPOSTE.driven.edge };
 
 const strikes = [
   // 1. the stab: the hand drawn back to the hip and the point laid on the aim (the free hand comes up ahead of it)...
   k(C1 - 0.17, loaded.wrist, loaded.blade, loaded.edge, { shoulder: loaded.shoulder, body: [0, -0.012, 0.035], look: [0.2, 0.5, 0.6], counter: [-0.05, -0.1, 0], ease: 0.25 }),
   // ...and thrown home, the whole arm and the body behind it, the free hand flung back
-  k(C1 - 0.05, [0.275, -0.32, -0.665], driven.blade, driven.edge, { shoulder: [-0.05, 0.01, -0.02], body: [-0.02, -0.01, -0.09], look: [-0.5, -0.4, -0.5], counter: [0.3, 0.45, 0.04] }),
+  k(C1 - 0.05, [0.305, -0.38, -0.6], driven.blade, driven.edge, { shoulder: [-0.05, 0.01, -0.02], body: [-0.02, -0.01, -0.09], look: [-0.5, -0.4, -0.5], counter: [0.3, 0.45, 0.04] }),
   k(C1 + 0.02, HOME_AT, driven.blade, driven.edge, { shoulder: [-0.1, 0.02, -0.06], body: [-0.03, -0.01, -0.15], look: [-0.9, -0.8, -0.8], counter: [0.5, 0.8, 0.05], ease: 0.2 }),
   k(C1 + 0.09, HOME_AT, driven.blade, driven.edge, { shoulder: [-0.1, 0.02, -0.06], body: [-0.03, -0.012, -0.145], look: [-0.8, -0.8, -0.8], counter: [0.5, 0.8, 0.05], ease: 0.3 }),
   // 2. the slash: drawn off the point and across to the left, wound up there in view...

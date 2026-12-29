@@ -214,3 +214,13 @@ test('the stab\'s blade of light goes to the whole of its reach and never past i
   assert.ok(furthest > reach - 0.05 && furthest < reach + 0.15, `as far as ${furthest.toFixed(2)} m`);
   lit.dispose();
 });
+
+test('the steel heats for each strike and is steel again after: white as the stab goes, cooled before the slash is wound up', () => {
+  assert.equal(chivalryLights(0).heat, 0);
+  for (const at of [C1, C2, C3]) assert.ok(chivalryLights(at).heat > 0.95, `hot at ${at}`);
+  assert.ok(chivalryLights(C1 + 0.25).heat < 0.75, 'cooling');
+  assert.equal(chivalryLights(C1).stretch, 0, 'the stab draws it out all the way instead');
+  assert.ok(chivalryLights(C2).stretch > 0.95 && chivalryLights(C3).stretch > 0.95);
+  assert.equal(chivalryLights(CHIVALRY_CLIP_SEC).heat, 0);
+  assert.equal(chivalryLights(C2, 1).heat, chivalryLights(C2, 1).stretch, 'let go after the stab: no more of it');
+});
