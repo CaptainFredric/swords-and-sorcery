@@ -61,6 +61,9 @@ import { ReversedGrip } from './looseSword.mjs';
 import { HIT_FLASH, HitFlash } from './hitFlash.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { StrideWay } from './strideWay.mjs';
+import { MEETING, armIsItsOwn, comesAtGuard, cutDue, cutShare, guardShare, myBladeAt, strokeOf, swordsMeet } from './swordMeeting.mjs';
+import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 // which body reacts to which combat event, and how
@@ -452,8 +455,17 @@ function seatInMachine(shell, player) {
   shell.root.quaternion.fromArray(seated.quaternion);
 }
 
+// when the cut a block or a parry answered was at its contact (its event is stamped on the tick that judged it)
+function contactOf(event, snapshot) {
+  const by = (snapshot?.players ?? []).find((p) => p.id === event.attackerId);
+  const at = (by?.attackStartedAt ?? NaN) + (by?.attackPace ?? 1) * (SWORD_STRIKE_TIMES[event.strikeIndex] ?? NaN);
+  return Math.abs(at - event.at) < 0.08 ? at : event.at;
+}
+
 // how long the Guard's arm takes to give way to a strike, and to come back
 const GUARD_ARM_SEC = 0.24;
+// where a knight is drawn, and the way he faces (whatever his body is turning through)
+const placeOf = ({ root }) => ({ x: root.position.x, y: root.position.y, z: root.position.z, yaw: root.userData.yaw ?? root.rotation.y });
 
 const atRest = (player, walk) => ({
   ...player, velocity: walk ?? { x: 0, y: 0, z: 0 }, grounded: true, sprinting: false, sprintBlend: 0, crouched: false, prone: false,
@@ -620,7 +632,8 @@ export class RemotePlayers {
       const on = (snapshot?.players ?? []).find((p) => p.id === event.defenderId)?.position;
       const from = this.rigs.get(event.attackerId)?.root.position;
       if (a) {
-        a.hitstop = reboundStop(event.at, { strike: event.kind ?? event.strikeIndex });
+        // (stopped where the two blades are drawn meeting, its contact, not on whichever tick the blow was judged)
+        a.hitstop = reboundStop(contactOf(event, snapshot), { strike: event.kind ?? event.strikeIndex });
         a.reactions = [...pruneReactions(a.reactions, event.at), { kind: 'rebound', at: event.at, strike: landsLike(event.kind ?? event.strikeIndex),
           push: on && from ? { x: from.x - on.x, z: from.z - on.z } : null, strength: 1 }];
       }
@@ -812,6 +825,78 @@ export class RemotePlayers {
     (d.riposteBraceCues ??= []).push({ at, startedAt, show });
   }
 
+  // ---------------------------------------------------------------------------------------- swords meeting on a guard
+  // everyone a knight may be crossing swords with: { id, player, place, now, eye }. Me too: along my own aim, on my own
+  // clock, or as my own body has it when that is what is seen.
+  *#swordsmen(except) {
+    for (const [id, shell] of this.rigs) {
+      const { fighter } = shell.root.userData;
+      if (id !== except && fighter && shell.root.visible) yield { id, player: fighter, place: placeOf(shell), now: this.playbackClock, eye: null, d: shell.root.userData };
+    }
+    const mine = this.mine;
+    if (mine?.player && mine.player.id !== except) {
+      const seen = this.self?.root.visible ? this.self : null;
+      yield { id: mine.player.id, player: mine.player, place: seen ? placeOf(seen) : mine.place, now: mine.now, eye: seen ? null : mine.eye, d: seen?.root.userData ?? null };
+    }
+  }
+
+  // His guard brought across the way of a cut coming at him, or his own cut brought to the guard it is met by
+  // (swordMeeting.mjs). `free`: his sword arm is his own.
+  #meetSwords(id, shell, plan, now, dt, free) {
+    const d = shell.root.userData, me = d.fighter;
+    d.guardMeets = null;
+    if (!free || !me?.alive) { d.crossing = null; return; }
+    const arms = [];
+    if (d.guardAmount > 0.02) {
+      for (const foe of this.#swordsmen(id)) {
+        if (!me.guarding || (me.team && me.team === foe.player.team)) continue;
+        const due = cutDue(foe.player, foe.now);
+        if (due && due.at !== d.crossing?.at && (!d.crossing || due.at < d.crossing.at || foe.now > d.crossing.at + MEETING.hold) && comesAtGuard(foe.place, placeOf(shell))) d.crossing = { ...due, foe: foe.id };
+      }
+      const crossing = d.crossing, foe = crossing ? [...this.#swordsmen(id)].find((one) => one.id === crossing.foe) : null;
+      // (a guard only now put up, a parry's, comes across as fast as an arm goes, not at once)
+      const share = d.meetShare = foe ? Math.min(guardShare(foe.now - crossing.at), (d.meetShare ?? 0) + dt / 0.11) : 0;
+      if (share > 1e-3) {
+        const met = swordsMeet(strokeOf(crossing.kind), foe.place, placeOf(shell), { eye: foe.eye });
+        const weight = share * Math.min(1, d.guardAmount * 1.15) * (d.guardArm ?? 1);
+        // (his arms give as it lands)
+        const landed = d.reactions.find((r) => (r.kind === 'block' || r.kind === 'parry') && Math.abs(r.at - crossing.at) < 0.08);
+        const since = foe.now - crossing.at - 0.03, jolt = landed && since > 0 && since < 0.26 ? Math.sin(Math.PI * Math.sqrt(since / 0.26)) : 0;
+        const wrist = [met.guard.wrist[0], met.guard.wrist[1] - 0.02 * jolt, met.guard.wrist[2] + 0.07 * jolt];
+        d.guardMeets = { foe: foe.id, at: crossing.at, weight, cut: armIsItsOwn(foe.player, crossing.kind) ? null : met.cut, point: met.point };
+        arms.push([{ ...met.guard, wrist }, weight]);
+      } else if (!foe || foe.now > crossing.at) d.crossing = null;
+    } else d.crossing = null;
+    for (const foe of arms.length ? [] : this.#swordsmen(id)) {
+      const by = foe.d?.guardMeets;
+      if (by?.foe !== id || !by.cut) continue;
+      const share = cutShare(now - by.at) * Math.min(1, by.weight * 1.2);
+      if (share > 1e-3) arms.push([by.cut, share]);
+    }
+    // (and onto my own guard, where I see my blade from inside the helm)
+    const mine = this.mine, own = !arms.length && mine?.guarding && !this.self?.root.visible && !(me.team && me.team === mine.player.team) ? cutDue(me, now) : null;
+    if (own && !armIsItsOwn(me, own.kind) && comesAtGuard(placeOf(shell), mine.place)) {
+      const share = cutShare(now - own.at), met = share > 1e-3 ? swordsMeet(strokeOf(own.kind), placeOf(shell), mine.place, { onto: myBladeAt(mine.eye) }) : null;
+      if (met?.cut) arms.push([met.cut, share]);
+    }
+    if (!arms.length) return;
+    const before = plan.motion.solve;
+    plan.motion.solve = (bones) => { before?.(bones); for (const [arm, weight] of arms) solveArm(bones, THIRD_PERSON_SWORD_ARM, arm, weight); };
+  }
+
+  /**
+   * Show a block or a parry where the two swords are drawn meeting, as they are drawn meeting: show(point), at once for
+   * a cut of my own, on the knights' own clock between two of them (a moment behind the event). point: null if they
+   * are not drawn crossing.
+   */
+  whenSwordsMeet(event, show) {
+    const defender = this.rigs.get(event.defenderId), by = this.rigs.get(event.attackerId);
+    const at = contactOf(event, this.latestSnapshot);
+    const point = () => { const met = defender?.root.userData.guardMeets; return met?.foe === event.attackerId && Math.abs(met.at - at) < 0.1 ? { x: met.point[0], y: met.point[1], z: met.point[2] } : null; };
+    if (!by || !Number.isFinite(this.playbackClock) || !(this.playbackClock < at)) { show(point()); return; }
+    (this.meetings ??= []).push({ at, show: () => show(point()) });
+  }
+
   // where an opponent is drawn right now
   /** A knight's shield struck (seconds on the server's clock): it flashes. */
   shieldStruck(id, at) { this.#shellOf(id)?.heldShield?.struck(at); }
@@ -884,6 +969,10 @@ export class RemotePlayers {
       if (ready.length) d.riposteBraceCues = d.riposteBraceCues.filter(cue => cue.at > renderTime);
       this.#pose(id, shell, pb, renderTime, nowMs, dt, ready[0]);
       for (const cue of ready) cue.show();
+    }
+    if (this.meetings?.length) {
+      const met = this.meetings.filter((meeting) => meeting.at <= renderTime);
+      if (met.length) { this.meetings = this.meetings.filter((meeting) => meeting.at > renderTime); for (const { show } of met) show(); }
     }
   }
 
@@ -1155,6 +1244,8 @@ export class RemotePlayers {
     // (LooseShields), and would be on his arm as well for a moment)
     const nowHeld = pb.shield ? this.latestSnapshot?.players?.find((p) => p.id === pb.id)?.shield : null;
     const carried = nowHeld ? { ...pb, shield: nowHeld } : pb;
+    // (what he is at, for whoever he is fighting: #meetSwords)
+    d.fighter = shieldInHand(pb) || inSiegeMachine(pb) ? { ...pb, guarding: false } : pb;
     if (shieldInHand(pb) && (pb.guarding || pb.slide)) pb = { ...pb, guarding: false, ...(pb.slide ? { velocity: { x: 0, y: pb.velocity?.y ?? 0, z: 0 }, sprinting: false } : {}) };
     const sleepOffset = finale?.kind === 'sundown' ? (finale.sleepOffsets?.get(actorId) ?? 0) : 0;
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
@@ -1480,6 +1571,7 @@ export class RemotePlayers {
       animator?.setShieldArm?.(arm ?? (right ? null : fist) ?? slung?.left ?? braced?.left ?? null, arm || tall ? { group: shell.heldShield?.body?.group, weight: d.shieldCarry < 0.004 ? 0 : d.shieldCarry } : null);
     } else animator?.setShieldArm?.(null);
     animator?.setFreeArm?.(freeArm);
+    this.#meetSwords(actorId, shell, plan, serverNow, dt, free && !freeArm && !slung && !gone && !dropped && !techniqueAction && !pb.ultimateState && !(d.grip?.share > 0) && !body);
     setRemoteVisualPlan(shell, plan, dt);
     // a foot comes down where the gait clip puts it (its rate follows the knight's speed): whenever a gait carries his
     // legs, a cut, a guard or a cast on the move included (those ran on in silence)

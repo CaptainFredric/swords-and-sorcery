@@ -2646,7 +2646,7 @@ export class GameRuntime {
         // Vortex's moving blade is the defense. Do not pose a phantom
         // stationary hand Guard over the authored spinning animation.
         if (event.defenderId === me && event.whirlBlade) this.weapon.whirlBlade?.flare();
-        else if (event.defenderId === me && !event.vortexBlade) this.weapon.block(false);
+        else if (event.defenderId === me && !event.vortexBlade) this.#asItMeets(event, () => this.weapon.block(false));
         // (a Vortex's blade is not thrown back by a guard: it is already coming round again)
         if (event.attackerId === me && !event.vortex) this.weapon.rebound(event.kind ?? event.strikeIndex ?? 0);
       }
@@ -4822,6 +4822,13 @@ export class GameRuntime {
     if (mine && event.machine) { this.hud.hit('hit'); this.cameraKick = Math.max(this.cameraKick, 0.05); }
   }
 
+  // A cut of another knight's caught on a guard, shown as his sword is drawn getting there: he is drawn a moment behind
+  // the word of it, and the clang came before the blade. (A parry is felt at once: there is an opening to be taken.)
+  #asItMeets(event, show) {
+    if (event.type === 'block' && Number.isInteger(event.strikeIndex) && !event.vortex) this.remotePlayers.whenSwordsMeet(event, show);
+    else show();
+  }
+
   // a blow meeting a guard: sparks where the blades met and the ring of steel (or the crunch of it breaking)
   #guardContact(event) {
     const me = this.playerId;
@@ -4835,29 +4842,33 @@ export class GameRuntime {
       this.bladeHeatmapDebug?.recordContact({ point, quality: event.quality ?? 0, strike: event.strikeIndex ?? 0, kind: event.kind ?? 0,
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.type === 'guardBreak' ? 'guardBreak' : event.type, heat: event.heat, at: performance.now() });
     }
+    const involved = event.attackerId === me || event.defenderId === me;
+    const isRiposteParry = parry && (event.technique === 'rigid_riposte' || this.latestSnapshot?.players?.find((p) => p.id === event.defenderId)?.swordTechnique?.id === 'rigid_riposte');
+    const recipe = isRiposteParry ? rigidRiposteParryRecipe() : event.shield ? shieldHitRecipe(Math.random, { share: this.#shieldShare(event.defenderId), heavy: (event.impacts ?? 1) > 1 }) : parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
     // (a guard a ram broke caves in within the ram's own sound and sparks: #steelRam)
     // (my own Whirl is seen from behind, so what its blade turns aside is seen too)
     if (point && (event.defenderId !== me || event.whirlBlade) && !event.ram) {
       // (the blade met the guard where it met the body: the server's point; sparks scrape on along the cut's way)
       const aim = event.attackerId === me ? { yaw: this.input.yaw, pitch: this.input.pitch } : this.latestSnapshot?.players.find((p) => p.id === event.attackerId);
       const travel = aim && Number.isFinite(aim.yaw) && Number.isInteger(event.kind) ? cutTravel(event.kind, aim.yaw, aim.pitch ?? 0) : null;
-      const show = () => {
+      // (between two knights' swords: where they are drawn meeting, and as they are, the ring of it with the sparks)
+      const show = (met = null) => {
         const from = this.#bodyPosition(event.attackerId);
         const to = this.#bodyPosition(event.defenderId);
-        this.effects.blockBurst(event.point ? point : { ...point, y: point.y + 0.15 }, blowDirection(to, from), { heavy, parry, travel });
+        this.effects.blockBurst(met ?? (event.point ? point : { ...point, y: point.y + 0.15 }), blowDirection(to, from), { heavy, parry, travel });
+        if (!involved) this.#play(recipe, met ?? point, 0.8);
       };
-      if (parry && event.technique === 'rigid_riposte') this.remotePlayers.showRiposteBraceCue(event.defenderId, event.at, show);
+      if (parry && event.technique === 'rigid_riposte') this.remotePlayers.showRiposteBraceCue(event.defenderId, event.at, () => show());
+      else if (Number.isInteger(event.strikeIndex) && !event.shield && !event.whirlBlade && !event.vortexBlade && !event.vortex) this.remotePlayers.whenSwordsMeet(event, show);
       else show();
     }
-    const isRiposteParry = parry && (event.technique === 'rigid_riposte' || this.latestSnapshot?.players?.find((p) => p.id === event.defenderId)?.swordTechnique?.id === 'rigid_riposte');
     if (parry && event.automatic) this.#automaticParry(event);
-    const recipe = isRiposteParry ? rigidRiposteParryRecipe() : event.shield ? shieldHitRecipe(Math.random, { share: this.#shieldShare(event.defenderId), heavy: (event.impacts ?? 1) > 1 }) : parry ? parryRecipe() : heavy ? guardBreakRecipe() : blockRecipe();
     // (on my own guard: sparks off the steel in front of me, across the foot of the view)
     if (event.defenderId === me && !event.whirlBlade && !event.ram && attacker && defender) {
-      this.effects.steelSparksInView({ x: attacker.x - defender.x, z: attacker.z - defender.z }, parry || heavy ? 1 : 0.6);
+      this.#asItMeets(event, () => this.effects.steelSparksInView({ x: attacker.x - defender.x, z: attacker.z - defender.z }, parry || heavy ? 1 : 0.6));
     }
-    const involved = event.attackerId === me || event.defenderId === me;
-    if (!event.ram) this.#play(recipe, involved ? null : point, involved ? 1 : 0.8);
+    // (two others' swords ring as their sparks fly: above)
+    if (!event.ram && (involved || !point)) (event.defenderId === me ? this.#asItMeets(event, () => this.#play(recipe, null, 1)) : this.#play(recipe, null, involved ? 1 : 0.8));
     // a Sundering blow lands on a guard as two: CLANG-CLANG, the weight of it under both
     if ((event.impacts ?? 1) >= 2) {
       this.#play(blockRecipe(Math.random, { heavy: true }), involved ? null : point, involved ? 1 : 0.8, 0.09);
@@ -6094,6 +6105,11 @@ export class GameRuntime {
     }
     // (from where they are seen, and how magnified: a knight far off as it looks has his cloth stepped with less detail)
     // (and whether they were in the last view drawn, a cape's reach round them and all: one out of it needs less)
+    // (who I am fighting as I have it: a guard comes across the way of my own cut, along my aim)
+    this.remotePlayers.mine = this.localAuth && this.localState && !inSiegeMachine(this.localAuth) ? { player: this.localAuth, now: this.socket.serverNow(),
+      place: { x: this.localState.position.x, y: this.localState.position.y, z: this.localState.position.z, yaw: this.input.yaw },
+      eye: { height: this.camera.position.y - this.localState.position.y, pitch: this.input.pitch },
+      guarding: Boolean(this.localAuth.guarding && this.localAuth.alive && !this.localAuth.shield && !this.localAuth.looseSword && !this.localAuth.swordTechnique) } : null;
     this.remotePlayers.update(nowMs, dt, { sees: this.lastView ? (p) => this.lastView.intersectsSphere(_seen.set(_seenAt.set(p.x, p.y + 1, p.z), 2.6)) : null, from: this.camera.position, zoom: Math.tan(FP_MOTION.baseFov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360) });
     this.valkyrieAuras.update(this.socket.serverNow(),this.latestSnapshot?.players,
       id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId,

@@ -791,6 +791,27 @@ export class TourDirector {
     return bone ? bone.getWorldPosition(new THREE.Vector3()) : this.#chest(instance.root);
   }
 
+  // where two knights' swords touch (null if they are nowhere near it): the nearest point between the blades
+  #bladesMeet(one, other) {
+    const blades = [one, other].map(({ animator }) => {
+      const grip = animator.bone('socket_sword');
+      if (!grip) return null;
+      grip.updateWorldMatrix(true, false);
+      const from = new THREE.Vector3().setFromMatrixPosition(grip.matrixWorld);
+      return { from, along: new THREE.Vector3(...THIRD_PERSON_SWORD_ARM.aim).transformDirection(grip.matrixWorld).multiplyScalar(0.94) };
+    });
+    if (!blades[0] || !blades[1]) return null;
+    const [p, q] = blades;
+    const on = new THREE.Vector3(), nearest = { distance: 0.35, point: null };
+    const line = new THREE.Line3(q.from, q.from.clone().add(q.along));
+    for (let i = 0; i <= 24; i += 1) {
+      const here = p.from.clone().addScaledVector(p.along, i / 24);
+      const distance = line.closestPointToPoint(here, true, on).distanceTo(here);
+      if (distance < nearest.distance) Object.assign(nearest, { distance, point: here.lerp(on, 0.5) });
+    }
+    return nearest.point;
+  }
+
   // ------------------------------------------------------------------------------------------------------- cues
   #fireCues(moment) {
     if (!this.lastMoment || moment.time < this.lastMoment.time) return;
@@ -816,7 +837,7 @@ export class TourDirector {
         if (!rivalRoot) break;
         const a = this.#chest(heroRoot);
         const b = this.#chest(rivalRoot);
-        const point = a.clone().lerp(b, 0.42).add(new THREE.Vector3(0, 0.2, 0));
+        const point = this.#bladesMeet(traveller.instance, rival.instance) ?? a.clone().lerp(b, 0.42).add(new THREE.Vector3(0, 0.2, 0));
         this.effects.blockBurst(point, b.clone().sub(a).normalize(), { parry: true });
         this.#play(parryRecipe(), point, 0.75);
         break;
@@ -856,7 +877,7 @@ export class TourDirector {
         if (!rivalRoot) break;
         const a = this.#chest(heroRoot);
         const b = this.#chest(rivalRoot);
-        const point = a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, 0.1, 0));
+        const point = this.#bladesMeet(traveller.instance, rival.instance) ?? a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, 0.1, 0));
         this.effects.blockBurst(point, b.clone().sub(a).normalize(), { heavy: Boolean(cue.heavy) });
         this.#play(blockRecipe(Math.random, { heavy: Boolean(cue.heavy) }), point, 0.6);
         break;
