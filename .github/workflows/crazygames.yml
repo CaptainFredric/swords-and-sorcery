@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [first, menus, siege-blades, breakthrough, high-grounds, edge-of-victory, restless-day, covers]
+        part: [first, tutorial, menus, siege-blades, breakthrough, high-grounds, edge-of-victory, restless-day, covers]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

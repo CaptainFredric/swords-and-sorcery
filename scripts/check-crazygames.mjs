@@ -1,6 +1,6 @@
 // Plays the CrazyGames build in a real Chrome, as its reviewers would meet it: what loads before the first fight, whether
 // the site's SDK hears of it, every battle PLAY can lead to, and text too small to read in their smallest frame.
-//   node scripts/check-crazygames.mjs first | menus | siege-blades | breakthrough | high-grounds | edge-of-victory | restless-day
+//   node scripts/check-crazygames.mjs first | tutorial | menus | siege-blades | breakthrough | high-grounds | edge-of-victory | restless-day
 // (after scripts/export-crazygames.mjs; CHROME_BIN names the browser. One part at a time, so they can run side by side.)
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { launchAcceptanceChrome } from './acceptance-chrome.mjs';
 
 const part = process.argv[2] ?? 'first';
 const BATTLES = ['bot-duel', 'siege-blades', 'breakthrough', 'high-grounds', 'edge-of-victory', 'restless-day'];
-assert(['first', 'menus', ...BATTLES.slice(1)].includes(part), `no such part: ${part}`);
+assert(['first', 'tutorial', 'menus', ...BATTLES.slice(1)].includes(part), `no such part: ${part}`);
 const root = path.resolve('dist/crazygames/site');
 const shots = path.resolve('dist/crazygames/pictures');
 await fs.rm(shots, { recursive: true, force: true });
@@ -107,6 +107,15 @@ try {
     await picture('3-first-duel-small-frame');
     result.smallText = { duel: await small() };
     assert(result.firstVisit.log.some((entry) => entry.event === 'sdk:local'), 'the CrazyGames SDK did not start');
+  } else if (part === 'tutorial') {
+    // --- the other opening on offer (FIRST_VISIT=tutorial), on the same build
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: "(()=>{let own;Object.defineProperty(globalThis,'STABBORN_PORTAL',{configurable:true,get:()=>own,set:(value)=>{own={...value,first:'tutorial'}}})})()" });
+    await cdp.send('Page.navigate', { url: `${base}?debug` });
+    await until("window.StabbornPortal?.log.some(e=>e.event==='open:tutorial')", 'the tutorial being opened', 90_000);
+    await until(`${visible('#hud')} && !${visible('#menu')} && Boolean(window.__ssRuntime)`, 'the tutorial starting', 90_000);
+    await sleep(6000);
+    await picture('tutorial');
+    result.tutorial = { mode: await evaluate('__ssRuntime.latestSnapshot?.mode'), world: await evaluate('__ssRuntime.worldId'), downloadMB: total(), log: await evaluate('StabbornPortal.log') };
   } else {
     await evaluate('1'); // (storage belongs to the site's address: opened once, set, and opened again)
     await cdp.send('Page.navigate', { url: base.replace('index.html', 'platform.js') });
@@ -138,7 +147,7 @@ try {
     words.credits = await evaluate("document.querySelector('#credits').innerText");
     // (nothing in them asks for a server or leads off the site)
     result.promises = Object.entries(words).flatMap(([name, text]) => (text.match(/[^\n]*\b(online|multiplayer|itch\.io|coffee|youtube|room code|friends)\b[^\n]*/gi) ?? []).map((line) => `${name}: ${line}`));
-  } else if (part !== 'first') {
+  } else if (!['first', 'tutorial'].includes(part)) {
     // --- a battle PLAY leads to
     await press('#play-button');
     await sleep(1200);
