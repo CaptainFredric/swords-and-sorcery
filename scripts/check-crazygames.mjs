@@ -92,6 +92,7 @@ try {
     await sleep(1500);
     await picture('1-first-screen');
     assert(await evaluate(visible('#first-keys')), 'the controls are not shown');
+    assert(await evaluate(`(()=>{const a=document.querySelector('#first-keys').getBoundingClientRect(),b=document.querySelector('#copy-link').getBoundingClientRect();return a.left>b.right||a.right<b.left||a.top>b.bottom||a.bottom<b.top})()`), 'the controls cover the start button');
     const clicked = await evaluate('performance.now()');
     await press('#copy-link');
     await until('StabbornPortal.playing', 'the first duel starting');

@@ -136,6 +136,7 @@
       tell(playing ? 'gameplayStart' : 'gameplayStop');
     }
     if (!keys.hidden) {
+      keys.classList.toggle('waiting', !up('#hud') || up('#lobby')); // (beside the banner, clear of its start button)
       if (playing) keysUntil ??= performance.now() + 14000;
       const away = up('#menu') || up('#end-screen');
       keysSeen ||= !away;

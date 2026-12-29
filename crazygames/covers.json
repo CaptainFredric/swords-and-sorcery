@@ -1,1 +1,209 @@
-[{"name": "sheet-a", "width": 1920, "height": 1440, "cell": [384, 288], "shots": [{"clip": "Idle", "time": 0.2, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Guard", "time": 1.12, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Cast", "time": 0.35, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Cast", "time": 0.6, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Armory_Fireball_Cast_Showcase", "time": 0.45, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Armory_Fireball_Cast_Showcase", "time": 0.75, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Armory_Fireball_Cast_Showcase", "time": 1.05, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Armory_Coreflagration_Lob_Showcase", "time": 0.6, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Armory_Coreflagration_Lob_Showcase", "time": 0.9, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Slash_1_Alt_Diagonal", "time": 0.24, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Slash_1_Alt_Diagonal", "time": 0.4, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Slash_2_Alt_Rising", "time": 0.26, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Slash_2_Alt_Rising", "time": 0.47, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Sunder_Strike", "time": 0.29, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Sunder_Strike", "time": 0.48, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Overhead_Raise_Test", "time": 0.5, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Overhead_Raise_Test", "time": 0.9, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Mordhau_Rising_Right", "time": 0.3, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Mordhau_Rising_Right", "time": 0.5, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.3, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.6, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Chivalry_Guard_Cast_Weave", "time": 0.4, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Chivalry_Guard_Cast_Weave", "time": 0.7, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Armory_Heraldic_Inspect", "time": 0.96, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}, {"clip": "Slash_3_Alt_Angled", "time": 0.38, "turn": -0.35, "from": [0.5, 1.0, 3.6], "to": [0, 1.05, 0]}]}]
+[
+{
+"name": "sheet-b",
+"width": 1920,
+"height": 1440,
+"cell": [
+640,
+360
+],
+"shots": [
+{
+"clip": "Armory_Heraldic_Inspect",
+"time": 0.96,
+"turn": -0.35,
+"from": [
+0.7,
+0.45,
+2.7
+],
+"to": [
+-0.45,
+1.35,
+0
+],
+"fov": 40
+},
+{
+"clip": "Armory_Heraldic_Inspect",
+"time": 0.96,
+"turn": -0.1,
+"from": [
+1.0,
+0.3,
+2.3
+],
+"to": [
+-0.5,
+1.5,
+0
+],
+"fov": 46,
+"roll": 0.05
+},
+{
+"clip": "Armory_Heraldic_Inspect",
+"time": 0.96,
+"turn": -0.6,
+"from": [
+0.2,
+0.5,
+2.4
+],
+"to": [
+-0.5,
+1.35,
+0
+],
+"fov": 42
+},
+{
+"clip": "Rigid_Riposte_Deflect_Thrust",
+"time": 0.6,
+"turn": -0.35,
+"from": [
+0.7,
+0.45,
+2.9
+],
+"to": [
+-0.5,
+1.2,
+0
+],
+"fov": 42
+},
+{
+"clip": "Rigid_Riposte_Deflect_Thrust",
+"time": 0.6,
+"turn": 0,
+"from": [
+0.4,
+0.35,
+2.5
+],
+"to": [
+-0.5,
+1.3,
+0
+],
+"fov": 46,
+"roll": 0.06
+},
+{
+"clip": "Slash_1_Alt_Diagonal",
+"time": 0.4,
+"turn": -0.35,
+"from": [
+0.6,
+0.4,
+2.7
+],
+"to": [
+-0.4,
+1.4,
+0
+],
+"fov": 42
+},
+{
+"clip": "Slash_1_Alt_Diagonal",
+"time": 0.4,
+"turn": -0.1,
+"from": [
+0.9,
+0.3,
+2.5
+],
+"to": [
+-0.5,
+1.5,
+0
+],
+"fov": 46,
+"roll": 0.05,
+"orb": 2.4
+},
+{
+"clip": "Chivalry_Guard_Cast_Weave",
+"time": 0.55,
+"turn": -0.35,
+"from": [
+0.7,
+0.4,
+2.6
+],
+"to": [
+-0.4,
+1.35,
+0
+],
+"fov": 42
+},
+{
+"clip": "Armory_Heraldic_Inspect",
+"time": 0.96,
+"turn": 1.2,
+"from": [
+2.7,
+0.45,
+0.7
+],
+"to": [
+0,
+1.35,
+0.45
+],
+"fov": 42
+},
+{
+"clip": "Armory_Heraldic_Inspect",
+"time": 0.96,
+"turn": -1.9,
+"from": [
+-2.6,
+0.45,
+0.9
+],
+"to": [
+0,
+1.35,
+-0.4
+],
+"fov": 42
+},
+{
+"clip": "Armory_Heraldic_Inspect",
+"time": 0.96,
+"turn": 2.8,
+"from": [
+-0.7,
+0.45,
+-2.7
+],
+"to": [
+0.45,
+1.35,
+0
+],
+"fov": 42
+},
+{
+"clip": "Armory_Heraldic_Inspect",
+"time": 0.96,
+"turn": 0.45,
+"from": [
+1.9,
+0.4,
+2.1
+],
+"to": [
+-0.35,
+1.4,
+0.35
+],
+"fov": 44
+}
+]
+}
+]

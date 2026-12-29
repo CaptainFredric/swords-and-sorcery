@@ -55,6 +55,7 @@ export function portalHtml(html, { first: opens, packed, preview: trial }) {
   // (hidden here, but the page's own code still looks them up: they stay, and lead nowhere)
   html = html.replace(/ href="https:\/\/(?:captainfredric\.itch\.io|buymeacoffee\.com)[^"]*" target="_blank"/g, '');
   swap('Train at your own pace, alone or with friends.', 'Train at your own pace.');
+  swap('Challenge another player or fight a bot', 'Fight a bot, one on one');
   swap('</head>', `  <link rel="stylesheet" href="crazygames.css" />
   <script>globalThis.STABBORN_PORTAL=${JSON.stringify({ first: opens, packed, ...(trial ? { preview: true } : {}) })}</script>
   <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" data-crazygames-sdk async></script>
