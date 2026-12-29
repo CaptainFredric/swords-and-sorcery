@@ -24,6 +24,7 @@ import { shieldTileView } from './shieldTileView.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { iconSvg } from './icons.mjs';
 import { ultimateView } from './ultimateView.mjs';
+import { disasterArt, dressDisaster, gatheredElements, gatheredLine, gatheredWords } from './disasterTile.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
@@ -680,6 +681,7 @@ export class HUD {
     this.#ultimate(local, serverNow, practice);
     showRust(local, { tiles: { technique: this.technique, spell: this.spell, dash: inFlight ? null : this.dash }, glass: this.glass ??= new CrackedGlass(this.root), guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
     this.#weather(local, serverNow);
+    this.#gathered(local);
     this.#armour(steelStrength(local.steel, serverNow), local.steel?.calledAt);
     say(this.matchInfo, matchInfoText(snapshot, serverNow, local));
     this.fieldMap?.update(snapshot, local, serverNow, this.viewYaw ?? local.yaw ?? 0);
@@ -1261,8 +1263,10 @@ export class HUD {
     if (this.ultimateShown !== mark) {
       this.ultimateShown = mark;
       tile.dataset.ultimate = view.ultimate.id;
-      tile.querySelector('.ability-icon').innerHTML = iconSvg(mark, 'sunder');
+      tile.querySelector('.ability-icon').innerHTML = mark === 'one_hit_of_wonders' ? disasterArt() : iconSvg(mark, 'sunder');
     }
+    // (a Disaster's is a puzzle: each element gathered is a pane set into it)
+    dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
     // its name; while a Vortex runs, what it has been steered to (BLADE, FIRE), and the tile takes that on
     const word = view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase();
     const name = tile.querySelector('em');
@@ -1298,6 +1302,20 @@ export class HUD {
     const ready = view.state === 'ready';
     if (ready && !this.ultimateReady) this.onUltimateReady?.();
     this.ultimateReady = ready;
+  }
+
+  // the elements gathered for a Disaster, quietly, by the health: brighter for a moment as one comes
+  #gathered(local) {
+    const tiers = local?.alive && local.ultimate === 'one_hit_of_wonders' ? gatheredElements(local) : null, words = tiers ? gatheredWords(tiers) : '';
+    if (words === (this.gatheredShown ?? '')) return;
+    const sum = tiers ? Object.values(tiers).reduce((a, b) => a + b, 0) : 0, more = sum > (this.gatheredSum ?? 0);
+    this.gatheredShown = words; this.gatheredSum = sum;
+    if (!this.gatheredRow) { this.gatheredRow = document.createElement('div'); this.gatheredRow.className = 'gathered-line'; document.querySelector('.bottom-hud')?.append(this.gatheredRow); }
+    const row = this.gatheredRow;
+    row.setAttribute('aria-label', words ? `Infused with: ${words}` : '');
+    row.innerHTML = tiers ? gatheredLine(tiers) : '';
+    row.classList.remove('new');
+    if (more) { void row.offsetWidth; row.classList.add('new'); }
   }
 
   // what a Disaster of all five has left on my sword (weatheredBlade.mjs): a pip for each cut to come, in its element's

@@ -1,0 +1,139 @@
+/* All-Natural Disaster's puzzle (disasterTile.mjs): the tile, the phone's button, and the quiet line by the health. */
+.disaster-art .pane { --glass: #29241f; --mark: #8b7b5d; }
+.disaster-art .glass { fill: var(--glass); stroke: none; transition: fill .4s; }
+.disaster-art .grain { fill: none; stroke: none; }
+.disaster-art .mark { opacity: .5; }
+.disaster-art .lit { fill: var(--mark); stroke: none; }
+.disaster-art .deep { fill: var(--glass); stroke: none; }
+.disaster-art .line { fill: none; stroke: var(--mark); stroke-width: 2.200; stroke-linecap: round; stroke-linejoin: round; }
+.disaster-art .deep.line { stroke: var(--glass); stroke-width: 1.400; }
+.disaster-art .lead { fill: none; stroke: #120e0b; stroke-width: 2.600; stroke-linejoin: round; }
+.disaster-art .gilt { stroke: #f0c768; stroke-width: 1.800; opacity: 0; transition: opacity .7s; }
+.disaster-art .shade { fill: #000; opacity: .2; stroke: none; }
+.disaster-art .shine { fill: #fff; opacity: .1; stroke: none; }
+.disaster-art .hub .edge { fill: none; stroke: #120e0b; stroke-width: 5; stroke-linejoin: round; }
+.disaster-art .hub .sword { fill: #cbb489; stroke: none; transition: fill .6s; }
+.disaster-art .hub .fuller { stroke: #0004; stroke-width: 1.200; fill: none; }
+.disaster-art .hub .rays { fill: #ffe9ad; stroke: none; opacity: 0; transform-origin: 50px 48px; transition: opacity .8s; }
+/* the part of the meter not yet earned lies in light shade under a gold line (light: most is gathered while it is low) */
+.disaster-art .unearned { fill: #0b0806; opacity: .3; transform-origin: 50px 0; transform: scaleY(calc(1 - var(--prowess-fraction, 0))); transition: transform .25s; stroke: none; }
+.disaster-art .earned { stroke: #ffd98a; stroke-width: 1.600; opacity: .9; transform: translateY(calc((1 - var(--prowess-fraction, 0)) * 100px)); transition: transform .25s; }
+:is(.ready:not(.practice-meter), .active) > :is(.ability-icon, .touch-face) :is(.unearned, .earned) { opacity: 0; }
+
+/* half of an element: its pane is set in, in its own colour, a little asleep */
+[data-fire="1"] .disaster-art .fire { --glass: #6a2413; --mark: #f0934a; }
+[data-frost="1"] .disaster-art .frost { --glass: #28536b; --mark: #b5e4fb; }
+[data-gale="1"] .disaster-art .gale { --glass: #365c44; --mark: #c4ecc3; }
+[data-lightning="1"] .disaster-art .lightning { --glass: #3b2f63; --mark: #f1cf55; }
+[data-steel="1"] .disaster-art .steel { --glass: #4b535c; --mark: #c3ccd6; }
+/* the whole of it */
+[data-fire="2"] .disaster-art .fire { --glass: #a8330f; --mark: #ffd06a; }
+[data-frost="2"] .disaster-art .frost { --glass: #3585b3; --mark: #f2fbff; }
+[data-gale="2"] .disaster-art .gale { --glass: #3f7d58; --mark: #e6fbe0; }
+[data-lightning="2"] .disaster-art .lightning { --glass: #47318c; --mark: #ffe25a; }
+[data-steel="2"] .disaster-art .steel { --glass: #6f7b88; --mark: #f1f5f9; }
+:is([data-fire="1"], [data-fire="2"]) .disaster-art .fire .mark, :is([data-frost="1"], [data-frost="2"]) .disaster-art .frost .mark,
+:is([data-gale="1"], [data-gale="2"]) .disaster-art .gale .mark, :is([data-lightning="1"], [data-lightning="2"]) .disaster-art .lightning .mark,
+:is([data-steel="1"], [data-steel="2"]) .disaster-art .steel .mark { opacity: 1; }
+[data-fire="2"] .disaster-art .fire .grain { fill: #e8661c; opacity: .8; }
+[data-frost="2"] .disaster-art .frost .grain { stroke: #e4f7ff; stroke-width: 1.200; opacity: .8; }
+[data-gale="2"] .disaster-art .gale .grain { stroke: #d9f5d6; stroke-width: 1.800; stroke-linecap: round; opacity: .7; }
+[data-lightning="2"] .disaster-art .lightning .grain { fill: #251a52; opacity: .85; }
+[data-steel="2"] .disaster-art .steel .grain { stroke: #4e5863; stroke-width: 1.800; }
+
+/* a pane goes in from outside, as a piece of a puzzle does; and once more when the rest of it comes */
+@keyframes pane-set { 0% { transform: translate(var(--ox), var(--oy)) rotate(9deg); } 70% { transform: translate(0, 0) scale(.96); } 100% { transform: none; } }
+@keyframes pane-wakes { 0% { transform: scale(1); } 40% { transform: scale(1.1); } 100% { transform: none; } }
+.disaster-art .pane { transform-origin: 50px 50px; }
+[data-fire="1"] .pane.fire, [data-frost="1"] .pane.frost, [data-gale="1"] .pane.gale, [data-lightning="1"] .pane.lightning, [data-steel="1"] .pane.steel { animation: pane-set .5s cubic-bezier(.2, .8, .3, 1); }
+[data-fire="2"] .pane.fire, [data-frost="2"] .pane.frost, [data-gale="2"] .pane.gale, [data-lightning="2"] .pane.lightning, [data-steel="2"] .pane.steel { animation: pane-wakes .55s ease-out; }
+
+/* each lives its own way: the flame licks, the ice shivers in fits, the wind turns, the bolt jumps, the plate gleams */
+.disaster-art .mark > g { transform-box: fill-box; transform-origin: 50% 100%; }
+:is([data-fire="1"], [data-fire="2"]) .pane.fire .mark > g { animation: flame-licks 1.100s ease-in-out infinite alternate; }
+@keyframes flame-licks { 0% { transform: scale(1, .93) skewX(3deg); } 50% { transform: scale(.95, 1.090) skewX(-3deg); } 100% { transform: scale(1.050, 1) skewX(2deg); } }
+:is([data-frost="1"], [data-frost="2"]) .pane.frost .alive { animation: ice-shivers 3.400s linear infinite; }
+@keyframes ice-shivers { 0%, 62%, 100% { transform: none; } 66%, 74%, 82%, 90% { transform: translateX(-1.100px); } 70%, 78%, 86%, 94% { transform: translateX(1.100px); } }
+.pane.gale .mark > g { transform-origin: 50% 50%; }
+:is([data-gale="1"], [data-gale="2"]) .pane.gale .line { stroke-dasharray: 11 3; animation: wind-turns 1.600s linear infinite; }
+@keyframes wind-turns { to { stroke-dashoffset: -28; } }
+:is([data-lightning="1"], [data-lightning="2"]) .pane.lightning .mark > g { transform-origin: 50% 50%; animation: bolt-jumps 2.600s steps(1) infinite; }
+@keyframes bolt-jumps { 0%, 100% { transform: none; } 30% { transform: translate(1.500px, -1px) rotate(7deg); } 38% { transform: translate(-1px, .8px) rotate(-5deg); } 46% { transform: none; } 80% { transform: rotate(-6deg); } 86% { transform: none; } }
+[data-steel="2"] .pane.steel .lit { animation: plate-gleams 4s ease-in-out infinite; }
+@keyframes plate-gleams { 0%, 70%, 100% { fill: #e3eaf1; } 82% { fill: #fff; } }
+
+/* over the frame, once an element is whole */
+.disaster-aura { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: none; filter: none; }
+.disaster-aura .spill { opacity: 0; transition: opacity .5s; }
+[data-fire="2"] > .disaster-aura .fire, [data-frost="2"] > .disaster-aura .frost, [data-gale="2"] > .disaster-aura .gale, [data-lightning="2"] > .disaster-aura .lightning, [data-steel="2"] > .disaster-aura .steel { opacity: 1; }
+.disaster-aura .fire circle { fill: #ff8a2e; opacity: 0; }
+[data-fire="2"] > .disaster-aura .fire circle { animation: ember-rises calc(1.700s + var(--i) * .13s) linear calc(var(--i) * -.67s) infinite; }
+@keyframes ember-rises { 0% { transform: none; fill: #ffd46a; opacity: 0; } 12% { opacity: 1; } 55% { fill: #ff7424; opacity: .9; } 78% { fill: #8d8078; } 100% { transform: translate(calc((var(--i) - 4) * 2.500px), -46px); fill: #6b625c; opacity: 0; } }
+
+.disaster-aura .frost .shine { fill: #fff !important; stroke: none !important; }
+.disaster-aura .frost path { fill: #dff5ff; stroke: #3b87b0; stroke-width: 1; vector-effect: non-scaling-stroke; }
+[data-frost="2"] > .disaster-aura .frost { animation: ice-shivers 3.400s linear infinite; }
+.disaster-aura .gale path { stroke: #d9f6d6; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 22 15 9 54; filter: drop-shadow(0 0 1.500px #1d3a28); }
+[data-gale="2"] > .disaster-aura .gale path { animation: wind-round 2.200s linear infinite; }
+[data-gale="2"] > .disaster-aura .gale path:nth-child(2) { animation-duration: 3s; animation-delay: -1.100s; opacity: .65; }
+@keyframes wind-round { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+/* (two crackles in every 2.6 s, neither at once with the other: well short of a flicker) */
+.disaster-aura .lightning path { stroke: #ffe75c; stroke-width: 1.800; stroke-linejoin: bevel; opacity: 0; filter: drop-shadow(0 0 2px #a78bff); }
+[data-lightning="2"] > .disaster-aura .lightning path { animation: arc-crackles 2.600s linear infinite; }
+[data-lightning="2"] > .disaster-aura .lightning path:nth-child(2) { animation-delay: -1.300s; }
+@keyframes arc-crackles { 0%, 28% { opacity: 0; } 31% { opacity: 1; } 42% { opacity: .75; } 56%, 100% { opacity: 0; } }
+.disaster-aura .steel path { stroke-linejoin: miter; }
+.disaster-aura .steel .under { stroke: #1a1613; stroke-width: 9; } .disaster-aura .steel .plate { stroke: #7f8b98; stroke-width: 6.500; } .disaster-aura .steel .gleam { stroke: #cfd8e1; stroke-width: 1.300; }
+.disaster-aura .steel circle { fill: #eef3f8; stroke: #4b545e; stroke-width: .8; }
+
+/* all five in: the lead turns to gold. All five whole: the picture is finished */
+:is([data-picture="joined"], [data-picture="finished"]) .disaster-art .gilt { opacity: 1; }
+[data-picture="joined"] .disaster-art .gilt { stroke: #c99c52; }
+[data-picture="joined"] .disaster-art .hub .sword { fill: #e8c980; }
+[data-picture="finished"] .disaster-art .hub .sword { fill: #fff4d2; }
+[data-picture="finished"] .disaster-art .hub .edge { stroke: #7a4d14; }
+[data-picture="finished"] .disaster-art .hub .rays { opacity: .3; animation: masterpiece 14s linear infinite; }
+@keyframes masterpiece { to { transform: rotate(360deg); } }
+
+/* the desktop tile: the picture fills its face, and what spills from it is not cut off */
+body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] { overflow: visible; }
+body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] .ability-icon { overflow: hidden; border-radius: 3px 3px 0 0; background: none; }
+body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] .ability-icon svg { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; opacity: 1; stroke-width: initial; filter: none; }
+body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] em { overflow: hidden; border-radius: 0 0 3px 3px; }
+body:not(.touch-ui) .abilities .ability.ultimate[data-gathered] :is(b, strong) { z-index: 7; }
+/* (the share earned goes under the name, off the picture) */
+body:not(.touch-ui) .abilities .ability.ultimate[data-gathered][data-says="share"] em { padding-bottom: 9px; }
+body:not(.touch-ui) .abilities .ability.ultimate[data-gathered][data-says="share"] strong { left: 0; right: 0; bottom: 3px; text-align: center; font-size: 10px; text-shadow: none; color: #d8c49c; }
+body:not(.touch-ui) .abilities .ability.ultimate.ready[data-gathered][data-says="share"] strong { color: #4a3012; }
+body:not(.touch-ui) .abilities .ability.ultimate[data-picture="finished"] { border-color: #ffdf94; box-shadow: 0 0 0 1px #17120e, 0 0 18px rgba(255, 214, 120, .6); }
+
+/* the phone's button */
+.touch-btn.touch-ultimate[data-gathered] { overflow: visible; }
+.touch-btn.touch-ultimate[data-gathered]::after { display: none; }
+.touch-btn.touch-ultimate[data-gathered] .touch-face svg.disaster-art { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; stroke-width: initial; }
+.touch-btn.touch-ultimate[data-gathered] > .disaster-aura { width: 100%; height: 100%; stroke-width: initial; }
+/* (the picture is its name: words only when there is something to do) */
+.touch-btn.touch-ultimate[data-gathered] .touch-face span { position: absolute; z-index: 2; left: 10%; right: 10%; line-height: 1.05; bottom: 7px; padding: 2px 0; opacity: 1; text-align: center; font-size: 6.500px; letter-spacing: 0; color: #fff3d6; background: #0d0a08b8; text-shadow: 0 1px 2px #000; }
+.touch-btn.touch-ultimate[data-gathered]:not(.asks) .touch-face span { display: none; }
+
+/* the quiet line by the health: what is gathered, and how much of each (two pips) */
+.gathered-line { display: flex; gap: 11px; align-items: center; pointer-events: none; color: #e9dfc8; opacity: .78; font: 700 11px/1 'Alegreya Sans', sans-serif; letter-spacing: .03em; text-shadow: 0 1px 2px #000, 0 0 4px #000a; }
+.gathered-line:empty { display: none; }
+.gathered-line span { --mark: #ffb163; --glass: #0000; display: flex; align-items: center; gap: 3px; }
+.gathered-line .frost { --mark: #a9e2ff; } .gathered-line .gale { --mark: #b9ecb9; } .gathered-line .lightning { --mark: #ffe06a; } .gathered-line .steel { --mark: #dbe4ed; }
+.gathered-line svg { width: 14px; height: 14px; filter: drop-shadow(0 1px 1px #000); }
+.gathered-line .lit { fill: var(--mark); } .gathered-line .line { fill: none; stroke: var(--mark); stroke-width: 2.300; stroke-linecap: round; stroke-linejoin: round; } .gathered-line .deep { fill: #1d1814; } .gathered-line .deep.line { fill: none; stroke: #1d1814; stroke-width: 1.600; }
+.gathered-line b { font-weight: 700; margin-right: 1px; }
+.gathered-line i { width: 5px; height: 5px; transform: rotate(45deg); background: var(--mark); box-shadow: 0 0 0 1px #100d09bf; }
+.gathered-line [data-tier="1"] i:last-child { background: #100d0999; box-shadow: 0 0 0 1px color-mix(in srgb, var(--mark) 60%, transparent); }
+.gathered-line.new { animation: gathered-new 2.600s ease-out; }
+@keyframes gathered-new { 0%, 60% { opacity: 1; } 100% { opacity: .78; } }
+body:not(.touch-ui) .gathered-line { position: absolute; left: 66px; bottom: 61px; }
+body:not(.touch-ui) .hud:is(.ballista-mounted, .ram-mounted, .flight-mounted, .medescision-mounted) .gathered-line, .touch-ui .hud:is(.ballista-mounted, .ram-mounted, .flight-mounted, .medescision-mounted) .gathered-line { display: none; }
+.touch-ui .gathered-line { margin-top: 8px; gap: 9px; } .touch-ui .gathered-line b { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .disaster-art *, .disaster-aura * , .gathered-line { animation: none !important; }
+  [data-fire="2"] > .disaster-aura .fire circle, [data-lightning="2"] > .disaster-aura .lightning path:first-child { opacity: .85; }
+  [data-gale="2"] > .disaster-aura .gale path { stroke-dashoffset: 40; }
+}

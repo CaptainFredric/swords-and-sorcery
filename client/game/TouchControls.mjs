@@ -18,6 +18,7 @@ import { screenTurn } from '../ui/screenTurn.mjs';
 import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
+import { disasterArt, dressDisaster } from '../ui/disasterTile.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
 // how far a thumb travels sideways across the Skill button to swap the machine's Skill (px)
 const SKILL_SWIPE_PX = 34;
@@ -1428,6 +1429,7 @@ export class TouchControls {
     const uBtn = this.buttons.ultimate;
     const uSpec = view.actions.ultimate;
     if (uBtn && uSpec) {
+      dressDisaster(uBtn, null, { carried: false });
       uBtn.dataset.action = 'ultimate';
       uBtn.dataset.ultimate = uSpec.icon ?? 'chivalry';
       uBtn.dataset.rite = uSpec.active ? 'active' : uSpec.eligible ? 'eligible' : uSpec.committed ? 'committed' : 'idle';
@@ -1524,8 +1526,9 @@ export class TouchControls {
       button.dataset.icon = mark;
       const name = (view.ultimate.short ?? view.ultimate.label).toUpperCase();
       button.setAttribute('aria-label', name);
-      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(iconSvg(mark, 'sunder')));
+      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(mark === 'one_hit_of_wonders' ? disasterArt() : iconSvg(mark, 'sunder')));
     }
+    dressDisaster(button, local, { carried: mark === 'one_hit_of_wonders', round: true });
     // All Full Lightning charges have free thumb-look. The label clarifies
     // that only a simultaneous Full Gale permits AIRBORNE teleport movement.
     // A second finger can still drag the ordinary look area instead.
@@ -1547,6 +1550,8 @@ export class TouchControls {
       (view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase());
     const label = button.querySelector('span');
     if (label.textContent !== word) label.textContent = word;
+    // (the Disaster's picture is its name: its word is shown only when it asks for something)
+    button.classList.toggle('asks', teleportAim || Boolean(view.word));
     const emphasis = view.emphasis ?? '';
     if ((button.dataset.emphasis ?? '') !== emphasis) button.dataset.emphasis = emphasis;
     button.style.setProperty('--left', view.state === 'active' ? view.charge.toFixed(3) : '0');
