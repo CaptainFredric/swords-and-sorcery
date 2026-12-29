@@ -55,3 +55,18 @@ input { user-select: text; -webkit-user-select: text; }
 #renown-next b { display: block; height: 8px; margin-top: 6px; overflow: hidden; border: 1px solid #c99c52; border-radius: 5px; background: rgba(20, 8, 6, .55); }
 #renown-next i { display: block; height: 100%; width: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
 @media (max-height: 520px) { #renown-next { margin-top: 6px; font-size: 12px; } }
+#renown-reward { white-space: pre-line; }
+
+/* twelve colors in the Heraldic Chamber: three to a row, with the chosen one and its button always in view */
+#armory-menu #armory-cloths { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 8px; }
+#armory-heraldry #armory-cloths .cloth-card { min-height: 52px; gap: 6px; padding: 5px 6px; }
+#armory-heraldry #armory-cloths .cloth-card strong { font-size: 12px; line-height: 1.15; }
+#armory-heraldry #armory-cloths .cloth-card small { font-size: 11px; }
+#armory-heraldry #armory-cloths .cloth-swatch { flex: 0 0 16px; width: 16px; height: 24px; }
+#armory-heraldry #standards-panel .cloth-detail { position: sticky; bottom: 0; z-index: 1; background: #4b1d18; box-shadow: 0 -10px 14px -6px rgba(40, 10, 8, .7); }
+#armory-heraldry #standards-panel .cloth-detail p { margin-block: 4px; }
+@container app (max-height: 540px) {
+  #armory-heraldry #armory-cloths .cloth-card { min-height: 42px; padding: 3px 4px; }
+  #armory-heraldry #standards-panel .wide-button { margin-top: 5px; min-height: 34px; }
+  #armory-heraldry #cloth-description { display: none; }
+}

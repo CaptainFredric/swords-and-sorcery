@@ -67,7 +67,7 @@ async function picture(name) {
   await fs.writeFile(path.join(shots, `${name}.jpg`), Buffer.from(data, 'base64'));
 }
 async function press(selector) {
-  const point = await evaluate(`(()=>{const e=document.querySelector('${selector}');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  const point = await evaluate(`(()=>{const e=document.querySelector('${selector}');e.scrollIntoView({block:'center',behavior:'instant'});const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
   for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
 }
@@ -133,7 +133,7 @@ try {
     result.lost = await evaluate(shown);
     await picture('lost');
     await size(800, 450); await sleep(400); await picture('lost-small-frame'); result.smallText = { end: await small() }; await size(1216, 684);
-    assert(result.lost.offered && result.lost.first && /\+4\d RENOWN.*daily bonus/.test(result.lost.reward) && /ready to unlock|of 40 Renown/.test(result.lost.next), JSON.stringify(result.lost));
+    assert(result.lost.offered && result.lost.first && /\+4\d RENOWN.*daily bonus/s.test(result.lost.reward) && /ready to unlock|of 40 Renown/.test(result.lost.next), JSON.stringify(result.lost));
     await press('#first-lesson');
     await until("StabbornPortal.log.some(e=>e.event==='open:lesson') && __ssRuntime?.worldId==='greener-pastures'", 'the tutorial after the duel', 90_000);
     // --- the next visit: a duel from the menu, won
@@ -145,7 +145,7 @@ try {
     await duel(true);
     result.won = await evaluate(shown);
     await picture('won');
-    assert(!result.won.offered && /\+6\d RENOWN.*victory/.test(result.won.reward), JSON.stringify(result.won));
+    assert(!result.won.offered && /\+6\d RENOWN.*victory/s.test(result.won.reward), JSON.stringify(result.won));
     const earned = (await evaluate(saves)).balance;
     assert(earned >= 100 && earned < 110, String(earned));
     await press('#end-armory'); await until(visible('#armory-menu'), 'the Armory'); await sleep(900);
@@ -154,7 +154,7 @@ try {
     await press('#cloth-action'); await sleep(500);
     await press('#cloth-action'); await sleep(1500);
     await picture('armory-azure');
-    for (const id of ['teal','orange','rose','navy','white','gold']) { await press(`[data-cloth="${id}"]`); await sleep(900); await picture(`cloth-${id}`); } // SHOWN ONCE
+    for (const id of ['orange', 'gold']) { await press(`[data-cloth="${id}"]`); await sleep(900); await picture(`cloth-${id}`); }
     await size(800, 450); await sleep(500); result.smallText.armory = await small(); await picture('armory-small-frame'); await size(1216, 684);
     result.armory = await evaluate("document.querySelector('.heraldry-inspector').innerText");
     // --- and a Rampage's first wave, cleared here

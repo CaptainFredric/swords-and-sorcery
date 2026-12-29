@@ -6,10 +6,10 @@ const dye = (id, name, price, color, tint, description) => Object.freeze({ id, n
 export const CLOTH = Object.freeze({
   ...OWN,
   teal: dye('teal', 'Teal Standard', 100, '#2c8c8a', [0.18, 0.80, 0.82], 'Teal cloth.'),
-  orange: dye('orange', 'Orange Standard', 100, '#c8632a', [1.45, 0.62, 0.18], 'Orange cloth.'),
+  orange: dye('orange', 'Orange Standard', 100, '#c8632a', [1.65, 0.60, 0.14], 'Orange cloth.'),
   rose: dye('rose', 'Rose Standard', 120, '#cf7d93', [1.55, 0.86, 1.02], 'Rose pink cloth.'),
   navy: dye('navy', 'Navy Standard', 120, '#27365f', [0.13, 0.20, 0.52], 'Dark navy blue cloth.'),
   white: dye('white', 'White Standard', 150, '#f0efe8', [1.95, 1.92, 1.85], 'White cloth.'),
-  gold: dye('gold', 'Gold Standard', 200, '#d6a02c', [1.70, 1.18, 0.22], 'Golden yellow cloth.'),
+  gold: dye('gold', 'Gold Standard', 200, '#d6a02c', [1.85, 1.08, 0.18], 'Golden yellow cloth.'),
 });
 export function clothChoice(id) { return Object.hasOwn(CLOTH, id) ? CLOTH[id] : CLOTH.crimson; }

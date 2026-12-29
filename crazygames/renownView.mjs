@@ -11,5 +11,5 @@ export function rewardText(profile, snapshot, _local, playerId = null) {
   if (!snapshot.soloResult) return paid;
   // (a duel is remembered for what was done in it: that line first, without the website's own about its pay)
   const { reportId: _reportId, ...result } = snapshot.soloResult;
-  return `${ownRewardText(profile, { ...snapshot, soloResult: result }, true, playerId)} ${paid}`.trim();
+  return `${ownRewardText(profile, { ...snapshot, soloResult: result }, true, playerId)}\n${paid}`.trim();
 }
