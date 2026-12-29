@@ -494,10 +494,12 @@ export function stepClothGrid(grid, dt, frame) {
   const flowFactor = Math.max(0, Math.min(1, (trueSpeed - 3.5) / 6.5));
   const galeFactor = Math.max(0, Math.min(1, (trueSpeed - 8.2) / 3.8));
   const ambientFlutter = Math.max(0, Math.min(1, Number.isFinite(frame.flutter) ? frame.flutter : 0));
+  const rawHeroWave = Math.max(0, Math.min(1, Number.isFinite(frame.heroWave) ? frame.heroWave : 0));
+  const heroWave = rawHeroWave * (grid.spec.prefix === 'cape' ? 1 : 0.25);
   const galeDir = trueSpeed > 1e-4 ? trueAir.map((x) => x / trueSpeed) : [0, 0, 0];
   const ramAccel = 11 * flowFactor + 55 * galeFactor * galeFactor;
   const galeLift = 1.6 * flowFactor + 4.6 * galeFactor * galeFactor;
-  const followScale = 1 - Math.min(0.85, 0.22 * flowFactor + 0.63 * galeFactor + 0.35 * ambientFlutter);
+  const followScale = 1 - Math.min(0.85, 0.22 * flowFactor + 0.63 * galeFactor + 0.35 * ambientFlutter + 0.45 * heroWave);
   // Keep flutter frequency smooth & cloth-like (~1.7..2.6 Hz) instead of high-frequency jitter.
   const flutterAmp = 2.1 * flowFactor * (1 - 0.55 * galeFactor) + 1.45 * galeFactor * galeFactor + 3.4 * ambientFlutter;
   const flutterSide = frame.outward ? unit(cross(frame.outward, frame.up ?? [0, 1, 0])) : [1, 0, 0];
@@ -507,6 +509,7 @@ export function stepClothGrid(grid, dt, frame) {
   for (let s = 1; s <= steps; s += 1) {
     const t = s / steps;
     grid.phase = (grid.phase ?? 0) + h * (10.5 + Math.min(6.0, trueSpeed * 0.45 + ambientFlutter * 4.5));
+    grid.heroPhase = (grid.heroPhase ?? 0) + h * 5.0;
     // the drape and where it hangs from, moved through the frame a substep at a time (no snap per frame)
     const target = (c, r) => lerp(fromTargets[c][r], frame.targets[c][r], t);
     const colliders = (frame.colliders ?? []).map((capsule, k) => (fromColliders
@@ -543,9 +546,12 @@ export function stepClothGrid(grid, dt, frame) {
         const wave = flutterAmp > 0 ? Math.sin(grid.phase - rowShare * 3.4 + c * 0.95) * flutterAmp * edgeWeight : 0;
         const billow = flutterAmp > 0 ? (0.35 + 0.65 * Math.sin(grid.phase * 0.78 - rowShare * 2.6 + c * 0.55)) * flutterAmp * 0.55 * edgeWeight : 0;
         const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.18 - rowShare * 3.1 + c * 0.7) * flutterAmp * 0.34 * edgeWeight : 0;
+        const heroArg = grid.heroPhase - rowShare * 3.6;
+        const heroY = heroWave > 0 ? (2.0 + 14.0 * Math.sin(heroArg)) * heroWave * edgeWeight : 0;
+        const heroBack = heroWave > 0 ? (7.0 * (0.45 + 0.55 * Math.cos(heroArg))) * heroWave * edgeWeight : 0;
         grid.prev[i] = [...p];
         for (let k = 0; k < 3; k += 1) {
-          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave + flutterBack[k] * billow;
+          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY + heroY : 0) + flutterSide[k] * wave + flutterBack[k] * (billow + heroBack);
           p[k] += v[k] + ((CLOTH_GRAVITY[k] + ramForce) * h + wind[k] * air) * h;
         }
         // the pull back toward the drape: a shape, not a force (it moves the node and its last place together, so it

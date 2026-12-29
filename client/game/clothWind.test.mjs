@@ -17,8 +17,8 @@ const speedOf = (w) => Math.hypot(w.x, w.z);
 test('dead players and missing snapshots produce zero ambient wind', () => {
   const dead = { ...knight('me', 0, 0), alive: false };
   const snap = { players: [dead], oneHitFields: [{ position: { x: 0, y: 0, z: 0 }, tiers: { gale: 2 }, radius: 5 }] };
-  assert.deepEqual(ambientClothWind(dead, snap, 1), { x: 0, y: 0, z: 0, flutter: 0 });
-  assert.deepEqual(ambientClothWind(knight('me', 0, 0), null, 1), { x: 0, y: 0, z: 0, flutter: 0 });
+  assert.deepEqual(ambientClothWind(dead, snap, 1), { x: 0, y: 0, z: 0, flutter: 0, heroWave: 0 });
+  assert.deepEqual(ambientClothWind(knight('me', 0, 0), null, 1), { x: 0, y: 0, z: 0, flutter: 0, heroWave: 0 });
 });
 
 test('Blister Ballet Gale form drives constant strong flutter on both caster and nearby knights', () => {
@@ -105,7 +105,7 @@ test('nearby opponents add subtle wake and duel presence flutter, stronger than 
   assert.ok(runFoeWind.x > 1, 'opponent wake pushes along their velocity');
 });
 
-test('Spells & Chivalry always blows a heroic billowing breeze behind the knight', () => {
+test('Spells & Chivalry drives an exaggerated vertical wave behind the knight instead of a rigid tailwind', () => {
   const active = knight('me', 0, 0, {
     yaw: 0,
     ultimateState: { id: 'chivalry', phase: 'active', until: 15 },
@@ -123,10 +123,10 @@ test('Spells & Chivalry always blows a heroic billowing breeze behind the knight
   const wStartup = ambientClothWind(startup, { players: [startup] }, 1);
   const wTurned = ambientClothWind(turned, { players: [turned] }, 1);
 
-  assert.ok(wActive.z > 7.5 && wActive.y > 0.9, `active should sweep proudly behind (+z) and up: ${JSON.stringify(wActive)}`);
-  assert.ok(wActive.flutter >= 0.6, `active heroic flutter=${wActive.flutter}`);
-  assert.ok(wStartup.z > 5.5 && wStartup.z < wActive.z, `startup should ramp smoothly below active: ${wStartup.z} vs ${wActive.z}`);
-  assert.ok(wTurned.x > 7.5, `facing -X (yaw=PI/2) should stream behind toward +X: ${JSON.stringify(wTurned)}`);
+  assert.ok(wActive.heroWave >= 0.99, `active heroWave=${wActive.heroWave}`);
+  assert.ok(wActive.z > 2.5 && wActive.z < 5.0, `gentle float breeze rather than hard tailwind: z=${wActive.z}`);
+  assert.ok(wStartup.heroWave > 0.7 && wStartup.heroWave < wActive.heroWave, `startup ramps below active: ${wStartup.heroWave}`);
+  assert.ok(wTurned.x > 2.5 && wTurned.x < 5.0, `facing -X (yaw=PI/2) drifts behind toward +X: ${JSON.stringify(wTurned)}`);
 });
 
 test('active Gale-infused or venting DRAG-OON adds outflow wind and all outputs stay strictly clamped', () => {

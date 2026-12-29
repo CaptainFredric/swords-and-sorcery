@@ -63,6 +63,8 @@ export class ClothGridRig {
     this.ambientTarget = [0, 0, 0];
     this.ambientFlutter = 0;
     this.ambientFlutterTarget = 0;
+    this.ambientHeroWave = 0;
+    this.ambientHeroWaveTarget = 0;
     this.inertia = null;
     this.coarse = false;
   }
@@ -142,10 +144,12 @@ export class ClothGridRig {
     const ambBlend = 1 - Math.exp(-7 * stepDt);
     for (let k = 0; k < 3; k += 1) this.ambientWind[k] += (this.ambientTarget[k] - this.ambientWind[k]) * ambBlend;
     this.ambientFlutter += (this.ambientFlutterTarget - this.ambientFlutter) * ambBlend;
+    this.ambientHeroWave += (this.ambientHeroWaveTarget - this.ambientHeroWave) * ambBlend;
     const totalWind = seat
       ? [0, 0, 0]
       : [this.wind[0] + this.ambientWind[0], this.wind[1] + this.ambientWind[1], this.wind[2] + this.ambientWind[2]];
     const flutter = seat ? 0 : this.ambientFlutter;
+    const heroWave = seat ? 0 : this.ambientHeroWave;
     // where he is and which way he faces (the cloth is carried with all but its inertia share of that)
     const body = { position: _v.toArray(), quaternion: turnOf(this.root, _world).toArray() };
     for (const grid of this.grids) {
@@ -161,7 +165,7 @@ export class ClothGridRig {
         grid.sim ??= createClothGrid(this.#spec(grid), drape.targets);
         resetClothGrid(grid.sim, foldClothOnSeat(drape.targets, seat), body);
       } else if (!grid.sim) { grid.sim = createClothGrid(this.#spec(grid), drape.targets); resetClothGrid(grid.sim, drape.targets, body); }
-      else if (dt > 0) stepClothGrid(grid.sim, dt, { targets: drape.targets, colliders: this.#colliders(grid), ground, walls, wind: totalWind, flutter, body, ...side, coarse: this.coarse });
+      else if (dt > 0) stepClothGrid(grid.sim, dt, { targets: drape.targets, colliders: this.#colliders(grid), ground, walls, wind: totalWind, flutter, heroWave, body, ...side, coarse: this.coarse });
       else resetClothGrid(grid.sim, drape.targets, body);
       this.#write(grid, drape);
     }
@@ -169,18 +173,20 @@ export class ClothGridRig {
     this.wind = this.wind.map((w) => w * Math.exp(-3 * stepDt));
   }
 
-  /** Continuous ambient breeze ({ x, y, z, flutter } in world space), smoothed inside apply(). */
+  /** Continuous ambient breeze ({ x, y, z, flutter, heroWave } in world space), smoothed inside apply(). */
   setAmbientWind(wind) {
     if (!this.enabled) return;
     if (!wind) {
       this.ambientTarget[0] = 0; this.ambientTarget[1] = 0; this.ambientTarget[2] = 0;
       this.ambientFlutterTarget = 0;
+      this.ambientHeroWaveTarget = 0;
       return;
     }
     this.ambientTarget[0] = Number.isFinite(wind.x) ? wind.x : 0;
     this.ambientTarget[1] = Number.isFinite(wind.y) ? wind.y : 0;
     this.ambientTarget[2] = Number.isFinite(wind.z) ? wind.z : 0;
     this.ambientFlutterTarget = Number.isFinite(wind.flutter) ? Math.max(0, Math.min(1, wind.flutter)) : 0;
+    this.ambientHeroWaveTarget = Number.isFinite(wind.heroWave) ? Math.max(0, Math.min(1, wind.heroWave)) : 0;
   }
 
   /** A landing (strength 0..1): the cloth, still falling, folds down and flips back out. */
@@ -204,5 +210,7 @@ export class ClothGridRig {
     this.ambientTarget = [0, 0, 0];
     this.ambientFlutter = 0;
     this.ambientFlutterTarget = 0;
+    this.ambientHeroWave = 0;
+    this.ambientHeroWaveTarget = 0;
   }
 }

@@ -347,3 +347,29 @@ test('ambient flutter ripples a stationary knight\'s cape smoothly without break
   assert.ok(worstSegErr < 0.02, `segment stretched by ${worstSegErr.toFixed(4)}m`);
   assert.ok(maxStep < 0.14, `ambient flutter should stay smooth, maxStep=${maxStep.toFixed(4)}m`);
 });
+
+test('heroWave creates an exaggerated up-and-down rolling wave without breaking constraints or rising over shoulders', () => {
+  const frame = { ...bodyFrame([0, 0, 0]), wind: [0, 0.2, 3.2], flutter: 0.2, heroWave: 1 };
+  const grid = createClothGrid(cape, frame.targets);
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let maxRise = -Infinity;
+  let worstSegErr = 0;
+  for (let i = 0; i < 240; i += 1) {
+    stepClothGrid(grid, 1 / 60, frame);
+    const hem = clothNode(grid, 1, 4);
+    const top = clothNode(grid, 1, 0);
+    if (i >= 45) {
+      minY = Math.min(minY, hem[1] - top[1]);
+      maxY = Math.max(maxY, hem[1] - top[1]);
+    }
+    for (let c = 0; c < 3; c += 1) for (let r = 1; r <= 4; r += 1) {
+      maxRise = Math.max(maxRise, clothNode(grid, c, r)[1] - top[1]);
+      worstSegErr = Math.max(worstSegErr, Math.abs(dist(clothNode(grid, c, r), clothNode(grid, c, r - 1)) - 0.28));
+    }
+  }
+  const verticalSpan = maxY - minY;
+  assert.ok(verticalSpan > 0.75, `expected exaggerated up-and-down wave (>0.75m), got ${verticalSpan.toFixed(3)}m`);
+  assert.ok(maxRise <= cape.rise + 0.01, `heroWave rose ${maxRise.toFixed(3)}m above shoulders`);
+  assert.ok(worstSegErr < 0.02, `segment stretched by ${worstSegErr.toFixed(4)}m`);
+});

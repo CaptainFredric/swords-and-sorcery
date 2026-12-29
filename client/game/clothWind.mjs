@@ -48,11 +48,11 @@ function addSwirl(out, dx, dz, radius, strength, spin = 0.85, outward = 0.35, up
 }
 
 /**
- * Compute continuous world-space ambient breeze `{ x, y, z, flutter }` for `player`
- * from live `snapshot` state. `flutter` is normalized in `0..1`.
+ * Compute continuous world-space ambient breeze `{ x, y, z, flutter, heroWave }` for `player`
+ * from live `snapshot` state. `flutter` and `heroWave` are normalized in `0..1`.
  */
 export function ambientClothWind(player, snapshot, nowSec = 0) {
-  const out = { x: 0, y: 0, z: 0, flutter: 0 };
+  const out = { x: 0, y: 0, z: 0, flutter: 0, heroWave: 0 };
   if (!player?.alive || !snapshot) return out;
   const me = posOf(player);
   if (!me) return out;
@@ -64,7 +64,7 @@ export function ambientClothWind(player, snapshot, nowSec = 0) {
     out.flutter = Math.max(out.flutter, 0.7 + 0.3 * grip);
   }
 
-  // 0b. Spells & Chivalry — always flows heroically behind the knight with a proud billowing sway
+  // 0b. Spells & Chivalry — exaggerated rolling up-and-down wave behind the knight (not a rigid tailwind)
   const selfUlt = player.ultimateState;
   if (selfUlt?.id === 'chivalry' && (selfUlt.phase === 'active' || selfUlt.phase === 'startup')) {
     const yaw = Number.isFinite(player.yaw) ? player.yaw : 0;
@@ -73,12 +73,13 @@ export function ambientClothWind(player, snapshot, nowSec = 0) {
     const backZ = Math.cos(yaw);
     const rightX = Math.cos(yaw);
     const rightZ = -Math.sin(yaw);
-    const sway = Math.sin(nowSec * 1.45) * 1.6;
-    const speed = 8.4 * ramp;
+    const sway = Math.sin(nowSec * 1.15) * 0.4;
+    const speed = 3.2 * ramp;
     out.x += backX * speed + rightX * sway * ramp;
     out.z += backZ * speed + rightZ * sway * ramp;
-    out.y += 1.15 * ramp;
-    out.flutter = Math.max(out.flutter, 0.62 * ramp);
+    out.y += 0.2 * ramp;
+    out.flutter = Math.max(out.flutter, 0.2 * ramp);
+    out.heroWave = Math.max(out.heroWave, ramp);
   }
 
   const players = snapshot.players ?? [];
@@ -217,5 +218,6 @@ export function ambientClothWind(player, snapshot, nowSec = 0) {
   }
   out.y = clamp(out.y, MIN_VERTICAL, MAX_VERTICAL);
   out.flutter = clamp(out.flutter, 0, 1);
+  out.heroWave = clamp(out.heroWave, 0, 1);
   return out;
 }
