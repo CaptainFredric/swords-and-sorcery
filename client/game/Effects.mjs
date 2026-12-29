@@ -1,3 +1,4 @@
+import { CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, cutMark, warmChivalryLights } from './chivalryBlade.mjs';
 import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import { Trenches } from './brokenGround.mjs';
 import * as THREE from 'three';
@@ -182,6 +183,8 @@ function settleOnFloor(transient) {
   transient.gravity = 0;
   transient.spin = null;
 }
+
+const smoothly = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
 export class Effects {
   constructor(scene, camera) {
@@ -872,7 +875,7 @@ export class Effects {
    */
   // (thrust: a stab, straight in: a ring where it went, for there is no cut's crescent. crescent: false where the blade
   // draws its own line, cutTrail.mjs: the arc stood beside the blow, a forearm's length from where the sword went)
-  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null, thrust = false, crescent = true } = {}) {
+  hitBurst(point, dir, { strike = 0, heavy = false, quality = 1, travel = null, from = null, thrust = false, crescent = true, ring = true } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z);
     const push = new THREE.Vector3(dir?.x ?? 0, 0, dir?.z ?? 0);
     if (push.lengthSq() < 1e-6) push.set(0, 0, 1);
@@ -902,7 +905,7 @@ export class Effects {
     arc.scale.setScalar(size);
     const radial = right.clone().multiplyScalar(Math.cos(theta)).add(up.clone().multiplyScalar(Math.sin(theta)));
     arc.position.copy(at).addScaledVector(radial, -0.62 * size);
-    if (thrust) this.#groundRing(at, 0xffdc8a, 0.5 * bite, true);
+    if (thrust) { if (ring) this.#groundRing(at, 0xffdc8a, 0.5 * bite, true); }
     else if (crescent) this.#addTransient(arc, { life: (big ? 0.2 : 0.15) * bite, expand: 1.6, fade: true });
 
     const core = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(0xfff4dc));
@@ -1005,19 +1008,153 @@ export class Effects {
   }
 
   /**
+   * The ground torn up under Spells & Chivalry's stab, along the whole of its reach: `from` the knight's eyes, `way` the
+   * aim, `reach` metres. Each piece goes up as the point passes over it. Nothing where the stab is well off the ground.
+   */
+  stabScour(from, way, reach) {
+    const go = new THREE.Vector3(way.x, way.y, way.z).normalize(), side = new THREE.Vector3(-go.z, 0, go.x).normalize();
+    for (let i = 0, n = this.#many(24); i < n; i += 1) {
+      const far = 1.3 + (reach - 1.3) * (i + Math.random() * 0.8) / n, at = new THREE.Vector3(from.x, from.y, from.z).addScaledVector(go, far), ground = this.groundBelow?.(at);
+      if (!Number.isFinite(ground) || at.y - ground > 2.4) continue;
+      at.y = ground; at.addScaledVector(side, (Math.random() - 0.5) * 0.35);
+      const flung = go.clone().setY(0).multiplyScalar(2.2 + Math.random() * 2.6).addScaledVector(side, (i % 2 ? 1 : -1) * (0.7 + Math.random() * 1.3));
+      if (i % 3 === 0) { this.#dust(at, { size: 0.35 + 0.4 * far / reach, life: 0.36 + Math.random() * 0.16, color: 0xb8a280, velocity: flung.clone().multiplyScalar(0.6).setY(0.7 + Math.random() * 0.6) }); continue; }
+      const chip = new THREE.Mesh(this.chipGeometry, this.#basicMaterial([0x6d5a41, 0x8d7550, PROWESS_LIGHT.base][i % 5 === 0 ? 2 : i % 2])); chip.position.copy(at); chip.position.y += 0.05; chip.scale.setScalar(0.5 + Math.random() * 0.8);
+      this.#addTransient(chip, { velocity: flung.multiplyScalar(1.2).setY(2 + Math.random() * 2.2), life: 0.4 + Math.random() * 0.2, gravity: 13, spin: new THREE.Vector3(9, 7, 11), shrink: true, floorY: ground });
+    }
+    // ...and as the light goes out of the air it was in, embers of it left there, going on a little and down
+    let left = this.#many(16); const start = new THREE.Vector3(from.x, from.y, from.z);
+    this.#addTransient(new THREE.Object3D(), { life: 0.3, tick: (age) => {
+      for (; left > 0 && age > 0.12 + 0.01 * (left % 12); left -= 1) {
+        const ember = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial(left % 3 ? 0xff8a1a : 0xffd08a)), far = 1 + (reach - 1) * Math.random();
+        ember.position.copy(start).addScaledVector(go, far).add(new THREE.Vector3((Math.random() - 0.5) * 0.14, (Math.random() - 0.5) * 0.14 - 0.25 * (1 - far / reach), (Math.random() - 0.5) * 0.14)); ember.scale.setScalar(0.45 + Math.random() * 0.4);
+        this.#addTransient(ember, { velocity: go.clone().multiplyScalar(0.8 + Math.random() * 1.6).add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8)), life: 0.35 + Math.random() * 0.4, shrink: true, gravity: 1.6 });
+      }
+    } });
+  }
+
+  /** Under a Spells & Chivalry spin (at the eyes, `from`): dust drawn up off the ground after the blade as it comes round to `way`, over `seconds`. */
+  spinScour(from, way, seconds) {
+    const count = this.#many(26), aim = Math.atan2(-way.x, -way.z), eye = new THREE.Vector3(from.x, from.y, from.z); let made = 0;
+    this.#addTransient(new THREE.Object3D(), { life: seconds + 0.05, tick: (age) => {
+      for (; made < count && made / count <= age / seconds; made += 1) {
+        const turn = aim + (1 - made / count) * Math.PI * 2, out = new THREE.Vector3(-Math.sin(turn), 0, -Math.cos(turn)), on = new THREE.Vector3(-out.z, 0, out.x), at = eye.clone().addScaledVector(out, 1.5 + Math.random() * 0.5), ground = this.groundBelow?.(at);
+        if (!Number.isFinite(ground) || at.y - ground > 2.4) continue;
+        at.y = ground; const flung = on.multiplyScalar(2.4).addScaledVector(out, 1.6 + Math.random() * 1.4);
+        if (made % 3 === 0) { this.#dust(at, { size: 0.24 + Math.random() * 0.2, life: 0.4 + Math.random() * 0.2, color: 0xb8a280, velocity: flung.multiplyScalar(0.6).setY(0.6 + Math.random() * 0.5) }); continue; }
+        const chip = new THREE.Mesh(this.chipGeometry, this.#basicMaterial(made % 4 ? 0x6d5a41 : 0x8d7550)); chip.position.copy(at); chip.position.y += 0.05; chip.scale.setScalar(0.5 + Math.random() * 0.8);
+        this.#addTransient(chip, { velocity: flung.setY(1.8 + Math.random() * 2), life: 0.4 + Math.random() * 0.2, gravity: 13, spin: new THREE.Vector3(9, 7, 11), shrink: true, floorY: ground });
+      }
+    } });
+  }
+
+  /**
+   * One of Spells & Chivalry's strikes landing on someone, each in its own way, over the ordinary burst of a cut: one
+   * flash at the point, and the shape of the blow. The stab goes in and out: sparks off
+   * a forge, driven out of their back along the thrust, and some thrown back. The slash leaves its mark standing across them in the element, and throws its embers after
+   * the blade. The spin rakes round: a gold mark, and a fan of sparks flung the way it was going.
+   * strike: 'stab' | 'slash' | 'spin'; way: the way the blade was going (a unit vector); element: the slash's;
+   * close: struck by my own hand (smaller, or it fills the view).
+   */
+  chivalryHit(point, { strike = 'stab', way = { x: 0, y: 0, z: -1 }, element = 'fire', close = false, first = true } = {}) {
+    const at = new THREE.Vector3(point.x, point.y, point.z), go = new THREE.Vector3(way.x, way.y, way.z).normalize(), size = close ? 0.78 : 1;
+    const look = strike === 'slash' ? ELEMENT_LIGHT[element] ?? ELEMENT_LIGHT.fire : strike === 'stab' ? PROWESS_LIGHT : CHIVALRY_GOLD;
+    const eye = this.camera.getWorldPosition(new THREE.Vector3()), toEye = eye.clone().sub(at).normalize();
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ color: look.tip, map: starTexture(), transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    // (stood off the plate toward whoever is looking, or the half of it is inside them)
+    flash.position.copy(at).addScaledVector(toEye, 0.35); flash.renderOrder = 17;
+    const wide = (strike === 'slash' ? 2.5 : strike === 'stab' ? 1.5 : 1.6) * size * (first ? 1 : 0.6);
+    this.#addTransient(flash, { life: 0.17, own: true, essential: true, tick: (age) => { const u = Math.min(1, age / 0.17); flash.scale.setScalar(wide * (0.45 + 0.55 * Math.sin(Math.min(1, u * 2.4) * Math.PI / 2))); flash.material.opacity = 1 - u * u; } });
+    // (one flare of light to a strike, however many it goes through)
+    if (first) this.#flashLight(at, look.base, strike === 'slash' ? 9 : 6, 0.16, 6);
+    if (strike === 'stab') {
+      // (the blade of light goes through them and out of their back by itself, chivalryBlade.mjs: here it is only the blow)
+      this.#forgeSparks(at.clone().addScaledVector(go, 0.3), go, this.#many(close ? 16 : 22)); if (!close) this.#forgeSparks(at.clone().addScaledVector(go, -0.15), go.clone().negate(), this.#many(8), 0.6);
+    } else {
+      const slash = strike === 'slash';
+      this.#cutMark(at, go, look, { long: (slash ? 1.75 : 1.2) * size, tall: slash ? 1.5 : 1, life: slash ? 0.3 : 0.2 });
+    }
+    // what is thrown on: out of their back, or after the blade
+    const spread = strike === 'stab' ? 1.1 : strike === 'spin' ? 2.4 : 3, count = this.#many((strike === 'slash' ? 26 : 18) * (close ? 0.8 : 1));
+    for (let i = 0; i < count; i += 1) {
+      const spark = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial(i % 3 ? look.base : look.tip));
+      const velocity = go.clone().multiplyScalar((strike === 'stab' ? 7 : 5) + Math.random() * 6).add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.35) * spread, (Math.random() - 0.5) * spread));
+      spark.position.copy(at).addScaledVector(go, strike === 'stab' ? 0.35 : 0); spark.lookAt(spark.position.clone().add(velocity)); spark.scale.set(1.2, 1.2, 1.7);
+      this.#addTransient(spark, { velocity, life: 0.22 + Math.random() * 0.24, shrink: true, gravity: 7, drag: 2.6 });
+    }
+  }
+
+  // sparks as they come off hot iron under the hammer: long thin ones, white going to orange, falling, and slow to go out
+  #forgeSparks(at, go, count, force = 1) {
+    for (let i = 0; i < count; i += 1) {
+      const spark = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial([0xfff3d6, 0xffb347, 0xff7a1a][i % 3])), open = 1.2 + Math.random() * 3.2, a = Math.random() * Math.PI * 2;
+      const velocity = go.clone().multiplyScalar((4 + Math.random() * 9) * force).add(new THREE.Vector3(Math.cos(a) * open, Math.sin(a) * open * 0.8 + 1, Math.sin(a * 1.7) * open).multiplyScalar(force));
+      spark.position.copy(at); spark.lookAt(spark.position.clone().add(velocity)); spark.scale.set(0.5, 0.5, 1.2 + Math.random() * 1.4);
+      this.#addTransient(spark, { velocity, life: 0.3 + Math.random() * 0.4, shrink: true, gravity: 9, drag: 2.2 });
+    }
+  }
+
+  // the mark a cut leaves standing in the air across whoever it met, along `go`: drawn in a frame or two, then thinning
+  #cutMark(at, go, look, { long, tall, life }) {
+    const toEye = this.camera.getWorldPosition(new THREE.Vector3()).sub(at).normalize();
+    const across = go.clone().addScaledVector(toEye, -go.dot(toEye)); if (across.lengthSq() < 1e-4) across.set(1, 0, 0); across.normalize();
+    // (its face to whoever is looking, and stood off the plate toward them)
+    const facing = new THREE.Matrix4().makeBasis(across, toEye.clone().cross(across), toEye);
+    for (const [i, material] of [chivalryGlow(look.base, THREE.NormalBlending), chivalryGlow(new THREE.Color(look.tip).lerp(new THREE.Color(0xffffff), 0.6), THREE.NormalBlending)].entries()) {
+      const mark = new THREE.Mesh(this.chivalryMarkGeometry ??= cutMark(0.16), material), wide = tall * (i ? 0.45 : 1.15);
+      mark.renderOrder = 16 + i; mark.position.copy(at).addScaledVector(toEye, 0.4); mark.quaternion.setFromRotationMatrix(facing);
+      this.#addTransient(mark, { life, own: true, essential: true, tick: (age) => {
+        const u = Math.min(1, age / life);
+        mark.scale.set(long * Math.min(1, 0.35 + age / 0.05), wide * (1 - u) ** 0.7, 1); mark.material.opacity = 1 - u ** 3;
+      } });
+    }
+  }
+
+  /**
    * An elemental slash's spell let into whoever it cut (`element`, shared/src/chivalryElements.mjs), going `dir` across
-   * the ground: a lick of flame, a crack of ice, a push of air, a clang of plate or a jolt.
+   * the ground: a lick of flame, a crack of ice, a whirl of air, a hammering or a jolt.
    */
   elementalCut(point, dir, element, { spell = 'fireball' } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z);
-    if (element === 'fire') this.fireBurst(spell === 'coreflagration' ? 'vortex' : 'fireball', at, { radius: 0.75, power: 0.35 });
-    else if (element === 'frost') this.impact(at, { spell: 'frostfire', radius: 0.95 });
-    else if (element === 'steel') { this.steelGlint(at, dir, { strength: 1, scale: 1.25 }); this.#groundRing(at, 0xdfeaf4, 0.7, true); }
-    else if (element === 'lightning') { this.sparks(at, 0xffdf63, 22); this.#groundRing(at, 0xffcb32, 0.5, true); this.#flashLight(at, 0xffdf63, 6, 0.12, 5); }
+    if (spell === 'coreflagration' && element === 'fire') {
+      // (rock, not only flame: molten pieces of the core knocked off them, dark ones among them, falling)
+      this.fireBurst('vortex', at, { radius: 0.9, power: 0.45 });
+      for (let i = 0, n = this.#many(16); i < n; i += 1) {
+        const rock = new THREE.Mesh(this.chipGeometry, this.#basicMaterial(i % 3 === 0 ? 0x2a1d18 : i % 2 ? 0xff6a1e : 0xffb347));
+        rock.position.copy(at); rock.scale.setScalar(0.6 + Math.random() * 0.8);
+        const velocity = new THREE.Vector3((dir?.x ?? 0) * 2.6 + (Math.random() - 0.5) * 4.6, 1.6 + Math.random() * 3.4, (dir?.z ?? 0) * 2.6 + (Math.random() - 0.5) * 4.6);
+        this.#addTransient(rock, { velocity, life: 0.55 + Math.random() * 0.35, gravity: 13, spin: new THREE.Vector3(9, 7, 11), shrink: true });
+      }
+    }
+    else if (element === 'fire') this.fireBurst('fireball', at, { radius: 0.85, power: 0.4 });
+    else if (element === 'frost') this.impact(at, { spell: 'frostfire', radius: 1.15 });
+    else if (element === 'steel') {
+      // (hammered: a second mark struck down across the first, and iron splinters)
+      this.steelGlint(at, dir, { strength: 1, scale: 1.35, ring: false }); this.#cutMark(at, new THREE.Vector3(0.18, -1, 0), ELEMENT_LIGHT.steel, { long: 1.35, tall: 1.5, life: 0.26 });
+      for (let i = 0, n = this.#many(12); i < n; i += 1) {
+        const shard = new THREE.Mesh(this.hotSparkGeometry, this.#basicMaterial(i % 2 ? 0xf4f9ff : 0x9fb4c8)), velocity = new THREE.Vector3((dir?.x ?? 0) * 3 + (Math.random() - 0.5) * 6, Math.random() * 4, (dir?.z ?? 0) * 3 + (Math.random() - 0.5) * 6);
+        shard.position.copy(at); shard.scale.set(1.8, 1.8, 2.1); shard.lookAt(at.clone().add(velocity));
+        this.#addTransient(shard, { velocity, life: 0.35 + Math.random() * 0.25, gravity: 11, drag: 1.4, shrink: true });
+      }
+    }
+    else if (element === 'lightning') {
+      // (down into them from a sword's length overhead. Not out of the sky, and nobody is frozen by the cold either: both
+      // are All-Natural Disaster's)
+      const from = { x: at.x - (dir?.x ?? 0) * 0.5 + (Math.random() - 0.5) * 0.5, y: at.y + 2.1, z: at.z - (dir?.z ?? 0) * 0.5 + (Math.random() - 0.5) * 0.5 };
+      this.elementalArc(from, at); this.sparks(at, 0xffdf63, 12); this.#groundRing(at, 0xffcb32, 0.5, true); this.#flashLight(at, 0xffdf63, 6, 0.12, 5); }
     else {
       const way = new THREE.Vector3(dir?.x ?? 0, 0.12, dir?.z ?? 1).normalize();
       this.#galeStreaks(at.clone().addScaledVector(way, -1.2), way, { halfAngleDeg: 18, pressureHalfAngleDeg: 30, pressureReach: 4.2 }, 12, 1.6);
-      this.#groundRing(at, 0xc5f3d8, 0.8, true);
+      // (and a whirl of it winding up round them, thin and close, as they are thrown out of it)
+      const mid = { x: at.x + (dir?.x ?? 0) * 0.25, z: at.z + (dir?.z ?? 0) * 0.25 };
+      for (let i = 0; i < 4; i += 1) {
+        const hoop = new THREE.Mesh(this.galeHoopGeometry ??= chivalryRing(0.13, 32), chivalryGlow(i % 2 ? 0xb9f2cf : 0x5fc48f, THREE.NormalBlending)), wait = i * 0.05, turn = i * 1.9;
+        this.#addTransient(hoop, { life: 0.36 + wait, own: true, essential: true, tick: (age) => {
+          const u = Math.max(0, Math.min(1, (age - wait) / 0.36));
+          hoop.visible = age >= wait; hoop.position.set(mid.x, at.y - 1 + i * 0.4 + 0.5 * u, mid.z);
+          hoop.rotation.set(0.32 * Math.cos(turn + age * 16), age * 16, 0.32 * Math.sin(turn + age * 16)); hoop.scale.setScalar(0.4 + (0.24 + 0.07 * i) * (1 - (1 - u) ** 2)); hoop.material.opacity = 0.75 * (1 - u * u);
+        } });
+      }
     }
   }
 
@@ -1207,6 +1344,8 @@ export class Effects {
     group.add(this.warmIce.mesh);
     this.warmVortex ??= warmVortexTrail();
     group.add(this.warmVortex);
+    this.warmChivalry ??= warmChivalryLights();
+    group.add(this.warmChivalry);
     group.add(new THREE.Sprite(this.windPuffMaterial));
     group.add(new THREE.Mesh(this.windStreakGeometry, this.windMaterial));
     group.add(new THREE.Sprite(this.dustMaterials.get('earth')));
@@ -1906,6 +2045,8 @@ export class Effects {
       let effect = this.projectiles.get(p.id);
       if (!effect) {
         effect = this.#createProjectile(p.spell);
+        // (off a blade it starts a hand's breadth from the eye, and a core that near is a wall: it swells as it goes)
+        if (p.thrownAt) effect.swells = effect.group.scale.x;
         this.projectiles.set(p.id, effect);
       }
 
@@ -1968,6 +2109,7 @@ export class Effects {
     for (const effect of this.projectiles.values()) {
       effect.phase += dt;
       effect.group.userData.update(effect.phase);
+      if (effect.swells) { const out = Math.min(1, (effect.phase - (effect.leftAt ??= effect.phase)) / 0.16); effect.group.scale.setScalar(effect.swells * (0.22 + 0.78 * out)); if (out === 1) effect.swells = 0; }
       if (effect.light) {
         effect.light.light.position.copy(effect.group.position);
         effect.light.light.intensity = (effect.profile.frost ? 4.8 : 6.8 + Math.sin(effect.phase * 12) * 1.2) * effect.profile.size ** 2;

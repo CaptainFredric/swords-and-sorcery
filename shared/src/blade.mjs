@@ -109,9 +109,12 @@ export function spinDirection(angle, frame, spin = CHIVALRY_STRIKES[SPIN]) {
   return normalize({ x: level.x * Math.cos(rise), y: Math.sin(rise), z: level.z * Math.cos(rise) });
 }
 
-/** The blade a strike is swept with `dt` seconds from its contact: BLADE, but for the stab, thrown out to its reach. */
+// (Spells & Chivalry's slash and spin, as far as they reach)
+const DRAWN_OUT = Object.freeze(Object.fromEntries(Object.entries(CHIVALRY_STRIKES).map(([kind, { reach, steel }]) => [kind, Object.freeze({ ...BLADE, to: reach, steelTo: steel })])));
+
+/** The blade a strike is swept with `dt` seconds from its contact: BLADE, but for Spells & Chivalry's: each to its own reach, and the stab thrown out to it. */
 export function strikeBlade(strike, dt = 0) {
-  if (strike !== STAB) return BLADE;
+  if (strike !== STAB) return DRAWN_OUT[strike] ?? BLADE;
   const stab = CHIVALRY_STRIKES[STAB];
   const t = Math.max(0, Math.min(1, 1 + dt / stab.early));
   const to = stab.from + (stab.reach - stab.from) * t * t * (3 - 2 * t);

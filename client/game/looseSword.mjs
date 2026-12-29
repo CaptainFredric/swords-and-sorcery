@@ -223,11 +223,14 @@ export function reversedAt(now, { id, emblem = null, bornAt = -Infinity, draw })
 
 /** One knight's reversed grip from frame to frame: it outlives nothing of his (each life starts with the sword the right way about). */
 export class ReversedGrip {
-  constructor(draw) { this.draw = draw; this.bornAt = -Infinity; this.dead = false; this.share = 0; }
+  constructor(draw) { this.draw = draw; this.bornAt = -Infinity; this.dead = false; this.share = 0; this.proper = 0; this.last = null; }
   update(player, now, { hands = true } = {}) {
+    const dt = this.last === null ? 0 : Math.max(0, now - this.last); this.last = now;
     if (!player?.alive) { this.dead = true; return this.share; }
     if (this.dead) { this.dead = false; this.bornAt = now; }
-    this.share = hands ? reversedAt(now, { id: player.id, emblem: player.emblem, bornAt: this.bornAt, draw: this.draw }) : 0;
+    // (Spells & Chivalry is all in the blade: he takes it by the grip for that, quickly, and has it as he likes after)
+    this.proper = clamp01(this.proper + (player.ultimateState?.id === 'chivalry' ? dt / 0.18 : -dt / REVERSED.turnSec));
+    this.share = hands ? reversedAt(now, { id: player.id, emblem: player.emblem, bornAt: this.bornAt, draw: this.draw }) * (1 - ease(this.proper)) : 0;
     return this.share;
   }
 }

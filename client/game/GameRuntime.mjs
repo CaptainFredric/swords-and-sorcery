@@ -50,6 +50,7 @@ import { getBiByeOperatorTransform } from '../../shared/sim/biByeLlista.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { heldActions } from '../../shared/src/heldActions.mjs';
 import * as THREE from 'three';
+import { aimFrame } from '../../shared/src/blade.mjs';
 import { OneHitLiveEffects } from './OneHitLiveEffects.mjs';
 import { windbladeImpactKick } from './disasterWavePresentation.mjs';
 import { getWorld } from '../../shared/worlds/registry.mjs';
@@ -93,12 +94,12 @@ import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoin
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
   deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
-  chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
+  chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
-  whirlSpinRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
+  whirlSpinRecipe, automaticParryRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
   ascentRecipe, glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
@@ -113,7 +114,7 @@ import { STAGGER } from '../../shared/src/stagger.mjs';
 import { RUPTURE } from '../../shared/src/rupture.mjs';
 import { PLUNGE, mayPlunge, plungeForce } from '../../shared/src/plunge.mjs';
 import { CHIVALRY_STRIKES, GAME, SPIN, STAB, strikeKind, swordDamageFor } from '../../shared/src/combat.mjs';
-import { elementalSlash } from '../../shared/src/chivalryElements.mjs';
+import { elementalSlash, slashSpell } from '../../shared/src/chivalryElements.mjs';
 import { CROUCH, POSTURES, postureOf } from '../../shared/src/body.mjs';
 import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disasterGags.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
@@ -445,8 +446,10 @@ export class GameRuntime {
       // (Sundering, every strike is swung as the heavy one; otherwise heard as the cut it is: the rising chain opens with
       // the backhand)
       const heavy = slam || strike >= 2;
-      const kind = strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike), own = slam ? null : this.#chivalrySwing(kind, this.localAuth?.spell);
-      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind }), null, 0.85);
+      const kind = strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike), own = slam ? null : this.#chivalrySwing(kind, this.localAuth);
+      if (kind === STAB && !slam) { this.effects.stabScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[STAB].reach); this.cameraKick = Math.max(this.cameraKick, 0.05); }
+      if (kind === SPIN && !slam) this.effects.spinScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[SPIN].early);
+      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind }), null, own ? 1 : 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
       // (under the Sunder sentence, a word to a slam, the ordinary breath of a swing keeps quiet)
       if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#swingEffort(this.playerId, heavy, this.socket.serverNow());
@@ -1641,7 +1644,10 @@ export class GameRuntime {
     this.setPlayerId(this.playerId);
     const flyAim=this.inspectionFree?{yaw:this.input.yaw,pitch:this.input.pitch}:null;
     this.remotePlayers.pushSnapshot(snapshot, this.presentationNow());
-    this.effects.syncProjectiles(snapshot.projectiles ?? []);
+    // (one thrown off another knight's blade waits for the blade: he is drawn a moment behind the word, and his spell
+    // was away down the yard before the sword that threw it had come round)
+    const shown = this.remotePlayers.playbackClock;
+    this.effects.syncProjectiles((snapshot.projectiles ?? []).filter((p) => !(p.thrownAt > shown) || p.ownerId === this.playerId));
     const auth = snapshot.players.find((p) => p.id === this.playerId);
     const wasMounted = Boolean(this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId||this.localAuth?.operatingDragOonId||this.localAuth?.aboardDragOonId||this.localAuth?.operatingMedescisionId||this.localAuth?.medescisionPatientOf);
     const previousFlightId=this.localAuth?.operatingFightFlightId??null;
@@ -1908,7 +1914,7 @@ export class GameRuntime {
         const pos=this.#bodyPosition(event.targetId);
         if(pos)this.#play(swordHitRecipe(Math.random,{level:1}),event.targetId===this.playerId?null:pos,0.85);
       }
-      this.oneHitEffects?.event(event,this.latestSnapshot);
+      this.#offTheBlade(event, () => this.oneHitEffects?.event(event,this.latestSnapshot));
       this.disasterSound?.onEvent(event,this.latestSnapshot);
       if(event.type==='edgeVoluntaryDismount'){
         // The knight chooses to leave: a brief, readable settled gesture
@@ -2331,7 +2337,7 @@ export class GameRuntime {
         this.scenes.chivalryUsed(event.playerId, 'spell');
       }
       // a Fireball of his own thrown (left the hand, on its way): now and then, where he would like it to land
-      if (event.type === 'projectileSpawned' && event.projectile?.spell === 'fireball' && event.projectile.ownerId) this.#sayMoment(event.projectile.ownerId, ['fireballThrown']);
+      if (event.type === 'projectileSpawned' && event.projectile?.spell === 'fireball' && event.projectile.ownerId && !event.projectile.fromBlade) this.#sayMoment(event.projectile.ownerId, ['fireballThrown']);
       // his Frostfire leaving a living foe properly chilled
       if (event.type === 'chilled' && event.by && event.by !== event.playerId && event.slow >= MOMENTS.chill.slow) this.#sayMoment(event.by, ['frostChill']);
 
@@ -2344,7 +2350,8 @@ export class GameRuntime {
         for(const entry of this.gustViews??[]) if(entry.ownerId===owner) entry.view.cancel?.();
         if(owner===me)this.localGaleWind=null;
       }
-      if (event.type === 'galeBlast') this.#galeBlast(event);
+      if (event.type === 'galeBlast') this.#offTheBlade(event, () => this.#galeBlast(event));
+      if (event.type === 'bladeCast') this.#offTheBlade(event, () => this.#bladeCast(event));
       if (event.type === 'galeCatch') this.#galeCaught(event);
       if (event.type === 'gauntletStrike') this.#gauntletStrike(event);
       if (event.type === 'gauntletHit') this.#gauntletHit(event);
@@ -2430,7 +2437,7 @@ export class GameRuntime {
       if (event.type === 'prowessTaken') this.#prowessTaken(event, me);
       if (event.type === 'prowessNone' && event.playerId === me) this.hud.flashText('NOTHING TO TAKE', 'gold', 1300, `${this.#nameOf(event.victimId).toUpperCase()} HAS EARNED NO PROWESS YET`);
       // now and then a word as it hardens
-      if (event.type === 'steelOn') this.#sayMoment(event.playerId, ['steelCalled']);
+      if (event.type === 'steelOn' && !event.fromBlade) this.#sayMoment(event.playerId, ['steelCalled']);
       // a spell turned aside by it: now and then a word of pride (its clang and sparks come with the blow's damage)
       if (event.type === 'steelTurn' && event.turned >= 0.25) this.#sayMoment(event.playerId, ['steelTurn']);
 
@@ -2450,7 +2457,7 @@ export class GameRuntime {
         if (body) this.effects.vortexIgnite({ x: body.x, y: body.y + 1.2, z: body.z }, { mine: event.playerId === me, element: this.#danced(event.playerId) });
         this.#sayUltimate(event.playerId, ['vortexSpin']);
       } else if (event.type === 'ultimateActive' && event.ultimate === 'chivalry') {
-        this.#play(ultimateReadyRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.7);
+        this.#play(chivalryRiseRecipe(Math.random, { ready: true }), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 1 : 0.85);
         this.#sayUltimate(event.playerId, ['ultimateActive']);
       } else if (event.type === 'ultimateActive') {
         this.#play(sunderDongRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.95 : 0.8);
@@ -2581,10 +2588,16 @@ export class GameRuntime {
       if (event.type === 'flagHit') this.#flagHit(event);
       // (the tutorial's Rival, answering an emote with something any knight might say)
       if (event.type === 'rivalRemark') this.#say(event.line, event.playerId, { force: true, earned: true });
+      if (event.type === 'swordSwing' && event.playerId !== me && (event.kind === STAB || event.kind === SPIN) && !event.slam) this.remotePlayers.asDrawn(event.playerId, event.at, () => {
+        const his = this.remotePlayers.bodyAim(event.playerId);
+        if (!his) return;
+        const eye = { x: his.x, y: his.y + 1.62, z: his.z }, { forward } = aimFrame(his.yaw, his.pitch);
+        if (event.kind === STAB) this.effects.stabScour(eye, forward, CHIVALRY_STRIKES[STAB].reach); else this.effects.spinScour(eye, forward, CHIVALRY_STRIKES[SPIN].early);
+      });
       if (event.type === 'swordSwing' && event.playerId !== me) {
         const heavy = event.slam || event.strikeIndex >= 2;
-        const own = event.slam ? null : this.#chivalrySwing(event.kind, this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.spell);
-        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), own ? 0.7 : 0.55);
+        const own = event.slam ? null : this.#chivalrySwing(event.kind, this.latestSnapshot?.players.find((p) => p.id === event.playerId));
+        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), own ? 0.9 : 0.55);
         if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#swingEffort(event.playerId, heavy, event.at);
       }
       this.#warm(event, me);
@@ -2620,10 +2633,10 @@ export class GameRuntime {
           this.#sayMoments(this.moments.whirlStarted(event.playerId, about), event.at);
         }
       }
-      if (event.type === 'swordHit') this.#swordHit(event);
+      if (event.type === 'swordHit') this.#offTheBlade(event, () => this.#swordHit(event));
       if (event.type === 'rusted') this.#rusted(event);
       if (event.type === 'machineRusted') this.#machineRusted(event);
-      if (event.type === 'elementalSlash' || event.type === 'elementalArc') this.#elementalCut(event);
+      if (event.type === 'elementalSlash' || event.type === 'elementalArc') this.#offTheBlade(event, () => this.#elementalCut(event));
       // (Spells & Chivalry turning aside what is not a sword: a bolt, a core, a rotor)
       if (event.automatic && event.type !== 'parry') this.#automaticParry(event);
       if (event.type === 'swordTechniqueEnded') this.encounters.whirlOver(event.playerId);
@@ -2648,7 +2661,9 @@ export class GameRuntime {
         if (event.defenderId === me && event.whirlBlade) this.weapon.whirlBlade?.flare();
         else if (event.defenderId === me && !event.vortexBlade) this.#asItMeets(event, () => this.weapon.block(false));
         // (a Vortex's blade is not thrown back by a guard: it is already coming round again)
-        if (event.attackerId === me && !event.vortex) this.weapon.rebound(event.kind ?? event.strikeIndex ?? 0);
+        // (nor are Spells & Chivalry's strikes: they bite on the guard, and go on to whoever is past it)
+        if (event.attackerId === me && CHIVALRY_STRIKES[event.kind]) { if (this.#firstCaught(event)) this.weapon.hitstop(hitstopSeconds({ strike: event.kind, quality: 1 })); }
+        else if (event.attackerId === me && !event.vortex) this.weapon.rebound(event.kind ?? event.strikeIndex ?? 0);
       }
       if (event.type === 'guardBreak') {
         if (event.defenderId === me) {
@@ -3375,10 +3390,11 @@ export class GameRuntime {
     const spell = galeProfile(event.mode);
     const mine = event.playerId === me;
     // the server's word can beat my own frame to it: then this is the moment it goes, and it goes once
-    const pending = mine && this.localGale;
+    // (one off the blade of an elemental slash is nothing to do with the breath my own hand may be drawing)
+    const pending = mine && !event.fromBlade && this.localGale;
     if (pending) this.localGale = null;
-    const shownAlready = mine && !pending && Number.isFinite(this.localGaleAt) && Math.abs(event.at - this.localGaleAt) < 0.5;
-    if (mine) {
+    const shownAlready = mine && !event.fromBlade && !pending && Number.isFinite(this.localGaleAt) && Math.abs(event.at - this.localGaleAt) < 0.5;
+    if (mine && !event.fromBlade) {
       this.localGaleAt = event.at;
       this.localGaleWind = event.mode === 'sustained' ? { spell, until: event.at + spell.cone.lastsSec } : null;
     }
@@ -3387,7 +3403,7 @@ export class GameRuntime {
       (this.gustViews ??= []).push({ view, ownerId: event.playerId });
       this.#play(galeReleaseRecipe(), mine ? null : event.origin, mine ? 1 : 0.9);
       if (mine && event.recoil && this.localState) launchBody(this.localState, event.recoil, event.recoil.maxUp);
-      if (mine) this.localGaleThrow = { spell, until: event.at + spell.cone.lastsSec, done: Boolean(event.recoil), share: 0 };
+      if (mine && !event.fromBlade) this.localGaleThrow = { spell, until: event.at + spell.cone.lastsSec, done: Boolean(event.recoil), share: 0 };
     }
     this.#galeCaught(event);
   }
@@ -4544,9 +4560,9 @@ export class GameRuntime {
       this.#ultimateCry(event.playerId, cry, voice);
       if (me) {
         this.hud.flashText('SPELLS & CHIVALRY', 'chivalry', 620);
-        // my own Chivalry, taken up: the strings swell into the light under the cry (the music is mine alone to hear)
-        this.music?.stinger('chivalry');
       }
+      // (no tune to it: the blade hauled out, and a charge climbing in the steel under the cry)
+      this.#play(chivalryRiseRecipe(), me ? null : this.#bodyPosition(event.playerId), me ? 0.9 : 0.75);
       return;
     }
     this.#play(sunderDropRecipe(), me ? null : this.#bodyPosition(event.playerId), me ? 1 : 0.8);
@@ -4651,8 +4667,8 @@ export class GameRuntime {
   }
 
   /** The sound of one of Spells & Chivalry's own strikes going out; null for any other. */
-  #chivalrySwing(kind, spell) {
-    return CHIVALRY_STRIKES[kind] ? chivalryStrikeRecipe(Math.random, { strike: kind === STAB ? 'stab' : kind === SPIN ? 'spin' : 'slash', element: elementalSlash(spell).id }) : null;
+  #chivalrySwing(kind, player) {
+    return CHIVALRY_STRIKES[kind] ? chivalryStrikeRecipe(Math.random, { strike: kind === STAB ? 'stab' : kind === SPIN ? 'spin' : 'slash', element: elementalSlash(slashSpell(player)).id }) : null;
   }
 
   // the spell an elemental slash carried, let into the one it cut; or lightning going on from them to the next
@@ -4668,8 +4684,20 @@ export class GameRuntime {
     // (cut by it myself, I feel it rather than wear it: the blast would be inside my helm)
     if (point && event.targetId !== me) this.effects.elementalCut(point, dir, event.element, { spell: event.spell });
     if (event.element === 'gale') this.remotePlayers.gust(event.targetId, { x: dir.x * 8, y: 1, z: dir.z * 8 });
-    const recipe = { fire: fireballImpactRecipe, frost: frostImpactRecipe, gale: galeReleaseRecipe, steel: sunderRingRecipe, lightning: conductShockRecipe }[event.element];
-    if (recipe) this.#play(recipe(), mine ? null : point, event.element === 'steel' ? 0.7 : 0.45);
+    // (through several, it is heard once in full, and the rest of them under it)
+    const share = this.#firstCaught(event, 'slash') ? 1 : 0.4;
+    this.#play(chivalryHitRecipe(Math.random, { strike: 'slash', element: event.element, spell: event.spell }), mine ? null : point, (mine ? 0.75 : 0.65) * share);
+  }
+
+  /**
+   * An elemental slash has cast its spell off the blade (combat.mjs castFromBlade): heard as a launch, and mine felt. A
+   * Gale and a Line of Conduct bring their own sound; the crescent is the sword's own light (chivalryBlade.mjs).
+   */
+  #bladeCast(event) {
+    const mine = event.playerId === this.playerId, at = mine ? null : this.#bodyPosition(event.playerId);
+    if (mine) this.cameraKick = Math.max(this.cameraKick, 0.075);
+    if (event.spell === 'steel') { if (mine) this.#play(steelCallRecipe(), null, 0.7); }
+    else if (!['gale', 'line_of_conduct'].includes(event.spell)) this.#play(emberRecipe(Math.random, { size: event.spell === 'coreflagration' ? 0.9 : 0.75 }), at, mine ? 0.8 : 0.7);
   }
 
   // Spells & Chivalry has turned a blow aside by itself: a flash and a ring of light across the way it came. My own is
@@ -4684,7 +4712,7 @@ export class GameRuntime {
       point = { x: defender.x + dx / away * 1.25, y: defender.y + 1.35, z: defender.z + dz / away * 1.25 };
     }
     this.effects.automaticParry(point, { close: mine });
-    this.#play(riposteTwinkleRecipe(), mine ? null : point, mine ? 0.7 : 0.55);
+    this.#play(automaticParryRecipe(), mine ? null : point, mine ? 0.7 : 0.55);
   }
 
   // a sword biting into a body: burst, flash, sound and (for the attacker) hit-stop and kick
@@ -4724,6 +4752,10 @@ export class GameRuntime {
   }
 
   #swordHit(event) {
+    const first = !CHIVALRY_STRIKES[event.kind] || this.#firstCaught(event);
+    // (a stab or a spin of Spells & Chivalry's has a landing of its own, and the ordinary hit steps back under it:
+    // at its full weight, over the top, nothing else was to be heard)
+    const under = this.#chivalryLanding(event, first) ? 0.4 : 1;
     const me = this.playerId;
     // (which cut it was: the burst follows the blade's way through)
     const strike = event.kind ?? event.strikeIndex ?? 0;
@@ -4750,7 +4782,10 @@ export class GameRuntime {
       this.remotePlayers.showRiposteBraceCue(event.targetId, event.at, () => {
         const from = this.#bodyPosition(event.playerId);
         const to = this.#bodyPosition(event.targetId);
-        if (point) this.effects.hitBurst(point, blowDirection(to, from), { strike: landsLike(strike), quality, travel, from, thrust: strike === STAB, crescent: false, heavy: event.level === 'elevated' });
+        if (point) this.effects.hitBurst(point, blowDirection(to, from), { strike: landsLike(strike), quality, travel, from, thrust: strike === STAB, ring: strike !== STAB, crescent: false, heavy: event.level === 'elevated' });
+        // (each of Spells & Chivalry's strikes lands in its own way)
+        if (point && CHIVALRY_STRIKES[strike] && event.level !== 'elevated') this.effects.chivalryHit(point, { strike: strike === STAB ? 'stab' : strike === SPIN ? 'spin' : 'slash', way: travel ?? { ...blowDirection(to, from), y: 0 },
+          element: elementalSlash(slashSpell(this.latestSnapshot?.players.find((p) => p.id === event.playerId))).id, close: event.playerId === me, first });
         this.remotePlayers.flashHit(event.targetId);
       });
     }
@@ -4766,8 +4801,8 @@ export class GameRuntime {
     const hitDamage = event.level === 'elevated' ? GAME.swordElevated : swordDamageFor(quality);
     if (event.playerId === me) {
       this.hud.hit(glancing(quality) ? 'glance' : 'hit');
-      this.weapon.hitstop(hitstopSeconds({ strike, quality }), hitKick({ strike, quality }));
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), null, 1);
+      if (first) this.weapon.hitstop(hitstopSeconds({ strike, quality }), hitKick({ strike, quality }));
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), null, under);
       if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: hitDamage, strike: event.strikeIndex ?? 0, kind: strike,
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.level === 'elevated' ? 'sunder' : 'hit', heat: event.heat ?? null, at: performance.now() });
     } else if (event.targetId === me) {
@@ -4776,8 +4811,27 @@ export class GameRuntime {
         this.#play(hurtRecipe(Math.random, { heavy: landsLike(strike) >= 2 || impact > 0.5, amount: hitDamage }), null, 1);
       }
     } else {
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), point, 0.8);
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), point, 0.8 * under);
     }
+  }
+
+  // whether this is the first knight a strike of Spells & Chivalry's has caught: it goes on through several, and rings,
+  // flares and bites on the first of them in full
+  #firstCaught(event, kind = event.kind) {
+    const key = `${event.playerId}:${event.type}:${kind}`, caught = this.chivalryCaught ??= new Map(), on = event.targetId ?? event.defenderId, last = caught.get(key);
+    if (last && last.on !== on && Math.abs(event.at - last.at) < 0.3) return false;
+    caught.set(key, { on, at: event.at });
+    return true;
+  }
+
+  // a stab or a spin of Spells & Chivalry's heard going home (the slash's is its element's: #elementalCut): once, not
+  // once for each it catches
+  #chivalryLanding(event, first) {
+    if (![STAB, SPIN].includes(event.kind) || event.level === 'elevated') return false;
+    if (!first) return true;
+    const mine = event.playerId === this.playerId || event.targetId === this.playerId;
+    this.#play(chivalryHitRecipe(Math.random, { strike: event.kind === STAB ? 'stab' : 'spin' }), mine ? null : event.point ?? this.#bodyPosition(event.targetId), mine ? 1.15 : 0.95);
+    return true;
   }
 
   // a Sword Technique's blow landing (swordTechniqueHit: it has no swordHit of its own). The Riposte's thrust has its
@@ -4826,6 +4880,14 @@ export class GameRuntime {
   // the word of it, and the clang came before the blade. (A parry is felt at once: there is an opening to be taken.)
   #asItMeets(event, show) {
     if (event.type === 'block' && Number.isInteger(event.strikeIndex) && !event.vortex) this.remotePlayers.whenSwordsMeet(event, show);
+    else show();
+  }
+
+  // The same for what Spells & Chivalry does between two other knights: its flash and its spell came off a blade not yet
+  // drawn there. What strikes me, or I strike, is at once.
+  #offTheBlade(event, show) {
+    const me = this.playerId, chivalry = event.fromBlade || CHIVALRY_STRIKES[event.kind] || ['bladeCast', 'elementalSlash', 'elementalArc'].includes(event.type);
+    if (chivalry && event.playerId !== me && event.targetId !== me && !event.affected?.some((hit) => (hit.playerId ?? hit.id ?? hit) === me)) this.remotePlayers.asDrawn(event.playerId, event.at, show);
     else show();
   }
 

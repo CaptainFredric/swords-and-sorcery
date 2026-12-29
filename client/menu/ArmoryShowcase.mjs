@@ -25,7 +25,7 @@ import {
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
   shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
-  riposteThrustRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe, prowessTakenRecipe,
+  riposteThrustRecipe, automaticParryRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe, prowessTakenRecipe,
 } from '../game/sound/soundRecipes.mjs';
 import { surfaceAt } from '../game/sound/footsteps.mjs';
 import { SPELLS, spellFor } from '../../shared/src/spells.mjs';
@@ -348,7 +348,7 @@ export class ArmoryShowcase {
         const turn = this.current.turn;
         return this.#world(-Math.sin(turn) * reach, 1.62, -Math.cos(turn) * reach, v);
       } });
-      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, 'fireball', t, { dt, weather: pose.infused ? 'prowess' : null });
+      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, { spell: 'fireball' }, t, { dt, weather: pose.infused ? 'prowess' : null });
     }
     if (this.sheet.loops) this.#suffer(pose, t, dt);
     else if (pose.disaster || pose.sparking) this.#elements(pose, dt);
@@ -514,7 +514,7 @@ export class ArmoryShowcase {
         effects.blockBurst(met.point, met.way, { parry: true });
         effects.automaticParry(met.point);
         this.#play(parryRecipe(), met.point, 0.8);
-        this.#play(riposteTwinkleRecipe(), met.point, 0.55);
+        this.#play(automaticParryRecipe(), met.point, 0.55);
         break;
       }
       case 'hit': {

@@ -373,7 +373,9 @@ export class OneHitLiveEffects {
       const thirdHand=shell?.visualInstance?.sockets?.sorcery;
       const source=event.playerId===this.remotePlayers?.localId
         ?(this.weapon?.magicLight??thirdHand):thirdHand;
-      const origin=source?.getWorldPosition?.(new THREE.Vector3());
+      // (let go by an elemental slash, it comes off the sword's point)
+      const blade=event.fromBlade?(event.playerId===this.remotePlayers?.localId?this.weapon?.chivalryBlade:shell?.chivalryBlade)?.tip?.():null;
+      const origin=blade??source?.getWorldPosition?.(new THREE.Vector3());
       this.#conduct(event.origin,event.end,
         origin?{x:origin.x,y:origin.y,z:origin.z}:null);
     }

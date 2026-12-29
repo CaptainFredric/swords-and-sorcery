@@ -5,7 +5,7 @@ import { Ambience } from './Ambience.mjs';
 import { bellTollRecipe, gateRecipe, uiClankRecipe, warDrumRecipe } from './atmosphereRecipes.mjs';
 import { MusicPlayer } from './music/MusicPlayer.mjs';
 import { SoundEngine } from './SoundEngine.mjs';
-import {galeReleaseRecipe} from './soundRecipes.mjs';
+import {chivalryHitRecipe,chivalryStrikeRecipe,galeReleaseRecipe,riposteHitRecipe,swordHitRecipe} from './soundRecipes.mjs';
 import {
   DISASTER_AUDIO_ELEMENTS,coreMagmaArmRecipe,coreMagmaFuseRecipe,
   coreMagmaDetonationRecipe,conductChargeRecipe,conductDischargeRecipe,
@@ -21,6 +21,22 @@ import {
 } from './MedescisionSound.mjs';
 
 export const DEMOS = {
+  // Spells & Chivalry landing as it does in a match: the stab, then a slash for each spell, then the spin; each over the
+  // strike and the ordinary hit it is heard with.
+  'chivalry-landings':{
+    seconds:13,
+    script(engine){
+      const land=(at,strike,element,spell)=>{
+        engine.play(chivalryStrikeRecipe(Math.random,{strike,element}),{at,gain:.9});
+        engine.play(strike==='stab'?riposteHitRecipe():swordHitRecipe(Math.random,{strike:2}),{at:at+.09});
+        engine.play(chivalryHitRecipe(Math.random,{strike,element,spell}),{at:at+.09,gain:strike==='slash'?.75:.7});
+      };
+      land(.4,'stab');
+      [['fire','fireball'],['fire','coreflagration'],['frost','frostfire'],['gale','gale'],['steel','steel'],['lightning','line_of_conduct']]
+        .forEach(([element,spell],i)=>land(2+i*1.5,'slash',element,spell));
+      land(11,'spin');
+    },
+  },
   // A/B each elemental identity and the all-five mix in real rendered audio.
   // All times here are for AUDITION ONLY; live sounds use real server events.
   'disaster-elements':{

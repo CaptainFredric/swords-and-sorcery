@@ -100,7 +100,7 @@ try{
     'const afterMotes=sheets[0].motes.geometry.getAttribute("position").getX(0);',
     'const lightningLayer=sheets.find(x=>x.element==="lightning");',
     'const wakeProof={fiveDistinctElements:sheets.length===5,threeDimensional:Math.max(...heights)>22&&Math.min(...heights)<19,',
-    'wideFire:diameter>3.1&&diameter<3.3,connected:sheets.every(x=>x.mesh.geometry.index.count>=120),',
+    'wideOuterSheet:diameter>3.3&&diameter<3.5,connected:sheets.every(x=>x.mesh.geometry.index.count>=120),',
     'curvedVolume:sheets.every(x=>x.mesh.geometry.getAttribute("position").count===33),',
     'visible:sheets.every(x=>x.mesh.visible&&x.motes.visible),',
     'crackles:lightningLayer.arcs.geometry.drawRange.count>0,animatedMotes:Math.abs(afterMotes-beforeMotes)>.001};',

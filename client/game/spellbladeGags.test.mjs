@@ -56,4 +56,10 @@ test('by the blade: now and then for anyone, most of the time for a slayer of sl
   grip.update({ ...me, alive: false }, t + 0.1);
   assert.equal(grip.update(me, t + 0.2), 0, 'up again, the right way about');
   assert.equal(new ReversedGrip(drawn).update(me, t, { hands: false }), 0);
+  // (Spells & Chivalry lights the blade: he has it by the grip well before the first blow, and turns it back after)
+  const lit = new ReversedGrip(drawn), casting = { ...me, ultimateState: { id: 'chivalry' } }; let shown = lit.update(me, t);
+  for (let i = 1; i <= 12; i += 1) shown = lit.update(casting, t + i / 60);
+  assert.equal(shown, 0);
+  for (let i = 13; i <= 60; i += 1) shown = lit.update(me, t + i / 60);
+  assert.equal(shown, 1);
 });

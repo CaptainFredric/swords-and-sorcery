@@ -62,7 +62,7 @@ import { HIT_FLASH, HitFlash } from './hitFlash.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { StrideWay } from './strideWay.mjs';
 import { MEETING, armIsItsOwn, comesAtGuard, cutDue, cutShare, guardShare, myBladeAt, strokeOf, swordsMeet } from './swordMeeting.mjs';
-import { SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_STRIKES, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
@@ -631,7 +631,9 @@ export class RemotePlayers {
       const a = this.rigs.get(event.attackerId)?.root.userData;
       const on = (snapshot?.players ?? []).find((p) => p.id === event.defenderId)?.position;
       const from = this.rigs.get(event.attackerId)?.root.position;
-      if (a) {
+      // (Spells & Chivalry's strikes only bite on it, and go on to whoever is past it)
+      if (a && CHIVALRY_STRIKES[event.kind]) a.hitstop = { at: event.at, hold: hitstopSeconds({ strike: event.kind, quality: 1 }) };
+      else if (a) {
         // (stopped where the two blades are drawn meeting, its contact, not on whichever tick the blow was judged)
         a.hitstop = reboundStop(contactOf(event, snapshot), { strike: event.kind ?? event.strikeIndex });
         a.reactions = [...pruneReactions(a.reactions, event.at), { kind: 'rebound', at: event.at, strike: landsLike(event.kind ?? event.strikeIndex),
@@ -895,6 +897,12 @@ export class RemotePlayers {
     const point = () => { const met = defender?.root.userData.guardMeets; return met?.foe === event.attackerId && Math.abs(met.at - at) < 0.1 ? { x: met.point[0], y: met.point[1], z: met.point[2] } : null; };
     if (!by || !Number.isFinite(this.playbackClock) || !(this.playbackClock < at)) { show(point()); return; }
     (this.meetings ??= []).push({ at, show: () => show(point()) });
+  }
+
+  /** Show what a knight's blade did (at: the server's clock) as his blade is drawn doing it: a moment behind the word of it, or at once where he is not drawn. */
+  asDrawn(id, at, show) {
+    if (!this.rigs.has(id) || !Number.isFinite(this.playbackClock) || !(this.playbackClock < at)) { show(); return; }
+    (this.meetings ??= []).push({ at, show });
   }
 
   // where an opponent is drawn right now
@@ -1664,7 +1672,7 @@ export class RemotePlayers {
             end: (v, reach) => stabEnd(v, reach, shell) });
           shell.chivalryBladeOf = shell.visualInstance;
         }
-        shell.chivalryBlade.set(chivalryAt, pb.spell, nowMs / 1000, { dt, weather });
+        shell.chivalryBlade.set(chivalryAt, pb, nowMs / 1000, { dt, weather });
       }
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')

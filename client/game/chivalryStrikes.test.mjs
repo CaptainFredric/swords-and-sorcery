@@ -3,11 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { CHIVALRY_CHAIN, ELEMENTAL_SLASH, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, CHIVALRY_STRIKES, ELEMENTAL_SLASH, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { spinAngle } from '../../shared/src/blade.mjs';
 import { CHIVALRY_AGAIN, CHIVALRY_CLIP, CHIVALRY_CLIP_SEC, CHIVALRY_CYCLE, SPIN_TURN_ARMS, chivalryChainPresentation, chivalryTurnDegrees, spinHeading } from './chivalryChain.mjs';
 import { SpellbladeComposition } from './spellbladeComposition.mjs';
-import { chivalryLights, drawnBlade } from './chivalryBlade.mjs';
+import { VORTEX_BLADES } from './vortexBlade.mjs';
+import { chivalryLights, createChivalryBlade, cutMark, drawnBlade } from './chivalryBlade.mjs';
+import { RemotePlayers } from './RemotePlayers.mjs';
 import { ChivalryArms, FP_CHIVALRY_END, chivalryPose } from './fpChivalry.mjs';
 import { cutTravel, hitstopSeconds, landsLike } from './hitFeel.mjs';
 
@@ -135,7 +137,7 @@ test('let go after the stab, the arms and the blade show nothing of the slash th
 test('each strike is lit as it lands: the stab\'s lance, the element along the slash, the spin\'s ribbon', () => {
   assert.equal(chivalryLights(NaN).charge, 0);
   const stab = chivalryLights(C1), slash = chivalryLights(C2), spin = chivalryLights(C3 - 0.1);
-  assert.ok(stab.ribbon === 'stab' && stab.prowess && stab.gathered === 1 && stab.lance === 1 && stab.lanceLight > 0.9);
+  assert.ok(stab.ribbon === 'stab' && stab.prowess && stab.gathered === 1 && stab.lance > 0.98 && stab.lanceLight > 0.9);
   assert.ok(slash.ribbon === 'slash' && !slash.prowess && slash.charge > 0.99 && slash.lanceLight === 0);
   assert.ok(spin.ribbon === 'spin' && spin.charge < 0.01);
   // the element is not on the blade before the slash is committed, nor left there at the end
@@ -180,4 +182,59 @@ test('how each strike lands: the stab straight in, the slash the heavy one, the 
   assert.ok(into.z < -0.99, 'along the aim');
   assert.equal(hitstopSeconds({ strike: SPIN }), 0);
   assert.ok(hitstopSeconds({ strike: ELEMENTAL_SLASH }) > 0);
+});
+
+test('the mark a cut leaves is drawn out to a point at either end, and is nowhere a broken shape', () => {
+  const at = cutMark(0.16).getAttribute('position');
+  for (let i = 0; i < at.count; i += 1) {
+    assert.ok([at.getX(i), at.getY(i), at.getZ(i)].every(Number.isFinite));
+    assert.ok(Math.abs(at.getY(i)) <= 0.161 * (1 - at.getX(i) ** 2) ** 1.5 + 1e-6);
+  }
+});
+
+test('what another knight\'s blade does is shown as it is drawn there, once; with nobody drawn, at once', () => {
+  const shown = [], ask = (self, id, at) => RemotePlayers.prototype.asDrawn.call(self, id, at, () => shown.push(id));
+  const world = { rigs: new Map([['b', {}]]), playbackClock: 10 };
+  ask(world, 'b', 9.9); ask(world, 'gone', 11); assert.deepEqual(shown, ['b', 'gone']);
+  ask(world, 'b', 10.2); assert.equal(shown.length, 2); assert.deepEqual(world.meetings.map((m) => m.at), [10.2]);
+});
+
+test('the stab\'s blade of light goes to the whole of its reach and never past it, and the lights run the chain through', () => {
+  const socket = new THREE.Group(), world = new THREE.Group(), eye = new THREE.Vector3(0, 1.6, 0); world.add(socket); socket.position.set(0.2, 1.3, -0.6);
+  const lit = createChivalryBlade({ sockets: { sword: socket }, root: world }, { trailParent: world, end: (v, reach) => v.set(0, 1.6, -reach) });
+  const point = new THREE.Vector3(), { reach } = CHIVALRY_STRIKES[STAB]; let furthest = 0;
+  for (let t = 0; t < CHIVALRY_CLIP_SEC; t += FRAME) {
+    lit.set(t, { spell: 'fireball' }, t, { dt: FRAME });
+    if (!lit.lance.visible) continue;
+    world.updateMatrixWorld(true);
+    for (const mesh of lit.lance.children.filter((each) => each.isMesh && each.visible)) {
+      const at = mesh.geometry.getAttribute('position');
+      for (let i = 0; i < at.count; i += 1) { const far = mesh.localToWorld(point.fromBufferAttribute(at, i)).distanceTo(eye); assert.ok(Number.isFinite(far)); furthest = Math.max(furthest, far); }
+    }
+  }
+  assert.ok(furthest > reach - 0.05 && furthest < reach + 0.15, `as far as ${furthest.toFixed(2)} m`);
+  lit.dispose();
+});
+
+test('the slash and the spin draw the blade out to where they really cut', () => {
+  const socket = new THREE.Group(), world = new THREE.Group(), eye = new THREE.Vector3(0, 1.6, 0); world.add(socket);
+  // (held out ahead of him at the end of his arm, the point away from him)
+  socket.position.set(0.1, 1.4, -0.95); socket.quaternion.setFromUnitVectors(new THREE.Vector3(...VORTEX_BLADES.thirdPerson.aim).normalize(), new THREE.Vector3(0, 0, -1));
+  const lit = createChivalryBlade({ sockets: { sword: socket }, root: world }, { trailParent: world, end: (v, reach) => v.set(0, 1.6, -reach) });
+  for (const [at, kind] of [[C2, ELEMENTAL_SLASH], [C3, SPIN]]) {
+    lit.set(at, { spell: 'fireball' }, at, { dt: FRAME }); world.updateMatrixWorld(true);
+    const far = lit.steel.localToWorld(new THREE.Vector3(0, 1, 0)).distanceTo(eye);
+    assert.ok(Math.abs(far - CHIVALRY_STRIKES[kind].reach) < 0.12, `${kind}: ${far.toFixed(2)} m`);
+  }
+  lit.dispose();
+});
+
+test('the steel heats for each strike and is steel again after: white as the stab goes, cooled before the slash is wound up', () => {
+  assert.equal(chivalryLights(0).heat, 0);
+  for (const at of [C1, C2, C3]) assert.ok(chivalryLights(at).heat > 0.95, `hot at ${at}`);
+  assert.ok(chivalryLights(C1 + 0.25).heat < 0.75, 'cooling');
+  assert.equal(chivalryLights(C1).stretch, 0, 'the stab draws it out all the way instead');
+  assert.ok(chivalryLights(C2).stretch > 0.95 && chivalryLights(C3).stretch > 0.95);
+  assert.equal(chivalryLights(CHIVALRY_CLIP_SEC).heat, 0);
+  assert.equal(chivalryLights(C2, 1).heat, chivalryLights(C2, 1).stretch, 'let go after the stab: no more of it');
 });

@@ -27,35 +27,36 @@ const k = (t, wrist, blade, edge, { shoulder = [0, 0, 0], body = [0, 0, 0], look
   ({ t, wrist, blade, edge, shoulder, body, look, counter, grip: 0, ...(ease === undefined ? {} : { ease }) });
 const { loaded } = FP_RIPOSTE;
 // driven home: lower and further to the right than the Riposte's hand, so that the length of the blade is seen running out
-// to the aim past its broad guard
-const AIMED = (wrist) => { const v = [0 - wrist[0], 0.02 - wrist[1], -1.9 - wrist[2]], l = Math.hypot(...v); return v.map((x) => x / l); };
-const HOME_AT = [0.27, -0.33, -0.74];
+// to the aim past its broad guard; and laid on the place where the stab ends, not on the air just ahead of it: with its
+// point on the aim already, the light that goes on from there was all behind it
+const AIMED = (wrist) => { const v = [0 - wrist[0], -0.02 - wrist[1], -3.7 - wrist[2]], l = Math.hypot(...v); return v.map((x) => x / l); };
+const HOME_AT = [0.31, -0.4, -0.68];
 const driven = { wrist: HOME_AT, blade: AIMED(HOME_AT), edge: FP_RIPOSTE.driven.edge };
 
 const strikes = [
   // 1. the stab: the hand drawn back to the hip and the point laid on the aim (the free hand comes up ahead of it)...
   k(C1 - 0.17, loaded.wrist, loaded.blade, loaded.edge, { shoulder: loaded.shoulder, body: [0, -0.012, 0.035], look: [0.2, 0.5, 0.6], counter: [-0.05, -0.1, 0], ease: 0.25 }),
   // ...and thrown home, the whole arm and the body behind it, the free hand flung back
-  k(C1 - 0.05, [0.275, -0.32, -0.665], driven.blade, driven.edge, { shoulder: [-0.05, 0.01, -0.02], body: [-0.02, -0.01, -0.09], look: [-0.5, -0.4, -0.5], counter: [0.3, 0.45, 0.04] }),
+  k(C1 - 0.05, [0.305, -0.38, -0.6], driven.blade, driven.edge, { shoulder: [-0.05, 0.01, -0.02], body: [-0.02, -0.01, -0.09], look: [-0.5, -0.4, -0.5], counter: [0.3, 0.45, 0.04] }),
   k(C1 + 0.02, HOME_AT, driven.blade, driven.edge, { shoulder: [-0.1, 0.02, -0.06], body: [-0.03, -0.01, -0.15], look: [-0.9, -0.8, -0.8], counter: [0.5, 0.8, 0.05], ease: 0.2 }),
   k(C1 + 0.09, HOME_AT, driven.blade, driven.edge, { shoulder: [-0.1, 0.02, -0.06], body: [-0.03, -0.012, -0.145], look: [-0.8, -0.8, -0.8], counter: [0.5, 0.8, 0.05], ease: 0.3 }),
   // 2. the slash: drawn off the point and across to the left, wound up there in view...
   k(C1 + 0.24, [0.07, -0.265, -0.66], right(-34, 2), [-0.75, -0.6, 0.2], { shoulder: [-0.15, 0.01, -0.1], body: [-0.03, -0.012, -0.06], look: [-0.2, -1.2, -1.3], counter: [0.5, 0.9, 0.05] }),
-  k(C2 - 0.24, [-0.03, -0.275, -0.62], right(-70, -10), [-0.55, -0.75, 0.3], { shoulder: [-0.2, -0.01, -0.1], body: [-0.03, -0.012, -0.012], look: [0.3, -1.6, -1.8], counter: [0.45, 0.95, 0.04], ease: 0.35 }),
-  k(C2 - EARLY, [-0.04, -0.29, -0.62], right(-66, -6), [0.75, 0.55, -0.35], { shoulder: [-0.16, 0, -0.1], body: [-0.015, -0.006, -0.012], look: [0.1, -0.6, -0.8], counter: [0.2, 0.7, 0] }),
+  k(C2 - 0.22, [-0.07, -0.25, -0.58], right(-78, 4), [-0.55, -0.75, 0.3], { shoulder: [-0.2, 0.01, -0.08], body: [-0.045, -0.004, 0.03], look: [0.7, -2.6, -3], counter: [0.45, 0.95, 0.04], ease: 0.35 }),
+  k(C2 - EARLY, [-0.04, -0.29, -0.62], right(-66, -6), [0.75, 0.55, -0.35], { shoulder: [-0.16, 0, -0.1], body: [-0.015, -0.006, -0.012], look: [0.1, -0.9, -1.4], counter: [0.2, 0.7, 0] }),
   // ...and thrown across, through the aim at the contact
-  k(C2, [0.09, -0.26, -0.65], right(8, 24), [0.85, 0.4, 0.3], { shoulder: [-0.08, 0.03, -0.11], body: [0.015, 0.005, -0.012], look: [-0.3, 1.2, 1.2], counter: [0, 0.42, -0.06] }),
-  k(C2 + LATE, [0.33, -0.2, -0.62], right(56, 18), [0.6, 0.2, 0.75], { shoulder: [0.01, 0.04, -0.06], body: [0.03, 0.008, -0.005], look: [0, 1.7, 1.7], counter: [-0.08, -0.1, -0.1] }),
+  k(C2, [0.09, -0.26, -0.65], right(8, 24), [0.85, 0.4, 0.3], { shoulder: [-0.08, 0.03, -0.11], body: [0.015, -0.004, -0.09], look: [-1, 2.2, 2.4], counter: [0, 0.42, -0.06] }),
+  k(C2 + LATE, [0.33, -0.2, -0.62], right(56, 18), [0.6, 0.2, 0.75], { shoulder: [0.01, 0.04, -0.06], body: [0.03, 0, -0.07], look: [-0.7, 3.1, 3.4], counter: [-0.08, -0.1, -0.1] }),
   // carried out to the right and held there, coiled, until the spin is committed
-  k(C2 + 0.23, [0.42, -0.23, -0.57], right(68, 10), [0.4, 0.1, 0.9], { shoulder: [0.03, 0.02, -0.02], body: [0.032, 0.006, 0.004], look: [0.2, 1.7, 1.8], counter: [-0.1, -0.16, -0.12], ease: 0.3 }),
+  k(C2 + 0.23, [0.42, -0.23, -0.57], right(68, 10), [0.4, 0.1, 0.9], { shoulder: [0.03, 0.02, -0.02], body: [0.032, 0.006, 0.004], look: [0.1, 2.4, 2.6], counter: [-0.1, -0.16, -0.12], ease: 0.3 }),
   k(1.44, [0.43, -0.25, -0.56], right(70, 5), [0.4, 0.1, 0.9], { shoulder: [0.035, 0.01, -0.02], body: [0.03, 0.004, 0.006], look: [0.2, 1.5, 1.7], counter: [-0.1, -0.18, -0.12], ease: 0.4 }),
   // 3. the spin: the arms go round (`turn`), the sword at arm's length to the right of the chest...
-  k(1.58, [0.43, -0.235, -0.6], right(54, 5), [0.6, 0.15, 0.78], { shoulder: [0.02, 0.02, -0.05], body: [0.012, 0, 0], look: [-0.2, 1.6, 1.4], counter: [0.1, 0.1, -0.05] }),
-  k(1.67, [0.42, -0.23, -0.62], right(46, 5), [0.7, 0.15, 0.7], { shoulder: [0.01, 0.03, -0.07], look: [-0.4, 1.4, 0.8], counter: [0.2, 0.2, 0] }),
-  k(C3 - 0.05, [0.42, -0.225, -0.62], right(46, 6), [0.7, 0.15, 0.7], { shoulder: [0.01, 0.03, -0.07], look: [-0.6, 1.2, 0.2], counter: [0.2, 0.2, 0] }),
+  k(1.58, [0.43, -0.235, -0.6], right(54, 5), [0.6, 0.15, 0.78], { shoulder: [0.02, 0.02, -0.05], body: [0.012, 0, 0], look: [0.8, 1.8, 2.2], counter: [0.1, 0.1, -0.05] }),
+  k(1.67, [0.42, -0.23, -0.62], right(46, 5), [0.7, 0.15, 0.7], { shoulder: [0.01, 0.03, -0.07], look: [0.9, 1.2, 0], counter: [0.2, 0.2, 0] }),
+  k(C3 - 0.05, [0.42, -0.225, -0.62], right(46, 6), [0.7, 0.15, 0.7], { shoulder: [0.01, 0.03, -0.07], look: [-0.7, 1, -2.2], counter: [0.2, 0.2, 0] }),
   // ...through the aim at the contact, and swung on out to the right as the body squares up
-  k(C3 + 0.05, [0.46, -0.225, -0.59], right(60, 6), [0.5, 0.15, 0.85], { shoulder: [0.02, 0.03, -0.05], body: [0.012, 0, 0], look: [-0.4, 1.7, 1.2], counter: [0.1, 0.1, -0.04] }),
-  k(C3 + 0.13, [0.5, -0.25, -0.53], right(78, 2), [0.25, 0.15, 0.95], { shoulder: [0.03, 0.02, -0.02], body: [0.025, -0.002, 0.004], look: [0, 1.6, 1.6], counter: [0, -0.05, -0.08] }),
+  k(C3 + 0.05, [0.46, -0.225, -0.59], right(60, 6), [0.5, 0.15, 0.85], { shoulder: [0.02, 0.03, -0.05], body: [0.012, 0, 0], look: [-1.6, 1.9, 0.6], counter: [0.1, 0.1, -0.04] }),
+  k(C3 + 0.13, [0.5, -0.25, -0.53], right(78, 2), [0.25, 0.15, 0.95], { shoulder: [0.03, 0.02, -0.02], body: [0.025, -0.002, 0.004], look: [-1, 1.8, 1.8], counter: [0, -0.05, -0.08] }),
 ];
 
 const LOCKED = [{ contact: C1, kind: STAB }, { contact: C2, kind: ELEMENTAL_SLASH }];
@@ -173,4 +174,13 @@ export class ChivalryArms {
   }
 
   reset() { this.shown = null; this.swing = null; this.handover = null; this.again = 0; }
+}
+
+/** The view pulled in a little as the stab is coiled, then thrown wide as the light goes (degrees of view; the player's Camera Motion is the measure of it). */
+export function stabRush(t) {
+  if (!(t > C1 - 0.3 && t < C1 + 0.4)) return 0;
+  const go = C1 - 0.07;
+  if (t < go) { const u = (t - (C1 - 0.3)) / 0.23; return -2.5 * u * u * (3 - 2 * u); }
+  const u = Math.min(1, (t - go) / 0.05);
+  return -2.5 * (1 - u) + 7 * u * Math.exp(-Math.max(0, t - go - 0.05) / 0.1);
 }

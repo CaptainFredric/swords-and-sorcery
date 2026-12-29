@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blowDirection, flinchScale, hitKick, hitstopSeconds, impactPoint, REBOUND, reboundStop } from './hitFeel.mjs';
 import {
-  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe,
+  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe, automaticParryRecipe, chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe,
 } from './sound/soundRecipes.mjs';
 
 function seeded(seed) {
@@ -169,4 +169,67 @@ test('a blade caught on a guard stops, goes back the way it came, then rejoins t
 test('a scrape throws a knight plainly less than a clean cut', () => {
   assert.ok(flinchScale(0.1) < 0.6 && flinchScale(1) >= 1.15);
   assert.ok(flinchScale(0.6) > 0.85 && flinchScale(0.6) < 1);
+});
+
+test('each of Spells & Chivalry\'s landings has a sound of its own, sound in every layer and over in good time', () => {
+  const kinds = [{ strike: 'stab' }, { strike: 'spin' }, ...[['fire', 'fireball'], ['fire', 'coreflagration'], ['frost', 'frostfire'], ['gale', 'gale'], ['steel', 'steel'], ['lightning', 'line_of_conduct']].map(([element, spell]) => ({ element, spell }))];
+  const made = kinds.map((kind) => chivalryHitRecipe(seeded(3), kind));
+  for (const { layers } of made) for (const layer of layers) {
+    for (const part of layer.partials ?? [layer]) assert.ok(part.gain > 0 && part.gain < (part.decay < 0.04 ? 2.5 : 2) && part.decay > 0 && part.freq > 20 && part.freq < 20000, JSON.stringify(part));
+    assert.ok((layer.at ?? 0) >= 0 && (layer.at ?? 0) < 0.7);
+  }
+  assert.equal(new Set(made.map((recipe) => JSON.stringify(recipe.layers))).size, kinds.length);
+});
+
+test('Spells & Chivalry\'s blows are heavy steel: a clang well under the parry\'s ring, echoing, and never a chime', () => {
+  const rings = (recipe) => recipe.layers.filter((layer) => layer.type === 'ring');
+  const loudest = (layer) => layer.partials.reduce((most, note) => (note.gain > most.gain ? note : most));
+  const parry = loudest(rings(parryRecipe(seeded(5))).reduce((most, layer) => (loudest(layer).gain > loudest(most).gain ? layer : most)));
+  const slashes = [['fire', 'fireball'], ['fire', 'coreflagration'], ['frost', 'frostfire'], ['gale', 'gale'], ['steel', 'steel'], ['lightning', 'line_of_conduct']];
+  const landings = ['stab', 'spin'].map((strike) => chivalryHitRecipe(seeded(5), { strike })).concat(slashes.map(([element, spell]) => chivalryHitRecipe(seeded(5), { strike: 'slash', element, spell })));
+  for (const recipe of landings) {
+    assert.ok(rings(recipe).length > 0, 'steel in every one of them');
+    // (what comes back off the walls: the last blow's own notes, fainter each time)
+    const heard = rings(recipe), echoes = heard.filter((layer) => layer.partials[0].attack > 0.001).sort((a, b) => a.at - b.at);
+    assert.equal(echoes.length, 3);
+    for (let i = 1; i < 3; i += 1) assert.ok(loudest(echoes[i]).gain < loudest(echoes[i - 1]).gain);
+    for (const layer of heard) {
+      const note = loudest(layer);
+      assert.ok(layer.partials[0].freq < parry.freq * 0.6 && note.decay < parry.decay, 'not to be taken for a parry');
+      if (!echoes.includes(layer)) assert.ok(layer.partials.length >= 8, 'a clang is many notes');
+      // (no fifth, third or octave over the note it is struck on)
+      const root = layer.partials[0].freq;
+      for (const { freq } of layer.partials) for (const chime of [1.25, 1.26, 1.5, 2]) assert.ok(Math.abs(freq / root / chime - 1) > 0.012, `${freq / root}`);
+    }
+  }
+  // (the spin's is the loud one: one blow, bigger than the others, and its echoes with it)
+  const most = (recipe, echo) => Math.max(...rings(recipe).filter((layer) => (layer.partials[0].attack > 0.001) === echo).map((layer) => loudest(layer).gain));
+  for (const other of [landings[0], ...landings.slice(2)]) for (const echo of [false, true]) assert.ok(most(landings[1], echo) > 1.3 * most(other, echo));
+});
+
+test('the stab goes out as a thunderstorm and the spin with a whip, hit or miss; the clang is only for a hit', () => {
+  const cracks = (recipe) => recipe.layers.filter((layer) => layer.type === 'noise' && layer.attack <= 0.0003 && layer.freq > 1300 && layer.decay < 0.05);
+  const stab = chivalryStrikeRecipe(seeded(5), { strike: 'stab' }), spin = chivalryStrikeRecipe(seeded(5), { strike: 'spin' });
+  // the flash at once, a gap for the steel of a blow landing, and then more of the storm, darker and darker
+  const air = stab.layers.filter((layer) => layer.type === 'noise'), brightest = (from, to) => Math.max(...air.filter((layer) => layer.at >= from && layer.at < to).map((layer) => layer.freq));
+  assert.ok(cracks(stab).some((layer) => layer.at < 0.001 && layer.gain > 1));
+  assert.ok(!air.some((layer) => layer.at > 0.032 && layer.at < 0.06));
+  assert.ok(brightest(0, 0.03) > 5000 && brightest(0.06, 0.15) < 2000 && brightest(0.3, 2) < 700 && air.some((layer) => layer.at > 0.4));
+  // the whip: it whistles up, and then the crack
+  const whistle = spin.layers.filter((layer) => layer.type === 'noise' && layer.sweepTo > 4000).at(-1);
+  assert.ok(whistle.sweepTo > 5 * whistle.freq && cracks(spin).some((layer) => layer.gain > 1.5 && layer.at >= whistle.at + whistle.attack));
+  for (const recipe of [stab, spin]) assert.ok(!recipe.layers.some((layer) => layer.type === 'ring'), 'no steel rung on nobody');
+});
+
+test('Spells & Chivalry is taken up with no tune, and nothing in it or in its stab is a machine\'s', () => {
+  const start = chivalryRiseRecipe(seeded(5)), ready = chivalryRiseRecipe(seeded(5), { ready: true }), stab = chivalryStrikeRecipe(seeded(5), { strike: 'stab' });
+  // ("too future techno, like the zip sound": no buzzing wave, no note that slides, no wind that sweeps)
+  for (const { layers } of [start, ready, stab]) for (const layer of layers) {
+    // (a low, narrow band of noise needs a great deal of gain to be heard at all)
+    assert.ok(layer.gain < 9 && layer.freq > 20 && layer.freq < 16000 && layer.at >= 0, JSON.stringify(layer));
+    if (layer.type === 'tone') assert.ok(layer.wave === 'sine' && !layer.slideTo && layer.gain < 0.13);
+    else assert.ok(layer.type === 'noise' && Math.abs(Math.log2(layer.sweepTo / layer.freq)) < 0.6);
+  }
+  // (still, for a blink, before it takes hold 0.65 s after it began)
+  assert.ok(Math.max(...start.layers.map((layer) => layer.at + layer.attack + (layer.hold ?? 0) + layer.decay)) < 0.68);
 });

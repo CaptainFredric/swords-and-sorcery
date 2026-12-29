@@ -4,7 +4,7 @@ import { FP_SHIELD_HOLDS } from './fpShield.mjs';
 import { shieldInHand } from '../../shared/src/shield.mjs';
 import { hitstopShownAt, landsLike, reboundStop } from './hitFeel.mjs';
 import { guardedSwordPose } from './chivalryMotion.mjs';
-import { ChivalryArms } from './fpChivalry.mjs';
+import { ChivalryArms, stabRush } from './fpChivalry.mjs';
 import { guardedBracePose, guardedComboPose, guardedRecoveryPose } from './fpGuardedSlash.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import { createElementalOrb } from './elementalOrb.mjs';
@@ -1107,6 +1107,7 @@ export class WeaponView {
         motion.camera.pitch += combo.look.pitch * combo.weight;
         motion.camera.roll += combo.look.roll * combo.weight;
         motion.camera.yaw += combo.look.yaw * combo.weight;
+        if (this.chivalryArms.swing && !this.chivalryArms.swing.quick) motion.fov += stabRush(this.chivalryArms.elapsed(timeSec)) * combo.weight;
       }
       // neutral hands sit a little wider apart (clear sightline); in the sprint the arms pump with the stride
       const spread = FP_MOTION.neutralSpread * motion.neutral;
@@ -1286,9 +1287,9 @@ export class WeaponView {
           this.chivalryBlade?.dispose();
           this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.hung, over: true, end: (v, reach) => this.hung.localToWorld(v.set(0, 0, -reach)) });
           this.chivalryBladeOf = this.productionInstance;
-          for (const mesh of [this.chivalryBlade.ribbon, this.chivalryBlade.charge]) onViewLayer(mesh);
+          for (const mesh of [...this.chivalryBlade.ribbons, this.chivalryBlade.charge, this.chivalryBlade.steel]) onViewLayer(mesh);
         }
-        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt, strikes: this.chivalryArms.struck, weather });
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false
