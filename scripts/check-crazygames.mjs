@@ -67,6 +67,8 @@ async function picture(name) {
   await fs.writeFile(path.join(shots, `${name}.jpg`), Buffer.from(data, 'base64'));
 }
 async function press(selector) {
+  // (on slow graphics a panel can still be sliding: press once the button stands still and nothing covers it)
+  await until(`(()=>{const e=document.querySelector('${selector}');if(!e)return false;e.scrollIntoView({block:'center',behavior:'instant'});const r=e.getBoundingClientRect(),at=[r.x,r.y,r.width,r.height].map(Math.round).join(),still=globalThis.__pressAt===at;globalThis.__pressAt=at;return still&&r.height>0&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`, `${selector} standing still`, 20_000);
   const point = await evaluate(`(()=>{const e=document.querySelector('${selector}');e.scrollIntoView({block:'center',behavior:'instant'});const r=e.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`);
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
   for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
@@ -150,9 +152,10 @@ try {
     assert(earned >= 100 && earned < 110, String(earned));
     await press('#end-armory'); await until(visible('#armory-menu'), 'the Armory'); await sleep(900);
     await press('#armory-renown-pill'); await sleep(900);
-    await press('[data-cloth="azure"]'); await sleep(400);
-    await press('#cloth-action'); await sleep(500);
-    await press('#cloth-action'); await sleep(1500);
+    const action = (words) => `document.querySelector('#cloth-action').textContent.startsWith('${words}')`;
+    await press('[data-cloth="azure"]'); await until(action('UNLOCK'), 'Azure being chosen', 20_000);
+    await press('#cloth-action'); await until(`${saves}.owned.includes('azure') && ${action('EQUIP ')}`, 'Azure being unlocked', 20_000);
+    await press('#cloth-action'); await until(`${saves}.equipped==='azure'`, 'Azure being worn', 20_000); await sleep(1500);
     await picture('armory-azure');
     for (const id of ['orange', 'gold']) { await press(`[data-cloth="${id}"]`); await sleep(900); await picture(`cloth-${id}`); }
     await size(800, 450); await sleep(500); result.smallText.armory = await small(); await picture('armory-small-frame'); await size(1216, 684);
