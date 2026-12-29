@@ -333,21 +333,27 @@ try{
  // second and the dash climbs too, so the machine may be empty by now: then it must stand and recharge (7 a second), as
  // a held Space only hops it. Judged by the host's own authoritative state.
  stage = 'host Space climb before ejection';
- let ejectAltitude,climbing=false;
+ let ejectAltitude,climbing=false,walking=false,walkedSince=null;
  try {
   ejectAltitude=await waitFor(async()=>{
-   const m=await host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{y:m.y,mode:m.mode,charge:m.flightCharge,grounded:m.grounded}:null;})()");
+   const m=await host.evaluate("(() => {const m=window.__ssRuntime?.latestSnapshot?.fightFlight;return m?{y:m.y,mode:m.mode,charge:m.flightCharge,grounded:m.grounded,home:Math.hypot(m.x-9,m.z+4)}:null;})()");
    if(!m)return null;
    // (still high from the run, however empty: an ejection needs no charge, so take it on the way down rather than land
    // and climb again. A climb from the ground can fail in CI: the host sends its input only when it draws, about once a
    // second there, so the room reads a held Space as let go between frames, and a hop let go in its first 0.23 s cuts
    // the rotor: the machine hops and lands, over and over.)
    if(!m.grounded&&m.y>8)return m;
-   const climb=m.charge>(climbing?3:60);
+   // (down beside a wall, its blades strike the stone at every turn and it cannot rise: CI once landed it 1.15 m from the
+   // chapel's pillar, their reach being 1.32, and it hopped there until the clock ran out. So it walks home to open
+   // ground first, as a player would, while it recharges; steered there already, by __circling.)
+   const walk=m.grounded&&!climbing&&m.home>4&&Date.now()-(walkedSince??=Date.now())<15000;
+   if(walk!==walking){walking=walk;await host.key('W',walk?'rawKeyDown':'keyUp');}
+   const climb=!walk&&m.charge>(climbing?3:60);
    if(climb!==climbing){climbing=climb;await space(climb?'rawKeyDown':'keyUp');}
    return null;
   },'host machine airborne before ejection',400);
  } finally {
+  if(walking)await host.key('W','keyUp');
   if(climbing)await space('keyUp');
  }
  console.log('[SHARED EJECT ALTITUDE]',JSON.stringify(ejectAltitude));
