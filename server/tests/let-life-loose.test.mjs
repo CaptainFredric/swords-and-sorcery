@@ -6,8 +6,9 @@ import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { stepRoom, tryCastSpell } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { SPRINT, resolveSprint } from '../../shared/src/movement.mjs';
-import { LIFE_LOOSE, letLooseRefusal, sprintStamina } from '../../shared/src/lifeLoose.mjs';
+import { LIFE_LOOSE, letLoosePrice, letLooseRefusal, sprintStamina } from '../../shared/src/lifeLoose.mjs';
 
+const WHOLE = letLoosePrice({ guardStamina: 0 });
 const AHEAD = { x: 0, y: 0, z: -1 };
 function runner(more = {}) {
   const room = new Room({ code: 'LIFE', mode: GAME_MODES.DUEL });
@@ -50,7 +51,7 @@ test('another spell in the hand, and an empty bar is an empty bar', () => {
 test('the key pays health for the whole bar, once, and puts off mending', () => {
   const { room, a, said } = runner();
   assert.ok(tryCastSpell(room, 'a', AHEAD, 10));
-  assert.deepEqual([a.health, a.guardStamina, a.pendingSpell ?? null], [100 - LIFE_LOOSE.price, 100, null]);
+  assert.deepEqual([a.health, a.guardStamina, a.pendingSpell ?? null], [100 - WHOLE, 100, null]);
   assert.equal(said('lifeLoosed').length, 1);
   a.guardStamina = 0;
   assert.ok(!tryCastSpell(room, 'a', AHEAD, 11), 'it has to be waited for');
@@ -61,10 +62,19 @@ test('the key pays health for the whole bar, once, and puts off mending', () => 
 
 test('it is refused, and costs nothing, with no stamina missing or too little life to pay with', () => {
   assert.equal(letLooseRefusal({ guardStamina: 100, health: 100 }), 'full');
-  assert.equal(letLooseRefusal({ guardStamina: 0, health: LIFE_LOOSE.price }), 'life');
+  assert.equal(letLooseRefusal({ guardStamina: 0, health: WHOLE }), 'life');
   const { room, a, said } = runner({ guardStamina: 100 });
   assert.ok(!tryCastSpell(room, 'a', AHEAD, 10));
-  Object.assign(a, { guardStamina: 0, health: LIFE_LOOSE.price });
+  Object.assign(a, { guardStamina: 0, health: WHOLE });
   assert.ok(!tryCastSpell(room, 'a', AHEAD, 10));
-  assert.deepEqual([a.health, a.spellReadyAt, said('lifeLoosed').length], [LIFE_LOOSE.price, 0, 0]);
+  assert.deepEqual([a.health, a.spellReadyAt, said('lifeLoosed').length], [WHOLE, 0, 0]);
+});
+
+test('what the key costs is by how much stamina it wins back', () => {
+  assert.deepEqual([0, 20, 50, 80, 98].map((guardStamina) => letLoosePrice({ guardStamina })), [25, 20, 13, 5, 1]);
+  assert.equal(letLoosePrice({ guardStamina: 0 }, 60), 15, 'a bar rust has shortened has less to win back');
+  const { room, a, said } = runner({ guardStamina: 60, health: 12 });
+  assert.ok(tryCastSpell(room, 'a', AHEAD, 10), 'a little can be afforded where the whole could not');
+  assert.deepEqual([a.health, a.guardStamina], [2, 100]);
+  assert.deepEqual([said('lifeLoosed')[0].health, said('lifeLoosed')[0].stamina], [10, 40]);
 });

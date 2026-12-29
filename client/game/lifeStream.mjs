@@ -56,8 +56,8 @@ export class LifeStream {
     });
   }
 
-  /** What the key takes, all at once: a burst of it off the body. */
-  burst(r) { for (let i = 0; i < 34; i += 1) { const a = i / 34 * Math.PI * 2; this.#shed({ ...r, burst: true, vx: Math.cos(a) * 5, vz: Math.sin(a) * 5 }, 0); } }
+  /** What the key takes, all at once: a burst of it off the body, as big as the price. */
+  burst(r, health = 25) { const many = Math.round(8 + 1.1 * health); for (let i = 0; i < many; i += 1) { const a = i / many * Math.PI * 2; this.#shed({ ...r, burst: true, vx: Math.cos(a) * 5, vz: Math.sin(a) * 5 }, 0); } }
 
   dispose() { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.dispose(); this.bits = []; }
 

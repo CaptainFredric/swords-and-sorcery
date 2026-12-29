@@ -98,8 +98,8 @@ const SPELL_WORDS = Object.freeze({
     lore: 'It is said warmly, and meant literally.',
   },
   let_life_loose: {
-    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to pay health for all of your stamina back at once.',
-    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: ${LIFE_LOOSE.price} health for full stamina · ${s.cooldownSec}s cooldown`,
+    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes.',
+    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · ${s.cooldownSec}s cooldown`,
     lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
   },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)

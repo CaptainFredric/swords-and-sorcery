@@ -1,13 +1,13 @@
 // Let Life Loose: a spell that is mostly a habit. Whoever carries it goes on sprinting when their stamina has run out,
 // and their health pays for it instead: more slowly than the stamina went, and never the last of it (nobody runs
-// themselves to death, or cheats a foe of the kill). Its key pays a measure of health at once for a whole bar of
-// stamina. While life is being spent, none comes back. Current tuning (provisional).
+// themselves to death, or cheats a foe of the kill). Its key buys back at once whatever stamina is missing,
+// and what it costs is by how much that is: a little to top it up, the most from empty. While life is being spent, none comes back. Current tuning (provisional).
 import { SPRINT } from './movement.mjs';
 
 export const LIFE_LOOSE = Object.freeze({
   cooldownSec: 12,
   healthPerSec: 6,   // sprinting on life (sprinting on stamina: SPRINT.staminaPerSec of that)
-  price: 20,         // what the key takes, for a whole bar
+  staminaPerHealth: 4, // what each point of health buys on the key (so a whole empty bar costs 25)
   keeps: 1,          // the health it will not touch
   windedBelow: 5,    // the key is refused while this little of the bar is missing
 });
@@ -27,8 +27,11 @@ export const spendsLife = (player, rules = LIFE_LOOSE) => Boolean(player?.sprint
 /** What `dt` seconds of sprinting on life leave of `health`. */
 export const lifeAfter = (health, dt, share = 1, rules = LIFE_LOOSE) => Math.max(Math.min(health, rules.keeps), health - rules.healthPerSec * share * dt);
 
+/** What the key would take now, in whole points of health: by how much stamina there is to win back. */
+export const letLoosePrice = (player, capacity = 100, rules = LIFE_LOOSE) => Math.ceil(Math.max(0, capacity - (player?.guardStamina ?? 0)) / rules.staminaPerHealth - 1e-6);
+
 /** Why the key would be refused: 'full' (no stamina missing), 'life' (not enough health to pay with); null: it would not. */
 export function letLooseRefusal(player, capacity = 100, rules = LIFE_LOOSE) {
   if ((player?.guardStamina ?? 0) > capacity - rules.windedBelow) return 'full';
-  return (player?.health ?? 0) < rules.price + rules.keeps ? 'life' : null;
+  return (player?.health ?? 0) < letLoosePrice(player, capacity, rules) + rules.keeps ? 'life' : null;
 }

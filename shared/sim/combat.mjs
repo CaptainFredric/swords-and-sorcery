@@ -32,7 +32,7 @@ import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '.
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
-import { LIFE_LOOSE, letLooseRefusal, lifeAfter, spendsLife, sprintStamina } from '../src/lifeLoose.mjs';
+import { letLoosePrice, letLooseRefusal, lifeAfter, spendsLife, sprintStamina } from '../src/lifeLoose.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
 import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
@@ -798,12 +798,13 @@ function moreProwess(room, player, spell, nowSec) {
 function letLifeLoose(room, player, spell, nowSec) {
   const capacity = rustedGuardCapacity(player, guardProfile(player.knightClass).capacity);
   if (letLooseRefusal(player, capacity)) return false;
-  player.health -= LIFE_LOOSE.price;
+  const health = letLoosePrice(player, capacity), stamina = Math.round(capacity - player.guardStamina);
+  player.health -= health;
   player.guardStamina = capacity;
   lifeSpent(player, nowSec);
   recordSpellUse(player, spell, nowSec, practising(room, player));
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
-  room.events.push({ type: 'lifeLoosed', playerId: player.id, health: LIFE_LOOSE.price, at: nowSec, readyAt: player.spellReadyAt });
+  room.events.push({ type: 'lifeLoosed', playerId: player.id, health, stamina, at: nowSec, readyAt: player.spellReadyAt });
   return true;
 }
 // (what a knight spends of their own is nobody's blow; it only puts off its mending as one does)

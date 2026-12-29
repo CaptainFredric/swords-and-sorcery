@@ -2454,8 +2454,8 @@ export class GameRuntime {
       if (event.type === 'steelOn' && event.playerId !== me && !isMountedKnight(event.playerId)) this.#play(steelCallRecipe(), this.#bodyPosition(event.playerId), 0.7);
       if (event.type === 'lifeLoosed') {
         const from = event.playerId === me ? this.localAuth?.position : this.#bodyPosition(event.playerId);
-        if (from) this.lifeStream.burst({ ...from, inside: event.playerId === me && !this.#ownBodySeen });
-        if (event.playerId === me) this.hud.flashText('LIFE LET LOOSE', 'danger', 1100, `${event.health} HEALTH FOR ALL YOUR STAMINA`);
+        if (from) this.lifeStream.burst({ ...from, inside: event.playerId === me && !this.#ownBodySeen }, event.health);
+        if (event.playerId === me) this.hud.flashText('LIFE LET LOOSE', 'danger', 1100, `${event.health} HEALTH FOR ${event.stamina} STAMINA`);
         else this.#play(lifeLooseRecipe(), this.#bodyPosition(event.playerId), 0.6);
       }
       if (event.type === 'prowessInfused' && event.playerId !== me) this.#play(prowessCallRecipe(), this.#bodyPosition(event.playerId), 0.6);
