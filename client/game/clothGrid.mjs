@@ -511,7 +511,7 @@ export function stepClothGrid(grid, dt, frame) {
   for (let s = 1; s <= steps; s += 1) {
     const t = s / steps;
     grid.phase = (grid.phase ?? 0) + h * (10.5 + Math.min(6.0, trueSpeed * 0.45 + ambientFlutter * 4.5));
-    grid.heroPhase = (grid.heroPhase ?? 0) + h * 6.6;
+    grid.heroPhase = (grid.heroPhase ?? 0) + h * 7.6;
     // the drape and where it hangs from, moved through the frame a substep at a time (no snap per frame)
     const target = (c, r) => lerp(fromTargets[c][r], frame.targets[c][r], t);
     const colliders = (frame.colliders ?? []).map((capsule, k) => (fromColliders
@@ -564,19 +564,19 @@ export function stepClothGrid(grid, dt, frame) {
           p[k] += d;
           grid.prev[i][k] += d;
         }
-        // Spells & Chivalry: guide the banner onto a clean travelling up-and-down sine wave along the cape
+        // Spells & Chivalry: guide the banner onto a clean, dramatic travelling up-and-down sine wave
         if (heroWave > 0.001) {
           const anchor = target(c, 0);
-          const sineWeight = r === 1 ? 0.42 : r === 2 ? 0.92 : 1.0;
-          const arg = grid.heroPhase - rowShare * 6.8 + c * 0.12;
-          const offUp = -0.14 - 0.24 * rowShare + 0.30 * sineWeight * Math.sin(arg);
-          const offBack = rowShare * colLengths[c] * 0.78;
-          const sinePull = (1 - Math.exp(-24 * h)) * heroWave;
+          const sineWeight = r === 1 ? 0.50 : r === 2 ? 0.96 : 1.0;
+          const arg = grid.heroPhase - rowShare * 7.0 + c * 0.14;
+          const offUp = -0.10 - 0.18 * rowShare + 0.42 * sineWeight * Math.sin(arg);
+          const offBack = rowShare * colLengths[c] * 0.72;
+          const sinePull = (1 - Math.exp(-28 * h)) * heroWave;
           for (let k = 0; k < 3; k += 1) {
             const targetK = anchor[k] + flutterBack[k] * offBack + upDir[k] * offUp;
             const d = (targetK - p[k]) * sinePull;
             p[k] += d;
-            grid.prev[i][k] += d * 0.72;
+            grid.prev[i][k] += d * 0.70;
           }
         }
       }
