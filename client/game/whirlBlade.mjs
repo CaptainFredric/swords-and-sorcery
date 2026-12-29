@@ -16,7 +16,7 @@ const WAKE_COLOR = new THREE.Color(0x16686e);
 
 let cachedWhirlTex = null;
 
-function whirlRibbonTexture() {
+export function whirlRibbonTexture() {
   if (cachedWhirlTex) return cachedWhirlTex;
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
@@ -44,7 +44,7 @@ function whirlRibbonTexture() {
 export function createWhirlBlade(
   instance,
   // (strength: how firmly it is drawn, of the wind's own; line: { foot, tip } in the grip's own frame, where the blade is drawn, if not simply along its aim;
-  // pinch: seconds of its newest end drawn in to a point, where a band would otherwise end in a square edge)
+  // pinch: seconds of each end of it drawn in to a point, where a band would otherwise end in a square edge)
   { blade = VORTEX_BLADES.thirdPerson, trailParent = null, fadeSeconds = DEFAULT_FADE_SEC, line = null, strength = 1, pinch = 0 } = {},
 ) {
   const socket = instance?.sockets?.sword ?? instance?.root?.getObjectByName?.('HeroSword') ?? null;
@@ -190,7 +190,7 @@ export function createWhirlBlade(
     }
 
     mesh.visible = true;
-    const newest = samples[samples.length - 1].age;
+    const newest = samples[samples.length - 1].age, oldest = samples[0].age;
     const drawn = alongArc(samples, MAX_POINTS, (s, i) => {
       const pi = i * 6;
       positions[pi] = s.bx;
@@ -199,8 +199,9 @@ export function createWhirlBlade(
       positions[pi + 3] = s.tx;
       positions[pi + 4] = s.ty;
       positions[pi + 5] = s.tz;
-      if (pinch > 0 && s.age - newest < pinch) {
-        const slack = (1 - Math.sqrt(Math.max(0, s.age - newest) / pinch)) / 2;
+      const within = Math.min(s.age - newest, oldest - s.age);
+      if (pinch > 0 && within < pinch) {
+        const slack = (1 - Math.sqrt(Math.max(0, within) / pinch)) / 2;
         for (let c = 0; c < 3; c += 1) { const foot = positions[pi + c], tip = positions[pi + 3 + c]; positions[pi + c] += (tip - foot) * slack; positions[pi + 3 + c] -= (tip - foot) * slack; }
       }
 

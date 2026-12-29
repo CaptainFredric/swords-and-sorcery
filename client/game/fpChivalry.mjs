@@ -174,3 +174,12 @@ export class ChivalryArms {
 
   reset() { this.shown = null; this.swing = null; this.handover = null; this.again = 0; }
 }
+
+/** The view pulled in a little as the stab is coiled, then thrown wide as the light goes (degrees of view; the player's Camera Motion is the measure of it). */
+export function stabRush(t) {
+  if (!(t > C1 - 0.3 && t < C1 + 0.4)) return 0;
+  const go = C1 - 0.07;
+  if (t < go) { const u = (t - (C1 - 0.3)) / 0.23; return -2.5 * u * u * (3 - 2 * u); }
+  const u = Math.min(1, (t - go) / 0.05);
+  return -2.5 * (1 - u) + 7 * u * Math.exp(-Math.max(0, t - go - 0.05) / 0.1);
+}

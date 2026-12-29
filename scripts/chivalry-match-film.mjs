@@ -1,13 +1,14 @@
 // Spells & Chivalry as it is played: a real browser, the real practice yard, the server's own rules, from inside the
 // helm (--view mine) or watching another knight do it to a third (--view his), a take for each spell. Frames to a folder, and one sheet of them.
 //
-//   node scripts/chivalry-match-film.mjs [--view mine|his] [--spell fireball,gale] [--near 2|far] [--film dir] [--secs 2.4]
+//   node scripts/chivalry-match-film.mjs [--view mine|his] [--spell fireball,gale] [--near 2|far] [--film dir] [--secs 2.4] [--from 0.3] [--to 2.1] [--frames 20] [--across 4]
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { openGame, until, wait } from './lib/browserGame.mjs';
 
 const option = (name, fallback) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
 const view = option('--view', 'mine'), spells = option('--spell', 'fireball').split(','), near = option('--near', '2'), secs = Number(option('--secs', 2.4)), film = option('--film', null);
+const [from, to, frames, across] = [['--from', 0.3], ['--to', 2.1], ['--frames', 20], ['--across', 4]].map(([name, usual]) => Number(option(name, usual)));
 const game = await openGame({ name: 'chivalry-match', serverPort: 3198, debugPort: 9358 });
 try {
   await until(() => game.evaluate("document.querySelector('#loading-veil')?.classList.contains('done')"), 'the menu', { timeout: 120_000 });
@@ -54,7 +55,7 @@ try {
     return { took, frames: shots.length, events };
   })()`);
   console.log(view, spell, JSON.stringify(result));
-  await writeFile(path.join(game.pictures, `${view}-${spell}-${near}.jpg`), Buffer.from(await game.evaluate('sheetOf(0.3, 2.1, 20, 4)'), 'base64'));
+  await writeFile(path.join(game.pictures, `${view}-${spell}-${near}.jpg`), Buffer.from(await game.evaluate(`sheetOf(${from}, ${to}, ${frames}, ${across})`), 'base64'));
   if (film) {
     const into = spells.length > 1 ? path.join(film, spell) : film; await mkdir(into, { recursive: true }); await writeFile(path.join(into, 'events.json'), JSON.stringify(result.events));
     const count = Math.round(secs * 30);

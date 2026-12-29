@@ -4,7 +4,7 @@ import { FP_SHIELD_HOLDS } from './fpShield.mjs';
 import { shieldInHand } from '../../shared/src/shield.mjs';
 import { hitstopShownAt, landsLike, reboundStop } from './hitFeel.mjs';
 import { guardedSwordPose } from './chivalryMotion.mjs';
-import { ChivalryArms } from './fpChivalry.mjs';
+import { ChivalryArms, stabRush } from './fpChivalry.mjs';
 import { guardedBracePose, guardedComboPose, guardedRecoveryPose } from './fpGuardedSlash.mjs';
 import { createChivalryLink } from './chivalryLink.mjs';
 import { createElementalOrb } from './elementalOrb.mjs';
@@ -1107,6 +1107,7 @@ export class WeaponView {
         motion.camera.pitch += combo.look.pitch * combo.weight;
         motion.camera.roll += combo.look.roll * combo.weight;
         motion.camera.yaw += combo.look.yaw * combo.weight;
+        if (this.chivalryArms.swing && !this.chivalryArms.swing.quick) motion.fov += stabRush(this.chivalryArms.elapsed(timeSec)) * combo.weight;
       }
       // neutral hands sit a little wider apart (clear sightline); in the sprint the arms pump with the stride
       const spread = FP_MOTION.neutralSpread * motion.neutral;

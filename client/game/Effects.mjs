@@ -1,4 +1,4 @@
-import { CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, cutMark, warmChivalryLights } from './chivalryBlade.mjs';
+import { CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, crown, cutMark, lightHead, PROWESS_HARD, warmChivalryLights } from './chivalryBlade.mjs';
 import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import { Trenches } from './brokenGround.mjs';
 import * as THREE from 'three';
@@ -183,6 +183,8 @@ function settleOnFloor(transient) {
   transient.gravity = 0;
   transient.spin = null;
 }
+
+const smoothly = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
 export class Effects {
   constructor(scene, camera) {
@@ -1006,9 +1008,26 @@ export class Effects {
   }
 
   /**
+   * The ground torn up under Spells & Chivalry's stab, along the whole of its reach: `from` the knight's eyes, `way` the
+   * aim, `reach` metres. Each piece goes up as the point passes over it. Nothing where the stab is well off the ground.
+   */
+  stabScour(from, way, reach) {
+    const go = new THREE.Vector3(way.x, way.y, way.z).normalize(), side = new THREE.Vector3(-go.z, 0, go.x).normalize();
+    for (let i = 0, n = this.#many(24); i < n; i += 1) {
+      const far = 1.3 + (reach - 1.3) * (i + Math.random() * 0.8) / n, at = new THREE.Vector3(from.x, from.y, from.z).addScaledVector(go, far), ground = this.groundBelow?.(at);
+      if (!Number.isFinite(ground) || at.y - ground > 2.4) continue;
+      at.y = ground; at.addScaledVector(side, (Math.random() - 0.5) * 0.35);
+      const flung = go.clone().setY(0).multiplyScalar(2.2 + Math.random() * 2.6).addScaledVector(side, (i % 2 ? 1 : -1) * (0.7 + Math.random() * 1.3));
+      if (i % 3 === 0) { this.#dust(at, { size: 0.35 + 0.4 * far / reach, life: 0.36 + Math.random() * 0.16, color: 0xb8a280, velocity: flung.clone().multiplyScalar(0.6).setY(0.7 + Math.random() * 0.6) }); continue; }
+      const chip = new THREE.Mesh(this.chipGeometry, this.#basicMaterial([0x6d5a41, 0x8d7550, PROWESS_LIGHT.base][i % 5 === 0 ? 2 : i % 2])); chip.position.copy(at); chip.position.y += 0.05; chip.scale.setScalar(0.5 + Math.random() * 0.8);
+      this.#addTransient(chip, { velocity: flung.multiplyScalar(1.2).setY(2 + Math.random() * 2.2), life: 0.4 + Math.random() * 0.2, gravity: 13, spin: new THREE.Vector3(9, 7, 11), shrink: true, floorY: ground });
+    }
+  }
+
+  /**
    * One of Spells & Chivalry's strikes landing on someone, each in its own way, over the ordinary burst of a cut: one
-   * flash at the point, and the shape of the blow. The stab goes in and out: rings and sparks driven on out of their
-   * back along the thrust. The slash leaves its mark standing across them in the element, and throws its embers after
+   * flash at the point, and the shape of the blow. The stab goes in and out: the blade of light breaks out of their
+   * back, a jagged crown of splinters round it, and sparks driven on along the thrust. The slash leaves its mark standing across them in the element, and throws its embers after
    * the blade. The spin rakes round: a gold mark, and a fan of sparks flung the way it was going.
    * strike: 'stab' | 'slash' | 'spin'; way: the way the blade was going (a unit vector); element: the slash's;
    * close: struck by my own hand (smaller, or it fills the view).
@@ -1024,14 +1043,18 @@ export class Effects {
     this.#addTransient(flash, { life: 0.17, own: true, essential: true, tick: (age) => { const u = Math.min(1, age / 0.17); flash.scale.setScalar(wide * (0.45 + 0.55 * Math.sin(Math.min(1, u * 2.4) * Math.PI / 2))); flash.material.opacity = 1 - u * u; } });
     this.#flashLight(at, look.base, strike === 'slash' ? 9 : 6, 0.16, 6);
     if (strike === 'stab') {
-      for (const [far, big, wait] of [[0.35, 0.5, 0], [1.35, 0.42, 0.05]]) {
-        const ring = new THREE.Mesh(this.chivalryRingGeometry ??= chivalryRing(0.4, 32), chivalryGlow(look.tip));
-        ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), go); ring.renderOrder = 16;
-        this.#addTransient(ring, { life: 0.26 + wait, own: true, essential: true, tick: (age) => {
-          const u = Math.max(0, Math.min(1, (age - wait) / 0.26)), out = 1 - (1 - u) ** 2;
-          ring.visible = age >= wait; ring.position.copy(at).addScaledVector(go, 0.1 + far * out); ring.scale.setScalar(size * (0.12 + big * out)); ring.material.opacity = 0.95 * (1 - u * u);
-        } });
-      }
+      const out = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), go), back = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), go.clone().negate());
+      const piece = (geometry, color, turn, life, tick) => {
+        const mesh = new THREE.Mesh(geometry, chivalryGlow(color, THREE.NormalBlending)); mesh.quaternion.copy(turn); mesh.position.copy(at); mesh.renderOrder = 16;
+        this.#addTransient(mesh, { life, own: true, essential: true, tick: (age) => tick(mesh, Math.min(1, age / life), 1 - (1 - Math.min(1, age / 0.06)) ** 3) });
+      };
+      // out of their back, and gone after its own point
+      piece(this.lightHeadGeometry ??= lightHead(), PROWESS_HARD, out, 0.22, (mesh, u, sprung) => {
+        const big = 0.4 * sprung * (1 - 0.5 * u); mesh.position.copy(at).addScaledVector(go, 0.45 + 1.0 * (1 - (1 - u) ** 2)); mesh.scale.set(big, big * 1.15, big); mesh.rotateY(0.18); mesh.material.opacity = 1 - smoothly((u - 0.45) / 0.55);
+      });
+      piece(this.exitCrownGeometry ??= crown(11, 1.1, 5), look.base, out, 0.24, (mesh, u, sprung) => { mesh.position.copy(at).addScaledVector(go, 0.12 + 0.35 * u); mesh.scale.setScalar(1.05 * sprung); mesh.material.opacity = 1 - smoothly((u - 0.35) / 0.65); });
+      // (and a little of it thrown back off the plate where it went in)
+      piece(this.entryCrownGeometry ??= crown(7, 1.5, 9), look.tip, back, 0.16, (mesh, u, sprung) => { mesh.position.copy(at).addScaledVector(go, -0.12); mesh.scale.setScalar(0.42 * size * sprung); mesh.material.opacity = 1 - u * u; });
     } else {
       const slash = strike === 'slash';
       this.#cutMark(at, go, look, { long: (slash ? 1.75 : 1.2) * size, tall: slash ? 1.5 : 1, life: slash ? 0.3 : 0.2 });
