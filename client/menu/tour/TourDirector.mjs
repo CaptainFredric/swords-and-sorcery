@@ -20,7 +20,7 @@ import {
   COMPACT_SHOT, FIGHT_SHOT, clearEye, fightPair, fightShot, followAim, followEye, followPlan, frameSide, lookFor, placeFight,
 } from './tourCamera.mjs';
 import { FIGHT_POOL, FLAG_AT_SIDE, galeTurns } from './tourFights.mjs';
-import { buildSchedule, lineupFor, roundRandom, tourMoment } from './tourSchedule.mjs';
+import { buildSchedule, lineupFor, pickOpener, roundRandom, tourMoment } from './tourSchedule.mjs';
 import { TOUR_MAP_IDS, mapPlan, nextLeg } from './tourMaps.mjs';
 import { HERO, changeHands, createCast, handOver } from './tourCast.mjs';
 import { pickFall } from './tourChunks.mjs';
@@ -144,6 +144,9 @@ export class TourDirector {
     this.travel = null;
     this.travelFade = 0;
     this.wind = null;
+    // (the dice start somewhere else each time the game is opened, and each visit has its own opener)
+    this.visit = Math.floor(this.random() * 1e6);
+    this.opener = pickOpener(this.random);
     this.#stageRound(0);
     this.#spawnRivals();
   }
@@ -159,7 +162,7 @@ export class TourDirector {
     this.follow = followPlan(this.path, this.blockers, { footprint: plan.footprint });
   }
 
-  // a visit's opening stay on the green: two rounds (the Slush, then Sky-Bait's setup), or for good with nowhere to go
+  // a visit's opening stay on the green: two rounds (its opener's, then Sky-Bait's setup), or for good with nowhere to go
   #opening() {
     return { id: 'castleward', rounds: this.mapIds.length > 1 ? 2 : Infinity };
   }
@@ -192,12 +195,12 @@ export class TourDirector {
   // this round's fights at the three stops, their frames and the schedule they make
   #stageRound(round) {
     this.round = round;
-    // (each visit to the front door rolls its own dice: the Slush that opens it is another version each time)
+    // (each visit to the front door rolls its own dice: what opens it, and which version of each)
     const random = roundRandom(round + (this.visit ?? 0) * 97);
     const first = lineupFor(0);
     // (a stop with no room for its fight on this way round stages the first round's, or else any that fits)
     const fallback = ['fireball', 'whirlwind', 'whiteFlag'];
-    const placed = lineupFor(round, undefined, { skyBaited: this.memory?.skyBait ?? null }).map((name, slot) => this.#placed(name, slot, random)
+    const placed = lineupFor(round, undefined, { skyBaited: this.memory?.skyBait ?? null, opener: this.opener }).map((name, slot) => this.#placed(name, slot, random, round === 0 && slot === 0)
       ?? this.#placed(first[slot], slot, random) ?? fallback.map((other) => this.#placed(other, slot, random)).find(Boolean));
     this.fights = placed.map((each) => each.fight);
     this.frames = placed.map((each) => this.#frame(each));
@@ -210,8 +213,8 @@ export class TourDirector {
   }
 
   // the first version of a fight from the pool that has room and a clear view at this stop
-  #placed(name, slot, random) {
-    for (const fight of FIGHT_POOL[name](random)) {
+  #placed(name, slot, random, opening = false) {
+    for (const fight of FIGHT_POOL[name](random, { opening })) {
       const key = `${this.map.key}/${fight.key ?? fight.id}@${slot}`;
       if (!this.placements.has(key)) this.placements.set(key, placeFight(this.path, fight, this.stops[slot], this.blockers, this.world, this.map.footprint));
       const placement = this.placements.get(key);
@@ -267,6 +270,9 @@ export class TourDirector {
    * whole and waiting. */
   restart() {
     this.visit = (this.visit ?? 0) + 1;
+    // (the first visit has the one it was built with)
+    if (this.opened) this.opener = pickOpener(this.random, this.opener);
+    this.opened = true;
     this.time = 0;
     this.lastMoment = null;
     this.pause = 0;
@@ -958,7 +964,10 @@ export class TourDirector {
         this.vessel = null;
         break;
       case 'burn':
-        if (rival) this.burns.push({ rival, index, started: this.time, seconds: cue.seconds, lick: 0 });
+        if (rival) this.burns.push({ rival, index, started: this.time, seconds: cue.seconds, char: cue.char ?? cue.seconds * 0.75, lick: 0 });
+        break;
+      case 'thud':
+        this.#play(armourFallRecipe(), this.#chest(cue.on === 'hero' ? heroRoot : rivalRoot), 0.5);
         break;
       case 'shatter':
         if (rival && !rival.shattered) {
@@ -1065,7 +1074,7 @@ export class TourDirector {
     this.burns = this.burns.filter((burn) => {
       const age = this.time - burn.started;
       const { rival } = burn;
-      rival.charred = Math.min(1, age / (burn.seconds * 0.75));
+      rival.charred = Math.min(1, age / burn.char);
       rival.dress.char(rival.charred);
       const flames = age < burn.seconds + 1.5;
       this.effects.afflict(`tour-burn-${burn.index}`, flames ? rival.holder.getWorldPosition(new THREE.Vector3()) : null, { burning: flames }, dt);

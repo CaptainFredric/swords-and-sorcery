@@ -76,7 +76,7 @@ test('7-9, 14. the rival remembers: one memory, set by the setup, kept through a
   const restart = director.slice(director.indexOf('restart() {'), director.indexOf('#resetRivals() {'));
   assert.doesNotMatch(restart, /memory/);
   assert.match(director, /dispose\(\) \{[^}]*?this\.memory\.skyBait = null;/);
-  assert.match(director, /lineupFor\(round, undefined, \{ skyBaited: this\.memory\?\.skyBait \?\? null \}\)/);
+  assert.match(director, /lineupFor\(round, undefined, \{ skyBaited: this\.memory\?\.skyBait \?\? null, opener: this\.opener \}\)/);
   // no payoff without it, ever
   for (let round = 0; round < 60; round += 1) assert.ok(!lineupFor(round).includes('skyBaitPayoff'), `round ${round}`);
 });
@@ -155,8 +155,7 @@ test('15. leaving or disposing: nothing of it is left (the projectiles cleared, 
 test('16-18. what was there stays: the classic Fireball, the Slush\'s rounds; both halves staged and filmed in clear view at every stop', () => {
   const [fireball] = FIGHTS;
   assert.equal(fireball.id, 'fireball');
-  assert.equal(fireball.duration, 6.6);
-  assert.deepEqual(types(fireball), ['swing', 'clash', 'swing', 'clash', 'swing', 'clash', 'gather', 'cast', 'impact', 'burn', 'voice']);
+  assert.deepEqual(types(fireball), ['swing', 'clash', 'swing', 'clash', 'swing', 'clash', 'gather', 'cast', 'impact', 'burn', 'thud', 'voice']);
   assert.equal(lineupFor(0)[0], 'slush');
   for (let round = 0; round < 30; round += 3) assert.ok(lineupFor(round).includes('slush'), `round ${round}`);
   const path = buildTourPath();

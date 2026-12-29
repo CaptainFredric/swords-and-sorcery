@@ -15,7 +15,7 @@
 // `up` (0..1: how much the camera looks up) and the rival's `looking` (0..1: his eyes on the sky).
 
 import { reactionPose } from '../../game/spellbladeMotion.mjs';
-import { fireDanceTurns } from '../../game/spellbladeAnimationPlan.mjs';
+import { FIRE_DANCE, fireDanceTurns } from '../../game/spellbladeAnimationPlan.mjs';
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); };
@@ -51,71 +51,114 @@ function faceRival(t, duration) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 1. The Fireball: they trade blows, he breaks the guard, leaps back and burns his rival to a crisp, and runs on.
-const FIREBALL = {
-  id: 'fireball',
-  reach: 1.9,
-  duration: 6.6,
-  side: -1,
-  // filmed from behind the Spellblade's shoulder: the fireball flies away into the rival, who burns facing the camera
-  shot: { swing: 0.5 },
-  hero(t) {
-    const heading = faceRival(t, 6.6);
-    const clip = clipAt([
-      [-1, 'Idle', { loop: true }],
-      [0.3, 'Slash_1'],
-      [1.1, 'Guard'],
-      [1.95, 'Slash_3'],
-      [2.75, 'Air', { rate: 1 / 0.7 * 0.6 }],
-      [3.5, 'Cast'],
-      [4.5, 'Idle', { loop: true }],
-      [5.5, 'Run', { loop: true, rate: 0.55 }],
-      [6.3, 'Idle', { loop: true }],
-    ], t);
-    // the leap back: 2.4 m away from the rival in an arc, landing into a crouch; then back to the path
-    const u = keyed([[2.7, 0], [3.45, -2.4], [5.5, -2.4], [6.3, 0]], t);
-    const lift = t > 2.75 && t < 3.45 ? Math.sin(Math.PI * between(t, 2.75, 3.45)) * 0.75 : 0;
-    const crouch = keyed([[3.4, 0], [3.5, 0.45], [3.9, 0.12], [4.3, 0]], t);
-    return { u, v: 0, lift, heading, ...clip, crouch, rotations: [] };
-  },
-  rival(t) {
-    const clip = clipAt([
-      [-99, 'Idle', { loop: true }],
-      [-0.9, 'Guard'],
-      [1.15, 'Slash_2'],
-      [1.9, 'Guard'],
-      [2.38, 'Stagger'],
-      [3.0, 'Guard'],
-      [4.2, 'Stagger'],
-      [4.8, 'Stagger'],
-      [5.4, 'Death'],
-    ], t);
-    // shoved back by the guard break, then blown back by the fireball; he burns where he falls
-    const u = 1.9 + keyed([[2.38, 0], [2.8, 0.45], [3.6, 0.2], [4.2, 0.1], [4.5, 0.75], [5.4, 0.9], [6.4, 1.1]], t);
-    // flailing while he burns (the arena's fire death is this same flap: fireDanceTurns)
-    const rotations = t > 4.3 && t < 5.5 && Math.sin(t * 17) !== 0 ? fireDanceTurns(t) : [];
-    return { u, v: 0, lift: 0, heading: Math.PI, ...clip, crouch: 0, rotations };
-  },
-  cues: [
-    { at: 0.3, type: 'swing', by: 'hero' },
-    { at: 0.72, type: 'clash' },
-    { at: 1.15, type: 'swing', by: 'rival' },
-    { at: 1.55, type: 'clash' },
-    { at: 1.95, type: 'swing', by: 'hero', heavy: true },
-    { at: 2.36, type: 'clash', heavy: true },
-    { at: 3.5, type: 'gather', by: 'hero', spell: 'fireball' },
-    { at: 3.86, type: 'cast', by: 'hero', spell: 'fireball', flight: 0.3 },
-    { at: 4.16, type: 'impact', on: 'rival', spell: 'fireball' },
-    { at: 4.2, type: 'burn', on: 'rival', seconds: 2.4 },
-    { at: 4.9, type: 'voice', moment: 'tourBested', chance: 0.5 },
-  ],
-};
+// 1. The Fireball: they trade blows, he breaks the guard, leaps back and sets his rival alight. The rival burns on his
+// feet, flapping; the Spellblade watches, comes a little closer to be sure of what he is seeing, and joins in. They flap
+// together, in time, until the rival falls. `ending`: 'stops' (he goes on alone a moment, notices, and leaves it there)
+// or 'falls' (he goes down as well, lies there, and gets up again).
+export const FLAP_BEATS = Object.freeze({
+  alight: 4.2, closer: Object.freeze([5.35, 6.05]), closerTo: -1.15, joins: 6.75, wholly: 7.55, down: 9.5,
+  alone: 10.25,                                    // 'stops': he flaps on until then
+  follows: 10.05, up: Object.freeze([11.9, 13.1]),  // 'falls': down after him, and up again
+});
+export function makeFireball({ ending = 'stops' } = {}) {
+  const B = FLAP_BEATS;
+  const falls = ending === 'falls';
+  const LEAVE = falls ? B.up[1] + 0.35 : B.alone + 1.45;
+  const duration = LEAVE + 1.0;
+  const last = falls ? B.follows : B.alone;
+  // how much of the flap he puts into it: a try at it first, then all of it, then none
+  const heart = (t) => (0.34 * smooth(between(t, B.joins, B.joins + 0.12)) + 0.66 * smooth(between(t, B.wholly - 0.25, B.wholly))) * (falls ? 1 : 1 - smooth(between(t, last - 0.12, last + 0.2)));
+  return {
+    id: 'fireball',
+    key: `fireball:${ending}`,
+    reach: 1.9,
+    duration,
+    side: -1,
+    // filmed from behind the Spellblade's shoulder: the fireball flies away into the rival, who burns facing the camera
+    shot: { swing: 0.5 },
+    hero(t) {
+      // (he opens out to the front as he joins in, so the two of them can be seen at it side by side)
+      const open = smooth(between(t, B.joins - 0.15, B.joins + 0.35)) * (1 - smooth(between(t, last + 0.3, last + 0.9)));
+      const heading = faceRival(t, duration) - 1.2 * open;
+      const clip = clipAt([
+        [-1, 'Idle', { loop: true }],
+        [0.3, 'Slash_1'],
+        [1.1, 'Guard'],
+        [1.95, 'Slash_3'],
+        [2.75, 'Air', { rate: 1 / 0.7 * 0.6 }],
+        [3.5, 'Cast'],
+        [4.5, 'Idle', { loop: true }],
+        [B.closer[0], 'Run', { loop: true, rate: 0.28 }],
+        [B.closer[1], 'Idle', { loop: true }],
+        [B.wholly - 0.1, 'Stagger'],
+        ...(falls ? [[B.follows, 'Death'], [B.up[1], 'Idle', { loop: true }]] : [[last + 0.1, 'Idle', { loop: true }]]),
+        [LEAVE, 'Run', { loop: true, rate: 0.4 }],
+        [LEAVE + 0.7, 'Idle', { loop: true }],
+      ], t);
+      // (the very same stagger as his rival's, and in step with it)
+      if (clip.clip === 'Stagger') clip.time = (t - B.alight) % FIRE_DANCE.restaggerSec;
+      // (up again the way he went down)
+      if (falls && t >= B.up[0] && t < B.up[1]) clip.time = (B.up[0] - B.follows) * (1 - smooth(between(t, B.up[0], B.up[1])));
+      // the leap back: 2.4 m away from the rival in an arc, landing into a crouch; a few steps closer; back to the path
+      const u = keyed([[2.7, 0], [3.45, -2.4], [B.closer[0], -2.4], [B.closer[1], B.closerTo], [LEAVE, B.closerTo], [LEAVE + 0.7, 0]], t);
+      const lift = t > 2.75 && t < 3.45 ? Math.sin(Math.PI * between(t, 2.75, 3.45)) * 0.75 : 0;
+      const crouch = keyed([[3.4, 0], [3.5, 0.45], [3.9, 0.12], [4.3, 0]], t);
+      const rotations = [];
+      // his head on one side at it, then on the other
+      const puzzled = keyed([[4.7, 0], [4.95, 1], [B.closer[1] + 0.1, 1], [B.closer[1] + 0.35, -1], [B.joins - 0.12, -1], [B.joins + 0.05, 0]], t);
+      if (Math.abs(puzzled) > 1e-3) rotations.push({ bone: 'head', axis: [0, 0, 1], angle: 0.3 * puzzled });
+      const share = t < last + 0.25 ? heart(t) : 0;
+      // (the same clock as his rival's: once he has it, they flap as one)
+      if (share > 1e-3) rotations.push(...fireDanceTurns(t).map((turn) => ({ ...turn, angle: turn.angle * share * (turn.bone === 'head' ? 1 : 1.25) })));
+      // noticing he is alone in it: a look one way and the other
+      const about = falls ? 0 : keyed([[last + 0.35, 0], [last + 0.55, 1], [last + 0.8, 1], [last + 1.05, -1], [last + 1.2, -1], [last + 1.4, 0]], t);
+      if (Math.abs(about) > 1e-3) rotations.push({ bone: 'head', axis: [0, 1, 0], angle: 0.6 * about });
+      return { u, v: 0, lift, heading, ...clip, crouch: crouch + 0.1 * share * Math.abs(Math.sin(t * 8.5)), rotations };
+    },
+    rival(t) {
+      const clip = clipAt([
+        [-99, 'Idle', { loop: true }],
+        [-0.9, 'Guard'],
+        [1.15, 'Slash_2'],
+        [1.9, 'Guard'],
+        [2.38, 'Stagger'],
+        [3.0, 'Guard'],
+        [B.alight, 'Stagger'],
+        [B.down, 'Death'],
+      ], t);
+      const burning = t >= B.alight && t < B.down;
+      if (burning) clip.time = (t - B.alight) % FIRE_DANCE.restaggerSec;
+      // shoved back by the guard break, then blown back by the fireball; he burns about the place, and falls there
+      const u = 1.9 + keyed([[2.38, 0], [2.8, 0.45], [3.6, 0.2], [B.alight, 0.1], [4.5, 0.75], [B.down, 0.75], [B.down + 1, 0.95]], t);
+      const about = smooth(between(t, 4.6, 5.2)) * (1 - smooth(between(t, B.down - 0.5, B.down)));
+      // flailing while he burns (the arena's fire death is this same flap: fireDanceTurns)
+      const rotations = t > B.alight + 0.1 && t < B.down + 0.1 ? fireDanceTurns(t) : [];
+      return { u: u + 0.14 * Math.sin(t * 2.1) * about, v: 0.2 * Math.sin(t * 1.5) * about, lift: 0, heading: Math.PI, ...clip, crouch: 0, rotations };
+    },
+    cues: [
+      { at: 0.3, type: 'swing', by: 'hero' },
+      { at: 0.72, type: 'clash' },
+      { at: 1.15, type: 'swing', by: 'rival' },
+      { at: 1.55, type: 'clash' },
+      { at: 1.95, type: 'swing', by: 'hero', heavy: true },
+      { at: 2.36, type: 'clash', heavy: true },
+      { at: 3.5, type: 'gather', by: 'hero', spell: 'fireball' },
+      { at: 3.86, type: 'cast', by: 'hero', spell: 'fireball', flight: 0.3 },
+      { at: 4.16, type: 'impact', on: 'rival', spell: 'fireball' },
+      { at: B.alight, type: 'burn', on: 'rival', seconds: B.down + 0.6 - B.alight, char: 1.8 },
+      { at: B.down + 0.45, type: 'thud', on: 'rival' },
+      ...(falls ? [{ at: B.follows + 0.45, type: 'thud', on: 'hero' }] : []),
+      { at: LEAVE - 0.25, type: 'voice', moment: 'tourBested', chance: 0.5 },
+    ],
+  };
+}
+const FIREBALL = makeFireball();
 
 // ---------------------------------------------------------------------------------------------------------------
 // 2. The Whirlwind: a blow each way; then he spins, fast, round and round, slowing to a stop, and stands there dizzy.
 // He shakes it off, turns his back and walks away down the path; behind him the rival, who has not moved since the
 // spin, falls apart into his armour. `turns`: how many times round (it varies from round to round).
-export function makeWhirlwind({ turns = 4 } = {}) {
+export function makeWhirlwind({ turns = 4, fall = null } = {}) {
   const SPIN = [2.0, 4.3];          // from a standstill to fast, then slowing to nothing
   const DIZZY = 5.9;                // swaying until then
   const WALK = [6.25, 8.85];        // then away down the path
@@ -131,7 +174,7 @@ export function makeWhirlwind({ turns = 4 } = {}) {
   const sway = (t) => 4.4 * Math.max(0, t - SPIN[1] + 0.5);
   return {
     id: 'whirlwind',
-    key: `whirlwind:${turns}`,
+    key: `whirlwind:${turns}${fall ? `:${fall}` : ''}`,
     reach: 1.9,
     duration: WALK[1],
     side: -1,
@@ -203,7 +246,7 @@ export function makeWhirlwind({ turns = 4 } = {}) {
       { at: 2.55, type: 'hit', on: 'rival' },
       { at: 2.9, type: 'hit', on: 'rival' },
       { at: 4.1, type: 'dizzy', by: 'hero', seconds: 1.9 },
-      { at: 7.25, type: 'shatter', on: 'rival' },
+      { at: 7.25, type: 'shatter', on: 'rival', ...(fall ? { manner: fall } : {}) },
       { at: 7.9, type: 'voice', moment: 'tourBested', chance: 0.5 },
     ],
   };
@@ -1116,8 +1159,10 @@ export const FLEE_ROUTES = Object.freeze([[12.5, 1], [10, 4], [10, -3], [5, -8],
  * preference (random: this round's dice, for what varies from round to round). A new fight joins by adding a line.
  */
 export const FIGHT_POOL = Object.freeze({
-  fireball: () => [FIREBALL],
-  whirlwind: (random = Math.random) => [makeWhirlwind({ turns: 3 + Math.floor(random() * 3) })],
+  // (as often as not he goes down after his rival)
+  fireball: (random = Math.random) => [makeFireball({ ending: random() < 0.5 ? 'falls' : 'stops' })],
+  // (opening a visit, the wind he owes takes his rival clean away; after that, one of the ways he can fall: pickFall)
+  whirlwind: (random = Math.random, { opening = false } = {}) => [makeWhirlwind({ turns: 3 + Math.floor(random() * 3), fall: opening ? 'blown' : null })],
   // (what he looks at before he runs, by the round's dice; and one time in three he does not run at all)
   whiteFlag: (random = Math.random) => {
     const look = random() < 0.5 ? 'flag' : 'down';

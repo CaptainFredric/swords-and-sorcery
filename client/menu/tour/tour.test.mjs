@@ -76,7 +76,7 @@ test('any fight can be staged at any stop: room around the rival, both knights o
 });
 
 test('each round stages the fights in another order: the first as written, never the same twice running', () => {
-  // (the first round as written, but for its first stop: the Slush opens every visit to the front door)
+  // (the first round as written, but for its first stop, which the visit's opener has: the Slush if none is named)
   assert.deepEqual(lineupFor(0), ['slush', 'whirlwind', 'whiteFlag']);
   const seen = new Set();
   const slushAt = [];

@@ -28,7 +28,7 @@ test('the menu round ends a fight in different words: one recorded line each tim
 test('the fights that spoke one fixed line now raise their moment, at the same beat and with the same chance', () => {
   const all = [...FIGHTS, ...Object.values(FIGHT_POOL).flatMap((make) => make(() => 0.5))];
   const voiced = Object.fromEntries(all.map((fight) => [fight.id, fight.cues.filter((cue) => cue.type === 'voice')]));
-  assert.deepEqual(voiced.fireball.map((c) => [c.at, c.moment, c.chance]), [[4.9, 'tourBested', 0.5]]);
+  assert.deepEqual(voiced.fireball.map((c) => [c.at, c.moment, c.chance]), [[11.45, 'tourBested', 0.5]]);   // (once the flapping is over)
   assert.deepEqual(voiced.whirlwind.map((c) => [c.at, c.moment, c.chance]), [[7.9, 'tourBested', 0.5]]);
   assert.deepEqual(voiced.whiteFlag.map((c) => [c.at, c.moment, c.chance]), [[9.75, 'tourSurrender', 0.6]]);
   // and nothing in a real match raises them
