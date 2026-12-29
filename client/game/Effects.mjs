@@ -1997,6 +1997,8 @@ export class Effects {
       let effect = this.projectiles.get(p.id);
       if (!effect) {
         effect = this.#createProjectile(p.spell);
+        // (off a blade it starts a hand's breadth from the eye, and a core that near is a wall: it swells as it goes)
+        if (p.thrownAt) effect.swells = effect.group.scale.x;
         this.projectiles.set(p.id, effect);
       }
 
@@ -2059,6 +2061,7 @@ export class Effects {
     for (const effect of this.projectiles.values()) {
       effect.phase += dt;
       effect.group.userData.update(effect.phase);
+      if (effect.swells) { const out = Math.min(1, (effect.phase - (effect.leftAt ??= effect.phase)) / 0.16); effect.group.scale.setScalar(effect.swells * (0.22 + 0.78 * out)); if (out === 1) effect.swells = 0; }
       if (effect.light) {
         effect.light.light.position.copy(effect.group.position);
         effect.light.light.intensity = (effect.profile.frost ? 4.8 : 6.8 + Math.sin(effect.phase * 12) * 1.2) * effect.profile.size ** 2;
