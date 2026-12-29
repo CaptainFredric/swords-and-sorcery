@@ -197,9 +197,18 @@ async function scenario(url,label,touch,enhanced){
     }
     await snap(label+'-charge');
     await until(()=>ev(`${runtime}.socket.serverNow()-${actor}.ultimateState.teleportHoldAt>.55`),'half-second charge');
+    // The strike is active for 1.65 s, and a software-rendered runner can stall for longer than that as it lands: looking
+    // in on it now and then missed it. The page notes the host's own word for it, and the fire it leaves, as they come.
+    await ev(`(() => { const rt=${runtime},seen=window.__groundStrike={active:false,burning:false};
+      rt.socket.on('events',batch=>{for(const e of batch.events??[])if(e.type==='ultimateActive'&&e.playerId===rt.playerId)seen.active=true;});
+      rt.socket.on('snapshot',s=>{if(s.oneHitBurnZones?.length)seen.burning=true;}); })()`);
     await press(touch,false);
-    await until(()=>ev(`${actor}?.ultimateState?.phase==='active'`),'ground commit on release');
-    await until(()=>ev(`${runtime}?.latestSnapshot?.oneHitBurnZones?.length>0`),'authoritative Full Fire zone');
+    const struck=async(what,label)=>until(()=>ev(`window.__groundStrike.${what}`),label).catch(async error=>{
+      console.error('[GROUND STRIKE]',await ev(`JSON.stringify({seen:window.__groundStrike,state:${actor}?.ultimateState??null})`));
+      throw error;
+    });
+    await struck('active','ground commit on release');
+    await struck('burning','authoritative Full Fire zone');
     await snap(label+'-ground');
     await until(()=>ev(`!${actor}?.ultimateState && (${actor}?.recoverUntil??0)<${runtime}.socket.serverNow() &&
       ${runtime}.latestSnapshot.oneHitBurnZones.length===0`),'recovery and ground zone expiry');
