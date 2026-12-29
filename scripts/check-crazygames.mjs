@@ -1,6 +1,7 @@
 // Plays the CrazyGames build in a real Chrome, as its reviewers would meet it: what loads before the first fight, whether
 // the site's SDK hears of it, every battle PLAY can lead to, and text too small to read in their smallest frame.
-//   node scripts/check-crazygames.mjs   (after scripts/export-crazygames.mjs; CHROME_BIN names the browser)
+//   node scripts/check-crazygames.mjs first | menus | siege-blades | breakthrough | high-grounds | edge-of-victory | restless-day
+// (after scripts/export-crazygames.mjs; CHROME_BIN names the browser. One part at a time, so they can run side by side.)
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import http from 'node:http';
@@ -11,6 +12,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { CdpClient } from './browser-cdp.mjs';
 import { launchAcceptanceChrome } from './acceptance-chrome.mjs';
 
+const part = process.argv[2] ?? 'first';
+const BATTLES = ['bot-duel', 'siege-blades', 'breakthrough', 'high-grounds', 'edge-of-victory', 'restless-day'];
+assert(['first', 'menus', ...BATTLES.slice(1)].includes(part), `no such part: ${part}`);
 const root = path.resolve('dist/crazygames/site');
 const shots = path.resolve('dist/crazygames/pictures');
 await fs.rm(shots, { recursive: true, force: true });
@@ -67,6 +71,7 @@ async function press(selector) {
   await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
   for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1 });
 }
+const total = (list = loads) => +(list.reduce((sum, load) => sum + load.bytes, 0) / 1e6).toFixed(1);
 const size = (width, height) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 // letters under 11 px anywhere on what shows now (CrazyGames' floor, at 800 x 450)
 const small = () => evaluate(`(()=>{const out={};const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
@@ -77,47 +82,63 @@ const small = () => evaluate(`(()=>{const out={};const walk=document.createTreeW
 
 try {
   await size(1216, 684);
-  // --- a first visit on a middling home connection (20 Mb/s), from nothing to the first swing
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 2.5e6, uploadThroughput: 1e6 });
-  await cdp.send('Page.navigate', { url: base });
-  await until("window.StabbornPortal?.log.some(e=>e.event==='loaded')", 'the loading screen lifting', 90_000);
-  const atMenu = loads.reduce((total, load) => total + load.bytes, 0);
-  await until(`StabbornPortal.log.some(e=>e.event==='open:duel') && ${visible('#lobby')}`, 'the first duel waiting');
-  await sleep(1500);
-  await picture('1-first-screen');
-  assert(await evaluate(visible('#first-keys')), 'the controls are not shown');
-  const clicked = await evaluate('performance.now()');
-  await press('#copy-link');
-  await until('StabbornPortal.playing', 'the first duel starting');
-  const before = loads.slice();
-  result.firstVisit = { ...await evaluate('({log:StabbornPortal.log,startedAt:Math.round(StabbornPortal.startedAt)})'), clicked: Math.round(clicked),
-    menuMB: +(atMenu / 1e6).toFixed(1), downloadMB: +(before.reduce((total, load) => total + load.bytes, 0) / 1e6).toFixed(1), requests: before.length,
-    biggest: before.sort((a, b) => b.bytes - a.bytes).slice(0, 14).map((load) => `${(load.bytes / 1e6).toFixed(2)} ${load.url.split('/nested/game/')[1] ?? load.url}`) };
-  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await sleep(2500);
-  await picture('2-first-duel');
-  await size(800, 450);
-  await sleep(600);
-  await picture('3-first-duel-small-frame');
-  result.smallText = { duel: await small() };
-  await size(1216, 684);
-  assert(result.firstVisit.log.some((entry) => entry.event === 'sdk:local'), 'the CrazyGames SDK did not start');
-
-  // --- each battle PLAY leads to, from a visit that has been here before
-  const march = (fought) => `localStorage.setItem('ss-march',JSON.stringify({fought:${fought},recent:[],lastWorld:null,rung:0,won:0,lost:0,streak:0,best:0}));localStorage.setItem('ss-tutorial-1','{"version":1,"status":"skipped"}');`;
-  result.battles = {};
-  for (const [index, name] of ['bot-duel', 'siege-blades', 'breakthrough', 'high-grounds', 'edge-of-victory', 'restless-day'].entries()) {
-    if (index === 0) continue;
-    await evaluate(march(index));
+  if (part === 'first') {
+    // --- a first visit on a middling home connection (20 Mb/s), from nothing to the first swing
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 2.5e6, uploadThroughput: 1e6 });
+    await cdp.send('Page.navigate', { url: base });
+    await until("window.StabbornPortal?.log.some(e=>e.event==='loaded')", 'the loading screen lifting', 90_000);
+    const atMenu = total();
+    await until(`StabbornPortal.log.some(e=>e.event==='open:duel') && ${visible('#lobby')}`, 'the first duel waiting');
+    await sleep(1500);
+    await picture('1-first-screen');
+    assert(await evaluate(visible('#first-keys')), 'the controls are not shown');
+    const clicked = await evaluate('performance.now()');
+    await press('#copy-link');
+    await until('StabbornPortal.playing', 'the first duel starting');
+    const before = loads.slice();
+    result.firstVisit = { ...await evaluate('({log:StabbornPortal.log,startedAt:Math.round(StabbornPortal.startedAt)})'), clicked: Math.round(clicked),
+      menuMB: atMenu, downloadMB: total(before), requests: before.length,
+      biggest: before.sort((x, y) => y.bytes - x.bytes).slice(0, 14).map((load) => `${(load.bytes / 1e6).toFixed(2)} ${load.url.split('/nested/game/')[1] ?? load.url}`) };
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await sleep(2500);
+    await picture('2-first-duel');
+    await size(800, 450); await sleep(600);
+    await picture('3-first-duel-small-frame');
+    result.smallText = { duel: await small() };
+    assert(result.firstVisit.log.some((entry) => entry.event === 'sdk:local'), 'the CrazyGames SDK did not start');
+  } else {
+    await evaluate('1'); // (storage belongs to the site's address: opened once, set, and opened again)
+    await cdp.send('Page.navigate', { url: base.replace('index.html', 'platform.js') });
+    await sleep(300);
+    await evaluate(`localStorage.setItem('ss-march',JSON.stringify({fought:${Math.max(1, BATTLES.indexOf(part))},recent:[],lastWorld:null,rung:0,won:0,lost:0,streak:0,best:0}));localStorage.setItem('ss-tutorial-1','{"version":1,"status":"skipped"}')`);
     loads = [];
-    await cdp.send('Page.navigate', { url: `${base}?debug&battle=${name}` });
-    await until("window.StabbornPortal?.log.some(e=>e.event==='open:menu')", `${name}: the menu`);
-    await sleep(600);
-    if (index === 1) {
-      await sleep(2500);
-      await picture('4-menu');
-      await size(800, 450); await sleep(500); result.smallText.menu = await small(); await picture('5-menu-small-frame'); await size(1216, 684); await sleep(300);
+    await cdp.send('Page.navigate', { url: `${base}?debug` });
+    await until("window.StabbornPortal?.log.some(e=>e.event==='open:menu')", 'the menu', 90_000);
+    await sleep(2500);
+  }
+  if (part === 'menus') {
+    await picture('4-menu');
+    await size(800, 450); await sleep(500);
+    result.smallText = { menu: await small() };
+    await picture('5-menu-small-frame');
+    const words = {};
+    for (const [button, screen] of [['#duel-button', '#solo-menu'], ['#solo-button', '#solo-menu'], ['#siege-blades-button', '#siege-blades-menu'], ['#breakthrough-button', '#breakthrough-menu'], ['#armory-button', '#armory-menu']]) {
+      await evaluate(`document.querySelector('${button}').click()`);
+      await until(visible(screen), screen);
+      await sleep(900);
+      const name = button.slice(1, -7);
+      result.smallText[name] = await small();
+      await picture(`menu-${name}`);
+      words[name] = await evaluate(`document.querySelector('${screen}').innerText`);
+      await evaluate(`document.querySelector('${screen} .back-button').click()`);
+      await sleep(400);
     }
+    await evaluate("document.querySelector('[data-open-credits]').click()"); await sleep(500);
+    words.credits = await evaluate("document.querySelector('#credits').innerText");
+    // (nothing in them asks for a server or leads off the site)
+    result.promises = Object.entries(words).flatMap(([name, text]) => (text.match(/[^\n]*\b(online|multiplayer|itch\.io|coffee|youtube|room code|friends)\b[^\n]*/gi) ?? []).map((line) => `${name}: ${line}`));
+  } else if (part !== 'first') {
+    // --- a battle PLAY leads to
     await press('#play-button');
     await sleep(1200);
     // (a siege opens on the choice of machine; a duel or a team battle on its lobby)
@@ -125,39 +146,16 @@ try {
       const start = await evaluate(`${visible('#start-match')}?'#start-match':${visible('#copy-link')}?'#copy-link':null`);
       if (start) await press(start);
     }
-    await until(`${visible('#hud')} && window.__ssRuntime?.latestSnapshot?.roomState==='PLAYING'`, `${name}: the battle`, 60_000);
+    await until(`${visible('#hud')} && window.__ssRuntime?.latestSnapshot?.roomState==='PLAYING'`, 'the battle', 75_000);
     await sleep(6000);
-    await picture(`battle-${name}`);
-    result.battles[name] = { mode: await evaluate('__ssRuntime.latestSnapshot.mode'), world: await evaluate('__ssRuntime.worldId'),
-      downloadMB: +(loads.reduce((total, load) => total + load.bytes, 0) / 1e6).toFixed(1),
+    await picture(`battle-${part}`);
+    result.battle = { mode: await evaluate('__ssRuntime.latestSnapshot.mode'), world: await evaluate('__ssRuntime.worldId'), downloadMB: total(),
       draw: await evaluate('(()=>{const r=__ssRuntime.renderer,i=r.info;const was=i.autoReset;i.autoReset=false;i.reset();return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const o={calls:i.render.calls/2|0,triangles:i.render.triangles/2|0,textures:i.memory.textures,geometries:i.memory.geometries};i.autoReset=was;done(o)})))})()') };
   }
-
-  // --- the menus: nothing in them asks for a server or leads off the site
-  await cdp.send('Page.navigate', { url: `${base}?menus` });
-  await until("window.StabbornPortal?.log.some(e=>e.event==='open:menu')", 'the menus');
-  const words = {};
-  for (const [button, screen] of [['#duel-button', '#solo-menu'], ['#solo-button', '#solo-menu'], ['#siege-blades-button', '#siege-blades-menu'], ['#breakthrough-button', '#breakthrough-menu'], ['#armory-button', '#armory-menu']]) {
-    await evaluate(`document.querySelector('${button}').click()`);
-    await until(visible(screen), screen);
-    await sleep(900);
-    await size(800, 450); await sleep(300);
-    const name = button.slice(1, -7);
-    result.smallText[name] = await small();
-    await size(1216, 684); await sleep(300);
-    await picture(`menu-${name}`);
-    words[name] = await evaluate(`document.querySelector('${screen}').innerText`);
-    await evaluate(`document.querySelector('${screen} .back-button').click()`);
-    await sleep(400);
-  }
-  await evaluate("document.querySelector('[data-open-credits]').click()"); await sleep(500);
-  words.credits = await evaluate("document.querySelector('#credits').innerText"); await picture('menu-credits');
-  const promises = Object.entries(words).flatMap(([name, text]) => (text.match(/[^\n]*\b(online|multiplayer|itch\.io|coffee|youtube|room code|friends)\b[^\n]*/gi) ?? []).map((line) => `${name}: ${line}`));
-  result.promises = promises;
   result.hosts = [...hosts];
   result.failed = failed;
   result.errors = [...new Set(errors)];
-  console.log(`RESULT ${JSON.stringify(result)}`);
+  console.log(`RESULT ${part} ${JSON.stringify(result)}`);
   assert.deepEqual(result.hosts.filter((host) => !/^127\.0\.0\.1|(^|\.)crazygames\.com$/.test(host)), [], 'something outside CrazyGames was asked for');
   assert.deepEqual(failed.filter((line) => line.includes('/nested/game/')), [], 'files are missing from the build');
 } finally {
