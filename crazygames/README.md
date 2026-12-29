@@ -21,4 +21,4 @@ What differs from the website:
 
 `scripts/check-crazygames.mjs` plays the build in Chrome, and `.github/workflows/crazygames.yml` runs it on each push that
 touches these files. `scripts/render-crazygames-covers.mjs` takes the cover pictures set out in `covers.json`; the title
-is added afterwards.
+is added afterwards, and the finished covers are in `covers/`.
