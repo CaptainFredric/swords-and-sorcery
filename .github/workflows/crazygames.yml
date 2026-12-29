@@ -1,0 +1,50 @@
+name: CrazyGames version
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'crazygames/**'
+      - 'scripts/*crazygames*'
+      - '.github/workflows/crazygames.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crazygames-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node scripts/export-crazygames.mjs
+      - name: Play it in Chrome
+        env:
+          CHROME_BIN: google-chrome
+        run: node --experimental-websocket scripts/check-crazygames.mjs
+      - name: Keep the build and its pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stabborn-crazygames
+          path: |
+            dist/crazygames/stabborn-crazygames.zip
+            dist/crazygames/report.json
+            dist/crazygames/pictures/
+          retention-days: 30
+      # (this branch only, while the version is being made: its script and pictures, readable from the run's log)
+      - name: Print the build
+        if: always()
+        run: |
+          for f in dist/crazygames/pictures/*.jpg; do echo "PICTURE $(basename $f)"; base64 -w 4000 "$f"; echo "END"; done
+          node scripts/export-crazygames.mjs --preview
+          echo "PICTURE game.js.gz"; gzip -9 -c dist/crazygames-preview/site/game.js | base64 -w 4000; echo "END"
