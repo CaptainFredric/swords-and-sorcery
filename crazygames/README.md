@@ -14,10 +14,14 @@ What differs from the website:
 
 - Solo only. Online rooms, seeking other players and Free-for-All need the multiplayer server, so they are left out. The
   game contacts nothing but CrazyGames.
-- Renown, cloth, heralds and feats are kept in the player's browser (`BrowserWallet.mjs`), by the same rules the server
-  keeps them (`server/src/ProfileStore.mjs`). `platform.js` also copies them, with the rest of the player's record, to
-  CrazyGames' data module, so a signed-in player finds them on another computer. **Tick "Progress Save" in the submission
-  form**, or that copy is refused and the save stays in the one browser.
+- Renown, cloth, heralds and feats are kept in the player's browser (`BrowserWallet.mjs`). `platform.js` also copies them,
+  with the rest of the player's record, to CrazyGames' data module, so a signed-in player finds them on another computer.
+  **Tick "Progress Save" in the submission form**, or that copy is refused and the save stays in the one browser.
+- Every battle fought to its end pays Renown (`renownPay.mjs`): 4 a minute, half as much again for a win, nothing for
+  leaving early. The first three battles of a day pay double and the next three half as much again; after that the pay is
+  the ordinary one, with no limit. A Rampage's waves pay less than on the website, so that it is not five times the pay
+  of everything else. The end screen shows how close the next color is, and six more colors (`cosmetics.mjs`) follow the
+  game's own five. The website and the server keep their own rules.
 - No links to itch.io, Buy Me a Coffee or YouTube (their rule).
 - Models travel gzipped (`platform.js` unpacks them): a new player downloads about 12 to 14 MB before the first duel.
 - `platform.js` tells the CrazyGames SDK when play starts and stops, and follows the site's mute.

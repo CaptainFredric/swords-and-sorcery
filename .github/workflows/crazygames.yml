@@ -34,18 +34,14 @@ jobs:
           path: dist/crazygames/
           retention-days: 30
 
-      - name: Print the script
-        run: |
-          echo "FILE game.js.gz"; gzip -9 -c dist/crazygames/site/game.js | base64 -w 4000; echo "END"
-
   play:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        part: [renown, menus]
+        part: [first, tutorial, renown, menus, siege-blades, breakthrough, high-grounds, edge-of-victory, restless-day, covers]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -69,7 +65,3 @@ jobs:
             dist/crazygames/pictures/
             dist/crazygames/covers/
           retention-days: 14
-      - name: Print the pictures
-        if: always()
-        run: |
-          for f in dist/crazygames/pictures/*.jpg dist/crazygames/covers/*.jpg; do [ -f "$f" ] || continue; echo "FILE $(basename $f)"; base64 -w 4000 "$f"; echo "END"; done
