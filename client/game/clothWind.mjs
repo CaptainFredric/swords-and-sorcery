@@ -73,12 +73,12 @@ export function ambientClothWind(player, snapshot, nowSec = 0) {
     const backZ = Math.cos(yaw);
     const rightX = Math.cos(yaw);
     const rightZ = -Math.sin(yaw);
-    const sway = Math.sin(nowSec * 1.15) * 0.3;
-    const speed = 2.8 * ramp;
+    const sway = Math.sin(nowSec * 1.9) * 0.95;
+    const speed = 3.8 * ramp;
     out.x += backX * speed + rightX * sway * ramp;
     out.z += backZ * speed + rightZ * sway * ramp;
-    out.y += 0.18 * ramp;
-    out.flutter = Math.max(out.flutter, 0.1 * ramp);
+    out.y += 0.28 * ramp;
+    out.flutter = Math.max(out.flutter, 0.38 * ramp);
     out.heroWave = Math.max(out.heroWave, ramp);
   }
 
