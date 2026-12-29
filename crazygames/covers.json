@@ -1,8 +1,5 @@
 [
-  {"name": "wide-a", "width": 1920, "height": 1080, "shots": [{"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.6, "turn": 0, "from": [0.4, 0.32, 2.5], "to": [-0.78, 1.36, 0], "fov": 48, "roll": 0.06}]},
-  {"name": "wide-b", "width": 1920, "height": 1080, "shots": [{"clip": "Slash_1_Alt_Diagonal", "time": 0.4, "turn": -0.1, "orb": 2.4, "from": [0.9, 0.3, 2.6], "to": [-0.55, 1.6, 0], "fov": 48, "roll": 0.05}]},
-  {"name": "tall-a", "width": 800, "height": 1200, "shots": [{"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.6, "turn": 0, "from": [0.45, 0.32, 2.7], "to": [0.1, 1.62, 0], "fov": 66, "roll": 0.05}]},
-  {"name": "tall-b", "width": 800, "height": 1200, "shots": [{"clip": "Slash_1_Alt_Diagonal", "time": 0.4, "turn": -0.1, "orb": 2.4, "from": [0.8, 0.3, 2.9], "to": [-0.2, 1.75, 0], "fov": 62, "roll": 0.03}]},
-  {"name": "square-a", "width": 800, "height": 800, "shots": [{"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.6, "turn": 0, "from": [0.45, 0.32, 2.6], "to": [0.05, 1.52, 0], "fov": 54, "roll": 0.05}]},
-  {"name": "square-b", "width": 800, "height": 800, "shots": [{"clip": "Slash_1_Alt_Diagonal", "time": 0.4, "turn": -0.1, "orb": 2.4, "from": [0.85, 0.3, 2.8], "to": [-0.2, 1.62, 0], "fov": 52, "roll": 0.04}]}
+  {"name": "cover-1920x1080", "width": 1920, "height": 1080, "shots": [{"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.6, "turn": 0, "from": [0.4, 0.32, 2.5], "to": [-0.78, 1.36, 0], "fov": 48, "roll": 0.06}]},
+  {"name": "cover-800x1200", "width": 800, "height": 1200, "shots": [{"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.6, "turn": 0, "from": [0.45, 0.32, 2.7], "to": [0.1, 1.62, 0], "fov": 66, "roll": 0.05}]},
+  {"name": "cover-800x800", "width": 800, "height": 800, "shots": [{"clip": "Rigid_Riposte_Deflect_Thrust", "time": 0.6, "turn": 0, "from": [0.45, 0.32, 2.6], "to": [0.05, 1.52, 0], "fov": 54, "roll": 0.05}]}
 ]

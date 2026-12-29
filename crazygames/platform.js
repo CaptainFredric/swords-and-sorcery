@@ -97,6 +97,11 @@
       if (!saved('ss-tutorial-1')) localStorage.setItem('ss-tutorial-1', JSON.stringify({ version: 1, status: 'skipped' }));
     } catch { /* nothing is kept in this browser: the offer comes up, and is pressed away below */ }
   }
+  // (school laptops and the like begin on lighter graphics; Settings, Display, Render quality has the rest)
+  if (!saved('ss-settings') && matchMedia('(pointer: fine)').matches) {
+    const quality = (navigator.deviceMemory ?? 8) <= 4 ? 'low' : (navigator.hardwareConcurrency ?? 8) <= 4 ? 'medium' : null;
+    try { if (quality) localStorage.setItem('ss-settings', JSON.stringify({ version: 1, values: { 'display.quality': quality }, bindings: {} })); } catch { /* the game's own default */ }
+  }
   const keys = document.createElement('aside');
   keys.id = 'first-keys';
   keys.hidden = true;
