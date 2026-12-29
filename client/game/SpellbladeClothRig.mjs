@@ -27,6 +27,9 @@ export class SpellbladeClothRig {
     }
     this.enabled = Boolean(this.anchor && this.chains.length);
     this.state = createClothState();
+    this.ambientFlutter = 0;
+    this.ambientPhase = 0;
+    this.ambientWind = { x: 0, z: 0 };
     this.previousPosition = null;
     this.position = new THREE.Vector3();
     this.forward = new THREE.Vector3();
@@ -90,9 +93,14 @@ export class SpellbladeClothRig {
         const vx = (now.x - this.previousPosition.x) / dt;
         const vz = (now.z - this.previousPosition.z) / dt;
         const before = this.previousBody ?? body;
+        this.ambientPhase = (this.ambientPhase + Math.min(dt, 0.1) * (9 + 4 * this.ambientFlutter)) % (Math.PI * 200);
+        const ripple = this.ambientFlutter > 0.01 ? Math.sin(this.ambientPhase) * this.ambientFlutter * 1.4 : 0;
+        const sway = this.ambientFlutter > 0.01 ? Math.cos(this.ambientPhase * 1.3) * this.ambientFlutter * 1.1 : 0;
+        const airX = vx - (this.ambientWind.x + this.right.x * sway + this.forward.x * ripple);
+        const airZ = vz - (this.ambientWind.z + this.right.z * sway + this.forward.z * ripple);
         stepCloth(this.state, dt, {
-          forward: vx * this.forward.x + vz * this.forward.z,
-          right: vx * this.right.x + vz * this.right.z,
+          forward: airX * this.forward.x + airZ * this.forward.z,
+          right: airX * this.right.x + airZ * this.right.z,
         }, {
           turn: wrapAngle(body.heading - before.heading) / dt,
           tilt: { forward: body.forward, right: body.right },
@@ -144,8 +152,24 @@ export class SpellbladeClothRig {
     });
   }
 
+  setAmbientWind(wind) {
+    if (!this.enabled) return;
+    if (!wind) {
+      this.ambientWind.x = 0;
+      this.ambientWind.z = 0;
+      this.ambientFlutter = 0;
+      return;
+    }
+    this.ambientWind.x = Number.isFinite(wind.x) ? wind.x * 0.55 : 0;
+    this.ambientWind.z = Number.isFinite(wind.z) ? wind.z * 0.55 : 0;
+    this.ambientFlutter = Number.isFinite(wind.flutter) ? Math.max(0, Math.min(1, wind.flutter)) : 0;
+  }
+
   reset() {
     resetCloth(this.state);
+    this.ambientFlutter = 0;
+    this.ambientPhase = 0;
+    this.ambientWind = { x: 0, z: 0 };
     this.previousPosition = null;
     this.previousBody = null;
   }

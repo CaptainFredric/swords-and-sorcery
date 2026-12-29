@@ -485,22 +485,28 @@ export function stepClothGrid(grid, dt, frame) {
   // the air: the world's, seen from the share of his motion the cloth is carried by (so a steady run trails it fully)
   const carried = carrying ? bodyVel.map((x) => x * (1 - inertia.move)) : [0, 0, 0];
   const wind = sub(frame.wind ?? [0, 0, 0], carried);
-  // Real quadratic ram-air pressure above jogging speed: at 12 m/s (full SO-FIST-ICATION charge)
-  // aerodynamic drag overpowers gravity and snaps the cape nearly horizontal ("stiff as a pole").
+  // Two-band aerodynamics:
+  //   flowFactor ramps smoothly through run/sprint (3.5..10 m/s) for a graceful travelling billow,
+  //   galeFactor ramps above normal run speed (8.2..12 m/s) so a 12 m/s SO-FIST-ICATION charge snaps
+  //   the cape stiff and nearly horizontal while an 11 m/s sprint still visibly flows and ripples.
   const trueAir = sub(frame.wind ?? [0, 0, 0], bodyVel);
   const trueSpeed = len(trueAir);
-  const galeFactor = Math.max(0, Math.min(1, (trueSpeed - 5.5) / 6.0));
+  const flowFactor = Math.max(0, Math.min(1, (trueSpeed - 3.5) / 6.5));
+  const galeFactor = Math.max(0, Math.min(1, (trueSpeed - 8.2) / 3.8));
+  const ambientFlutter = Math.max(0, Math.min(1, Number.isFinite(frame.flutter) ? frame.flutter : 0));
   const galeDir = trueSpeed > 1e-4 ? trueAir.map((x) => x / trueSpeed) : [0, 0, 0];
-  const ramAccel = 62 * galeFactor * galeFactor;
-  const galeLift = 5.8 * galeFactor * galeFactor;
-  const followScale = 1 - 0.85 * galeFactor;
-  const flutterAmp = galeFactor * galeFactor * 4.2;
+  const ramAccel = 11 * flowFactor + 55 * galeFactor * galeFactor;
+  const galeLift = 1.6 * flowFactor + 4.6 * galeFactor * galeFactor;
+  const followScale = 1 - Math.min(0.85, 0.22 * flowFactor + 0.63 * galeFactor + 0.35 * ambientFlutter);
+  // Keep flutter frequency smooth & cloth-like (~1.7..2.6 Hz) instead of high-frequency jitter.
+  const flutterAmp = 2.1 * flowFactor * (1 - 0.55 * galeFactor) + 1.45 * galeFactor * galeFactor + 3.4 * ambientFlutter;
   const flutterSide = frame.outward ? unit(cross(frame.outward, frame.up ?? [0, 1, 0])) : [1, 0, 0];
+  const flutterBack = frame.outward ? unit(frame.outward) : [0, 0, 1];
   const fromColliders = grid.colliders && grid.colliders.length === (frame.colliders ?? []).length ? grid.colliders : null;
   let bodyAt = carrying ? bodyFrom : null;
   for (let s = 1; s <= steps; s += 1) {
     const t = s / steps;
-    grid.phase = (grid.phase ?? 0) + h * (18 + trueSpeed * 1.4);
+    grid.phase = (grid.phase ?? 0) + h * (10.5 + Math.min(6.0, trueSpeed * 0.45 + ambientFlutter * 4.5));
     // the drape and where it hangs from, moved through the frame a substep at a time (no snap per frame)
     const target = (c, r) => lerp(fromTargets[c][r], frame.targets[c][r], t);
     const colliders = (frame.colliders ?? []).map((capsule, k) => (fromColliders
@@ -530,14 +536,16 @@ export function stepClothGrid(grid, dt, frame) {
         let v = [(p[0] - q[0]) * keep, (p[1] - q[1]) * keep, (p[2] - q[2]) * keep];
         const speed = len(v) / h;
         if (speed > MAX_SPEED) v = v.map((x) => x * (MAX_SPEED / speed));
-        // air: drag toward the wind's speed, gravity, high-speed ram-air pressure, slight aerodynamic lift, and trailing-edge flutter
+        // air: drag toward the wind's speed, gravity, smooth ram-air pressure, lift, and travelling-wave flutter
         const air = 1 - keep;
         const rowShare = r / grid.rows;
-        const wave = flutterAmp > 0 ? Math.sin(grid.phase - rowShare * 4.2 + c * 1.1) * flutterAmp * rowShare : 0;
-        const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.37 - rowShare * 3.8 + c * 0.9) * flutterAmp * 0.35 * rowShare : 0;
+        const edgeWeight = rowShare * (0.55 + 0.45 * rowShare);
+        const wave = flutterAmp > 0 ? Math.sin(grid.phase - rowShare * 3.4 + c * 0.95) * flutterAmp * edgeWeight : 0;
+        const billow = flutterAmp > 0 ? (0.35 + 0.65 * Math.sin(grid.phase * 0.78 - rowShare * 2.6 + c * 0.55)) * flutterAmp * 0.55 * edgeWeight : 0;
+        const flapY = flutterAmp > 0 ? Math.cos(grid.phase * 1.18 - rowShare * 3.1 + c * 0.7) * flutterAmp * 0.34 * edgeWeight : 0;
         grid.prev[i] = [...p];
         for (let k = 0; k < 3; k += 1) {
-          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave;
+          const ramForce = galeDir[k] * ramAccel + (k === 1 ? galeLift + flapY : 0) + flutterSide[k] * wave + flutterBack[k] * billow;
           p[k] += v[k] + ((CLOTH_GRAVITY[k] + ramForce) * h + wind[k] * air) * h;
         }
         // the pull back toward the drape: a shape, not a force (it moves the node and its last place together, so it

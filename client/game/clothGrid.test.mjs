@@ -287,3 +287,63 @@ test('in less detail, the cloth still hangs on its drape, trails a run, and keep
     assert.ok(Math.hypot(p[1] - 0.7, p[2] - 0.18) >= 0.13 - 0.01, `node ${c},${r} inside the leg`);
   }
 });
+
+test('sprinting (11 m/s) makes the cape visibly flow and ripple smoothly while staying bounded', () => {
+  const at = (t) => bodyFrame([0, 0, -11 * t]);
+  const grid = createClothGrid(cape, at(0).targets);
+  for (let i = 0; i < 90; i += 1) stepClothGrid(grid, 1 / 60, at((i + 1) / 60));
+  const hemPositions = [];
+  let maxStep = 0;
+  let prevRel = null;
+  for (let i = 90; i < 150; i += 1) {
+    stepClothGrid(grid, 1 / 60, at((i + 1) / 60));
+    const hem = clothNode(grid, 1, 4);
+    const top = clothNode(grid, 1, 0);
+    // Relative hem position in the runner's frame (x sideways, z trailing)
+    const rel = [hem[0] - top[0], hem[1] - top[1], hem[2] - top[2]];
+    hemPositions.push(rel);
+    if (prevRel) maxStep = Math.max(maxStep, dist(rel, prevRel));
+    prevRel = rel;
+    // Column segment lengths remain intact (no stretching/exploding)
+    for (let c = 0; c < 3; c += 1) for (let r = 1; r <= 4; r += 1) {
+      assert.ok(Math.abs(dist(clothNode(grid, c, r), clothNode(grid, c, r - 1)) - 0.28) < 0.02);
+    }
+  }
+  const avgTrail = hemPositions.reduce((s, p) => s + p[2], 0) / hemPositions.length;
+  const sideSpan = Math.max(...hemPositions.map((p) => p[0])) - Math.min(...hemPositions.map((p) => p[0]));
+  assert.ok(avgTrail > 0.72, `sprint should stream cape well behind, got ${avgTrail.toFixed(3)}m`);
+  assert.ok(sideSpan > 0.015, `sprint should ripple sideways visibly, got span=${sideSpan.toFixed(4)}m`);
+  assert.ok(maxStep < 0.04, `sprint motion should stay smooth without glitch spikes, maxStep=${maxStep.toFixed(4)}m`);
+});
+
+test('ambient flutter ripples a stationary knight\'s cape smoothly without breaking constraints or rising over his head', () => {
+  const frame = (flutter) => ({ ...bodyFrame([0, 0, 0]), wind: [2.5, 0.2, 4.0], flutter });
+  const grid = createClothGrid(cape, frame(0.9).targets);
+  const hemX = [];
+  const hemZ = [];
+  let maxRise = -Infinity;
+  let worstSegErr = 0;
+  let prevHem = clothNode(grid, 1, 4);
+  let maxStep = 0;
+  for (let i = 0; i < 120; i += 1) {
+    stepClothGrid(grid, 1 / 60, frame(0.9));
+    const hem = clothNode(grid, 1, 4);
+    const top = clothNode(grid, 1, 0);
+    if (i >= 30) {
+      hemX.push(hem[0] - top[0]);
+      hemZ.push(hem[2] - top[2]);
+      maxStep = Math.max(maxStep, dist(hem, prevHem));
+    }
+    prevHem = hem;
+    for (let c = 0; c < 3; c += 1) for (let r = 1; r <= 4; r += 1) {
+      maxRise = Math.max(maxRise, clothNode(grid, c, r)[1] - top[1]);
+      worstSegErr = Math.max(worstSegErr, Math.abs(dist(clothNode(grid, c, r), clothNode(grid, c, r - 1)) - 0.28));
+    }
+  }
+  const spanX = Math.max(...hemX) - Math.min(...hemX);
+  const spanZ = Math.max(...hemZ) - Math.min(...hemZ);
+  assert.ok(spanX > 0.04 || spanZ > 0.04, `ambient flutter should keep moving the hem (spanX=${spanX.toFixed(3)}, spanZ=${spanZ.toFixed(3)})`);
+  assert.ok(maxRise <= cape.rise + 0.01, `ambient flutter rose ${maxRise.toFixed(3)}m above shoulders`);
+  assert.ok(worstSegErr < 0.02, `segment stretched by ${worstSegErr.toFixed(4)}m`);
+  assert.ok(maxStep < 0.14, `ambient flutter should stay smooth, maxStep=${maxStep.toFixed(4)}m`);
+});
