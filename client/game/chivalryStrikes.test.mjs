@@ -7,7 +7,8 @@ import { CHIVALRY_CHAIN, ELEMENTAL_SLASH, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_
 import { spinAngle } from '../../shared/src/blade.mjs';
 import { CHIVALRY_AGAIN, CHIVALRY_CLIP, CHIVALRY_CLIP_SEC, CHIVALRY_CYCLE, SPIN_TURN_ARMS, chivalryChainPresentation, chivalryTurnDegrees, spinHeading } from './chivalryChain.mjs';
 import { SpellbladeComposition } from './spellbladeComposition.mjs';
-import { chivalryLights, drawnBlade } from './chivalryBlade.mjs';
+import { chivalryLights, cutMark, drawnBlade } from './chivalryBlade.mjs';
+import { RemotePlayers } from './RemotePlayers.mjs';
 import { ChivalryArms, FP_CHIVALRY_END, chivalryPose } from './fpChivalry.mjs';
 import { cutTravel, hitstopSeconds, landsLike } from './hitFeel.mjs';
 
@@ -180,4 +181,19 @@ test('how each strike lands: the stab straight in, the slash the heavy one, the 
   assert.ok(into.z < -0.99, 'along the aim');
   assert.equal(hitstopSeconds({ strike: SPIN }), 0);
   assert.ok(hitstopSeconds({ strike: ELEMENTAL_SLASH }) > 0);
+});
+
+test('the mark a cut leaves is drawn out to a point at either end, and is nowhere a broken shape', () => {
+  const at = cutMark(0.16).getAttribute('position');
+  for (let i = 0; i < at.count; i += 1) {
+    assert.ok([at.getX(i), at.getY(i), at.getZ(i)].every(Number.isFinite));
+    assert.ok(Math.abs(at.getY(i)) <= 0.161 * (1 - at.getX(i) ** 2) ** 1.5 + 1e-6);
+  }
+});
+
+test('what another knight\'s blade does is shown as it is drawn there, once; with nobody drawn, at once', () => {
+  const shown = [], ask = (self, id, at) => RemotePlayers.prototype.asDrawn.call(self, id, at, () => shown.push(id));
+  const world = { rigs: new Map([['b', {}]]), playbackClock: 10 };
+  ask(world, 'b', 9.9); ask(world, 'gone', 11); assert.deepEqual(shown, ['b', 'gone']);
+  ask(world, 'b', 10.2); assert.equal(shown.length, 2); assert.deepEqual(world.meetings.map((m) => m.at), [10.2]);
 });

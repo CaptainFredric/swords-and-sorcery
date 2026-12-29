@@ -77,7 +77,7 @@ import { BALLET, balletElement, tornadoPower } from '../src/ballet.mjs';
 import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './balletGale.mjs';
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
-import { elementalSlash } from '../src/chivalryElements.mjs';
+import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
@@ -276,6 +276,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.staggerUntil = -Infinity;
   player.spellReadyAt = Math.max(player.spellReadyById?.[player.spell] ?? player.spellReadyAt ?? 0, nowSec);
   player.chivalryProjectileReadyAt = 0;
+  player.bladeCast = null;
   player.castEndsAt = 0;
   player.pendingSpell = null;
   player.gust = null;
@@ -415,6 +416,8 @@ export function stopSwordChain(player, { keepSweep = false, letGo = false, done 
   player.attackCommitted = 0;
   player.attackCommitBy = null;
   if (!keepSweep) player.attackSweep = null;
+  // (a slash broken off before it came to the aim casts nothing)
+  if (!keepSweep) player.bladeCast = null;
 }
 
 // a let-go chain carried on by a press made before it ended: its next strike, as if that press had been in time
@@ -1237,6 +1240,12 @@ function openStrike(room, player, strike, nowSec) {
   // (which cut it is: the blade swept, the contact judged and the swing heard by the cut, not its place in the chain)
   const kind = slam ? SLAM_STRIKE : strikeKind(player.attackVariant ?? 0, strike);
   player.attackSweep = { strike, kind, sampledTo: window.from, direction: null, slam, ruptures: slam && sundering(player, nowSec), struck: null };
+  // (an elemental slash casts the spell in hand as it crosses the aim: castFromBlade)
+  if (kind === ELEMENTAL_SLASH) {
+    player.attackSweep.spared = [];
+    const spell = bladeSpell(player);
+    player.bladeCast = spell ? { spell, at: window.contact, spared: player.attackSweep.spared } : null;
+  }
   const refreshed = refreshChivalrySpell(player, nowSec);
   room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
   // (for Seize Thy Slayer: whether a damaging spell was there to be thrown as this strike began, and what it would do)
@@ -1327,6 +1336,8 @@ function sweepStrike(room, player, nowSec, world) {
         ? prevSampled + (at - prevSampled) * met.stepFraction
         : at;
       const outcome = landStrike(room, player, live.slam ? SLAM_STRIKE : live.strike, room.players.get(met.id), contactAt, nowSec, met, window.contact, blade);
+      // (whoever the slash itself has met has had its spell off the steel: what leaves the blade goes on past them)
+      live.spared?.push(met.id);
       if (!live.slam || outcome === 'parry' || player.attackSweep !== live) {
         if (player.attackSweep === live) player.attackSweep = null;
         return;
@@ -1601,7 +1612,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   // (the spell an elemental slash carries: the one in hand as it lands)
   // (or what a Disaster of all five has left on the blade, one of them to a cut)
   const weathered = kind === ELEMENTAL_SLASH ? null : weatheredCut(attacker.weatheredBlade, nowSec);
-  const element = kind === ELEMENTAL_SLASH ? elementalSlash(attacker.spell) : weathered;
+  const element = kind === ELEMENTAL_SLASH ? elementalSlash(slashSpell(attacker)) : weathered;
   const automaticParry=chivalryParries({...target,yaw:targetTransform.yaw},nowSec,{
     x:attackerTransform.position.x-targetTransform.position.x,
     z:attackerTransform.position.z-targetTransform.position.z,
@@ -2144,6 +2155,7 @@ export function ceaseActions(room, victim, nowSec) {
   victim.slide = null;
   victim.plunge = null;
   victim.chivalryProjectileReadyAt = 0;
+  victim.bladeCast = null;
   stopSwordChain(victim, {}, room, nowSec);
   // an ultimate still bracing is interrupted (its charge kept); one active is over
   stepUltimate(room, victim, nowSec);
@@ -2330,6 +2342,47 @@ function spawnSpell(room, player, nowSec, world) {
   room.events.push({ type: 'projectileSpawned', projectile: structuredClone(projectile), at: nowSec });
 }
 
+/**
+ * Spells & Chivalry's elemental slash casts the spell in hand: the blade is what throws it, along the aim, as the slash
+ * crosses it. It is over and above the knight's own casting: no gather, no cooldown, nothing taken from the hand (which
+ * may be gathering another). It passes by whoever the slash itself has met (`spared`): they had it off the steel.
+ */
+function castFromBlade(room, player, nowSec, world) {
+  const cast = player.bladeCast;
+  player.bladeCast = null;
+  if (!player.alive || nowSec < player.staggerUntil || flashFrozen(player, nowSec) || occupiedMachineId(player)) return;
+  const spell = spellFor(cast.spell), { eye, direction } = galeAim(player, room);
+  const said = () => room.events.push({ type: 'bladeCast', playerId: player.id, spell: spell.id, at: nowSec });
+  if (spell.kind === 'ward') {
+    // (a fresh ward, as Half Steel's reward is: no cast of theirs, so no cooldown of theirs)
+    player.steel = callSteel(nowSec);
+    said();
+    room.events.push({ type: 'steelOn', playerId: player.id, bonus: true, fromBlade: true, at: nowSec, readyAt: player.spellReadyAt });
+    return;
+  }
+  if (spell.kind === 'cone') {
+    // (a gust they are holding out already is not cut short by a lesser one)
+    if (player.gust?.mode === 'sustained' && nowSec < player.gust.until) return;
+    said();
+    releaseGale(room, player, spell, nowSec, world, { spell: spell.id, ultimate: true, fromBlade: true, spared: cast.spared });
+    return;
+  }
+  said();
+  if (spell.kind === 'line') {
+    dischargeLineOfConduct(room, player, { origin: { x: eye.x, y: eye.y - 0.1, z: eye.z }, direction, spared: cast.spared }, nowSec, world);
+    return;
+  }
+  const id = `f${++projectileCounter}`;
+  const projectile = {
+    id, ownerId: player.id, spell: spell.id,
+    position: { x: eye.x + direction.x * 0.7, y: eye.y + direction.y * 0.7 - 0.1, z: eye.z + direction.z * 0.7 },
+    velocity: { x: direction.x * spell.speed, y: direction.y * spell.speed, z: direction.z * spell.speed },
+    bornAt: nowSec, ultimate: true, fromBlade: true, spared: cast.spared,
+  };
+  room.projectiles.set(id, projectile);
+  room.events.push({ type: 'projectileSpawned', projectile: structuredClone(projectile), at: nowSec });
+}
+
 // Gale Garner lets go, where its caster is aiming as it goes (the breath is drawn first; the gust leaves the hand
 // where the hand then points). The gust blows briefly (cone.lastsSec), from the caster's hand along their aim,
 // following both, dying away at its very end: every body it reaches is caught once, as hard as the gust still is, and
@@ -2344,20 +2397,21 @@ function stopSustainedGale(room,player,nowSec) {
   return true;
 }
 
-function releaseGale(room, player, spell, nowSec, world) {
-  const mode = player.pendingSpell?.galeMode ?? 'balanced';
+function releaseGale(room, player, spell, nowSec, world, pending = player.pendingSpell) {
+  const mode = pending?.galeMode ?? 'balanced';
   spell = galeProfile(mode);
-  const ultimate = Boolean(player.pendingSpell?.ultimate);
-  player.pendingSpell = null;
-  player.castEndsAt = 0;
-  player.gust = { ultimate, mode, spell: spell.id, bornAt: nowSec, until: nowSec + (spell.cone.lastsSec ?? 0), caught: [] };
+  const ultimate = Boolean(pending?.ultimate);
+  if (!pending?.fromBlade) { player.pendingSpell = null; player.castEndsAt = 0; }
+  player.gust = { ultimate, mode, spell: spell.id, bornAt: nowSec, until: nowSec + (spell.cone.lastsSec ?? 0), caught: [...(pending?.spared ?? [])] };
   const { eye, direction } = galeAim(player, room);
   const affected = blowGale(room, player, nowSec, world);
   player.gust.thrown = {};
-  const recoil = player.aboardDragOonId ? null : galeThrow(player.gust.thrown, spell, player, direction, world);
+  // (off the blade it throws nobody back: they asked for a cut, not a leap)
+  if (pending?.fromBlade) player.gust.thrown = null;
+  const recoil = player.aboardDragOonId || pending?.fromBlade ? null : galeThrow(player.gust.thrown, spell, player, direction, world);
   if (recoil) launchBody(player, recoil, recoil.maxUp);
   const origin = galeOrigin(eye, direction);
-  room.events.push({ type: 'galeBlast', playerId: player.id, spell: spell.id, mode, origin, direction, affected, recoil, at: nowSec });
+  room.events.push({ type: 'galeBlast', playerId: player.id, spell: spell.id, mode, origin, direction, affected, recoil, ...(pending?.fromBlade ? { fromBlade: true } : {}), at: nowSec });
 }
 
 // where a caster's gust comes from and goes: their eyes (or Drag-oon aperture), and where they aim
@@ -2543,6 +2597,7 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
   const cover = shieldsAgainst(room, projectile, point, spell.radius, nowSec, (exposure) => blastDamage(spell, exposure) * (projectile.dragOonDamageScale ?? 1));
   for (const player of room.players.values()) {
     if (!player.alive || player.id === projectile.ownerId || areAllies(room, projectile.ownerId, player.id)) continue;
+    if (projectile.spared?.includes(player.id)) continue;
     // Enclosed DRAG-OON steel enclosure shields seated occupants from external spell splashes.
     if (player.id !== directVictimId && enclosedDragOon(room, player)) continue;
     const center = playerCenter(player);
@@ -2643,7 +2698,7 @@ function coreflagrationBurst(room, projectile, point, nowSec, damage, final = fa
     if (enclosedDragOon(room, player)) continue;
     if (blastDistance(point, player.position, postureOf(player).crown) > spell.radius) continue;
     // A successful parry negates this defender's first burst on landing; the later explosion remains dangerous.
-    if (!final && projectile.coreParriedDefenderId === player.id) continue;
+    if (!final && (projectile.coreParriedDefenderId === player.id || projectile.spared?.includes(player.id))) continue;
     const open = blastOpen(cover, point, player.position, postureOf(player).crown);
     if (open <= 0) continue;
     // No falloff anywhere in the body-intersection radius. Sheathe in Steel and spawn protection still apply.
@@ -2801,6 +2856,7 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     }
     for(const target of room.players.values()){
       if(!target.alive||target.id===projectile.ownerId||target.spawnProtectionUntil>nowSec||areAllies(room,projectile.ownerId,target.id))continue;
+      if(projectile.spared?.includes(target.id))continue;
       if(enclosedDragOon(room,target))continue;
       // his shield first: met on its way, or in the last stretch before it would have reached him
       const plate=platePlaced(target,target,nowSec);
@@ -4055,10 +4111,10 @@ function dischargeLineOfConduct(room,player,pending,nowSec,world) {
     z:origin.z+(end.z-origin.z)*wall};
   const wire={id:`conduct:${player.id}:${room.tickNumber}`,ownerId:player.id,
     origin,end:stop,until:nowSec+ONE_HIT_RULES.lineOfConduct.afterlineSeconds,
-    affected:new Set()};
+    affected:new Set(pending.spared??[])};
   (room.lineConductWires??=[]).push(wire);
   for(const target of room.players.values()){
-    if(!target.alive||target.id===player.id||areAllies(room,player.id,target.id))continue;
+    if(!target.alive||target.id===player.id||areAllies(room,player.id,target.id)||pending.spared?.includes(target.id))continue;
     const center={x:target.position.x,y:target.position.y+1,z:target.position.z};
     const ab={x:stop.x-origin.x,y:stop.y-origin.y,z:stop.z-origin.z};
     const lenSq=ab.x**2+ab.y**2+ab.z**2||1;
@@ -4075,7 +4131,7 @@ function dischargeLineOfConduct(room,player,pending,nowSec,world) {
     if(hit&&target.alive)
       oneHitConduct(room,target,lineOfConductAffliction(dist,nowSec,player.id),nowSec);
   }
-  room.events.push({type:'lineConductDischarge',playerId:player.id,origin,end:stop,at:nowSec});
+  room.events.push({type:'lineConductDischarge',playerId:player.id,origin,end:stop,...(pending.spared?{fromBlade:true}:{}),at:nowSec});
 }
 export function releaseOneHitCharge(room,playerId,nowSec,{cancel=false,yaw,pitch}={}) {
   const player=room.players.get(playerId),state=player?.ultimateState;
@@ -5118,6 +5174,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     }
     // a live strike sweeps on to the end of its stretch (the last one past the chain's own end)
     if (player.attackSweep) sweepStrike(room, player, nowSec, world);
+    if (player.bladeCast && nowSec + 1e-9 >= player.bladeCast.at) castFromBlade(room, player, nowSec, world);
     // a thrown fist lands
     if (player.gauntlet && nowSec + 1e-9 >= player.gauntlet.landAt) landGauntlet(room, player, nowSec, world);
     // a Vortex's blade goes round, and its embers leave

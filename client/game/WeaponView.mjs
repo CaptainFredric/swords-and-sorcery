@@ -1286,9 +1286,9 @@ export class WeaponView {
           this.chivalryBlade?.dispose();
           this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.hung, over: true, end: (v, reach) => this.hung.localToWorld(v.set(0, 0, -reach)) });
           this.chivalryBladeOf = this.productionInstance;
-          for (const mesh of [this.chivalryBlade.ribbon, this.chivalryBlade.charge]) onViewLayer(mesh);
+          for (const mesh of [...this.chivalryBlade.ribbons, this.chivalryBlade.charge]) onViewLayer(mesh);
         }
-        this.chivalryBlade.set(chivalryAt, this.combatPlayer?.spell, timeSec, { dt, strikes: this.chivalryArms.struck, weather });
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false

@@ -87,7 +87,8 @@ test('Hand electricity is more restrained but still gathers into a pointed bolt'
 test('the initial HP strike and status-only one-second afterline remain simulation owned',()=>{
   const sim=readFileSync(new URL('../../shared/sim/combat.mjs',import.meta.url),'utf8');
   assert.match(sim,/until:nowSec\+ONE_HIT_RULES\.lineOfConduct\.afterlineSeconds/);
-  assert.match(sim,/affected:new Set\(\)/);
+  // (nobody yet; or, off the blade of an elemental slash, whoever the slash itself has already cut)
+  assert.match(sim,/affected:new Set\(pending\.spared\?\?\[\]\)/);
   assert.match(sim,/lineOfConductDamage\(dist\)/);
   assert.match(sim,/wire\.affected\.has\(target\.id\)/);
   assert.match(sim,/oneHitConduct\(room,target,lineOfConductAffliction\(along,nowSec,wire\.ownerId\),nowSec\)/);

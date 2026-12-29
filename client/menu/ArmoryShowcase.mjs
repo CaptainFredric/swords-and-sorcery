@@ -348,7 +348,7 @@ export class ArmoryShowcase {
         const turn = this.current.turn;
         return this.#world(-Math.sin(turn) * reach, 1.62, -Math.cos(turn) * reach, v);
       } });
-      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, 'fireball', t, { dt, weather: pose.infused ? 'prowess' : null });
+      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, { spell: 'fireball' }, t, { dt, weather: pose.infused ? 'prowess' : null });
     }
     if (this.sheet.loops) this.#suffer(pose, t, dt);
     else if (pose.disaster || pose.sparking) this.#elements(pose, dt);

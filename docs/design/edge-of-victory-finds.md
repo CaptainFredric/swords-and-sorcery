@@ -42,4 +42,4 @@ them for the map in the corner and the renderer; a renderer is `EdgeCountryRende
 An ordinary spell too (`shared/src/prowessTheft.mjs`). Called on the hands; the next blow to take health off an enemy
 takes that much Prowess with it, for the caster. A foe with less than 10 has nothing worth taking, and the spell is kept.
 Damage that goes on by itself (a burn) neither spends it nor carries it. The blade is lit gold for everybody while it
-waits. In Spells & Chivalry it may be one of the three prepared, and the elemental slash is Steel's with it in hand.
+waits. In Spells & Chivalry it may be one of the three prepared, and with it in hand the elemental slash casts the next spell prepared.

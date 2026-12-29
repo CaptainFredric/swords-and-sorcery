@@ -66,9 +66,9 @@ export function keyed(keys, time) {
 
 // How far the clip turns his hips (degrees to the right). On the move the legs keep their gait, hips and all, so the
 // shoulders make this up (`chivalryHipTurn`), or the blade shown would be that far off the one that cuts.
-export const HIP_TURN = Object.freeze([[0, 0], [0.25, 20, 0.2], [C1, -14], [0.48, -17, 0.3], [0.86, -24, 0.2], [C2, 2], [1.26, 18], [1.44, 27], [1.6, 12], [1.74, 4], [1.92, 6], [2.1, 6], [2.3, 0, 0], [CHIVALRY_CLIP_SEC, 0, 0]]);
+export const HIP_TURN = Object.freeze([[0, 0], [0.25, 20, 0.2], [C1, -14], [0.48, -17, 0.3], [0.88, -34, 0.2], [C2, 6], [1.26, 26], [1.44, 30], [1.6, 12], [1.74, 4], [1.92, 6], [2.1, 6], [2.3, 0, 0], [CHIVALRY_CLIP_SEC, 0, 0]]);
 /** How far the clip leans his hips forward (degrees): made up by the back on the move, or the stab points at the sky. */
-export const HIP_LEAN = Object.freeze([[0, 0.5], [0.25, 3], [C1, 13], [0.48, 14, 0.3], [0.7, 7], [C2, 6], [1.3, 5], [1.6, 3], [C3, 6], [1.95, 7], [2.3, 0.5, 0], [CHIVALRY_CLIP_SEC, 0.5, 0]]);
+export const HIP_LEAN = Object.freeze([[0, 0.5], [0.25, 3], [C1, 13], [0.48, 14, 0.3], [0.7, 6], [0.88, 2, 0.3], [C2, 14], [1.26, 13], [1.44, 10], [1.6, 7], [C3, 13], [1.95, 14], [2.3, 0.5, 0], [CHIVALRY_CLIP_SEC, 0.5, 0]]);
 /** A chain's keys run on into the next (CHIVALRY_AGAIN): the last one's to the spin's follow-through, `through`, the next one's from its coil. */
 export const againKeys = (keys, through = []) => [...keys.filter(([t]) => t > 1.4 && t <= 1.985).map(([t, ...rest]) => [t - CHIVALRY_CYCLE, ...rest]), ...through, ...keys.filter(([t]) => t >= 0.24)];
 export const HIP_TURN_AGAIN = Object.freeze(againKeys(HIP_TURN));

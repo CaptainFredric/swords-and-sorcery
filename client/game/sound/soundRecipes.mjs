@@ -228,6 +228,89 @@ export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', elem
   return { layers: [...cut.layers, ...spell], reverb: 0.16 };
 }
 
+/**
+ * One of Spells & Chivalry's strikes landing on someone, over the ordinary sound of the hit (Effects.chivalryHit and
+ * elementalCut are what is seen). The stab comes out of their back: the light bursting on through, and falling away. The
+ * spin rakes round: the edge ticking up across their plate. The slash lets the spell go into them, each its own way: a
+ * sear, rock breaking, ice going to pieces, air winding round them, two blows of a hammer, a crack of lightning. Short
+ * and high for the most part: the cut has the weight, and the spell itself is still to land on whoever is behind.
+ */
+export function chivalryHitRecipe(rand = Math.random, { strike = 'slash', element = 'fire', spell = 'fireball' } = {}) {
+  if (strike === 'stab') {
+    const note = 2093 * jitter(rand, 0.02);
+    return { layers: [
+      { type: 'noise', filter: 'bandpass', freq: 900 * jitter(rand, 0.08), q: 1.1, sweepTo: 4200, attack: 0.004, decay: 0.16, gain: 0.55, at: 0.02 },
+      { type: 'noise', filter: 'highpass', freq: 5200, q: 0.8, attack: 0.001, decay: 0.05, gain: 0.3, at: 0.035 },
+      { type: 'tone', wave: 'sine', freq: 210 * jitter(rand, 0.05), slideTo: 70, attack: 0.002, decay: 0.16, gain: 0.5 },
+      ...[1.5, 1.26, 1].map((ratio, i) => ({ type: 'ring', at: 0.04 + i * 0.045, partials: [{ freq: note * ratio, gain: 0.085 - i * 0.015, decay: 0.4 }, { freq: note * ratio * 2.01, gain: 0.035, decay: 0.2 }] })),
+    ], reverb: 0.3 };
+  }
+  if (strike === 'spin') {
+    const layers = [{ type: 'noise', filter: 'bandpass', freq: 1500 * jitter(rand, 0.08), q: 1.8, sweepTo: 5200, attack: 0.01, decay: 0.19, gain: 0.42 }];
+    for (let i = 0; i < 5; i += 1) {
+      layers.push({ type: 'noise', filter: 'highpass', freq: 3000 + i * 500, q: 1, attack: 0.0005, decay: 0.016, gain: 0.36 - i * 0.045, at: i * 0.03 },
+        { type: 'ring', at: i * 0.03, partials: [{ freq: (1180 + i * 190) * jitter(rand, 0.02), gain: 0.07, decay: 0.16 + i * 0.05 }, { freq: (2890 + i * 430) * jitter(rand, 0.02), gain: 0.035, decay: 0.12 }] });
+    }
+    return { layers: louder(layers, 2.1), reverb: 0.26 };
+  }
+  if (element === 'frost') {
+    const layers = [
+      { type: 'noise', filter: 'highpass', freq: 3600, q: 0.8, attack: 0.0006, decay: 0.045, gain: 0.6 },
+      { type: 'noise', filter: 'bandpass', freq: 1250 * jitter(rand, 0.06), q: 2.4, sweepTo: 480, attack: 0.001, decay: 0.1, gain: 0.5 },
+      { type: 'tone', wave: 'triangle', freq: 330, slideTo: 110, attack: 0.001, decay: 0.1, gain: 0.3 },
+      // the cold breathing out of it
+      { type: 'noise', filter: 'highpass', freq: 6200, q: 0.7, sweepTo: 3800, attack: 0.05, decay: 0.5, gain: 0.09, at: 0.08 },
+    ];
+    // (and the pieces, falling lower and further apart)
+    for (let i = 0; i < 9; i += 1) layers.push({ type: 'ring', at: 0.02 + 0.045 * i ** 1.15 + rand() * 0.012, partials: [{ freq: (5200 - i * 330) * jitter(rand, 0.05), gain: 0.075 - i * 0.005, decay: 0.1 + rand() * 0.12 }, { freq: (7600 - i * 380) * jitter(rand, 0.05), gain: 0.03, decay: 0.07 }] });
+    return { layers: louder(layers, 1.8), reverb: 0.34, hall: 0.1 };
+  }
+  if (element === 'gale') {
+    const layers = [{ type: 'noise', filter: 'lowpass', freq: 700, q: 0.7, sweepTo: 160, attack: 0.003, decay: 0.2, gain: 0.6 }];
+    // (round and up, three times, quicker each time)
+    for (const [i, at] of [0, 0.13, 0.235].entries()) layers.push({ type: 'noise', filter: 'bandpass', freq: (420 + i * 230) * jitter(rand, 0.06), q: 2.6, sweepTo: 1500 + i * 700, attack: 0.045 - i * 0.008, decay: 0.15 - i * 0.015, gain: 0.72 - i * 0.12, at });
+    layers.push({ type: 'noise', filter: 'highpass', freq: 3800, q: 0.7, attack: 0.08, decay: 0.3, gain: 0.1, at: 0.2 });
+    return { layers: louder(layers, 2.4), reverb: 0.26 };
+  }
+  if (element === 'steel') {
+    // (struck, and struck again, the second lower and harder)
+    const blow = (at, base, gain) => [
+      { type: 'noise', filter: 'highpass', freq: 2800, q: 0.8, attack: 0.0005, decay: 0.022, gain: 0.55 * gain, at },
+      { type: 'tone', wave: 'sine', freq: 170 * jitter(rand, 0.04), slideTo: 60, attack: 0.001, decay: 0.13, gain: 0.7 * gain, at },
+      { ...ring(rand, base, { decay: 0.75, gain: 0.2 * gain, bright: 1 }), at },
+    ];
+    return { layers: [...blow(0, 610 * jitter(rand, 0.02), 0.7), ...blow(0.1, 430 * jitter(rand, 0.02), 1)], reverb: 0.36, hall: 0.12 };
+  }
+  if (element === 'lightning') {
+    const layers = [
+      { type: 'noise', filter: 'highpass', freq: 2400, q: 0.7, attack: 0.0004, decay: 0.05, gain: 0.8 },
+      { type: 'noise', filter: 'bandpass', freq: 3100 * jitter(rand, 0.08), q: 1.6, sweepTo: 620, attack: 0.001, decay: 0.2, gain: 0.5, at: 0.012 },
+      { type: 'tone', wave: 'sawtooth', freq: 1500 * jitter(rand, 0.08), slideTo: 180, attack: 0.001, decay: 0.11, gain: 0.13 },
+      // the roll of it after
+      { type: 'noise', filter: 'lowpass', freq: 240, q: 0.7, sweepTo: 80, attack: 0.02, decay: 0.55, gain: 0.55, at: 0.05 },
+    ];
+    for (const at of [0.07, 0.105, 0.17, 0.26]) layers.push({ type: 'noise', filter: 'highpass', freq: 4300 * jitter(rand, 0.15), q: 0.9, attack: 0.0005, decay: 0.018, gain: 0.32 - at * 0.7, at: at + rand() * 0.015 });
+    return { layers: louder(layers, 1.6), reverb: 0.32, hall: 0.14 };
+  }
+  const core = spell === 'coreflagration', layers = [
+    { type: 'noise', filter: 'highpass', freq: 4400, q: 0.8, attack: 0.001, decay: 0.05, gain: 0.34 },
+    { type: 'noise', filter: 'lowpass', freq: core ? 620 : 950, q: 0.7, sweepTo: 180, attack: 0.004, decay: 0.32, gain: 0.7 },
+    { type: 'tone', wave: 'sine', freq: core ? 82 : 118, slideTo: core ? 34 : 46, attack: 0.003, decay: core ? 0.36 : 0.22, gain: core ? 0.8 : 0.55 },
+    // the hiss of it going into the steel
+    { type: 'noise', filter: 'bandpass', freq: 5400, q: 1.1, sweepTo: 2100, attack: 0.02, decay: 0.42, gain: 0.2, at: 0.04 },
+  ];
+  // (embers snapping; or the rock of the core, broken off them and coming down)
+  for (let i = 0; i < 6; i += 1) {
+    const at = 0.06 + i * (core ? 0.075 : 0.045) + rand() * 0.03;
+    layers.push(core ? { type: 'noise', filter: 'bandpass', freq: (760 - i * 60) * jitter(rand, 0.2), q: 3.4, attack: 0.001, decay: 0.045, gain: 0.5 - i * 0.05, at }
+      : { type: 'noise', filter: 'bandpass', freq: 2900 * jitter(rand, 0.3), q: 3, attack: 0.001, decay: 0.018, gain: 0.26 - i * 0.03, at });
+  }
+  return { layers, reverb: 0.3, hall: core ? 0.14 : 0.06 };
+}
+
+// (thin, high sounds brought up to be heard through the blow they come with)
+const louder = (layers, by) => layers.map((layer) => (layer.type === 'ring' ? { ...layer, partials: layer.partials.map((p) => ({ ...p, gain: p.gain * by })) } : { ...layer, gain: layer.gain * by }));
+
 /** The gauntlet and harness shifting as an attack commits: a subtle, immediate tension in the grip and plate before the blade cuts air. */
 export function attackWindupRecipe(rand = Math.random, { strike = 0 } = {}) {
   const pitch = jitter(rand, 0.06);

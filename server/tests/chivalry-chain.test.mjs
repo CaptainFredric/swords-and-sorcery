@@ -6,6 +6,7 @@ import * as combat from '../../shared/sim/combat.mjs';
 import { CHIVALRY_CHAIN, SWORD_STRIKE_TIMES, automaticParryCost, nextChainVariant } from '../../shared/src/combat.mjs';
 import { payAutomaticParry } from '../../shared/src/ultimates.mjs';
 import { bladeDirection, aimFrame } from '../../shared/src/blade.mjs';
+import { bladeSpell } from '../../shared/src/chivalryElements.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 
 const floor = { center: [0, -0.1, 0], size: [60, 0.2, 60], y: 0 };
@@ -157,4 +158,71 @@ test('a blow from behind lands, but for the spin, which turns it aside; each aut
   assert.equal(during.drained, during.at);
   const guard = { guardStamina: 100, knightClass: 'spellblade' }; payAutomaticParry(guard, 5);
   assert.equal(guard.guardStamina, 100 - automaticParryCost()); assert.ok(automaticParryCost() > 0);
+});
+
+// what the slash cast: its word, and everything thrown, blown, drawn or called with it
+const cast = (events) => events.filter((e) => e.type === 'bladeCast' && e.playerId === 'a');
+
+test('the slash casts the spell in hand off the blade, as it crosses the aim, and it costs the knight nothing', () => {
+  for (const spell of ['fireball', 'frostfire', 'coreflagration']) {
+    const s = yard([[0, -9]], { spell }), hand = [];
+    const events = chain(s, { until: 1.7, held: 0.9, each: (t) => hand.push(s.a.spellReadyAt ?? 0) });
+    assert.deepEqual(cast(events).map((e) => e.spell), [spell]);
+    assert.ok(Math.abs(cast(events)[0].at - START - SWORD_STRIKE_TIMES[1]) < 0.02, 'at the contact');
+    const thrown = events.filter((e) => e.type === 'projectileSpawned');
+    assert.equal(thrown.length, 1); assert.ok(thrown[0].projectile.velocity.z < -15 && thrown[0].projectile.fromBlade);
+    assert.ok(hand.every((at) => at <= START + 1.7), 'no cooldown begun');
+    assert.ok(s.foes[0].health < 100, `${spell} reaches a knight no sword does`);
+  }
+  // blown, drawn and called
+  const gale = yard([[0, -5]], { spell: 'gale' }), before = { ...gale.a.position };
+  assert.equal(chain(gale, { until: 1.7, held: 0.9 }).filter((e) => e.type === 'galeBlast' && e.playerId === 'a').length, 1);
+  assert.deepEqual(gale.a.position, before);
+  assert.equal(chain(yard([[0, -9]], { spell: 'line_of_conduct' }), { until: 1.7, held: 0.9 }).filter((e) => e.type === 'lineConductDischarge').length, 1);
+  const steel = yard([[0, -9]], { spell: 'steel' });
+  assert.equal(chain(steel, { until: 1.7, held: 0.9 }).filter((e) => e.type === 'steelOn' && e.playerId === 'a').length, 1);
+  assert.ok(steel.a.steel);
+});
+
+test('whoever the slash cuts has had its spell off the steel: what leaves the blade goes by them, on to the next', () => {
+  const near = yard([[0, -1.8]]), both = yard([[0, -1.8], [0, -8]]);
+  for (const s of [near, both]) for (const foe of s.foes) foe.health = 500;
+  const alone = chain(near, { until: 1.9, held: 0.9 }), events = chain(both, { until: 1.9, held: 0.9 });
+  assert.equal(hits(alone, 4).length, 1);
+  assert.equal(alone.filter((e) => e.type === 'damage' && e.victimId === 'b0' && e.source === 'fireball' && !e.ongoing).length, 0);
+  assert.ok(both.foes[1].health < 500, 'and catches the one behind');
+  assert.equal(events.filter((e) => e.type === 'projectileImpact').length, 1);
+});
+
+test('a slash that never came casts nothing; and a knight whose Guard met the slash is not burned through it', () => {
+  assert.equal(cast(chain(yard([[0, -9]]), { until: 1.9, held: 0.1 })).length, 0);
+  const s = yard([[0, -1.8]]), foe = s.foes[0];
+  foe.yaw = Math.PI; foe.input = { ...foe.input, yaw: Math.PI };
+  const events = chain(s, { until: 1.6, held: 0.9, each: (t) => { if (t > START + 0.98 && t < START + 1.0) { foe.input = { ...foe.input, guard: true }; combat.setGuard(s.room, foe.id, true, t); } } });
+  assert.ok(events.some((e) => ['parry', 'block', 'guardBreak'].includes(e.type) && e.defenderId === 'b0' && e.at > START + 0.9), 'their Guard met it');
+  assert.equal(events.filter((e) => e.type === 'damage' && e.victimId === 'b0' && e.source === 'fireball').length, 0);
+});
+
+test('More Prowess to You is nothing to throw: the next prepared spell goes in its place; a shield, or no spell, casts none', () => {
+  assert.equal(bladeSpell({ spell: 'more_prowess', preparedSpells: ['more_prowess', 'gale', 'fireball'] }), 'gale');
+  assert.equal(bladeSpell({ spell: 'frostfire', preparedSpells: ['fireball', 'frostfire', 'gale'] }), 'frostfire');
+  assert.equal(bladeSpell({ spell: 'heater' }), null); assert.equal(bladeSpell({ spell: null }), null);
+  const s = yard([[0, -9]], { spell: 'more_prowess' }); s.a.preparedSpells = ['more_prowess', 'frostfire', 'gale'];
+  assert.deepEqual(cast(chain(s, { until: 1.7, held: 0.9 })).map((e) => e.spell), ['frostfire']);
+});
+
+test('the knight\'s other hand is their own: a spell gathering as the slash casts is not lost, nor thrown early', () => {
+  const s = yard([[0, -20]]); let begun = null;
+  const events = chain(s, { until: 1.9, held: 0.9, each: (t) => { if (begun === null && t > START + 0.95) begun = combat.tryCastSpell(s.room, 'a', { x: 0, y: 0, z: -1 }, t); } });
+  assert.equal(begun, true);
+  const thrown = events.filter((e) => e.type === 'projectileSpawned' && e.projectile.ownerId === 'a');
+  assert.deepEqual(thrown.map((e) => Boolean(e.projectile.fromBlade)), [true, false]);
+});
+
+test('what a blade throws says so, and when: a watcher holds it until that blade is drawn there', () => {
+  const s = yard([[0, -20]]); let seen = null;
+  chain(s, { until: 1.3, held: 0.9, each: (t) => { seen ??= serializeSnapshot(s.room, t).projectiles[0] ?? null; } });
+  assert.ok(Math.abs(seen.thrownAt - (START + 1.1)) < 0.05, `thrown at ${seen.thrownAt}`);
+  const wire = chain(yard([[0, -9]], { spell: 'line_of_conduct' }), { until: 1.7, held: 0.9 }).find((e) => e.type === 'lineConductDischarge');
+  assert.equal(wire.fromBlade, true);
 });

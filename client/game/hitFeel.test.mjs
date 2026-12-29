@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blowDirection, flinchScale, hitKick, hitstopSeconds, impactPoint, REBOUND, reboundStop } from './hitFeel.mjs';
 import {
-  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe,
+  blockRecipe, castRecipe, dashRecipe, guardBreakRecipe, killRecipe, parryRecipe, spatialize, swingRecipe, swordHitRecipe, unsheatheRecipe, chivalryHitRecipe,
 } from './sound/soundRecipes.mjs';
 
 function seeded(seed) {
@@ -169,4 +169,14 @@ test('a blade caught on a guard stops, goes back the way it came, then rejoins t
 test('a scrape throws a knight plainly less than a clean cut', () => {
   assert.ok(flinchScale(0.1) < 0.6 && flinchScale(1) >= 1.15);
   assert.ok(flinchScale(0.6) > 0.85 && flinchScale(0.6) < 1);
+});
+
+test('each of Spells & Chivalry\'s landings has a sound of its own, sound in every layer and over in good time', () => {
+  const kinds = [{ strike: 'stab' }, { strike: 'spin' }, ...[['fire', 'fireball'], ['fire', 'coreflagration'], ['frost', 'frostfire'], ['gale', 'gale'], ['steel', 'steel'], ['lightning', 'line_of_conduct']].map(([element, spell]) => ({ element, spell }))];
+  const made = kinds.map((kind) => chivalryHitRecipe(seeded(3), kind));
+  for (const { layers } of made) for (const layer of layers) {
+    for (const part of layer.partials ?? [layer]) assert.ok(part.gain > 0 && part.gain < 2 && part.decay > 0 && part.freq > 20 && part.freq < 20000, JSON.stringify(part));
+    assert.ok((layer.at ?? 0) >= 0 && (layer.at ?? 0) < 0.7);
+  }
+  assert.equal(new Set(made.map((recipe) => JSON.stringify(recipe.layers))).size, kinds.length);
 });

@@ -897,6 +897,12 @@ export class RemotePlayers {
     (this.meetings ??= []).push({ at, show: () => show(point()) });
   }
 
+  /** Show what a knight's blade did (at: the server's clock) as his blade is drawn doing it: a moment behind the word of it, or at once where he is not drawn. */
+  asDrawn(id, at, show) {
+    if (!this.rigs.has(id) || !Number.isFinite(this.playbackClock) || !(this.playbackClock < at)) { show(); return; }
+    (this.meetings ??= []).push({ at, show });
+  }
+
   // where an opponent is drawn right now
   /** A knight's shield struck (seconds on the server's clock): it flashes. */
   shieldStruck(id, at) { this.#shellOf(id)?.heldShield?.struck(at); }
@@ -1664,7 +1670,7 @@ export class RemotePlayers {
             end: (v, reach) => stabEnd(v, reach, shell) });
           shell.chivalryBladeOf = shell.visualInstance;
         }
-        shell.chivalryBlade.set(chivalryAt, pb.spell, nowMs / 1000, { dt, weather });
+        shell.chivalryBlade.set(chivalryAt, pb, nowMs / 1000, { dt, weather });
       }
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')

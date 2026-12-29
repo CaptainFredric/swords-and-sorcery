@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "sha256": "969bc4261594e4c30fd6cd2a86e26ad545d4746a61189c63eab9a85dd5276537",
-  "bytes": 1435336,
+  "sha256": "c5ee7c3cb56ea49f660e59cacb3e06ffc2fbbceb2327afe11a644a133953e684",
+  "bytes": 1435236,
   "canonicalSha256": "b43e5c3fb0c60a0a722577e0fad266efb3eef0f260fd88698e81192f41d10e80",
   "candidateSha256": "9dae42a815f4108afab4fdab95673293422283b677ea97f06ac0375ba50516a1",
   "fps": 30,
@@ -113,20 +113,6 @@
       "flatSoles": true
     },
     {
-      "name": "Chivalry_Chain",
-      "durationSec": 2.4,
-      "frames": 145,
-      "source": "authored by tools/assets/build-chivalry-chain.mjs",
-      "flatSoles": true
-    },
-    {
-      "name": "Chivalry_Again",
-      "durationSec": 0.7000000000000001,
-      "frames": 44,
-      "source": "authored by tools/assets/build-chivalry-chain.mjs",
-      "flatSoles": true
-    },
-    {
       "name": "Chop_From_Right",
       "durationSec": 0.64,
       "frames": 41,
@@ -160,6 +146,18 @@
       "frames": 16,
       "source": "authored by tools/assets/build-low-gaits.mjs",
       "flatSoles": true
+    },
+    {
+      "name": "Chivalry_Chain",
+      "durationSec": 2.4,
+      "frames": 145,
+      "source": "authored by tools/assets/build-chivalry-chain.mjs"
+    },
+    {
+      "name": "Chivalry_Again",
+      "durationSec": 0.7000000000000001,
+      "frames": 44,
+      "source": "authored by tools/assets/build-chivalry-chain.mjs"
     }
   ],
   "predecessorMotionSha256": "fd67e1f2be80fe1f901b177522841e6a6f55c095bf2f5964c71e5d4b49a2a687",
