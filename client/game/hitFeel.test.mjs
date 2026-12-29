@@ -175,7 +175,7 @@ test('each of Spells & Chivalry\'s landings has a sound of its own, sound in eve
   const kinds = [{ strike: 'stab' }, { strike: 'spin' }, ...[['fire', 'fireball'], ['fire', 'coreflagration'], ['frost', 'frostfire'], ['gale', 'gale'], ['steel', 'steel'], ['lightning', 'line_of_conduct']].map(([element, spell]) => ({ element, spell }))];
   const made = kinds.map((kind) => chivalryHitRecipe(seeded(3), kind));
   for (const { layers } of made) for (const layer of layers) {
-    for (const part of layer.partials ?? [layer]) assert.ok(part.gain > 0 && part.gain < 2 && part.decay > 0 && part.freq > 20 && part.freq < 20000, JSON.stringify(part));
+    for (const part of layer.partials ?? [layer]) assert.ok(part.gain > 0 && part.gain < (part.decay < 0.04 ? 2.5 : 2) && part.decay > 0 && part.freq > 20 && part.freq < 20000, JSON.stringify(part));
     assert.ok((layer.at ?? 0) >= 0 && (layer.at ?? 0) < 0.7);
   }
   assert.equal(new Set(made.map((recipe) => JSON.stringify(recipe.layers))).size, kinds.length);
@@ -206,4 +206,15 @@ test('Spells & Chivalry\'s blows are heavy steel: a clang well under the parry\'
   const blows = rings(landings[1]).filter((layer) => layer.partials[0].attack <= 0.001).map((layer) => [layer.at, layer.partials[0].freq]).sort((a, b) => a[0] - b[0]);
   assert.equal(blows.length, 4);
   for (let i = 1; i < blows.length; i += 1) assert.ok(blows[i][1] < blows[i - 1][1]);
+});
+
+test('the stab\'s blast and the spin\'s gale crack: bright, at once, and louder than all the wind about them', () => {
+  const cracks = (recipe) => recipe.layers.filter((layer) => layer.type === 'noise' && layer.attack <= 0.0003 && layer.freq > 1300 && layer.decay < 0.05);
+  const rest = (recipe) => Math.max(...recipe.layers.filter((layer) => layer.type === 'noise' && layer.attack > 0.0003).map((layer) => layer.gain));
+  const starts = (recipe) => [...new Set(cracks(recipe).map((layer) => layer.at))].sort((a, b) => a - b);
+  const stab = chivalryStrikeRecipe(seeded(5), { strike: 'stab' }), spin = chivalryStrikeRecipe(seeded(5), { strike: 'spin' });
+  assert.equal(starts(stab)[0], 0, 'the flash first, the thunder after');
+  assert.equal(starts(spin).length, 3, 'one for each time round');
+  for (const recipe of [stab, spin]) assert.ok(Math.max(...cracks(recipe).map((layer) => layer.gain)) > 2 * rest(recipe));
+  assert.equal(starts(chivalryHitRecipe(seeded(5), { strike: 'spin' })).filter((at) => cracks(chivalryHitRecipe(seeded(5), { strike: 'spin' })).filter((layer) => layer.at === at).length > 1).length, 2, 'and on the steel');
 });
