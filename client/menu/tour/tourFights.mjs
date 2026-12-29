@@ -211,16 +211,17 @@ export function makeWhirlwind({ turns = 4 } = {}) {
 const WHIRLWIND = makeWhirlwind();
 
 // ---------------------------------------------------------------------------------------------------------------
-// 3. The White Flag: the rival throws a fireball; the Spellblade ducks it. The rival runs at him and stops at arm's
-// length in the grandest lunge he has, sword straight out; the Spellblade cuts it in half, and the rival freezes just as
-// he is. The Spellblade steps up, holds a hand over what is left, and with a soft puff it is a white flag. The rival
-// looks at it, or at the ground, and runs.
+// 3. The White Flag: the rival throws a fireball; the Spellblade ducks it. The rival draws his sword back and lunges at
+// him, sword straight out, as grandly as he can; the Spellblade cuts it in half on the way, and the rival freezes, mid-
+// lunge, just as he is. The Spellblade steps up, holds a hand over what is left, and with a soft puff it is a white
+// flag. The rival looks at it, or at the ground, and runs.
 //
 // Now and then he does not run (makeFlagBearer): he looks at the flag, looks at the Spellblade, and goes for him with
 // it. They trade blows, he goes once round with the flag held out, and the Spellblade is blown clean out of the scene.
 // The round is the flag's now: he makes it from there, flag and all.
 export const WHITE_FLAG_BEATS = Object.freeze({
-  lunge: Object.freeze([3.3, 3.62]), lungeTo: 2.5,   // where he pulls up (u): both arms and a broken sword clear of each other
+  draw: Object.freeze([3.35, 3.74]),                 // his sword drawn back, his other hand out at the Spellblade
+  lunge: Object.freeze([3.86, 4.4]), lungeFrom: 3.4, lungeTo: 2.5,   // and at him: still coming, faster and faster, when the sword goes
   cut: 4.4,                                          // (the Spellblade's swing begins 0.4 before)
   step: Object.freeze([5.15, 5.65]), stepTo: 1.08,
   reach: Object.freeze([5.6, 6.0]), flag: 6.35, back: Object.freeze([6.42, 7.0]),
@@ -261,6 +262,9 @@ function flagWorker(t, after = []) {
 
 // the rival's lunge, sword straight out from the shoulder and a little up (weight 0..1), and its other arm flung back
 const thrust = (weight) => arm(blade([0.3, 1.5, -0.62], [-0.04, 0.3, -0.95]), weight);
+// drawn back for it at his shoulder, the point at the Spellblade, his other hand out along it
+const chambered = (weight) => arm(blade([0.5, 1.5, 0.12], [-0.16, 0.14, -0.98]), weight);
+const pointing = (weight) => arm(blade([-0.24, 1.46, -0.6], [0, 0.1, -1]), weight);
 const flung = (weight) => arm(blade([-0.66, 1.6, 0.16], [-0.5, 0.3, 0.8]), weight);
 // the flag held up before him, well out from the breastplate, where he and everyone else can see it
 const upheld = (weight) => arm(blade([0.4, 1.36, -0.5], [0.1, 1, -0.12]), weight);
@@ -279,14 +283,17 @@ function flagHolder(t, { look = 'flag', until = W.done } = {}) {
     [1.15, 'Slash_2'],
     [1.9, 'Dash'],
     [2.3, 'Cast'],
+    [W.draw[0], 'Guard'],
     [W.lunge[0], 'Dash'],
-    // the lunge, and there he stays: not a breath
-    [W.lunge[1] - 0.06, 'Slash_3', { hold: 0.34 }],
+    // the lunge, cut short with the sword: there he stays, not a breath
+    [W.cut - 0.34, 'Slash_3', { hold: 0.34 }],
     // (and up out of it, once he has seen what he is holding)
     [W.look[0] - 0.1, 'Idle', { loop: true }],
   ], t);
-  const u = keyed([[1.9, 1.9], [2.2, 3.0], [W.lunge[0], 3.0], [W.lunge[1], W.lungeTo]], t);
-  const posed = smooth(between(t, W.lunge[0], W.lunge[1] + 0.05));
+  // (no slowing into it: he is at his quickest when it breaks, and stops dead, which is what makes it a freeze)
+  const posed = between(t, W.lunge[0], W.lunge[1]) ** 1.8;
+  const drawn = smooth(between(t, W.draw[0], W.draw[1]));
+  const u = posed > 0 ? mix(W.lungeFrom, W.lungeTo, posed) : keyed([[1.9, 1.9], [2.25, W.lungeFrom]], t);
   const eased = smooth(between(t, W.look[0] - 0.1, W.look[1] + 0.15));
   const looking = smooth(between(t, W.look[0], W.look[1])) * (1 - smooth(between(t, until - 0.35, until)));
   const rotations = [];
@@ -302,8 +309,12 @@ function flagHolder(t, { look = 'flag', until = W.done } = {}) {
     );
   }
   // (the arm that was flung back comes down once there is nothing left to be grand about)
-  const sword = eased > 1e-3 ? { target: mixArm(thrust(1).target, upheld(1).target, eased), weight: 1 } : thrust(posed);
-  return { u, v: 0, lift: 0, heading: Math.PI, framed: 1, ...clip, crouch: 0.14 * posed * (1 - eased), rotations, sword, spell: eased < 1 ? flung(posed * (1 - eased)) : null, eased };
+  const sword = eased > 1e-3 ? { target: mixArm(thrust(1).target, upheld(1).target, eased), weight: 1 } : { target: mixArm(chambered(1).target, thrust(1).target, posed), weight: drawn };
+  return { u, v: 0, lift: 0, heading: Math.PI, framed: 1, ...clip, crouch: 0.14 * posed * (1 - eased), rotations, sword,
+    spell: eased < 1 ? { target: mixArm(pointing(1).target, flung(1).target, posed), weight: drawn * (1 - eased) } : null, eased,
+    // (time stops for him, cape and all, until he looks)
+    still: t >= W.cut && t < W.look[0] - 0.1,
+  };
 }
 
 // between two arm targets

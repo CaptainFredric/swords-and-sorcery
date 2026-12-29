@@ -744,7 +744,9 @@ export class TourDirector {
         rival.instance.root.traverse((object) => { if (object.isMesh) object.castShadow = near; });
       }
       const plan = this.#plan(pose);
-      rival.instance.animator.apply(plan, dt);
+      // (`still`: stopped dead as he is, his cape in the middle of its swing: posed once, then left alone)
+      if (!pose.still || !rival.still) rival.instance.animator.apply(plan, dt);
+      rival.still = Boolean(pose.still);
       this.#footfall(`rival-${index}`, rival.instance, position, plan.clip);
     });
   }

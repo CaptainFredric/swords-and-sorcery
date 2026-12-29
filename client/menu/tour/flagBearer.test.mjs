@@ -6,10 +6,14 @@ import { createCast, handOver, changeHands, HERO } from './tourCast.mjs';
 
 const at = (fight, type) => fight.cues.find((cue) => cue.type === type).at;
 
-test('the rival\'s lunge holds dead still from the cut until the flag is in his hand, his sword arm well clear of him', () => {
+test('the rival is still coming when his sword breaks, and holds dead still from the cut until the flag is in his hand, his sword arm well clear of him', () => {
   for (const fight of [makeWhiteFlag(), makeFlagBearer()]) {
     const cut = fight.rival(at(fight, 'cut'));
     assert.ok(cut.sword.weight === 1 && Math.hypot(...cut.sword.target.wrist.filter((_, i) => i !== 1)) > 0.6, 'held out from the body');
+    const pace = (t) => (fight.rival(t - 0.05).u - fight.rival(t).u) / 0.05;
+    assert.ok(pace(WHITE_FLAG_BEATS.cut) > 2, 'coming at him at a run');
+    assert.equal(fight.rival(WHITE_FLAG_BEATS.cut - 0.05).still, false);
+    assert.ok(cut.still, 'and stopped, cape and all');
     for (let t = at(fight, 'cut'); t < at(fight, 'flag') + 0.5; t += 0.1) {
       const now = fight.rival(t);
       for (const key of ['u', 'v', 'clip', 'crouch', 'sword', 'spell', 'rotations']) assert.deepEqual(now[key], cut[key], `${fight.id} ${key} at ${t.toFixed(1)}`);
@@ -52,6 +56,8 @@ test('the flag-bearer: blows both ways, once round, the Spellblade gone into the
 test('he keeps the flag while the round is his, and has his sword back after', () => {
   const director = readFileSync(new URL('./TourDirector.mjs', import.meta.url), 'utf8');
   assert.match(director, /if \(rival !== this\.knights\[this\.cast\.traveller\]\) \{\s+rival\.flag\?\.dispose\(\);/);
+  // (frozen is frozen: his bones and his cape are left alone, not posed again; a zero step would drop the cape)
+  assert.match(director, /if \(!pose\.still \|\| !rival\.still\) rival\.instance\.animator\.apply\(plan, dt\);/);
   assert.match(director, /if \(!his && this\.cast\.handovers > 0/, 'a whole map of his own before it can change hands again');
   assert.match(director, /for \(const knight of this\.knights\) \{\s+if \(!knight\?\.flag\) continue;/);
 });
