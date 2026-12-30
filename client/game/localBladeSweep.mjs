@@ -67,7 +67,7 @@ export class LocalBladeSweep {
       if (kind === SPIN) continue;
       const from = contact - pace * strikeSpan(kind).early;
       const to = contact + MELEE_CONTACT.worldFollow + STEP;
-      const key = `${chain.startedAt}:${strike}`;
+      const key = `${chain.key ?? chain.startedAt}:${strike}`;
       // (swept as the cut it is: the rising chain opens with the backhand)
       if (now >= from && now < to + 0.25 && key !== this.done) return { key, strike, kind, contact, pace, to, sampledTo: from, direction: null };
     }

@@ -55,7 +55,7 @@ export function whiteFlagFoe(knight, players, now) {
       : Number.isFinite(p.swordTechnique?.startedAt) ? p.swordTechnique.startedAt : null;
     // facing it: the knight's forward is (-sin yaw, -cos yaw)
     return { id: p.id, distance, near: distance <= WHITE_FLAG.reach, yaw: Math.atan2(-dx, -dz),
-      attackAge: startedAt === null ? null : now - startedAt, startedAt, committed: p.attackCommitted ?? 1 };
+      attackAge: startedAt === null ? null : (now - startedAt) / (p.attackActive ? p.attackPace ?? 1 : 1), startedAt: p.attackActive ? p.attackKey ?? startedAt : startedAt, committed: p.attackCommitted ?? 1 };
   };
   const live = (p) => p && p.id !== knight.id && p.alive && p.position;
   const victor = knight.defeatedBy ? players.find((p) => live(p) && p.id === knight.defeatedBy) : null;

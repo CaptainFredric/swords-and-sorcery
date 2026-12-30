@@ -285,7 +285,7 @@ function considerChain(room, actor, target, distance, ai, nowSec, random, skill)
   if (!actor.attackActive || !actor.attackHeld || !(skill.finish > 0)) return;
   const next = SWORD_CHAIN.starts[actor.attackCommitted ?? 0];
   if (!Number.isFinite(next)) return;
-  const begins = actor.attackStartedAt + next;
+  const begins = actor.attackStartedAt + (actor.attackPace ?? 1) * next;
   if (nowSec < begins - 0.12 || nowSec >= begins || ai.judgedChain === begins) return;
   ai.judgedChain = begins;
   if (random() >= skill.finish) return;

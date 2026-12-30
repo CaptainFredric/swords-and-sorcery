@@ -16,7 +16,7 @@ function valkyrieVisualExposure(room,p,now){
   return alliedUntil||hostileUntil?{alliedUntil,hostileUntil}:null;
 }
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
-import { CHIVALRY_CHAIN } from '../src/combat.mjs';
+import { CHIVALRY_CHAIN, SWORD_TEMPO } from '../src/combat.mjs';
 import {mountFightFlight,fightFlightMountProblem,dismountFightFlight,FIGHT_FLIGHT} from './fightFlight.mjs';
 import {requestFightFlightFire} from './fightFlightWeapons.mjs';
 import {requestFightFlightSkill} from './fightFlightSkill.mjs';
@@ -488,8 +488,10 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(p.presentationRecovery ? { presentationRecovery: {...p.presentationRecovery} } : {}),
       attackActive: p.attackActive,
       attackStartedAt: p.attackStartedAt,
-      // (a knight lacking integrity swings more slowly: how many times as long this chain takes)
-      ...((p.attackPace ?? 1) > 1 ? { attackPace: p.attackPace } : {}),
+      // (a knight lacking integrity swings more slowly, and a quick cut is quicker: how many times as long this chain takes)
+      ...((p.attackPace ?? 1) !== 1 ? { attackPace: p.attackPace } : {}),
+      // (its clock changes with a quick cut in it: when it truly began, to know it by)
+      ...(Number.isFinite(p.attackKey) && p.attackKey !== p.attackStartedAt ? { attackKey: p.attackKey } : {}),
       // (the chain's form: SWORD_CHAINS in shared/src/combat.mjs; kept after it ends, for its last swing played out)
       attackVariant: p.attackVariant ?? 0,
       attackNextStrike: p.attackNextStrike,
@@ -857,7 +859,7 @@ export function applyRoomCommand(room, player, message, time) {
       const inputTime = compensatedInputTime(message.clientTime, time);
       pressButton(room, player.id, 'attack', message.down, inputTime);
       if (message.down) beginAttack(room, player.id, inputTime);
-      else endAttack(room, player.id, time, inputTime);
+      else endAttack(room, player.id, time, inputTime, { tap: inputTime - (player.attackPressedAt ?? -Infinity) < SWORD_TEMPO.tapSec });
       return {};
     }
     case 'ramFlick': {

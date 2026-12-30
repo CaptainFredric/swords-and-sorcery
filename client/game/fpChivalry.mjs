@@ -121,13 +121,13 @@ export class ChivalryArms {
     const dt = this.now === null ? 0 : Math.max(0, now - this.now); this.now = now;
     const mine = chain?.variant === CHIVALRY_CHAIN;
     if (mine) {
-      if (this.swing?.startedAt !== chain.startedAt) {
+      if (this.swing?.startedAt !== (chain.key ?? chain.startedAt)) {
         const previous = this.swing ? this.#at(now, guard) : before;
         // (straight on from the last chain's spin: one path through both, and nothing to hand over)
-        const on = this.again > 0.98 && this.swing?.endedAt === null && Math.abs(chain.startedAt - this.swing.startedAt - (chain.pace ?? 1) * CHIVALRY_CYCLE) < 0.05;
+        const on = this.again > 0.98 && this.swing?.endedAt === null && Math.abs((chain.key ?? chain.startedAt) - this.swing.startedAt - (chain.pace ?? 1) * CHIVALRY_CYCLE) < 0.05;
         this.handover = previous && !on ? { at: now, swing: this.swing, pose: previous } : null;
         this.again = on ? 1 : 0;
-        this.swing = { startedAt: chain.startedAt, endedAt: null, since: 0, fadeIn: !previous };
+        this.swing = { startedAt: chain.key ?? chain.startedAt, endedAt: null, since: 0, fadeIn: !previous };
       }
       this.swing.since = Math.max(0, chainAge(chain, shownAt));
       // (whether the spin goes on into another stab: as the button is, known at the contact and eased over if it changes)

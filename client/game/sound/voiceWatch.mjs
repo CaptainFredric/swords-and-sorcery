@@ -643,7 +643,7 @@ export class VoiceWatch {
   // another knight's strikes as their chain shows them begun (the chain's start, and each strike committed since)
   #begunSeen(knight, now, knights) {
     if (!knight.attackActive || !Number.isFinite(knight.attackStartedAt)) return [];
-    const chain = knight.attackStartedAt;
+    const chain = knight.attackKey ?? knight.attackStartedAt;
     const committed = Math.min(SWORD_CHAIN.starts.length, Number.isInteger(knight.attackCommitted) ? knight.attackCommitted : 1);
     const seen = this.begun.get(knight.id);
     const from = seen?.chain === chain ? seen.count : 0;
@@ -651,7 +651,7 @@ export class VoiceWatch {
     this.begun.set(knight.id, { chain, count: committed });
     const out = [];
     for (let strike = from; strike < committed; strike += 1) {
-      const at = chain + SWORD_CHAIN.starts[strike];
+      const at = knight.attackStartedAt + (knight.attackPace ?? 1) * SWORD_CHAIN.starts[strike];
       if (now - at <= WATCH.begunFreshSec) out.push(...this.begin({ playerId: knight.id, strikeIndex: strike, at }, knights));
     }
     return out;

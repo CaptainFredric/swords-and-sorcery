@@ -1260,8 +1260,9 @@ export class RemotePlayers {
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
     if (!staggeredAsleep) d.restlessSleepAt = null;
-    // lacking integrity, his chain is slower: it is shown by its own clock (and known by when it truly began)
-    if (pb.attackPace > 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
+    // lacking integrity, his chain is slower; a quick cut's is quicker: it is shown by its own clock (and known by when it
+    // truly began)
+    if ((pb.attackPace ?? 1) !== 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackKey ?? pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
     if (pb.plunge) { const ground = this.groundAt?.(pb.position.x, pb.position.z, pb.position.y); if (Number.isFinite(ground)) pb = { ...pb, plungeDue: (pb.position.y - ground) / PLUNGE.fall }; }
     let state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
     // a Blister Ballet turns the whole knight: one gathering turn as it is lit, then round with its blade

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAIN_CYCLE, LocalSwordChain } from './localSwordChain.mjs';
+import { CHAIN_CYCLE, LocalSwordChain, chainAge } from './localSwordChain.mjs';
 
 // the chain's strikes landed by `until`, stepping every frame (60 fps) from 0
 function run(script, until = 3) {
@@ -11,7 +11,7 @@ function run(script, until = 3) {
     const now = frame / 60;
     for (const [at, action] of script) if (Math.abs(at - now) < 1 / 120) chain[action](now);
     const under = chain.step(now);
-    const key = under ? `${under.startedAt.toFixed(2)}:${under.landed}` : null;
+    const key = under ? `${under.key.toFixed(2)}:${under.landed}` : null;
     if (key !== last && under?.landed) seen.push(key);
     last = key;
     if (!under && seen.length && seen.at(-1) !== 'end') seen.push('end');
@@ -49,7 +49,7 @@ test('quick taps chain, and a guard or a spell stops it outright', () => {
 test('the arms keep the same gate as the server: pressing again never swings sooner than holding would', () => {
   // let go after the first strike and press again the moment the chain has ended: the next swing lands no sooner
   // than holding's second would have
-  const tapped = run([[0, 'press'], [0.05, 'release'], [0.74, 'press'], [0.8, 'release']], 2);
+  const tapped = run([[0, 'press'], [0.3, 'release'], [0.74, 'press'], [1.1, 'release']], 2);
   assert.equal(tapped.length, 3);
   assert.equal(tapped[0], '0.00:1');
   assert.ok(Number(tapped[1].split(':')[0]) >= 0.72 && tapped[1].endsWith(':1'), `a fresh first strike, no sooner: ${tapped[1]}`);
@@ -95,4 +95,37 @@ test('a chain can be begun outright, the button held, whatever came before: Sund
   for (let t = 0; t <= 0.8; t += 1 / 60) rested.step(t);
   rested.begin(0.85);
   assert.equal(rested.step(0.86).startedAt, 0.85);
+});
+
+test('a tap snaps its cut into a quick one from where it is; held, it is the full cut', () => {
+  const landedAt = (letGo) => {
+    const chain = new LocalSwordChain();
+    chain.press(0);
+    let last = null;
+    for (let t = 0; t < 1; t += 0.001) {
+      if (letGo !== null && Math.abs(t - letGo) < 0.0005) chain.release(t);
+      const under = chain.step(t);
+      if (under && last !== null) assert.ok(chainAge(under, t) - last < 0.0021, 'no step in the swing as its pace changes');
+      last = under ? chainAge(under, t) : null;
+      if (under?.landed) return t;
+    }
+    return null;
+  };
+  assert.ok(Math.abs(landedAt(null) - 0.4) < 0.002);
+  assert.ok(Math.abs(landedAt(0.3) - 0.4) < 0.002, 'let go too late to be a tap');
+  assert.ok(landedAt(0.08) < 0.32 && landedAt(0.08) > 0.28);
+  // Sundering, and Spells & Chivalry: the one tempo
+  const slow = new LocalSwordChain();
+  slow.oneTempo = true;
+  slow.press(0); slow.release(0.05);
+  assert.equal(slow.step(0.35).landed, 0);
+});
+
+test('a tap then a hold: a quick cut, then full ones', () => {
+  const chain = new LocalSwordChain();
+  chain.press(0); chain.step(0.05); chain.release(0.05); chain.press(0.3);
+  const quick = chain.step(0.4);
+  assert.equal(quick.quick, true); assert.equal(quick.landed, 1);
+  const full = chain.step(0.7);
+  assert.equal(full.committed, 2); assert.equal(full.quick, false); assert.equal(full.pace, 1);
 });

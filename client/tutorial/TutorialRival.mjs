@@ -72,7 +72,7 @@ function incomingStrike(player, now) {
   if (!player?.alive || !player.attackActive || now < (player.staggerUntil ?? -Infinity)) return null;
   const next = player.attackNextStrike ?? 0;
   if (next >= (player.attackCommitted ?? 1) || next >= SWORD_STRIKE_TIMES.length) return null;
-  return { contact: player.attackStartedAt + SWORD_STRIKE_TIMES[next] };
+  return { contact: player.attackStartedAt + (player.attackPace ?? 1) * SWORD_STRIKE_TIMES[next] };
 }
 
 // Counterfire is thrown while both knights are moving. Aim a little ahead of the player's current travel rather than
