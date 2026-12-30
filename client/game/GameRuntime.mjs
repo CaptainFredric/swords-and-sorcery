@@ -65,8 +65,7 @@ import { LooseShields } from './shieldView.mjs';
 import { LooseSwords } from './thrownSwordView.mjs';
 import { LifeStream } from './lifeStream.mjs';
 import { slamStruck } from '../ui/ultimateTiles.mjs';
-import { letLooseRefusal, sprintStamina } from '../../shared/src/lifeLoose.mjs';
-import { guardProfile } from '../../shared/src/combat.mjs';
+import { sprintStamina } from '../../shared/src/lifeLoose.mjs';
 import { swordAwayView } from '../../shared/src/thrownSword.mjs';
 import { MOVEMENT, createMovementState, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../../shared/src/movement.mjs';
 import { separateLocal } from '../../shared/src/separation.mjs';
@@ -124,7 +123,7 @@ import { crawlIntent, crawlingOnly, crawlingProne } from '../../shared/src/disas
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { STEEL_RAM, chargeTarget, ramContact, ramStrength } from '../../shared/src/steelRam.mjs';
 import { STEEL_RIPPLE } from './steelSheen.mjs';
-import { bladeSnapped, guardCapacity, lackingIntegrity, rustedSwing, rustedTurn } from '../../shared/src/rust.mjs';
+import { bladeSnapped, lackingIntegrity, rustedSwing, rustedTurn } from '../../shared/src/rust.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 import { chillScale, spellFor } from '../../shared/src/spells.mjs';
 import { UltimateLines, VOICE_LINES, cryMoment, gauntletMoment, hearingFor, isLaughingEntry, voicePlacement, voiceRate } from './sound/voiceRules.mjs';
@@ -776,16 +775,8 @@ export class GameRuntime {
         this.#play(steelCallRecipe(), null, 0.9);
         return;
       }
-      // Let Life Loose: paid at once (or refused, and the reason given)
+      // Let Life Loose: taken up at once, for the next blow
       if (spell.kind === 'bargain') {
-        const refused = letLooseRefusal(this.localAuth, guardCapacity(this.localAuth, guardProfile(this.localAuth.knightClass).capacity));
-        if (refused) {
-          if (practice) this.localGate = { ...this.localGate, spell: now };
-          this.hud.denied?.('spell');
-          this.#play(deniedRecipe(), null, 0.6);
-          this.hud.flashText(refused === 'full' ? 'NOT WINDED YET' : 'NOT ENOUGH LIFE LEFT', refused === 'full' ? 'gold' : 'danger', 1000);
-          return;
-        }
         this.weapon.clench();
         this.#play(lifeLooseRecipe(), null, 1);
         return;
@@ -2454,8 +2445,8 @@ export class GameRuntime {
       if (event.type === 'steelOn' && event.playerId !== me && !isMountedKnight(event.playerId)) this.#play(steelCallRecipe(), this.#bodyPosition(event.playerId), 0.7);
       if (event.type === 'lifeLoosed') {
         const from = event.playerId === me ? this.localAuth?.position : this.#bodyPosition(event.playerId);
-        if (from) this.lifeStream.burst({ ...from, inside: event.playerId === me && !this.#ownBodySeen }, event.health);
-        if (event.playerId === me) this.hud.flashText('LIFE LET LOOSE', 'danger', 1100, `${event.health} HEALTH FOR ${event.stamina} STAMINA`);
+        if (from) this.lifeStream.burst({ ...from, inside: event.playerId === me && !this.#ownBodySeen }, 12);
+        if (event.playerId === me) this.hud.flashText('LIFE LET LOOSE', 'danger', 1100, 'YOUR NEXT HIT TAKES STAMINA');
         else this.#play(lifeLooseRecipe(), this.#bodyPosition(event.playerId), 0.6);
       }
       if (event.type === 'prowessInfused' && event.playerId !== me) this.#play(prowessCallRecipe(), this.#bodyPosition(event.playerId), 0.6);
