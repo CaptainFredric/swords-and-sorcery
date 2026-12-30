@@ -217,7 +217,7 @@
 /* (Let Life Loose: the bar is empty and the health is what is running out) */
 .guard-block.on-life span { color: #ff8d80; }
 .guard-block.on-life .guard-track { border-color: #ff6b62; box-shadow: 0 0 9px rgba(255, 74, 60, .5); }
-.guard-block.thirsting span { color: #ff8d80; }
+.guard-block.thirsting span { color: #ff8d80; white-space: nowrap; }
 .guard-block.thirsting .guard-track { box-shadow: 0 0 0 calc(1px + 2px * var(--thirst, 1)) rgba(255, 74, 60, calc(.35 + .6 * var(--thirst, 1))), 0 0 calc(12px * var(--thirst, 1)) rgba(255, 74, 60, .7); }
 .guard-block.winded .guard-fill { background: linear-gradient(180deg, #d97a6c, #a8473c 55%, #74302a); }
 /* a mark for each block the guard can take (a block costs a fifth and a bit of a full bar) */

@@ -3,7 +3,7 @@
 
 import { WEATHERED_BLADE } from '../../shared/src/weatheredBlade.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
-import { GAME } from '../../shared/src/combat.mjs';
+import { GAME, SWORD_TEMPO } from '../../shared/src/combat.mjs';
 import { SPELLS, isCast } from '../../shared/src/spells.mjs';
 import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
@@ -172,7 +172,7 @@ export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_rip
   return {
     blade: {
       name: 'Decideyard longsword',
-      facts: `Three-strike combo · ${GAME.swordGlance} to ${GAME.swordDamage} damage · guard and parry`,
+      facts: `Tap: quick cuts, up to ${SWORD_TEMPO.damage} · Hold: full cuts, up to ${GAME.swordDamage} · guard and parry`,
     },
     techniques: SWORD_TECHNIQUES.map((tech) => ({
       id: tech.id,

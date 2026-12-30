@@ -53,17 +53,17 @@ export function blowDirection(victim, attacker) {
  * longer, a killing blow longest; a glancing blow (quality below 1) barely catches. Never long enough to desync the
  * swing from the server's strike timing.
  */
-export function hitstopSeconds({ strike = 0, kill = false, quality = 1 } = {}) {
+export function hitstopSeconds({ strike = 0, kill = false, quality = 1, quick = false } = {}) {
   // (the spin goes on round through whoever it meets: held, it would have to leap a sixth of a turn to catch up)
   if (strike === SPIN) return 0;
   if (kill) return 0.11;
-  return (landsLike(strike) >= 2 ? 0.075 : 0.05) * (0.35 + 0.65 * clamp01(quality));
+  return (quick ? 0.028 : landsLike(strike) >= 2 ? 0.075 : 0.05) * (0.35 + 0.65 * clamp01(quality));
 }
 
 /** How strongly the attacker's view and arms kick on contact (0..1): less when the blade only glanced. */
-export function hitKick({ strike = 0, kill = false, quality = 1 } = {}) {
+export function hitKick({ strike = 0, kill = false, quality = 1, quick = false } = {}) {
   if (kill) return 1;
-  return (landsLike(strike) >= 2 ? 0.8 : 0.5) * (0.5 + 0.5 * clamp01(quality));
+  return (quick ? 0.28 : landsLike(strike) >= 2 ? 0.8 : 0.5) * (0.5 + 0.5 * clamp01(quality));
 }
 
 /**

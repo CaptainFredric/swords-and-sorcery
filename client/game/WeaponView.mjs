@@ -21,7 +21,7 @@ import { SORCERY_LIFT } from './SorceryVolume.mjs';
 import { resolveFirstPersonAnimationPlan, swordPresentationTime } from './spellbladeAnimationPlan.mjs';
 import { FIRST_PERSON_WEAPON_SCALE, resolveWeaponPose } from './weaponPose.mjs';
 import { FP_MOTION, FirstPersonMotion } from './firstPersonMotion.mjs';
-import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamBlow, slamPose, swordRecoveryDuration } from './fpSlash.mjs';
+import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamBlow, slamPose, snappedPose, swordRecoveryDuration } from './fpSlash.mjs';
 import { FIRST_PERSON_FREE_ARM, FIRST_PERSON_OFF_ARM, FIRST_PERSON_SWORD_ARM, solveArm, solveSwordArm } from './swordArmIK.mjs';
 import { guardTargets } from './fpGuardPose.mjs';
 import { riposteView, whirlView } from './techniqueMotion.mjs';
@@ -1479,7 +1479,11 @@ export class WeaponView {
 
   // the pose shown, blended from the path the arms were on while a new chain takes over from it
   #comboShow(pose, timeSec, weight) {
-    let shown = pose;
+    // (a quick cut comes from the wrist: the body goes over to it, and back, over a moment)
+    const quick = this.swordChain.chain ? Number(Boolean(this.swordChain.chain.quick)) : this.snap ?? 0;
+    this.snap = (this.snap ?? 0) + (quick - (this.snap ?? 0)) * (1 - Math.exp(-Math.max(0, Math.min(0.1, timeSec - (this.snapAt ?? timeSec))) * 18));
+    this.snapAt = timeSec;
+    let shown = this.comboSource.slam ? pose : snappedPose(pose, this.snap);
     if (this.comboHandover) {
       const w = (timeSec - this.comboHandover.at) / 0.18;
       if (w >= 1) this.comboHandover = null;

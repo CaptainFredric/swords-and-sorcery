@@ -28,13 +28,13 @@ export function ring(rand, base, { decay = 0.45, gain = 0.2, partials = PLATE.le
 /**
  * A sword landing on an armoured body. strike: combo index (0, 1, 2 = the heavy third strike); kill: the blow slew.
  */
-export function swordHitRecipe(rand = Math.random, { strike = 0, kill = false, quality = 1, impact = 0 } = {}) {
-  const heavy = strike >= 2 || kill;
+export function swordHitRecipe(rand = Math.random, { strike = 0, kill = false, quality = 1, impact = 0, quick = false } = {}) {
+  const heavy = strike >= 2 && !quick || kill;
   const base = (heavy ? 430 : 560 - strike * 50) * jitter(rand, 0.06);
   const q = Math.max(0, Math.min(1, Number.isFinite(quality) ? quality : 1));
   const crash = Math.max(0, Math.min(1, Number(impact) || 0));
   // a clean cut bites; a glancing one skates across the plate with a scrape and less of a thump
-  const bite = 0.35 + 0.65 * q;
+  const bite = (0.35 + 0.65 * q) * (quick ? 0.7 : 1);
   const layers = [
     // the crack of contact
     { type: 'noise', filter: 'highpass', freq: 2600 * jitter(rand, 0.1), q: 0.7, attack: 0.001, decay: 0.035, gain: 0.55 * (0.6 + 0.4 * q) },
@@ -173,7 +173,15 @@ export function parryRecipe(rand = Math.random) {
  * rising from the low left: its rush rises; 2 the heavy chop: a deeper, wider rush with the weight of both arms behind
  * it). The blade's edge whistles thinly along the top of each.
  */
-export function swingRecipe(rand = Math.random, { strike = 0 } = {}) {
+export function swingRecipe(rand = Math.random, { strike = 0, quick = false } = {}) {
+  // (a quick cut: a short, light flick of the same air, with no weight behind it)
+  if (quick) {
+    const at = 700 * jitter(rand, 0.08), [from, to] = strike === 1 ? [at, at * 4] : [at * 3.4, at * 1.2];
+    return { layers: [
+      { type: 'noise', filter: 'bandpass', freq: from, q: 1.7, sweepTo: to, attack: 0.03, decay: 0.09, gain: 0.34 },
+      { type: 'noise', filter: 'bandpass', freq: from * 2.2, q: 7, sweepTo: to * 2.2, attack: 0.03, decay: 0.05, gain: 0.09, at: 0.01 },
+    ], reverb: 0.06 };
+  }
   const heavy = strike === 2;
   const low = (heavy ? 300 : 460) * jitter(rand, 0.08);
   const [from, to] = strike === 1 ? [low, low * 4.6] : strike === 2 ? [low * 2.6, low * 0.9] : [low * 3.6, low * 1.15];

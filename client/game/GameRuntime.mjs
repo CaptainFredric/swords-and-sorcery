@@ -446,14 +446,14 @@ export class GameRuntime {
         this.#play(palmRevealRecipe(Math.random, { quick }), null, quick ? 0.6 : 0.9);
       }
     };
-    this.weapon.onSwing = (strike, { slam = false } = {}) => {
+    this.weapon.onSwing = (strike, { slam = false, quick = false } = {}) => {
       // (Sundering, every strike is swung as the heavy one; otherwise heard as the cut it is: the rising chain opens with
       // the backhand)
-      const heavy = slam || strike >= 2;
+      const heavy = slam || strike >= 2 && !quick;
       const kind = strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike), own = slam ? null : this.#chivalrySwing(kind, this.localAuth);
       if (kind === STAB && !slam) { this.effects.stabScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[STAB].reach); this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (kind === SPIN && !slam) this.effects.spinScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[SPIN].early);
-      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind }), null, own ? 1 : 0.85);
+      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind, quick }), null, own ? 1 : 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
       // (under the Sunder sentence, a word to a slam, the ordinary breath of a swing keeps quiet)
       if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#swingEffort(this.playerId, heavy, this.socket.serverNow());
@@ -2622,9 +2622,9 @@ export class GameRuntime {
         if (event.kind === STAB) this.effects.stabScour(eye, forward, CHIVALRY_STRIKES[STAB].reach); else this.effects.spinScour(eye, forward, CHIVALRY_STRIKES[SPIN].early);
       });
       if (event.type === 'swordSwing' && event.playerId !== me) {
-        const heavy = event.slam || event.strikeIndex >= 2;
+        const heavy = event.slam || event.strikeIndex >= 2 && !event.quick;
         const own = event.slam ? null : this.#chivalrySwing(event.kind, this.latestSnapshot?.players.find((p) => p.id === event.playerId));
-        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), own ? 0.9 : 0.55);
+        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex, quick: Boolean(event.quick) }), this.#bodyPosition(event.playerId), own ? 0.9 : 0.55);
         if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#swingEffort(event.playerId, heavy, event.at);
       }
       this.#warm(event, me);
@@ -4826,11 +4826,11 @@ export class GameRuntime {
       if (point) this.effects.sunderStrike(point, blowDirection(victim, attacker), { feet: victim });
       if (event.targetId === me) this.cameraKick = Math.max(this.cameraKick, 0.14);
     }
-    const hitDamage = event.level === 'elevated' ? GAME.swordElevated : swordDamageFor(quality);
+    const hitDamage = event.level === 'elevated' ? GAME.swordElevated : swordDamageFor(quality, Boolean(event.quick));
     if (event.playerId === me) {
       this.hud.hit(glancing(quality) ? 'glance' : 'hit');
-      if (first) this.weapon.hitstop(hitstopSeconds({ strike, quality }), hitKick({ strike, quality }));
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), null, under);
+      if (first) this.weapon.hitstop(hitstopSeconds({ strike, quality, quick: event.quick }), hitKick({ strike, quality, quick: event.quick }));
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact, quick: Boolean(event.quick) }), null, under);
       if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: hitDamage, strike: event.strikeIndex ?? 0, kind: strike,
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.level === 'elevated' ? 'sunder' : 'hit', heat: event.heat ?? null, at: performance.now() });
     } else if (event.targetId === me) {
@@ -4839,7 +4839,7 @@ export class GameRuntime {
         this.#play(hurtRecipe(Math.random, { heavy: landsLike(strike) >= 2 || impact > 0.5, amount: hitDamage }), null, 1);
       }
     } else {
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), point, 0.8 * under);
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact, quick: Boolean(event.quick) }), point, 0.8 * under);
     }
   }
 

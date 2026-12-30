@@ -109,7 +109,7 @@ test('the longsword is the weapon and every Sword Technique is equippable', () =
   assert.deepEqual(view.techniques.map((t) => t.id), ['rigid_riposte', 'whirl_wind', 'to_the_point']);
   assert.ok(view.techniques.every((t) => t.status === 'AVAILABLE' && !t.disabled));
   assert.match(view.blade.name, /longsword/i);
-  assert.match(view.blade.facts, /Three-strike combo/);
+  assert.match(view.blade.facts, /Tap: quick cuts, up to 24 · Hold: full cuts, up to 30/);
 
   const riposte = view.techniques.find((t) => t.id === 'rigid_riposte');
   assert.equal(riposte.disabled, false);

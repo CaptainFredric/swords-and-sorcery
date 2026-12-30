@@ -853,6 +853,17 @@ export function recoveryPose(from, elapsed, { quick = false, slam: slammed = fal
  * One pose giving way to another: `w` 0 is all `a`, 1 all `b` (the hand's turn is blended the short way round). For
  * a chain that starts again while the arms are still coming home from the last one.
  */
+/**
+ * A quick cut's pose out of the full one's: the same path of the sword, from the wrist and the forearm. `share` of the
+ * way there (0 the full cut), the shoulder, the body and the view put less than half as much into it.
+ */
+export function snappedPose(pose, share) {
+  if (!pose?.raw || !(share > 1e-3)) return pose;
+  const of = 1 - 0.6 * Math.min(1, share), less = (v) => scale(v, of);
+  const { raw } = pose;
+  return present({ ...raw, shoulder: less(raw.shoulder), body: less(raw.body), look: less(raw.look), counter: less(raw.counter) }, pose.time);
+}
+
 export function blendPoses(a, b, w) {
   if (!a) return b;
   if (!b) return a;
