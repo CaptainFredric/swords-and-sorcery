@@ -550,8 +550,8 @@ const cannonize = spellSheet({
   id: 'cannonize', seconds: 4.1, light: { color: 0xffc060, intensity: 1.2 }, points: [[0, 0.8], [7.6, 1.1]],
   cues: [{ at: CAST_AT + SPELLS.cannonize.gatherSec, type: 'shoot', spell: 'cannonize', to: point(4.6, 1.1) }],
   rivals: [
-    rival({ path: [[0.1, 0, 7.4], [SHOT_HIT, 0, 4.9]], blows: [SHOT_HIT], dies: SHOT_HIT, thrown: { at: SHOT_HIT, over: 0.95, x: 0.1, z: 8.2, lift: 1.7 } }),
-    rival({ from: 0.2, path: [[0.2, 1.1, 8.6], [SHOT_HIT, 0.9, 6.2]], blows: [SHOT_HIT], dies: SHOT_HIT, thrown: { at: SHOT_HIT + 0.04, over: 0.8, x: 1.9, z: 8.2, lift: 1.1 } }),
+    rival({ path: [[0.1, 0, 7.4], [SHOT_HIT, 0, 4.9]], blows: [SHOT_HIT], dies: SHOT_HIT, thrown: { at: SHOT_HIT, over: 0.85, x: 0.1, z: 7.7, lift: 0.8 } }),
+    rival({ from: 0.2, path: [[0.2, 1.1, 8.6], [SHOT_HIT, 0.9, 6.2]], blows: [SHOT_HIT], dies: SHOT_HIT, thrown: { at: SHOT_HIT + 0.04, over: 0.75, x: 1.7, z: 7.9, lift: 0.5 } }),
   ],
 });
 
@@ -575,7 +575,7 @@ const proof = Object.freeze({
     { at: PROOF.blow - 0.4, type: 'breath' },
     { at: PROOF.blow - 0.2, type: 'swing', heavy: true },
     { at: PROOF.blow, type: 'slam', great: true },
-  ],
+  ].sort((a, b) => a.at - b.at),
   framing: framing(PROOF.seconds, [[-1.9, 0.9], [2.9, 0.9]]),
 });
 

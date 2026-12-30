@@ -602,7 +602,7 @@ def endhance(rng):
 def cannonize(rng):
     """iron rolled into the breech -> a held breath with one high ring in it -> and the gun, kept indoors: a knock, a low
     body and the smoke. The ring is still there afterwards."""
-    n = frames(0.92)
+    n = frames(0.88)
     out = np.zeros((2, n))
     m = frames(0.26)
     t = np.arange(m) / SR

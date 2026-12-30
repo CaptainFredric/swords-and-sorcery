@@ -24,7 +24,8 @@ test('declared as data, the feed says exactly what it said before: every cause, 
   // radiant heat, for the author's new words; then the sword, Burn, the rotor and the Vortex, for one more each;
   // then SO-FIST-ICATION's punch, for 'was touched by', and Frostfire on a burning knight, who cools off half the time;
   // then the sword again, for 'close enough';
-  // then every one of them, 2026-12-25: what is said of a fall with nobody to credit changed, and so did a good many others)
+  // then every one of them, 2026-12-25: what is said of a fall with nobody to credit changed, and so did a good many others;
+  // then Cannonize added, 2026-12-29)
   const before = JSON.parse(readFileSync(new URL('./killFeedBaseline.json', import.meta.url)));
   assert.deepEqual(feedDigests(killFeedDeath, { asides: false }), before);
 });
