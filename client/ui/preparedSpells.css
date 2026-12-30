@@ -112,23 +112,13 @@
 @keyframes chivalry-heat { from { opacity: 0; } to { opacity: 1; } }
 @keyframes prepared-slam { from { opacity: 0; transform: translateY(-14px) scale(1.12); } to { opacity: 1; transform: none; } }
 
-/* its name, as it is taken up: struck across the field, not announced */
-.status-flash.chivalry {
-  padding: 9px 34px 11px; border: 0; font: 700 clamp(20px, 2.5cqw, 34px)/1 var(--font-inscription); letter-spacing: .06em; white-space: nowrap; max-width: 92cqw;
-  color: #fff1d2; text-shadow: 0 2px 0 #2a0705, 0 0 16px #ff6a2acc;
-  background: linear-gradient(180deg, #0000 62%, #0007), linear-gradient(100deg, #6d150f, #b3261a 42%, #7a1811);
-  clip-path: polygon(0 58%, 5% 42%, 2% 20%, 22% 8%, 48% 13%, 74% 0, 97% 9%, 95% 36%, 100% 52%, 96% 88%, 71% 92%, 46% 100%, 21% 90%, 3% 98%);
-}
-.status-flash.chivalry.show { animation: chivalry-name .22s cubic-bezier(.2, 1.4, .5, 1); }
-@keyframes chivalry-name { from { transform: translate(-50%, 0) scale(1.5); } to { transform: translate(-50%, 0) scale(1); } }
-
 /* the R tile, while it lasts: red heat, its seconds white on it */
 body .abilities .ability.ultimate.active[data-ultimate="chivalry"] { --ring: #ff4a1e; border-color: #ff7a3a; }
 body:not(.touch-ui) .abilities .ability.ultimate.active[data-ultimate="chivalry"] em { background: linear-gradient(180deg, #c22a1c, #6d150f); color: #fff1d2; text-shadow: 0 1px 1px #000; }
 body .abilities .ability.ultimate.active[data-ultimate="chivalry"] .ability-icon { color: #ffd9a0; }
 
 @keyframes prepared-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .prepared-spells.docked { animation: none; } .prepared-spells.docked .prepared-spell.highlighted { transform: skewX(-9deg); } .prepared-spells.rising .chivalry-blade > i, .status-flash.chivalry.show { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .prepared-spells.docked { animation: none; } .prepared-spells.docked .prepared-spell.highlighted { transform: skewX(-9deg); } .prepared-spells.rising .chivalry-blade > i { animation: none; } }
 
 /* Informational only: the actual drag fan retains its full size touch targets. */
 .touch-ui .hud-status-stack > .prepared-spells { position: relative; inset: auto; transform: none; width: min(254px, 100%); max-width: 100%; padding: 0; border: 0; background: none; box-shadow: none; animation: prepared-rise .16s ease-out; }
@@ -148,9 +138,6 @@ body .abilities .ability.ultimate.active[data-ultimate="chivalry"] .ability-icon
 .touch-ui .prepared-spells .prepared-spell { border: 1px solid #0d0907; border-bottom: 2px solid color-mix(in srgb, var(--spell-color) 55%, #2a1410); background: linear-gradient(180deg, #4b4038f2, #29211cf2 48%, #15100df2); }
 .touch-ui .prepared-spells .prepared-spell.current { border-bottom-color: #fff3d6; background: linear-gradient(0deg, color-mix(in srgb, var(--spell-color) 78%, #7a1408), color-mix(in srgb, var(--spell-color) 24%, #2a120c) 58%, #1d120e); box-shadow: 0 0 10px color-mix(in srgb, var(--spell-color) 60%, transparent); }
 .touch-ui .prepared-spells .prepared-spell.current svg { color: color-mix(in srgb, var(--spell-color) 45%, #fff); }
-.touch-ui .status-flash.chivalry { padding: 6px 20px 8px; font-size: 17px; }
-.touch-ui .status-flash.chivalry.show { animation-name: chivalry-name-touch; }
-@keyframes chivalry-name-touch { from { transform: scale(1.35); } to { transform: none; } }
 
 @media (prefers-reduced-motion: reduce) { .touch-ui .hud-status-stack > .prepared-spells { animation: none; } }
 

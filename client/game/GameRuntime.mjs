@@ -4586,7 +4586,7 @@ export class GameRuntime {
       const cry = cryMoment(event.ultimate);
       this.#ultimateCry(event.playerId, cry, voice);
       if (me) {
-        this.hud.flashText('SPELLS & CHIVALRY', 'chivalry', 620);
+        this.hud.nameUltimate('chivalry');
       }
       // (no tune to it: the blade hauled out, and a charge climbing in the steel under the cry)
       this.#play(chivalryRiseRecipe(), me ? null : this.#bodyPosition(event.playerId), me ? 0.9 : 0.75);

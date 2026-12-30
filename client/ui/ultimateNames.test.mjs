@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
-import { breakUp, composeName, hasNameArt, layBlocks, whirled } from './ultimateNames.mjs';
+import { bannerSlope, breakUp, composeName, hasNameArt, layBlocks, whirled } from './ultimateNames.mjs';
 
 const ctx = () => new Proxy({ drawn: 0 }, { get: (t, k) => k in t ? t[k] : (...a) => { if (k === 'drawImage') t.drawn += 1; for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${String(k)} ${a}`); return k === 'measureText' ? { width: a[0].length * 50 } : { addColorStop() {} }; }, set: (t, k, v) => { t[k] = v; return true; } });
 const make = (width, height) => ({ width, height, getContext: ctx });
 
-test('every ultimate is named in its own way: a banner, or letters of its own', () => {
-  for (const id of Object.keys(ULTIMATES)) assert.equal(hasNameArt(id), id !== 'chivalry', id);
+test('every ultimate is named in its own way: letters of its own, or a banner', () => {
+  for (const id of Object.keys(ULTIMATES)) assert.ok(hasNameArt(id), id);
 });
 
 test('each name is whole while it is read, and over soon after', () => {
@@ -18,6 +18,16 @@ test('each name is whole while it is read, and over soon after', () => {
     const read = ctx(); reel.at(read, 0.7); assert.equal(read.drawn, letters, `${id}: every letter, once`);
     for (let t = 0; t <= reel.seconds; t += 1 / 60) reel.at(ctx(), t);
   }
+});
+
+test('the banner: open, slack in the wind, then a whip down it from the pole that leaves it nearly straight, and it waves still', () => {
+  const reel = composeName('chivalry', { width: 200, make }); assert.ok(reel.seconds <= 2.3);
+  for (let t = 0; t <= reel.seconds; t += 1 / 60) reel.at(ctx(), t);
+  const steepest = (t, from = 0, to = 1) => { let most = 0, at = 0; for (let u = from; u <= to; u += 0.01) { const s = Math.abs(bannerSlope(u, t)); if (s > most) { most = s; at = u; } } return { most, at }; };
+  const wave = Math.max(...[0.7, 0.76, 0.82, 0.88].map((t) => steepest(t).most)), early = steepest(1.02), late = steepest(1.14);
+  assert.ok(early.most > wave * 1.4 && late.most > wave * 1.4 && late.at > early.at + 0.2, 'one great wave, running outward');
+  assert.ok(steepest(1.2, 0.2, 0.55).most < wave * 0.5, 'drawn straight behind it');
+  assert.ok(steepest(1.75).most > wave * 0.45, 'and waving again');
 });
 
 test('the block letters fill the width they are given, and break into whole pieces', () => {

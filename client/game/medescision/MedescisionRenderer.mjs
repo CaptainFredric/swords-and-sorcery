@@ -2,6 +2,7 @@
 // its wheels, steering, turntable, elevation, winch and prongs driven by the room's state, the harpoon in flight and
 // its tether drawn between the muzzle and where it is, and the Spearer of Bad News' thrusts. Its authored clips can
 // be played one at a time for inspection (playClip); while one plays, the procedural drive is held off.
+import { BELTS, beltGeometry, raiseBedBack } from './patientBed.mjs';
 import * as THREE from 'three';
 import { SteadyGltfLoader } from '../../worlds/steadyGltfLoader.mjs';
 import { appUrl } from '../../appUrl.mjs';
@@ -109,6 +110,7 @@ export class MedescisionRenderer {
     this.nodes = {}; this.rest = new Map(); this.hitMaterials = []; this.pendingHits = []; this.wreck = null; this.clipAction = null;
     const model = gltf.scene;
     model.rotation.y = Math.PI; // the model faces +z; the game's machines face −z at heading 0
+    raiseBedBack(model.getObjectByName('Patient_Cradle'));
     model.traverse((o) => { if (o.name) this.nodes[o.name] = o; if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     const rig = MEDESCISION_MODELS[this.loading?.split(':')[0]] ?? MEDESCISION_MODELS['v2.1'];
     this.#shorten(model, rig.lengthScale);
@@ -306,85 +308,23 @@ export class MedescisionRenderer {
     return true;
   }
 
-  /** Lays the closed restraint straps over the patient who lies in the cradle (points: his surface, world): each strap's
-   *  arch is built for a body lying flat (0.4 m high), and a Spellblade lies back with his head and knees raised,
-   *  and he lies on a raised back with his arms at his sides, up to 0.55 m above the mattress, so closed it would pass
-   *  through him. Each strap slides along the bed (up to 12 cm) to where he is lowest under it, then rises over him in
-   *  one smooth arch, each column's underside clearing him by 4 cm, its feet staying on the rails; fitStraps(null)
-   *  puts them back as built. */
+  /** Draws the restraint straps over the patient who lies in the bed, as belts (points: his surface, world; patientBed
+   *  beltGeometry); fitStraps(null) puts them back as built. */
   fitStraps(points) {
-    for (const name of ['Restraint_Strap_Chest', 'Restraint_Strap_Waist', 'Restraint_Strap_Legs']) {
+    for (const [name, along] of Object.entries(BELTS)) {
       const strap = this.nodes[name], r0 = strap && this.rest.get(strap);
       if (!strap?.isMesh || !r0) continue;
       strap.userData.builtGeometry ??= strap.geometry;
       const built = strap.userData.builtGeometry;
-      strap.position.copy(r0.p);
-      if (!points) { if (strap.geometry !== built) { strap.geometry.dispose(); strap.geometry = built; } continue; }
+      if (strap.geometry !== built) strap.geometry.dispose();
+      strap.geometry = built;
+      if (!points) continue;
       // in the strap's own frame as it rests closed (its rest pose, whatever the cue is doing)
       strap.parent.updateWorldMatrix(true, false); // (where the carriage is now, as he was just placed in it)
-      const closed = new THREE.Matrix4().compose(r0.p, r0.q, strap.scale);
-      const toStrap = new THREE.Matrix4().multiplyMatrices(strap.parent.matrixWorld, closed).invert();
-      const pos = built.attributes.position, box = new THREE.Box3().setFromBufferAttribute(pos);
-      // along the strap in 1 cm bins: the band's underside in each (the lowest of its faces there, sampled over its
-      // triangles: the low-poly band runs one face 19 cm across from a leg's top, so its vertices alone do not say), and
-      // his top under it. Its legs (faces down to its feet, the lowest 15 cm, fixed on the rails) stretch up to it.
-      const FEET = box.min.y + 0.15, BIN = 0.01, bins = Math.ceil((box.max.x - box.min.x) / BIN) + 1;
-      const bin = (x) => Math.max(0, Math.min(bins - 1, Math.round((x - box.min.x) / BIN)));
-      const index = built.index, corners = index ? index.count : pos.count, corner = (k) => (index ? index.getX(k) : k);
-      const underside = (y) => {
-        const under = new Float32Array(bins).fill(Infinity);
-        for (let t = 0; t + 2 < corners; t += 3) {
-          const a = corner(t), b = corner(t + 1), c = corner(t + 2), n = 8;
-          if (Math.min(pos.getY(a), pos.getY(b), pos.getY(c)) < FEET) continue; // (a leg: it stretches up to the band)
-          for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
-            const w = n - u - v, py = (y(a) * w + y(b) * u + y(c) * v) / n;
-            const k = bin((pos.getX(a) * w + pos.getX(b) * u + pos.getX(c) * v) / n); under[k] = Math.min(under[k], py);
-          }
-        }
-        return under;
-      };
-      const half = (box.max.z - box.min.z) / 2 + 0.03, mid = (box.max.z + box.min.z) / 2, v = new THREE.Vector3(), local = [];
-      for (const p of points) { v.fromArray(p).applyMatrix4(toStrap); if (v.x > box.min.x - 0.05 && v.x < box.max.x + 0.05 && Math.abs(v.z - mid) < half + 0.13 && v.y > FEET) local.push(v.clone()); }
-      const topAt = (dz) => {
-        const top = new Float32Array(bins).fill(-Infinity);
-        for (const v of local) if (Math.abs(v.z - mid - dz) < half) { const k = bin(v.x); for (const kk of [k - 1, k, k + 1]) if (kk >= 0 && kk < bins) top[kk] = Math.max(top[kk], v.y); }
-        return top;
-      };
-      // what each bin needs to rise for the underside to clear him by 4 cm, eased out 45 cm either side as one round
-      // arch (narrower, the band's faces, up to 19 cm between vertices, fell short between them, and pass after pass
-      // drew it up into a spike over his knees)
-      const CLEAR = 0.04, SPREAD = Math.round(0.45 / BIN);
-      const need = (top, under) => Array.from(top, (t, k) => (Number.isFinite(t) && Number.isFinite(under[k]) ? Math.max(0, t + CLEAR - under[k]) : 0));
-      const arch = (needs) => {
-        const lift = new Float32Array(bins);
-        needs.forEach((n, c) => { if (n <= 0) return; for (let k = Math.max(0, c - SPREAD); k < Math.min(bins, c + SPREAD); k++) lift[k] = Math.max(lift[k], n * 0.5 * (1 + Math.cos(Math.PI * (k - c) / SPREAD))); });
-        return lift;
-      };
-      // slid along the bed (up to 12 cm) to where he is lowest under it, off his chin and pauldrons
-      const built0 = underside((i) => pos.getY(i));
-      let best = null;
-      for (let dz = -0.12; dz <= 0.1201; dz += 0.03) {
-        const top = topAt(dz), cost = Math.max(0, ...need(top, built0)) + Math.abs(dz) * 0.2;
-        if (!best || cost < best.cost) best = { dz, top, cost };
-      }
-      strap.position.add(new THREE.Vector3(0, 0, best.dz).applyQuaternion(r0.q));
-      // raised until it clears him: each pass lifts by what the last left short (the faces between vertices bend with
-      // them, so one pass can fall a little short), until nowhere is short by a millimetre
-      const lift = new Float32Array(bins), lifted = (i) => pos.getY(i) + (pos.getY(i) >= FEET ? lift[bin(pos.getX(i))] : 0);
-      let short = 0;
-      for (let pass = 0; pass < 6; pass++) {
-        const needs = need(best.top, pass ? underside(lifted) : built0);
-        short = Math.max(0, ...needs); if (short < 0.001) break;
-        arch(needs).forEach((l, k) => { lift[k] += l; });
-      }
-      strap.userData.fit = { dz: best.dz, lift: Math.max(0, ...lift), short }; // (for the lab and audits)
-      const geometry = built.clone(), out = geometry.attributes.position;
-      // (and narrowed to a strap's width, 8 cm: built 17 cm wide for a flat arch, a band that has to climb half a
-      // metre beside him reads as a board standing up from the rail)
-      for (let i = 0; i < out.count; i++) { out.setY(i, lifted(i)); out.setZ(i, mid + (out.getZ(i) - mid) * 0.48); }
-      out.needsUpdate = true; geometry.computeVertexNormals(); geometry.computeBoundingBox(); geometry.computeBoundingSphere();
-      if (strap.geometry !== built) strap.geometry.dispose();
-      strap.geometry = geometry;
+      const toStrap = new THREE.Matrix4().multiplyMatrices(strap.parent.matrixWorld, new THREE.Matrix4().compose(r0.p, r0.q, strap.scale)).invert();
+      const v = new THREE.Vector3(), at = along - r0.p.z, local = [];
+      for (const p of points) { v.fromArray(p).applyMatrix4(toStrap); if (Math.abs(v.z - at) < 0.1 && v.y > 0) local.push(v.toArray()); }
+      strap.geometry = beltGeometry(built, local, at);
     }
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MedescisionRenderer } from '../game/medescision/MedescisionRenderer.mjs';
-import { PATIENT_RECLINE } from '../game/DragOonOccupantPose.mjs';
+import { layInBed } from '../game/medescision/patientBed.mjs';
 import { MEDESCISION_DEFAULT_MODEL } from '../../shared/sim/medescision.mjs';
 
 // Medescision stood on the green for Castle Chronicles (afflictionSheets.mjs): the carriage a match draws, its operator
@@ -81,11 +81,8 @@ export class AfflictionCarriage {
   patient(root, animator) {
     const bed = this.renderer.locator('seat_patient_cradle');
     if (!bed) return;
-    const forward = this.#forward(), turn = this.renderer.holder.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(_x, PATIENT_RECLINE));
-    const hips = new THREE.Vector3(0, PELVIS, 0).applyQuaternion(turn);
-    this.#stand(root, _b.copy(bed).sub(hips).addScaledVector(_y, 0.12).addScaledVector(forward, 0.08), turn);
-    animator.seatRest = { y: bed.y - 0.04, back: { point: bed.clone().addScaledVector(forward, -0.75).toArray(), normal: forward.toArray() } };
-    animator.seatHands = null;
+    const laid = layInBed({ animator, bed, up: _y, along: this.#forward(), body: this.renderer.holder.quaternion });
+    this.#stand(root, laid.position, laid.quaternion);
   }
 
   /** The straps laid over him, once he has settled (surface: his own, knightSurface). */

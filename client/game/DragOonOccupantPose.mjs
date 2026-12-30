@@ -49,15 +49,13 @@ export const COMPILED_DRAG_OON_POSES = Object.freeze(
   )
 );
 
-// Medescision's patient, strapped down in its cradle like a hospital bed with its back raised: MedescisionView lays him
-// back PATIENT_RECLINE about the hips, and his hips flex by what is left of a right angle, so his thighs would lie
-// along the mattress; his knees are drawn up (thighs 45 deg up, shins 60 deg down, heels on the mattress), since a
-// 1.9 m knight lying straight is longer than the 1.54 m mattress (head into the bulkhead, boots off its foot and in
-// the harpoon's traverse). (The Spellblade's shin bind already bends the knee 19 deg: SHIN is what is asked of it.) Chin a little down toward his feet. His hands rest on his thighs (reached there after the pose:
-// apply), inside the straps' span: at his sides they lay out over its rails.
-// (He wore the DRAG-OON passenger's seat, tipped back: knees and head half a metre up, through the straps.)
-export const PATIENT_RECLINE = 1.1;
-const HIP_FLEX = 90 - PATIENT_RECLINE / DEG, THIGH = 43, SHIN = 86, FOOT = -35;
+// Medescision's patient, at rest in its bed: he is laid against its raised back (PATIENT_RECLINE from upright, about the
+// hips: medescision/patientBed.mjs), and his hips flex by what is left of a right angle, so his legs lie along the
+// mattress, the knees a little drawn up and fallen apart (thighs 22 deg up, shins 37 deg down, heels on the mattress:
+// a 1.9 m knight lying straight is longer than it is). (The Spellblade's shin bind already bends the knee 19 deg:
+// SHIN is what is asked of it.) His hands rest on his thighs (reached there after the pose: apply).
+export const PATIENT_RECLINE = 0.9;
+const HIP_FLEX = 90 - PATIENT_RECLINE / DEG, THIGH = 20, SHIN = 40, FOOT = -8;
 const LYING_PATIENT = Object.freeze({
   neck: Object.freeze([10.0, 0.0, 0.0]),
   'thigh.L': Object.freeze([-HIP_FLEX - THIGH, 2.0, 0.0]),
@@ -191,7 +189,7 @@ export class DragOonOccupantPose {
       this.#reachArm('L', ctx.apertureWorld, this.castBlend);
     }
     // lying strapped down (Medescision's patient): each hand rests on the top of its thigh, a third of the way to the
-    // knee, the elbow bent down toward the mattress (bent out, it lay at the rails, in the straps' legs)
+    // knee, under the straps
     if (!braced && isPax && ctx.lying) {
       const hips = {}, knees = {};
       for (const side of ['L', 'R']) {
@@ -204,7 +202,9 @@ export class DragOonOccupantPose {
         const front = new THREE.Vector3(0, 1, 0).addScaledVector(along, -along.y).normalize(); // (he lies on his back: his front is up, square to his thigh)
         const palm = hips[side].clone().lerp(knees[side], 0.33).addScaledVector(front, 0.13);
         const wrist = palm.addScaledVector(palm.clone().sub(shoulder.getWorldPosition(new THREE.Vector3())).normalize(), -0.08);
-        const pole = front.clone().negate();
+        // (elbows out to his sides, resting on the bed: straight down, they went through its raised back)
+        const out = hips[side].clone().sub(hips[side === 'L' ? 'R' : 'L']).normalize();
+        const pole = out.addScaledVector(front, -0.45);
         this.#reachArm(side, wrist, 1, 1, pole);
       }
     }

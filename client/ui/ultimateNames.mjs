@@ -4,8 +4,9 @@
 //     as it turns; then it opens out, bursts, and is gone.
 //   All-Natural Disaster: four elements, two letters each. The fire burns up, the ice shatters, the wind carries its
 //     own off, and the lightning's jump away.
-// (Spells & Chivalry's is a banner: preparedSpells.css.) Drawn on one small canvas for a second and a half and then
-// cleared; what each looks like at a given moment is settled by `at(seconds)` alone.
+//   Spells & Chivalry: a banner on its pole. It is thrown open, waves, is cracked like a whip from the pole to its tails
+//     as if to be had straight for once, and waves regardless.
+// Drawn on one small canvas for a second and a half (the banner, two) and then cleared; what each looks like at a given moment is settled by `at(seconds)` alone.
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -263,17 +264,97 @@ function disaster(width, make, dpr) {
   } };
 }
 
-const NAMES = { sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster' };
+// ------------------------------------------------------------------------------------------------------------- a banner
+const BANNER = { open: 0.42, whip: 0.9, cracks: 1.28, leaves: 1.85, ends: 2.2 };
+
+/** The banner's cloth at `u` (0 at the pole .. 1 at its tails), `t` seconds in: how steeply it runs toward or away from
+ *  us there, which is all its shape and shading come from. */
+export function bannerSlope(u, t) {
+  const { open, whip, cracks, leaves } = BANNER, loose = clamp(u * 3.2);
+  // the whip: one great wave run down it. Before it the cloth is slack; behind it, drawn nearly straight, and soon slack
+  // again: there is a wind
+  const front = mix(-0.18, 1.3, clamp((t - whip) / (cracks - whip))), passed = t > whip ? ease((front - u) / 0.16) : 0;
+  const slack = mix(1, 0.14 + 0.72 * ease((t - cracks) / 0.5), passed), thrown = 1 + 0.7 * (1 - ease((t - open * 0.6) / 0.45)) + 0.5 * ease((t - leaves) / 0.3);
+  const flutter = 0.42 * Math.sin(u * 9.5 - t * 13) + 0.2 * Math.sin(u * 17 - t * 21 + 1.3), d = (u - front) / 0.105;
+  const crest = t > whip && t < cracks + 0.16 ? -4.1 * d * Math.exp(-d * d) : 0;
+  return loose * (flutter * slack * thrown + crest);
+}
+
+function banner(width, make, dpr, measure) {
+  const tall = width * 0.165, long = width * 0.965, pole = width * 0.02, swing = tall * 0.76, height = tall * 1.5, family = '"IM Fell English SC", Georgia, serif', r = scatter(41);
+  const cloth = make(Math.ceil(long * dpr), Math.ceil(tall * dpr)), c = cloth.getContext('2d'); c.scale(dpr, dpr);
+  // its outline: straight at the pole, two torn tails at the other end, and a long edge that has seen weather
+  const edge = [[0, 0]], rag = () => (r() - 0.5) * tall * 0.035, cut = tall * 0.62;
+  for (let x = 0.06; x < 0.97; x += 0.045) edge.push([long * x, Math.max(0, tall * 0.012 + rag())]);
+  edge.push([long, tall * 0.05], [long - cut * 0.24, tall * 0.2], [long - cut * 0.1, tall * 0.26], [long - cut, tall * 0.5], [long - cut * 0.2, tall * 0.73], [long - cut * 0.3, tall * 0.8], [long, tall * 0.96]);
+  for (let x = 0.96; x > 0.05; x -= 0.045) edge.push([long * x, Math.min(tall, tall * 0.988 + rag())]);
+  edge.push([0, tall]);
+  const outline = () => { c.beginPath(); edge.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
+  outline(); const dye = c.createLinearGradient(0, 0, 0, tall); dye.addColorStop(0, '#7c1a11'); dye.addColorStop(0.45, '#b92a1d'); dye.addColorStop(1, '#6d150f'); c.fillStyle = dye; c.fill();
+  c.save(); outline(); c.clip();
+  for (let n = 0; n < 90; n += 1) { c.fillStyle = n % 2 ? '#0000000f' : '#ffffff0d'; c.fillRect(r() * long, 0, 0.6 + r() * 1.4, tall); } // its weave
+  outline(); c.strokeStyle = '#3a0b07'; c.lineWidth = tall * 0.07; c.stroke();
+  // two gold bands along it, which keep to its tails
+  c.strokeStyle = '#e2b45a'; c.lineWidth = Math.max(1, tall * 0.03);
+  for (const y of [0.13, 0.87]) { c.beginPath(); c.moveTo(0, tall * y); c.lineTo(long, tall * (y < 0.5 ? y - 0.01 : y + 0.01)); c.stroke(); }
+  c.restore();
+  const text = 'Spells & Chivalry', probe = measure(); probe.font = `700 100px ${family}`;
+  const room = long - cut * 1.05 - tall * 0.42, px = Math.min(tall * 0.74, 100 * room / Math.max(1, probe.measureText(text).width));
+  c.font = `700 ${px}px ${family}`; c.textBaseline = 'middle'; c.textAlign = 'center'; c.lineJoin = 'round';
+  const tx = tall * 0.32 + room / 2, ty = tall * 0.515; c.strokeStyle = '#3a0b07'; c.lineWidth = Math.max(2, px * 0.15); c.strokeText(text, tx, ty); c.fillStyle = '#fff1d2'; c.fillText(text, tx, ty);
+  const N = Math.max(48, Math.round(long / 3.5)), threads = Array.from({ length: 22 }, () => ({ y: r() * 2 - 1, v: 0.5 + r(), s: 0.8 + r() * 1.3, way: r() - 0.5, gold: r() < 0.45 }));
+  return { height, seconds: BANNER.ends, at(ctx, t) {
+    const { open, cracks, leaves, ends } = BANNER, middle = height / 2, opened = 1 - (1 - clamp((t - 0.05) / open)) ** 2.4, away = clamp((t - leaves) / (ends - leaves)), gone = 1 - ease(away);
+    ctx.save(); ctx.translate(away * away * width * 0.08, -away * away * tall * 0.25);
+    // the cloth, a narrow strip at a time from the pole outward: each goes on from where the last left off
+    let x = pole, z = 0, tip = [x, middle];
+    const step = long / N;
+    for (let n = 0; n < N; n += 1) {
+      const u = (n + 0.5) / N; if (u > opened) break;
+      const slope = clamp(bannerSlope(u, t), -2.2, 2.2), run = step / Math.sqrt(1 + slope * slope), rise = slope * run, near = 1 + z / long * 0.55, y = middle + z * (swing / tall) * 0.95 + long * 0.012 * u * u;
+      ctx.save(); ctx.transform(run / step, rise * (swing / tall) * 0.95 / step, 0, near, x, y);
+      const more = clamp(long - (n + 1) * step, 0, 0.9);
+      ctx.drawImage(cloth, n * step * dpr, 0, Math.min(cloth.width - n * step * dpr, (step + more) * dpr), cloth.height, 0, -tall / 2, step + more, tall);
+      // (the light is from the upper left: what turns to it brightens, what turns away is in its own shade)
+      ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = slope < 0 ? `rgba(255,214,160,${Math.min(0.3, -slope * 0.26)})` : `rgba(20,2,2,${Math.min(0.52, slope * 0.44)})`; ctx.fillRect(0, -tall / 2 - 1, step + 0.4, tall + 2);
+      ctx.restore();
+      x += run; z += rise; tip = [x, y + rise * 0.4];
+    }
+    // what is still rolled up, running out along it
+    if (opened < 1) {
+      const thick = tall * (0.1 + 0.3 * Math.sqrt(1 - opened)), roll = ctx.createLinearGradient(tip[0] - thick / 2, 0, tip[0] + thick / 2, 0); roll.addColorStop(0, '#4a0e09'); roll.addColorStop(0.4, '#c9402c'); roll.addColorStop(1, '#3a0b07');
+      ctx.fillStyle = roll; ctx.fillRect(tip[0] - thick / 2, tip[1] - tall * 0.53, thick, tall * 1.06);
+    }
+    // the pole it flies from, and its brass
+    const foot = height + tall * 0.12, head = middle - tall * 0.78, wood = ctx.createLinearGradient(0, 0, pole * 1.5, 0); wood.addColorStop(0, '#8a5a30'); wood.addColorStop(0.45, '#c08a4e'); wood.addColorStop(1, '#4c2c15');
+    ctx.fillStyle = '#0d0907'; ctx.fillRect(-1.2, head - 1, pole * 1.5 + 2.4, foot - head + 2); ctx.fillStyle = wood; ctx.fillRect(0, head, pole * 1.5, foot - head);
+    const m = pole * 0.75, q = pole * 1.5; ctx.beginPath(); ctx.moveTo(m, head - q * 2.5); ctx.lineTo(m + q * 0.8, head - q * 0.9); ctx.lineTo(m + q * 0.4, head); ctx.lineTo(m - q * 0.4, head); ctx.lineTo(m - q * 0.8, head - q * 0.9); ctx.closePath(); ctx.fillStyle = '#e8be66'; ctx.strokeStyle = '#2b1606'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.fill();
+    for (const y of [-0.5, 0.5]) { ctx.fillStyle = '#e8be66'; ctx.fillRect(-1, middle + y * tall - pole * 0.35, pole * 1.5 + 2, pole * 0.7); }
+    // threads off its tails as the whip cracks there
+    const s = (t - cracks + 0.07) / 0.5;
+    if (s > 0 && s < 1) for (const f of threads) {
+      const far = (1 - (1 - s) ** 2) * width * 0.15 * f.v; ctx.globalAlpha = (1 - s) * 0.9; ctx.strokeStyle = f.gold ? '#f0c86c' : '#c9402c'; ctx.lineWidth = f.s; ctx.lineCap = 'round';
+      const fx = tip[0] + far, fy = tip[1] + f.y * tall * 0.4 + f.way * far * 0.9 + 26 * s * s; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx - 4 * f.v, fy + f.way * 5, fx - 8 * f.v, fy - f.way * 6); ctx.stroke();
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+    // (faded as one picture: strip by strip, its seams would show)
+    const shown = clamp(t / 0.06) * gone;
+    if (shown < 1) { ctx.save(); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = `rgba(0,0,0,${shown})`; ctx.fillRect(-width, -height * 3, width * 3, height * 8); ctx.restore(); }
+  } };
+}
+
+const NAMES = { chivalry: 'Spells & Chivalry', sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster' };
 export const hasNameArt = (id) => id in NAMES;
 
 /** An ultimate's name as a little film: { height, seconds, at(ctx, t) }, drawn from its own top left corner. */
 export function composeName(id, { width, dpr = 1, element = 'fire', make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) }) {
+  if (id === 'chivalry') return banner(width, make, dpr, () => make(8, 8).getContext('2d'));
   if (id === 'vortex') return ballet(width, make, dpr, element, () => make(8, 8).getContext('2d'));
   return (id === 'sunder' ? sunder : disaster)(width, make, dpr);
 }
 
 // room about the letters, for what flies off them (CSS pixels): [left and right, above, below]. Rock has a way to fall.
-const ROOM = { sunder: [40, 64, 190], one_hit_of_wonders: [70, 64, 190], vortex: [130, 84, 84] };
+const ROOM = { chivalry: [56, 56, 48], sunder: [40, 64, 190], one_hit_of_wonders: [70, 64, 190], vortex: [130, 84, 84] };
 
 /** The one name on screen: `show` it, `clear` it. Its place is CSS's (ultimateNames.css); its size is read from there. */
 export function createUltimateName(root) {
@@ -301,8 +382,8 @@ export function createUltimateName(root) {
       Object.assign(canvas.style, { width: `${reel.width + side * 2}px`, height: `${reel.height + above + below}px`, margin: `${-above}px ${-side}px ${-below}px` });
       const ctx = canvas.getContext('2d'), paint = (t) => { ctx.setTransform(reel.dpr, 0, 0, reel.dpr, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.translate(side, above); reel.at(ctx, t); };
       // (motion turned down: it stands there whole, and fades)
-      if (still) { paint(id === 'sunder' ? 0.38 : 0.8); timer = setTimeout(() => { host.classList.add('leaving'); timer = setTimeout(clear, 260); }, 900); return true; }
-      const began = performance.now(), step = () => { const t = (performance.now() - began) / 1000; if (t >= reel.seconds) { clear(); return; } paint(t); host.classList.toggle('leaving', t > reel.seconds - 0.65); frame = requestAnimationFrame(step); };
+      if (still) { paint({ sunder: 0.38, chivalry: 1.4 }[id] ?? 0.8); timer = setTimeout(() => { host.classList.add('leaving'); timer = setTimeout(clear, 260); }, 900); return true; }
+      const began = performance.now(), step = () => { const t = (performance.now() - began) / 1000; if (t >= reel.seconds) { clear(); return; } paint(t); host.classList.toggle('leaving', t > reel.seconds - (id === 'chivalry' ? 0.35 : 0.65)); frame = requestAnimationFrame(step); };
       step();
       return true;
     },
