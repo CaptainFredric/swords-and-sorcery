@@ -582,6 +582,23 @@ def let_life_loose(rng):
     return finish(room(out, rng, 0.12), low_cut=50)
 
 
+def proof_of_prowess(rng):
+    """a sword drawn up before the face -> held, its steel singing -> and set down on stone, once, with weight under it.
+    A vow: the noise is for later."""
+    n = frames(0.9)
+    out = np.zeros((2, n))
+    m = frames(0.26)
+    place(out, svf(rng.standard_normal(m), 'band', sweep(m, 2200, 5600), 2.4) * np.hanning(m), 0.0, 0.6, pan=np.linspace(0.35, 0.0, m))
+    place(out, modes(frames(0.5), [(523.3, 0.4, 0.3), (1046.9, 0.18, 0.22), (1571.0, 0.08, 0.14)], rng, attack=0.01), 0.16, 0.6, pan=0.05)
+    down = 0.52
+    place(out, impact(rng, 300, 4200, 0.003), down, 1.4, pan=0.0)
+    place(out, catch(frames(0.32), 118, 46, 0.003, 0.24), down, 1.35, pan=0.0)
+    place(out, modes(frames(0.36), [(261.6, 0.4, 0.26), (697.0, 0.2, 0.18), (1340.0, 0.1, 0.1)], rng, attack=0.001), down, 0.5, pan=0.0)
+    m = frames(0.3)
+    place(out, svf(rng.standard_normal(m), 'low', sweep(m, 700, 140), 0.7) * np.exp(-np.linspace(0, 5, m)), down + 0.02, 0.6, pan=0.0)
+    return finish(room(out, rng, 0.14), low_cut=45)
+
+
 def one_hit_of_wonders(rng):
     """five elements caught, one after another and faster -> the fist closed on them. Flame, ice, wind, lightning and
     steel, each a single quick stroke across the field, then all of it shut in. The Disaster itself is the card's
@@ -635,6 +652,7 @@ CUES = {
     'pavise': (pavise, 24),
     'more_prowess': (more_prowess, 26),
     'let_life_loose': (let_life_loose, 27),
+    'proof_of_prowess': (proof_of_prowess, 28),
 }
 
 

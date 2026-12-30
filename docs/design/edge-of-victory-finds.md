@@ -51,3 +51,14 @@ stamina gone, at 6 health a second, and never below the last 1 (so nobody runs t
 the kill). Its key gives no stamina by itself and costs no health. None of it mends while it is being spent. The first direct blow after the key also takes stamina off
 whoever it lands on and gives it to the one who struck: as much as it did damage within 1.5 seconds, dwindling to none by 3. One blow, and it is spent. Everybody
 sees it going: red slivers off the armour (`client/game/lifeStream.mjs`). In Spells & Chivalry it goes as More Prowess does.
+
+## Proof of Prowess
+
+An ordinary spell too (`shared/src/greatSunder.mjs`): a vow. With it in hand nobody can take the knight's Prowess, and
+each blow caught on the guard earns 2.5. Its key needs a full measure (not in the Practice Yard), Sunder as the ultimate
+and feet on the ground, and performs a great Sunder: a scene of about three seconds in which the knight cannot move or
+guard, and everything hurts as usual. Until the sword is in the ground a stagger breaks it off, Prowess kept; after that
+only death does. The sword going round is a real blade, 14 at the start of its drag and 30 at its quickest. Every slam
+after it runs further, is felt by everyone near (the closest lose the swing, spell or fist they had begun, unless off the
+ground) and leaves broken ground for 6 seconds: whatever hurts an enemy there costs them integrity too, more near the
+middle, more where two overlap. Other ultimates do not answer it yet. No bot uses it.

@@ -36,6 +36,7 @@ const LOOKS = Object.freeze({
   line_of_conduct: { color: 0xffe14a, glow: 0xe8b400, heart: 0xffffff, spin: 0.2, body: bolt, core: null },
   more_prowess: { color: 0xffbe3c, glow: 0xc87800, heart: 0xfff0b0, spin: 0.22, body: crown, core: () => new THREE.OctahedronGeometry(0.03, 0).translate(0, 0.01, 0) },
   let_life_loose: { color: 0xe02a24, glow: 0xa80c10, heart: 0xff9a8a, spin: 0.1, body: () => lathe([[0, -0.08], [0.044, -0.062], [0.06, -0.022], [0.04, 0.03], [0.012, 0.085], [0, 0.12]]), core: () => new THREE.OctahedronGeometry(0.02, 0).translate(0.02, -0.03, 0.03) },
+  proof_of_prowess: { color: 0xb58cff, glow: 0x5c22c8, heart: 0xf0e4ff, spin: 0.16, body: () => merged([new THREE.BoxGeometry(0.02, 0.125, 0.008).translate(0, -0.03, 0), new THREE.BoxGeometry(0.075, 0.014, 0.016).translate(0, 0.036, 0), new THREE.BoxGeometry(0.014, 0.05, 0.014).translate(0, 0.066, 0)]), core: () => ring(0.05, 0.006, Math.PI / 2, 0).translate(0, -0.075, 0) },
 });
 const UP = new THREE.Vector3(0, 1, 0), _at = new THREE.Vector3(), _size = new THREE.Vector3(), _turn = new THREE.Quaternion(), _spin = new THREE.Quaternion();
 const shapes = new Map(); // (shared by every hand, and kept)

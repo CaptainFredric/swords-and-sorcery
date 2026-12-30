@@ -9,6 +9,7 @@ import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs'
 import { STEEL } from '../../shared/src/steel.mjs';
 import { PROWESS_THEFT } from '../../shared/src/prowessTheft.mjs';
 import { LIFE_LOOSE } from '../../shared/src/lifeLoose.mjs';
+import { GREAT_SUNDER } from '../../shared/src/greatSunder.mjs';
 import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -102,6 +103,11 @@ const SPELL_WORDS = Object.freeze({
     facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: your next blow takes as much stamina as damage within ${LIFE_LOOSE.thirstSec}s, less after that, none by ${LIFE_LOOSE.slakedSec}s · ${s.cooldownSec}s cooldown`,
     lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
   },
+  proof_of_prowess: {
+    line: 'Carry it, and nobody can take your Prowess; every blow you block earns you more. Press it with a full meter to perform Sunder All That Rusts in full: the sword planted, dragged round you and brought down over your head. The slams after it shake whoever is near and leave the ground broken. For now, only Sunder answers it.',
+    facts: () => `needs a full Prowess meter and Sunder equipped · you can be hurt throughout, but not interrupted once the sword is planted · the swing cuts for ${GREAT_SUNDER.turn.from} to ${GREAT_SUNDER.turn.to} · slams interrupt anyone close with their feet on the ground · damage taken on broken ground costs Integrity`,
+    lore: 'The Spellblade was asked to show their working. Please stand well back.',
+  },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
   heater: {
     line: 'A shield on your sorcery arm. Whatever strikes it does not strike you. Guard raises it in front; Dash bashes with it; the spell key throws it. Keep Jump held as you leap from a Sprint and you land riding it. Broken, it is gone until your next life.',
@@ -160,6 +166,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
   more_prowess:'Your next strike siphons that much prowess from the struck enemy.',
   let_life_loose:'Sprint on health when winded. Press, then hit fast to take their stamina.',
+  proof_of_prowess:'Your Prowess cannot be taken. With a full meter, press for Sunder in full.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',

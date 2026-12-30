@@ -8,12 +8,12 @@ import { ShieldBody } from '../game/shieldView.mjs';
 
 /** The colour a find is known by: on its book, on the map, on its label. */
 export const FIND_TINTS = Object.freeze({
-  fireball: '#d8743a', coreflagration: '#c9452c', frostfire: '#7fc4de', gale: '#7fc7a4', steel: '#aeb4b8', line_of_conduct: '#a98be0', more_prowess: '#f0a63c', let_life_loose: '#e2463a', heater: '#c9a45c', pavise: '#a9824e',
+  fireball: '#d8743a', coreflagration: '#c9452c', frostfire: '#7fc4de', gale: '#7fc7a4', steel: '#aeb4b8', line_of_conduct: '#a98be0', more_prowess: '#f0a63c', let_life_loose: '#e2463a', proof_of_prowess: '#9a6fe0', heater: '#c9a45c', pavise: '#a9824e',
   to_the_point: '#c9b07a', whirl_wind: '#c9b07a', rigid_riposte: '#c9b07a',
   vortex: '#f0b04a', sunder: '#c8783c', one_hit_of_wonders: '#e4d6af', chivalry: '#f1d98a', pillow: '#efe6d2',
 });
-const COVERS = { fireball: '#7c2a1c', coreflagration: '#5a1712', frostfire: '#24506a', gale: '#2f5c48', steel: '#4a4f54', line_of_conduct: '#43306e', more_prowess: '#4d1f3d', let_life_loose: '#3b1013', to_the_point: '#6a4526', whirl_wind: '#7b2530', rigid_riposte: '#27395c' };
-const FOILS = { fireball: '#f2b45e', coreflagration: '#ff9a4a', frostfire: '#dff4fb', gale: '#d6f0df', steel: '#e8ecee', line_of_conduct: '#e9dcff', more_prowess: '#ffc766', let_life_loose: '#ff8272' };
+const COVERS = { fireball: '#7c2a1c', coreflagration: '#5a1712', frostfire: '#24506a', gale: '#2f5c48', steel: '#4a4f54', line_of_conduct: '#43306e', more_prowess: '#4d1f3d', let_life_loose: '#3b1013', proof_of_prowess: '#2c1c4e', to_the_point: '#6a4526', whirl_wind: '#7b2530', rigid_riposte: '#27395c' };
+const FOILS = { fireball: '#f2b45e', coreflagration: '#ff9a4a', frostfire: '#dff4fb', gale: '#d6f0df', steel: '#e8ecee', line_of_conduct: '#e9dcff', more_prowess: '#ffc766', let_life_loose: '#ff8272', proof_of_prowess: '#d9bfff' };
 
 const canvasOf = (w, h, draw) => {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -121,6 +121,7 @@ function book(kit, what, root) {
     coreflagration: (t) => { spin.rotation.y = 0.6 * Math.sin(t * 0.6); spin.scale.setScalar(1 + 0.05 * Math.max(0, Math.sin(t * 2.4)) ** 3); },
     more_prowess: (t) => { const u = (t % 3.4) / 3.4; spin.rotation.y = 0.5 * Math.sin(t * 0.5); spin.rotation.x = u < 0.35 ? -Math.sin(u / 0.35 * Math.PI) * 0.4 : 0; }, // (it bows)
     let_life_loose: (t) => { const u = (t % 1.5) / 1.5, beat = Math.max(0, Math.sin(Math.min(1, u * 5) * Math.PI)) + 0.6 * Math.max(0, Math.sin(Math.max(0, Math.min(1, u * 5 - 1)) * Math.PI)); spin.rotation.y = 0.55 * Math.sin(t * 0.7); spin.scale.setScalar(1 + 0.07 * beat); }, // (its heart is going)
+    proof_of_prowess: (t) => { const u = (t % 2.6) / 2.6, fall = u < 0.18 ? (u / 0.18) ** 2 : 1; spin.position.y = 0.3 * (u < 0.18 ? 1 - fall : Math.max(0, (u - 0.6) / 0.4) ** 1.5); spin.rotation.y = 0.4 * Math.sin(t * 0.6); spin.rotation.z = u >= 0.18 && u < 0.4 ? 0.07 * Math.sin(u * 90) * (0.4 - u) / 0.22 : 0; }, // (it comes down, and is felt)
     line_of_conduct: (t) => { const jolt = (t % 2.3) < 0.14 ? Math.sin(t * 95) * 0.09 : 0; spin.rotation.y = 0.7 * Math.sin(t * 0.6); spin.rotation.z = jolt; spin.position.y = Math.abs(jolt) * 0.6; } }[what];
   return settle ?? ((t) => { spin.rotation.y = 0.65 * Math.sin(t * 0.7); });
 }
