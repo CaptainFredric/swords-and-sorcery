@@ -1,6 +1,7 @@
 import { CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, cutMark, warmChivalryLights } from './chivalryBlade.mjs';
 import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
-import { Trenches } from './brokenGround.mjs';
+import { WebbedGround, Trenches } from './brokenGround.mjs';
+import { webReach } from '../../shared/src/rupture.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { appUrl } from '../appUrl.mjs';
@@ -610,7 +611,7 @@ export class Effects {
    * narrow as it catches (`trailWidth`). steel: a Steel-infused Disaster's (1 Half, 2 Full: white heat, held to the end).
    * fissures: [{ dir: {x, z}, length, core }] (as the host planned them; without a core, the whole of it is core).
    */
-  rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = 0 } = {}) {
+  rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = 0, web = null, floor = null } = {}) {
     // the ground stays torn (no sprinting over it for anyone but whoever split it) until every fissure has stopped and
     // `lastsSec` more has passed: for that long the crack is seen to be live (a dull ember light in it, the torn
     // strip either side of it); then it settles and fades, and is only ground again
@@ -634,6 +635,17 @@ export class Effects {
     });
     this.ruptureGlows.push(here);
     const trenches = new Trenches(at, fissures, { speed, lastsSec, width, trailWidth, steel: steel >= 1, held: steel >= 2, density: this.#many(20) / 20 });
+    if (web) {
+      // (a great one: the ground between them too, with dust going up all along the breaking edge of it)
+      const webbed = new WebbedGround(at, web, fissures, { speed, lastsSec, steel: steel >= 1, floor });
+      let puffAt = 0;
+      this.#addTransient(webbed.group, { life: webbed.life, essential: true, onEnd: () => webbed.dispose(), tick: (age) => {
+        webbed.update(age);
+        const d = age * speed; if (d > webbed.longest || age < puffAt) return;
+        puffAt = age + 0.05;
+        for (let i = 0, n = this.#many(4); i < n; i += 1) { const a = Math.random() * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); if (d < webReach(web, x, z)) this.#dust({ x: at.x + x * d, y: at.y, z: at.z + z * d }, { size: 1.3, rise: 0.9, life: 0.55 }); }
+      } });
+    }
     const crowd = fissures.length > 6 ? 0.5 : 1;
     let handedOverAt = null, dustAt = 0, sparkAt = 0;
     this.#addTransient(trenches.group, {

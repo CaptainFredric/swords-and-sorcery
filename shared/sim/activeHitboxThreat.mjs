@@ -1,5 +1,5 @@
 import {ONE_HIT_REACH} from '../src/oneHitStatus.mjs';
-import {RUPTURE} from '../src/rupture.mjs';
+import {RUPTURE,webHit} from '../src/rupture.mjs';
 // Public, visibly active combat threats readable by a skilled knight.
 // This reads the SAME projectile, Ultimate and ground-hazard positions a
 // player can see, not opponents' queued buttons or hidden future actions.
@@ -41,6 +41,11 @@ export function activeHitboxThreat(room,actor,foe,nowSec){
     if(rupture.ownerId!==foe.id||rupture.caught?.includes(actor.id))continue;
     const born=rupture.bornAt??nowSec;
     const reached=Math.min(RUPTURE.reach,Math.max(0,nowSec-born)*RUPTURE.speed);
+    // (a great one's web breaks all round: the way out of it is straight away from its middle)
+    if(rupture.web){
+      const speed=rupture.speed??RUPTURE.speed,head=Math.max(0,nowSec-born)*speed,x=actor.position.x-rupture.origin.x,z=actor.position.z-rupture.origin.z,away=Math.hypot(x,z)||1;
+      if(webHit(rupture.origin,rupture.web,head,head+speed*.6,actor.position))return {kind:'rupture',x:x/away,z:z/away};
+    }
     for(const fissure of rupture.fissures??[]){
       const dx=actor.position.x-rupture.origin.x;
       const dz=actor.position.z-rupture.origin.z;

@@ -64,7 +64,7 @@ import { heldActions } from '../src/heldActions.mjs';
 import { recordChallengeFact } from './challenges.mjs';
 import { recordPerryParry, recordPerryDamage, assessPerryDefeat } from './StPerry.mjs';
 import { preparedSpellMember } from '../src/preparedSpells.mjs';
-import { RUPTURE, fissureHit, onTornGround, planRupture } from '../src/rupture.mjs';
+import { RUPTURE, fissureHit, onTornGround, planRupture, planWeb, ruptureReach, webHit } from '../src/rupture.mjs';
 import { recastReady, recordUse } from '../src/practiceRecast.mjs';
 import { GAME_MODES } from '../src/modes.mjs';
 import { renownTrialCombatOpen } from './renownTrials.mjs';
@@ -4948,15 +4948,17 @@ export function groundStrike(room, player, strikeIndex, met, nowSec, world, { th
   const fissures = planRupture(world, point, { x: f.x, z: f.z }, rules);
   room.events.push({ type: 'groundStrike', playerId: player.id, strikeIndex, point, ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(part ? { great: part } : {}), at: nowSec });
   if (!fissures.length) return;
+  const web = great ? planWeb(world, point, { x: f.x, z: f.z }, rules) : null;
   // (Full Steel holds the ground open exactly as long as it holds the field it broke)
-  const speed = great ? rules.speed : RUPTURE.speed, running = Math.max(...fissures.map((fissure) => fissure.length)) / speed;
+  const speed = great ? rules.speed : RUPTURE.speed, running = ruptureReach({ fissures, web }) / speed;
   const lastsSec = oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
-  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, ...(great ? { speed } : {}), bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
+  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, ...(great ? { speed } : {}), ...(web ? { web } : {}), bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
   (room.ruptures ??= []).push(rupture);
   room.events.push({
     type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed,
     ...(lastsSec === RUPTURE.lastsSec ? {} : { lastsSec }),
     fissures: fissures.map((fissure) => ({ dir: fissure.dir, length: fissure.length, core: fissure.core })),
+    ...(web ? { web: { from: web.from, reach: web.reach } } : {}),
     ...(oneHit?.steel||oneHit?.terminalGale ?
       { radial:true,steel:oneHit.steel??0,
         ...(oneHit?.terminalGale?{terminalGale:true}:{}) } : {}), at: nowSec,
@@ -5069,13 +5071,14 @@ function breakGround(room, player, point, radius, nowSec) {
 function stepRuptures(room, nowSec) {
   if (!room.ruptures?.length) return;
   for (const rupture of [...room.ruptures]) {
-    const longest = Math.max(...rupture.fissures.map((fissure) => fissure.length));
+    const longest = ruptureReach(rupture);
     const reached = Math.min(longest, (nowSec - rupture.bornAt) * (rupture.speed ?? RUPTURE.speed));
     for (const target of room.players.values()) {
       if (target.id === rupture.ownerId || !target.alive || rupture.caught.includes(target.id) || target.spawnProtectionUntil > nowSec || areAllies(room, rupture.ownerId, target.id)) continue;
       const struck = target.id === rupture.through && Math.hypot(target.position.x - rupture.origin.x, target.position.z - rupture.origin.z) <= RUPTURE.throughReach;
       // (the worst of the arms that reach them: a core over a trailing crack; the knight it was driven through, the core)
-      let hit = struck ? 'core' : null;
+      // (and between the cracks of a great one, where the ground is broken as badly as in them; no guard is any use against the ground)
+      let hit = struck || webHit(rupture.origin, rupture.web, rupture.reached, reached, target.position) ? 'core' : null;
       for (const fissure of rupture.fissures) {
         const part = fissureHit(rupture.origin, fissure, rupture.reached, reached, target.position);
         if (part === 'core') { hit = 'core'; break; }
@@ -5113,6 +5116,7 @@ function stepRuptures(room, nowSec) {
         { x: machine.x, y: my, z: machine.z - 1 },
       ];
       for (const pos of samples) {
+        if (webHit(rupture.origin, rupture.web, rupture.reached, reached, pos)) { hit = 'core'; break; }
         for (const fissure of rupture.fissures) {
           const part = fissureHit(rupture.origin, fissure, rupture.reached, reached, pos);
           if (part === 'core') { hit = 'core'; break; }

@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { applyDamage, interruptHitActions, setGuard, staggerBy, stepRoom, tryCastSpell, tryUltimate } from '../../shared/sim/combat.mjs';
+import { applyDamage, beginAttack, interruptHitActions, setGuard, staggerBy, stepRoom, tryCastSpell, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
+import { RUPTURE, WEB_RAYS, planWeb, webHit, webReach } from '../../shared/src/rupture.mjs';
 import { CREST, GREAT_SUNDER, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
 
 const AHEAD = { x: 0, y: 0, z: -1 }, BLOW = 10 + GREAT_SUNDER.blowSec; // (every one of them begins it at 10)
@@ -73,6 +74,29 @@ test('nobody stays beside the blade going round: thrown clear with integrity los
     f.run(BLOW - 0.1, () => { off = Math.max(off, away()); });
     assert.ok(off > 3.2, `${guarding ? 'guarding' : 'cut'} at ${dx},${dz}: ${off.toFixed(2)} m`);
     assert.ok(f.types('rusted').some((e) => e.playerId === 'b' && e.part === (guarding ? 'caught' : 'trail') && e.guard > 0), 'with integrity lost');
+  }
+});
+
+test('the ground breaks between the cracks as well: the first slam all round him, the others round the blow and out ahead, none of it past a wall or an edge', () => {
+  const world = { floors: [{ center: [0, 0, 0], size: [60, 1, 60], y: 0 }], solids: [] }, at = { x: 0, y: 0, z: 0 }, first = planWeb(world, at, AHEAD, GREAT_SUNDER.first), after = planWeb(world, at, AHEAD, GREAT_SUNDER.after);
+  assert.equal(first.reach.length, WEB_RAYS); assert.ok(Math.min(...first.reach) >= 6 && webReach(first, 0, -1) > 9);
+  assert.ok(webReach(after, 0, -1) > 7 && webReach(after, 0, 1) > 3 && webReach(after, 0, 1) < 4 && webReach(after, 1, 0) < 4);
+  assert.equal(planWeb(world, at, AHEAD, RUPTURE), null, 'only a great one');
+  const walled = planWeb({ ...world, solids: [{ center: [3, 1, 0], size: [0.4, 2, 12] }] }, at, AHEAD, GREAT_SUNDER.first); assert.ok(webReach(walled, 1, 0) < 3 && webReach(walled, -1, 0) > 6);
+  const edge = planWeb({ ...world, floors: [{ center: [0, 0, 0], size: [60, 1, 8], y: 0 }] }, at, AHEAD, GREAT_SUNDER.first); assert.ok(webReach(edge, 0, -1) <= 4);
+  // (as its breaking goes by, on the ground, and not over it)
+  assert.ok(webHit(at, first, 4, 5, { x: 3.2, y: 0, z: 3.2 })); assert.ok(!webHit(at, first, 0, 2, { x: 3.2, y: 0, z: 3.2 })); assert.ok(!webHit(at, first, 4, 5, { x: 3.2, y: 1, z: 3.2 }));
+});
+
+test('nobody is safe between two cracks, nor behind a guard right beside him: 12, once a slam, and integrity with it; an ordinary Sunder is as it was', () => {
+  for (const great of [true, false]) for (const guarding of [false, true]) for (const [dx, dz] of [[2.2, 0], [-1.8, 0.6], [0, 1.6]]) {
+    const f = field({ endhanced: great }), hurt = [], blow = great ? BLOW : 13; f.a.position = { x: 0, y: f.a.position.y, z: -4 }; tryUltimate(f.room, 'a', 10); f.run(blow - 0.05, () => f.beside(60, 0)); f.beside(dx, dz); f.b.health = f.b.maxHealth = 1000;
+    let slams = 0;
+    f.run(blow + 2.6, (now) => { hurt.push(...f.room.events.filter((e) => e.type === 'damage' && e.victimId === 'b')); slams += f.room.events.filter((e) => e.type === 'groundStrike').length; f.beside(dx, dz); Object.assign(f.b, { staggerUntil: 0, guardStamina: 100, yaw: Math.atan2(dx, dz) }); if (guarding) setGuard(f.room, 'b', true, now); if (now > 10 + GREAT_SUNDER.freeSec) beginAttack(f.room, 'a', now); });
+    const ground = hurt.filter((e) => e.source === 'rupture').map((e) => e.amount);
+    assert.ok(slams >= 2); if (!great) { assert.deepEqual(ground, []); continue; }
+    assert.ok(ground.length >= 2 && ground.length <= slams && ground.every((n) => n === RUPTURE.damage), `${guarding} ${dx},${dz}: ${ground} of ${slams}`);
+    assert.ok(f.b.rust?.health > 0 || f.b.rust?.guard > 0);
   }
 });
 

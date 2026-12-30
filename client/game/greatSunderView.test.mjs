@@ -6,7 +6,7 @@ import { LightPool } from './lightPool.mjs';
 import { inTheWay } from './RemotePlayers.mjs';
 import { SunderGround, stoneAt } from './sunderGround.mjs';
 import { CREST, GREAT_SUNDER, turned } from '../../shared/src/greatSunder.mjs';
-import { BEATS, BEHIND, beatAt, cameraAt, cutSeconds, performanceAt } from './sunderCinematic.mjs';
+import { BEATS, BEHIND, beatAt, cameraAt, cutSeconds, performanceAt, stepping } from './sunderCinematic.mjs';
 
 const knight = (more = {}) => ({ id: 'a', alive: true, position: { x: 0, y: 0, z: 0 }, ultimateState: { id: 'sunder', phase: 'active', startedAt: 10, until: 21, great: { yaw: 1 } }, ...more });
 
@@ -115,4 +115,16 @@ test('nobody stands between a film\'s camera and whose film it is; whoever is be
   const camera = { x: 0, z: 0 }, him = { x: 0, z: -4 };
   assert.ok(inTheWay({ x: 0.3, z: -2.5 }, camera, him)); assert.ok(inTheWay({ x: 1, z: 1 }, camera, him));
   assert.ok(!inTheWay({ x: 2, z: -3.5 }, camera, him)); assert.ok(!inTheWay({ x: 0, z: -6 }, camera, him)); assert.ok(!inTheWay({ x: 0, z: -2.5 }, camera));
+});
+
+test('he steps the turn: one boot is always on the ground, neither is ever high, and each is where it was left until it is picked up', () => {
+  let most = 0;
+  for (let hips = -7; hips < 7; hips += 0.01) {
+    const [l, r] = ['L', 'R'].map((leg) => stepping(hips, leg)); assert.ok(l.up === 0 || r.up === 0, `both up at ${hips}`); most = Math.max(most, l.up, r.up);
+    for (const leg of ['L', 'R']) { const a = stepping(hips, leg), b = stepping(hips + 0.01, leg); if (!a.up && !b.up) assert.ok(Math.abs(hips + a.ahead - hips - 0.01 - b.ahead) < 1e-6, 'it slid'); assert.ok(Math.abs(a.ahead - b.ahead) < 0.06, 'it jumped'); }
+  }
+  assert.ok(most <= 1);
+  // (from the drag to the blow it is his feet that carry him, and the clip's own again once it has landed)
+  for (let t = GREAT_SUNDER.turnSec; t < GREAT_SUNDER.blowSec - 0.1; t += 0.02) assert.equal(performanceAt('swift', t).feet, 1, `at ${t}`);
+  assert.ok(!performanceAt('swift', GREAT_SUNDER.blowSec + 0.05).feet);
 });

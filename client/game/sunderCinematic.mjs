@@ -62,13 +62,13 @@ export function performanceAt(cut, t) {
   if (beat === 'lower') { const s = u * u * (2.2 - 1.2 * u); return { ...idle, sword: s < 0.45 ? between(SALUTE, OUT, smooth(s / 0.45)) : between(OUT, PLANTED, smooth((s - 0.45) / 0.55)), crouch: 0.16 * smooth((s - 0.6) / 0.4), bow: 0.2 * smooth(s), hand: { ...READY, weight: 1 }, fist: 0.35 * (1 - smooth((u - 0.5) / 0.4)) }; }
   // (it shuts hard, all at once, and comes up with it)
   if (beat === 'plant') return { ...idle, hand: { ...between(READY, FIST, smooth(u / 0.4)), roll: unit(mix(READY.roll, FIST.roll, smooth(u / 0.4))), weight: 1 }, fist: smooth(u / 0.22), sword: PLANTED, crouch: 0.16 + 0.1 * Math.sin(Math.PI * clamp01(u / 0.4)), bow: 0.2 * (1 - smooth((u - 0.45) / 0.5)), heavy: 1 };
-  if (beat === 'wind') return { clip: 'Technique_Whirl_Enter', time: 0.2 * smooth(u), sword: between(PLANTED, rolling(0), smooth(u)), hand: { ...FIST, weight: 1 }, fist: 1, off: 0, weight: 1, crouch: 0.16 + 0.24 * smooth(u), bow: 0, lean: smooth(u), heavy: 1 };
+  if (beat === 'wind') return { clip: 'Technique_Whirl_Enter', time: 0.2 * smooth(u), sword: between(PLANTED, rolling(0), smooth(u)), hand: { ...FIST, weight: 1 }, fist: 1, off: 0, weight: 1, crouch: 0.16 + 0.24 * smooth(u), bow: 0, lean: smooth(u), feet: smooth(u / 0.7), heavy: 1 };
   const own = { hand: null, fist: 1, sword: null, off: 0, weight: 0, crouch: 0, bow: 0, heavy: 1 };
   if (beat === 'spin' || beat === 'raise') { // (his body goes round with it, and is round to face them again as it comes over)
     const [spin, raise] = [CUTS[cut].beats[4], CUTS[cut].beats[5]], v = (beat === 'spin' ? u * spin : spin + u * raise) / (spin + raise), a = turned(v), low = 1 - smooth((a - 0.75 * Math.PI) / (1.5 * Math.PI)), body = a / (2 * Math.PI);
-    return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * (body < 1 ? body : (body - 1) * 1.2), sword: rolling(a), weight: 1, hand: { ...FIST, weight: 1 }, off: bothHands(a), crouch: low * (0.36 + 0.46 * Math.exp(-(((body - 0.29) / 0.12) ** 2))), bow: 0, lean: low, drag: dragging(a) };
+    return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * (body < 1 ? body : (body - 1) * 1.2), sword: rolling(a), weight: 1, hand: { ...FIST, weight: 1 }, off: bothHands(a), crouch: low * (0.36 + 0.46 * Math.exp(-(((body - 0.29) / 0.12) ** 2))), bow: 0, lean: low, drag: dragging(a), feet: 1, lands: clamp01((a - 2.9 * Math.PI) / (0.6 * Math.PI)) };
   }
-  if (beat === 'strike' || beat === 'hang') { const s = beat === 'hang' ? 0 : u; return { ...own, clip: 'Chop_From_Left', time: 0.262 + 0.208 * (0.6 * s + 0.4 * s * s), sword: driven(s), weight: 1, off: 1, crouch: 0.3 * s * s, bow: 0.3 * s * s }; }
+  if (beat === 'strike' || beat === 'hang') { const s = beat === 'hang' ? 0 : u; return { ...own, clip: 'Chop_From_Left', time: 0.262 + 0.208 * (0.6 * s + 0.4 * s * s), sword: driven(s), weight: 1, off: 1, crouch: 0.3 * s * s, bow: 0.3 * s * s, feet: 1 - smooth((s - 0.6) / 0.4), lands: 1 }; }
   if (beat === 'hold') return { ...own, clip: 'Chop_From_Left', time: 0.47 + 0.02 * u, sword: driven(1), weight: 1, off: 1, crouch: 0.3, bow: 0.3 };
   const up = 1 - smooth(u / 0.8);
   return { ...own, clip: 'Chop_From_Left', time: 0.49 + 0.15 * smooth(u), sword: driven(1), fist: 1 - smooth((u - 0.2) / 0.5), weight: up, off: 1 - smooth(u / 0.45), crouch: 0.3 * (1 - smooth(u / 0.7)), bow: 0.3 * (1 - smooth(u / 0.7)) };
@@ -84,6 +84,32 @@ const SCORES = 0; // (how deep its point goes as it is dragged)
 const FREE = 0.84, MOST = 0.975, within = (d, length) => { const s = d / length; return length * (s <= FREE ? s : FREE + (MOST - FREE) * (1 - Math.exp(-(s - FREE) / (MOST - FREE)))); };
 const less = (a, b) => a.map((v, i) => v - b[i]), size = (v) => Math.hypot(...v), nearer = (shoulder, goal, length) => { const way = less(goal, shoulder), d = size(way); return along(shoulder, way, within(d, length) / (d || 1)); };
 const armOf = (bones, arm) => size(less(bones.position(arm.elbow), bones.position(arm.shoulder))) + size(less(bones.position(arm.wrist), bones.position(arm.elbow)));
+// His feet while he goes round: he steps the turn, never on one leg. Each boot stands where it was put while his hips go on
+// over it, and is picked up and set down ahead of them again, the one and then the other: STEPS to a round.
+const STEPS = 3, STANDS = 0.62, LEGS = { L: { side: -1, wide: 0.27, ahead: 0.07 }, R: { side: 1, wide: 0.27, ahead: -0.07 } }, ANKLE = 0.185, PICKED = 0.1;
+// the boot's own way forward and its own right side
+const BOOT = { L: { aim: [-0.0297, 0.9176, 0.3965], roll: [0.9972, 0, 0.0748] }, R: { aim: [0.0297, 0.9176, 0.3965], roll: [0.9972, 0, -0.0748] } };
+// where the blow has them (the clip it is dealt with stands so)
+const DEALT = { L: { x: -0.24, z: -0.49, turn: 0 }, R: { x: 0.35, z: 0.02, turn: 0.2 } };
+/** One boot, his hips turned `hips` (radians to his right): { ahead (how much further round it is than they are), up (0..1: picked up) }. */
+export function stepping(hips, leg) {
+  const round = 2 * Math.PI / STEPS, at = hips / round + (leg === 'R' ? 0 : 0.5), f = at - Math.floor(at), s = clamp01((f - STANDS) / (1 - STANDS));
+  return { ahead: round * STANDS * (f < STANDS ? 0.5 - f / STANDS : smooth(s) - 0.5), up: f < STANDS ? 0 : Math.sin(Math.PI * s) };
+}
+/** His legs under him at that moment of the turning. feet: how much they are this; lands (0..1): how far they are on the way to where the blow has them. */
+export function solveFeet(bones, { feet, lands = 0 }) {
+  if (!(feet > 0)) return;
+  const l = bones.position('thigh.L'), r = bones.position('thigh.R'), hips = Math.atan2(r[2] - l[2], r[0] - l[0]);
+  for (const leg of ['L', 'R']) {
+    const { side, wide, ahead } = LEGS[leg], step = stepping(hips, leg), turn = hips + step.ahead, c = Math.cos(turn), s = Math.sin(turn);
+    const u = clamp01(lands * 1.7 - (leg === 'L' ? 0.7 : 0)), k = smooth(u), up = lerp(step.up, 0, k) + Math.sin(Math.PI * u), set = DEALT[leg];
+    const wrist = [lerp(side * wide * c + ahead * s, set.x, k), ANKLE + PICKED * up, lerp(side * wide * s - ahead * c, set.z, k)];
+    // (the last step is the nearer way round)
+    const toes = turn + side * 0.22, way = toes + k * Math.atan2(Math.sin(set.turn - toes), Math.cos(set.turn - toes)), f = [Math.sin(way), 0, -Math.cos(way)], a = [-f[2], 0, f[0]], front = [Math.sin(hips), 0, -Math.cos(hips)];
+    solveArm(bones, { shoulder: `thigh.${leg}`, elbow: `shin.${leg}`, wrist: `foot.${leg}`, grip: `foot.${leg}`, ...BOOT[leg], pole: [front[0] + f[0] + a[0] * side * 0.3, 0.2, front[2] + f[2] + a[2] * side * 0.3], exactRoll: true }, { wrist, aim: f, roll: a }, feet);
+  }
+}
+
 /** Both arms of that moment of it, as the animator's bones allow (swordArmIK.mjs). His elbows are where his own sides are,
  * whichever way he has turned; and the sword is no further off than both his hands can hold it. */
 export function solveHands(bones, { sword, weight, off, hand = null, drag = 0 }) {

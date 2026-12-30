@@ -2649,7 +2649,7 @@ export class GameRuntime {
         this.#asHeLands(event.ownerId, event.at, (late) => {
           // (begun late, it runs the faster, and is at its end when the host's is)
           const speed = longest / Math.max(longest / event.speed - late, longest / event.speed * 0.5);
-          this.effects.rupture(event.origin, event.fissures, { speed, lastsSec: event.lastsSec ?? RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, steel: event.steel ?? 0 });
+          this.effects.rupture(event.origin, event.fissures, { speed, lastsSec: event.lastsSec ?? RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, steel: event.steel ?? 0, web: event.web ?? null, floor: event.web ? (x, z) => this.greatSunder.floor?.(x, z, event.origin.y + 0.6) : null });
           this.#play(ruptureRunRecipe(Math.random, { seconds: longest / speed, coreSeconds: heart / speed }), event.origin, 0.85);
         });
       }

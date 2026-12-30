@@ -39,7 +39,7 @@ import { HeldShield, LooseShields, bashTurns, throwPose } from '../game/shieldVi
 import { medescisionRecipe } from '../game/sound/MedescisionSound.mjs';
 import { ValkyrieKnightAuras } from '../worlds/valkyrieFireVisual.mjs';
 import { groundReach } from '../../shared/src/oneHitStatus.mjs';
-import { RUPTURE, planRupture } from '../../shared/src/rupture.mjs';
+import { RUPTURE, planRupture, planWeb } from '../../shared/src/rupture.mjs';
 import { GREAT_SUNDER, turnShare, turned } from '../../shared/src/greatSunder.mjs';
 import { SunderGround } from '../game/sunderGround.mjs';
 import { PointLamp, createGreatTrail, greatPose, pointLight } from '../game/greatSunderView.mjs';
@@ -956,7 +956,7 @@ export class ArmoryShowcase {
       });
     }
     const effects = this.effects();
-    effects.rupture(origin, fissures, { speed: rules.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
+    effects.rupture(origin, fissures, { speed: rules.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, web: planWeb(this.world, origin, { x: forward.x, z: forward.z }, rules), floor: (x, z) => surfaceHeightAt(x, z, origin.y + 0.5, this.world) });
     if (great) this.#earth().wave(origin, { radius: GREAT_SUNDER.field.first, lasts: 1.6, now: this.time, floor: (x, z) => surfaceHeightAt(x, z, origin.y + 0.5, this.world) });
     else effects.groundShock(origin);
     this.#play(great ? greatBlowRecipe() : groundSlamRecipe(), origin, 1);

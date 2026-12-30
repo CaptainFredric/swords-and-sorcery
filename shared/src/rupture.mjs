@@ -106,12 +106,58 @@ export function planRupture(world, origin, forward, rules = RUPTURE) {
 }
 
 /**
+ * A great Sunder breaks the ground between its cracks too, in a web: how far it is broken all the way round, in WEB_RAYS
+ * even steps from the blow's own way: { from (its heading), reach: [metres], level: [the ground's height out there] }.
+ * As far out as the cracks either side of it run (`rules.web.share` of that), and `rules.web.around` where none do; no
+ * further than the ground carries it, as a crack is. Null where the blow has no web.
+ */
+export const WEB_RAYS = 40;
+export function planWeb(world, origin, forward, rules) {
+  const base = rules.web ? groundAt(world, origin.x, origin.z, origin.y, rules) : null;
+  if (base === null) return null;
+  const { share, around, gap } = rules.web, round = (d) => ((d % 360) + 360) % 360, arms = rules.arms.map((arm) => ({ at: round(arm.angle), reach: arm.reach })).sort((a, b) => a.at - b.at);
+  const wanted = (deg) => {
+    const after = arms.findIndex((arm) => arm.at > deg), b = arms[after < 0 ? 0 : after], a = arms[(after < 0 ? arms.length : after || arms.length) - 1], wide = round(b.at - a.at) || 360, u = round(deg - a.at) / wide;
+    return wide > gap ? around : Math.max(around, share * (a.reach + (b.reach - a.reach) * u));
+  };
+  const from = Math.atan2(forward.x, forward.z), reach = [], level = [];
+  for (let i = 0; i < WEB_RAYS; i += 1) {
+    const deg = (i * 360) / WEB_RAYS, way = from - deg * (Math.PI / 180), most = wanted(deg);
+    let far = 0, high = base;
+    for (let d = rules.step; d <= most + 1e-9; d += rules.step) {
+      const x = origin.x + Math.sin(way) * d, z = origin.z + Math.cos(way) * d, ground = groundAt(world, x, z, high, rules);
+      if (ground === null || blockedAt(world, x, z, ground)) break;
+      high = ground; far = d;
+    }
+    reach.push(far); level.push(high);
+  }
+  return { from, reach, level };
+}
+
+/** How far out a web is broken the way (dx, dz) lies from its middle: the less of the two rays either side of it. */
+export function webReach(web, dx, dz) {
+  const at = ((((web.from - Math.atan2(dx, dz)) / (2 * Math.PI)) % 1) + 1) % 1 * WEB_RAYS, i = Math.floor(at) % WEB_RAYS;
+  return Math.min(web.reach[i], web.reach[(i + 1) % WEB_RAYS]);
+}
+
+/** Whether a body standing at `position` is on a web as its breaking runs from `fromDistance` to `toDistance` out from `origin`. */
+export function webHit(origin, web, fromDistance, toDistance, position, rules = RUPTURE) {
+  if (!web) return false;
+  const dx = position.x - origin.x, dz = position.z - origin.z, away = Math.hypot(dx, dz);
+  if (away > webReach(web, dx, dz) || away < fromDistance - rules.width || away > toDistance + rules.width) return false;
+  const i = Math.floor(((((web.from - Math.atan2(dx, dz)) / (2 * Math.PI)) % 1) + 1) % 1 * WEB_RAYS) % WEB_RAYS, level = web.level?.[i] ?? origin.y;
+  return position.y <= Math.max(origin.y, level) + rules.airborne && position.y >= Math.min(origin.y, level) - rules.rise;
+}
+/** How far the furthest of it runs, crack or web. */
+export const ruptureReach = (rupture) => Math.max(...rupture.fissures.map((fissure) => fissure.length), ...(rupture.web?.reach ?? []));
+
+/**
  * Whether a knight at `position` (feet), with their feet on the ground, stands on a rupture's torn ground: on any of
  * its fissures, as far as each has run (`reached`: metres its head has travelled).
  */
 export function onTornGround(rupture, position, reached = Infinity, rules = RUPTURE) {
   const narrow = { ...rules, width: rules.tornWidth, airborne: 0.05 };
-  return rupture.fissures.some((fissure) => fissureCatches(rupture.origin, fissure, 0, Math.min(reached, fissure.length) - narrow.width, position, narrow));
+  return webHit(rupture.origin, rupture.web, 0, reached - narrow.width, position, narrow) || rupture.fissures.some((fissure) => fissureCatches(rupture.origin, fissure, 0, Math.min(reached, fissure.length) - narrow.width, position, narrow));
 }
 
 /**

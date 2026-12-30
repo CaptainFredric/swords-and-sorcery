@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GREAT_SUNDER, greatScene, tremorFelt, turnShare, turned } from '../../shared/src/greatSunder.mjs';
 import { SunderGround } from './sunderGround.mjs';
-import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveHands, trailing } from './sunderCinematic.mjs';
+import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveFeet, solveHands, trailing } from './sunderCinematic.mjs';
 import { spellHandTurns } from './spellHand.mjs';
 import { SUNDER_LIGHT } from './cutTrail.mjs';
 import { drawnBlade } from './chivalryBlade.mjs';
@@ -32,7 +32,7 @@ export function greatPose(plan, since) {
     extra: [...(p.bow ? [{ bone: 'head', axis: [1, 0, 0], angle: -p.bow }, { bone: 'chest', axis: [1, 0, 0], angle: -p.bow * 0.6 }, { bone: 'spine', axis: [1, 0, 0], angle: -p.bow * 0.4 }] : []),
       // (down over the sword he hauls, his back in it, and his eyes still up)
       ...(p.lean > 0 ? [{ bone: 'spine', axis: [1, 0, 0], angle: -LEAN * p.lean }, { bone: 'chest', axis: [1, 0, 0], angle: -LEAN * p.lean }, { bone: 'head', axis: [1, 0, 0], angle: LEAN * 1.4 * p.lean }] : []), ...spellHandTurns({ fist: p.fist })],
-    solve: p.sword ? (bones) => solveHands(bones, p) : null,
+    solve: p.sword ? (bones) => { solveFeet(bones, p); solveHands(bones, p); } : null,
   });
 }
 
