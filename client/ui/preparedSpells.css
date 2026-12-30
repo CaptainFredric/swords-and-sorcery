@@ -147,3 +147,9 @@ body .abilities .ability.ultimate.active[data-ultimate="chivalry"] .ability-icon
   .touch-ui .prepared-spells > small { margin-bottom: 2px; }
   .touch-ui .prepared-spell { padding: 2px; gap: 1px 2px; }
 }
+
+/* The champion of Stabborn (Endhanced): the same panel, in his colours. */
+.prepared-spells.champion > small { background: linear-gradient(180deg, #0000 62%, #0007), repeating-linear-gradient(97deg, #0000 0 21px, #0002 22px 25px), linear-gradient(100deg, #34105a, #6a24a6 42%, #3c1266); }
+.prepared-spells.champion > small > span { color: #ffe9b0; text-shadow: 0 2px 0 #1c0634, 0 0 12px #ffbe3c99; }
+.prepared-spells.champion .chivalry-blade { filter: drop-shadow(0 1px 1px #000) drop-shadow(0 0 5px #ffbe3ca6); }
+.prepared-spells.champion .chivalry-blade > i { background: linear-gradient(180deg, #ffd984, #fffaf0 40%, #fffaf0 56%, #f0a92c); }

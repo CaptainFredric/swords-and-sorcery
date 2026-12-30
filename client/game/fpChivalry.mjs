@@ -9,6 +9,7 @@
 // Two of each: from rest and back to it, and from the angled Guard and back to that. Between, they are the same.
 // View space: +x right, +y up, -z ahead. Pure.
 import { CHIVALRY_CHAIN, ELEMENTAL_SLASH, MELEE_CONTACT, STAB, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHAMPION_SWING } from '../../shared/src/champion.mjs';
 import { chainAge } from './localSwordChain.mjs';
 import { CHIVALRY_CYCLE, SPIN_TURN_ARMS, chivalryTurnDegrees } from './chivalryChain.mjs';
 import { REST_ARM, blendPoses, createSwordPath } from './fpSlash.mjs';
@@ -124,10 +125,10 @@ export class ChivalryArms {
       if (this.swing?.startedAt !== (chain.key ?? chain.startedAt)) {
         const previous = this.swing ? this.#at(now, guard) : before;
         // (straight on from the last chain's spin: one path through both, and nothing to hand over)
-        const on = this.again > 0.98 && this.swing?.endedAt === null && Math.abs((chain.key ?? chain.startedAt) - this.swing.startedAt - (chain.pace ?? 1) * CHIVALRY_CYCLE) < 0.05;
-        this.handover = previous && !on ? { at: now, swing: this.swing, pose: previous } : null;
+        const on = this.again > 0.98 && this.swing?.endedAt === null && Math.abs((chain.key ?? chain.startedAt) - this.swing.startedAt - (chain.swift ? (chain.base ?? 1) * CHAMPION_SWING.every * 3 : (chain.pace ?? 1) * CHIVALRY_CYCLE)) < 0.05;
+        this.handover = previous && !on ? { at: chain.swift ? chain.key ?? chain.startedAt : now, swing: this.swing, pose: previous } : null;
         this.again = on ? 1 : 0;
-        this.swing = { startedAt: chain.key ?? chain.startedAt, endedAt: null, since: 0, fadeIn: !previous };
+        this.swing = { startedAt: chain.key ?? chain.startedAt, endedAt: null, since: 0, fadeIn: !previous, swift: Boolean(chain.swift) };
       }
       this.swing.since = Math.max(0, chainAge(chain, shownAt));
       // (whether the spin goes on into another stab: as the button is, known at the contact and eased over if it changes)
@@ -143,7 +144,8 @@ export class ChivalryArms {
     let pose = this.#at(now, guard);
     if (!pose) { this.reset(); return null; }
     if (this.handover) {
-      const w = (now - this.handover.at) / 0.16, old = this.handover;
+      // (a champion's is out at once: no time to be brought round to it)
+      const w = (now - this.handover.at) / (this.swing.swift ? 0.05 : 0.16), old = this.handover;
       if (w >= 1) this.handover = null;
       else {
         const leaving = (old.swing && this.#of(old.swing, now, guard)) ?? old.pose;
@@ -154,9 +156,9 @@ export class ChivalryArms {
     }
     // (at rest the arms are the idle clip's, a little apart from the path's own rest: taken up from it and let down onto
     // it; the angled Guard is this path's own)
-    const { startedAt, endedAt, since, quick, fadeIn } = this.swing, soft = (x) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
+    const { startedAt, endedAt, since, quick, fadeIn, swift } = this.swing, soft = (x) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
     const left = endedAt === null ? (this.again > 0 ? Infinity : FP_CHIVALRY_END - since) : !quick && since >= C3 - 1e-6 ? FP_CHIVALRY_END - since - (now - endedAt) : (quick ? 0.28 : 0.4) - (now - endedAt);
-    const firm = Math.min(fadeIn ? soft((now - startedAt) / 0.16) : 1, soft(left / 0.24));
+    const firm = Math.min(fadeIn ? soft((now - startedAt) / (swift ? 0.04 : 0.16)) : 1, soft(left / 0.24));
     this.shown = { ...pose, weight: Math.max(firm, Math.min(1, guard)) };
     return this.shown;
   }

@@ -5,7 +5,7 @@
 // arms play its recovery to the end of the cycle, where a held (or pressed again) button carries straight on into the
 // next chain. (What the arms do once a chain ends is fpSlash.mjs's recoveryPose.) Pure: times in, the chain out.
 
-import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, retimeChain, strikeKind, strikeSpan, SWORD_TEMPO } from '../../shared/src/combat.mjs';
+import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, retimeChain, strikeKind, strikeSpan, SWORD_TEMPO, swiftDue, swiftPace } from '../../shared/src/combat.mjs';
 
 // the heavy third strike lands, and a new chain may start this much later (fpSlash COMBO_CYCLE: 1.8 + 0.28)
 export const CHAIN_CYCLE = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
@@ -33,6 +33,8 @@ export class LocalSwordChain {
     this.pace = 1;
     // whether every strike is a full one (Sundering, Spells & Chivalry)
     this.oneTempo = false;
+    // whether he is a champion of Stabborn: each strike out at once and a gap after it (combat.mjs swiftPace)
+    this.swift = false;
   }
 
   /** Whether a chain is under way (the arms are in the combo). */
@@ -130,12 +132,14 @@ export class LocalSwordChain {
       if (!next) break;
       if (next.kind === 'land') {
         chain.landed += 1;
+      } else if (next.kind === 'settle') {
+        chain.settled = next.strike + 1; this.#swiftly(chain, next.strike, true, next.at); elapsed = chainAge(chain, now);
       } else if (this.held || this.queued) {
         chain.committed += 1;
         if (this.queued) chain.askedAt = this.pressedAt;
         this.queued = false;
         const quick = this.tap && !this.held && !chain.full;
-        if (quick !== chain.quick) {
+        if (chain.swift) { this.#swiftly(chain, next.strike, false, next.at); elapsed = chainAge(chain, now); } else if (quick !== chain.quick) {
           this.#tempo(chain, quick, chain.startedAt + chain.pace * next.at);
           elapsed = chainAge(chain, now);
         }
@@ -164,9 +168,13 @@ export class LocalSwordChain {
   #start(at) {
     const full = Boolean(this.oneTempo), quick = this.tap && !this.held && !full;
     this.chain = { key: at, askedAt: this.pressedAt, startedAt: at, base: this.pace, pace: this.pace * (quick ? SWORD_TEMPO.quickPace : 1), quick, full, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
+    if (this.swift && this.form !== null) Object.assign(this.chain, { swift: true, settled: 0, pace: swiftPace(0, false, this.pace) });
     this.run = null;
     this.queued = false;
   }
+
+  // a champion's strike begins, or has gone by, `at` on the chain's clock
+  #swiftly(chain, strike, settled, at) { Object.assign(chain, retimeChain(chain, chain.startedAt + chain.pace * at, swiftPace(strike, settled, chain.base))); }
 
   /** Correct the form of the chain under way to the server's word for it (it is the server's to say). */
   adopt(variant) {
@@ -182,6 +190,7 @@ function nextStrikeDue(chain, now) {
     if (elapsed >= SWORD_STRIKE_TIMES[i] - strikeSpan(strikeKind(chain.variant ?? 0, i)).early) spent = i + 1;
   }
   if (spent <= 0) return -Infinity;
+  if (chain.swift) return swiftDue(chain, spent);
   const begin = SWORD_CHAIN.starts[spent];
   return chain.startedAt + (chain.pace ?? 1) * (Number.isFinite(begin) ? begin : CHAIN_CYCLE);
 }

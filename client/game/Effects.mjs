@@ -1,4 +1,6 @@
-import { CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, cutMark, warmChivalryLights } from './chivalryBlade.mjs';
+import { BoltTrails } from './championBolt.mjs';
+import { ChampionArcs } from './championArc.mjs';
+import { CHAMPION_LIGHT, CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, cutMark, warmChivalryLights } from './chivalryBlade.mjs';
 import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import { WebbedGround, Trenches } from './brokenGround.mjs';
 import { FallShaft, SwallowingHole } from './abyssPit.mjs';
@@ -208,6 +210,7 @@ export class Effects {
     this.chilledBodies = new Map();
     this.transients = [];
     this.heals = new HealShimmers(scene);
+    this.boltTrails = new BoltTrails(scene); this.championArcs = new ChampionArcs(scene);
     this.fires = new SpellFires(scene); // the flames, wisps and sparks of thrown spells
     this.marks = []; // what blasts leave on the ground, going (#groundMark)
     this.bursts = []; // blasts of the fire kit under way (fireBurst)
@@ -518,6 +521,18 @@ export class Effects {
   /** The palm lights up as a spell begins to gather. */
   castFlash(spell = 'fireball') { this.#cameraFlash(lookFor(spell).flash, 0.08, 0.58); }
   dash() { this.#dashStreaks(); }
+  /** A champion's Dash: the way he went, lit (championBolt.mjs). place: () => his feet in the world. */
+  bolt(place, { mine = false } = {}) { this.boltTrails.begin(place); const at = place?.(); if (at) this.#flashLight(new THREE.Vector3(at.x, at.y + 1, at.z), CHAMPION_LIGHT.base, mine ? 3 : 6, 0.3, 7); if (mine) this.#boltRush(); }
+  /** The cut of a champion's first of a thing, gone from him (championArc.mjs). */
+  championArc(event, late = 0) { this.championArcs.begin(event, late); this.#flashLight(new THREE.Vector3(event.point.x + event.way.x, event.point.y, event.point.z + event.way.z), CHAMPION_LIGHT.tip, 9, 0.3, 11); }
+  // ...and what goes by me as I go: long streaks of it, gold and violet, at the edges of the view and never over the aim
+  #boltRush() {
+    for (let i = 0, n = this.#many(18); i < n; i += 1) {
+      const a = i / n * Math.PI * 2 + Math.random() * 0.3, out = 0.34 + Math.random() * 0.22, mesh = new THREE.Mesh(this.dashGeometry, this.#basicMaterial(i % 3 ? CHAMPION_LIGHT.base : CHAMPION_LIGHT.tip));
+      mesh.position.set(Math.cos(a) * out * 1.5, Math.sin(a) * out, -0.6); mesh.rotation.z = a - Math.PI / 2; mesh.scale.set(0.7 + Math.random() * 0.6, 0.9 + Math.random() * 1.2, 1);
+      this.#addTransient(mesh, { parent: this.camera, velocity: new THREE.Vector3(Math.cos(a) * 1.5, Math.sin(a), 0), life: 0.16 + Math.random() * 0.14, shrink: true });
+    }
+  }
   flightDash() {
     // A restrained rush of peripheral air at the *start* of a real flying
     // run. Uses pooled geometry/material, respects the particles preference,
@@ -646,8 +661,8 @@ export class Effects {
     this.sparks({ x: point.x, y: point.y + 0.1, z: point.z }, 0xff7a26, 12);
   }
   /** The ground heaved outward from a sword driven into it, and whoever was close with it. */
-  drivenBack(point, reach) {
-    for (let i = 0, n = this.#many(26); i < n; i += 1) { const a = i / n * Math.PI * 2 + Math.random() * 0.2, speed = reach * (1.9 + Math.random() * 0.8); this.#dust({ x: point.x + Math.cos(a) * 0.7, y: point.y, z: point.z + Math.sin(a) * 0.7 }, { size: 1.3 + Math.random() * 0.8, life: 0.6 + Math.random() * 0.2, velocity: new THREE.Vector3(Math.cos(a) * speed, 0.5 + Math.random() * 0.5, Math.sin(a) * speed) }); }
+  drivenBack(point, reach, { size = 1 } = {}) {
+    for (let i = 0, n = this.#many(26); i < n; i += 1) { const a = i / n * Math.PI * 2 + Math.random() * 0.2, speed = reach * (1.9 + Math.random() * 0.8); this.#dust({ x: point.x + Math.cos(a) * 0.7, y: point.y, z: point.z + Math.sin(a) * 0.7 }, { size: (1.3 + Math.random() * 0.8) * size, life: 0.6 + Math.random() * 0.2, velocity: new THREE.Vector3(Math.cos(a) * speed, 0.5 + Math.random() * 0.5, Math.sin(a) * speed) }); }
   }
 
   rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = 0, web = null, floor = null, pit = null } = {}) {
@@ -1110,9 +1125,9 @@ export class Effects {
    * strike: 'stab' | 'slash' | 'spin'; way: the way the blade was going (a unit vector); element: the slash's;
    * close: struck by my own hand (smaller, or it fills the view).
    */
-  chivalryHit(point, { strike = 'stab', way = { x: 0, y: 0, z: -1 }, element = 'fire', close = false, first = true } = {}) {
+  chivalryHit(point, { strike = 'stab', way = { x: 0, y: 0, z: -1 }, element = 'fire', close = false, first = true, champion = false } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z), go = new THREE.Vector3(way.x, way.y, way.z).normalize(), size = close ? 0.78 : 1;
-    const look = strike === 'slash' ? ELEMENT_LIGHT[element] ?? ELEMENT_LIGHT.fire : strike === 'stab' ? PROWESS_LIGHT : CHIVALRY_GOLD;
+    const look = champion ? CHAMPION_LIGHT : strike === 'slash' ? ELEMENT_LIGHT[element] ?? ELEMENT_LIGHT.fire : strike === 'stab' ? PROWESS_LIGHT : CHIVALRY_GOLD;
     const eye = this.camera.getWorldPosition(new THREE.Vector3()), toEye = eye.clone().sub(at).normalize();
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({ color: look.tip, map: starTexture(), transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     // (stood off the plate toward whoever is looking, or the half of it is inside them)
@@ -1400,6 +1415,7 @@ export class Effects {
     group.add(this.warmVortex);
     this.warmChivalry ??= warmChivalryLights();
     group.add(this.warmChivalry);
+    this.warmBolt ??= this.boltTrails.warm(); group.add(this.warmBolt); this.warmArc ??= this.championArcs.warm(); group.add(this.warmArc);
     this.warmShards ??= warmBladeShards(); group.add(this.warmShards);
     this.warmAbyss ??= warmAbyss(); group.add(this.warmAbyss);
     group.add(new THREE.Sprite(this.windPuffMaterial));
@@ -2180,6 +2196,7 @@ export class Effects {
   }
 
   update(dt) {
+    this.boltTrails.update(dt, this.camera); this.championArcs.update(dt);
     const nowSec = performance.now() / 1000;
     for (let i = this.gustBodies.length - 1; i >= 0; i -= 1) {
       if (nowSec < this.gustBodies[i].until) continue;

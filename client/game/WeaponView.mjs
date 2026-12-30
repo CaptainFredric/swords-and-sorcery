@@ -59,6 +59,8 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
+import { championOf } from '../../shared/src/champion.mjs';
+import { ChampionLook } from './championView.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
@@ -867,7 +869,8 @@ export class WeaponView {
 
   // the blow connected: freeze the swing for a beat and jolt the arms and view
   hitstop(seconds, kick = 0.5) {
-    this.frozenUntil = Math.max(this.frozenUntil, this.now() + Math.max(0, seconds));
+    // (a champion's blade hangs where it has been as it is: held as well, it was held before it had come round)
+    if (!this.swordChain.chain?.swift) this.frozenUntil = Math.max(this.frozenUntil, this.now() + Math.max(0, seconds));
     this.motion.hitConfirm(kick);
   }
 
@@ -1008,6 +1011,7 @@ export class WeaponView {
     this.swordChain.plain = Boolean(this.sunderActive || this.concurrent || this.flightCockpit);
     this.swordChain.oneTempo = Boolean(this.sunderActive || this.concurrent);
     this.swordChain.form = this.concurrent && !this.sunderActive && !this.flightCockpit && !mounted ? CHIVALRY_CHAIN : null;
+    this.swordChain.swift = Boolean(championOf(this.combatPlayer));
     const chain = this.swordChain.step(timeSec);
     if (chain) { this.attackStartedAt = chain.startedAt; this.attackKey = chain.key; }
     // (a knight lacking integrity swings more slowly, and a quick cut is quicker: his chain's own clock, for whatever is posed by it)
@@ -1296,6 +1300,12 @@ export class WeaponView {
           for (const mesh of [...this.chivalryBlade.ribbons, this.chivalryBlade.charge, this.chivalryBlade.steel]) onViewLayer(mesh);
         }
         this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather, share: weather === 'life' ? thirst : 1 });
+      }
+      // the champion's gold on the arms in view
+      const mayBe = this.combatPlayer?.alive !== false && this.combatPlayer?.ultimate === 'chivalry' && (this.combatPlayer.spell === 'endhance' || endhancedNext(this.combatPlayer));
+      if (championOf(this.combatPlayer) || mayBe || this.championLook) {
+        if (this.championLookOf !== this.productionInstance) { this.championLook?.dispose(); this.championLook = new ChampionLook(this.productionInstance, this.hung, { firstPerson: true }); this.championLookOf = this.productionInstance; }
+        this.championLook.set(this.combatPlayer, swordNow, dt, null, { ready: mayBe, hot: this.chivalryBlade?.steel });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false
@@ -1595,6 +1605,8 @@ export class WeaponView {
     this.vortexBlade = null;
     this.chivalryBlade?.dispose();
     this.chivalryBlade = this.chivalryBladeOf = null;
+    this.championLook?.dispose();
+    this.championLook = this.championLookOf = null;
     this.cutTrail?.dispose();
     this.cutTrail = this.cutTrailOf = null;
     this.whirlBlade?.dispose();

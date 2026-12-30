@@ -12,6 +12,7 @@
 // Walls: the view is kept clear of them as the death camera is (deathCam.mjs clip: as far back as the way is open,
 // a step short of anything in it), and of the ground when the player looks up. Pure (no three.js).
 
+import { championAct, CHAMPION, championOf } from '../../shared/src/champion.mjs';
 import { greatScene } from '../../shared/src/greatSunder.mjs';
 import { pieceOf } from '../../shared/src/disasterpiece.mjs';
 import { clip } from './deathCam.mjs';
@@ -40,9 +41,13 @@ export function aimVector(yaw, pitch) {
   return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c];
 }
 
+const CHAMPION_SEEN = 1.3;
 /** Whether a knight's Vortex has committed and is running now (their snapshot): the only time the view goes out. */
 export function chaseWanted(knight, serverNow, vortex = ULTIMATES.vortex) {
   if (greatScene(knight, serverNow) || pieceOf(knight)) return true;
+  // (the champion is watched a moment longer than he is becoming him: long enough to see who has turned to face them)
+  if (championOf(knight) && serverNow < knight.ultimateState.startedAt + CHAMPION.freeSec + CHAMPION_SEEN) return true;
+  if (championAct(knight, serverNow)) return true;
   const state = knight?.alive ? knight.ultimateState : null;
   if (state?.id !== 'vortex' || !Number.isFinite(state.commitAt)) return false;
   return serverNow >= state.commitAt && serverNow < (state.until ?? state.commitAt + vortex.activeSec);

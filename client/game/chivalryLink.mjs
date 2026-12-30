@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
+import { championOf } from '../../shared/src/champion.mjs';
 
 import { CHIVALRY_SIGNATURES, CHIVALRY_END_SEC, chivalryTellState, chivalryTellStyle } from './chivalryPresentation.mjs';
 import {chivalryActionOverlap} from './chivalryLinkState.mjs';
@@ -43,7 +44,8 @@ export function createChivalryLink(root, sockets, options = {}) {
       if (activeEventAt !== null && player?.alive && now >= activeEventAt && now < activeEventAt + ULTIMATES.chivalry.activeSec && (!player.ultimateState || player.ultimateState.phase === 'startup')) {
         state = { ...state, active: true, committedAt: activeEventAt, opacity: 1 };
       }
-      group.visible = state.opacity > 0.001;
+      // (the champion of Stabborn has no need of telling)
+      group.visible = state.opacity > 0.001 && !championOf(player);
       if (!group.visible) return;
       const hands = sockets();
       if (!hands?.sorcery) { group.visible = false; return; }

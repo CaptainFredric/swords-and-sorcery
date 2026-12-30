@@ -1,0 +1,74 @@
+// The greater Spells & Chivalry: what Endhance (greatSunder.mjs) makes of it. Not a blow, nor a run of them, but somebody
+// else: for as long as his hymn lasts he is a champion of Stabborn from before anyone's time. The sword is drawn back, and
+// passed over from one side of him to the other; and behind it as it goes by his cape and his visor are purple, and he is
+// lit with gold. Until the blade has passed he can be staggered out of it, as out of any ultimate, and keeps his Prowess.
+// As it passes, whoever is close is thrown clear of him, unhurt. Then he fights as in any Spells & Chivalry, for longer.
+//
+// Current tuning (provisional).
+export const CHAMPION = Object.freeze({
+  passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
+  freeSec: 3.0,            // his hands and feet are his own again
+  activeSec: 19.5,         // from the blade's passing to the end of the hymn
+  hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
+  force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
+});
+
+// How he fights: a strike is out the moment it is asked for, and then there is a gap, so that they cannot simply be
+// spammed. `paces`: each strike of the chain as a share of an ordinary one's time, from its beginning until it has gone
+// by (combat.mjs swiftPace); `every`: from the beginning of one to the beginning of the next, whatever is left over being
+// the gap. And he does not dodge: he goes where he is looking, as a bolt, a long way and soon again.
+export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: 0.6 });
+export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (times an ordinary Dash's distance, in the same time; seconds)
+
+// Nothing stops a strike of his once it is begun: parried or blocked, it goes on through to whoever else is in its way, and
+// he is not shaken out of it. And a Guard has to be square to him to be any use: this much of a circle, before them.
+export const CHAMPION_GUARD_DEG = 64;
+/** Whether what he is doing with his sword cannot be stopped now. */
+export const unstoppable = (player, nowSec) => Boolean(championOf(player)) && player.ultimateState.phase === 'active' && nowSec < player.ultimateState.until && Boolean(player.attackActive || player.attackSweep);
+
+/** Whether a knight's Dash is a bolt: he is the champion, and his body his own again. */
+export const boltsNow = (player, nowSec) => Boolean(championOf(player)) && player.ultimateState.phase === 'active' && nowSec >= player.ultimateState.startedAt + CHAMPION.freeSec && nowSec < player.ultimateState.until;
+
+/** The champion a knight is, or is becoming: { yaw } or null. */
+export const championOf = (player) => (player?.alive === false ? null : player?.ultimateState?.champion ?? null);
+
+/** ...while he is still becoming him, his body not his own: { since, yaw } or null. */
+export function championScene(player, nowSec, rules = CHAMPION) {
+  const champion = championOf(player); if (!champion) return null;
+  const since = nowSec - player.ultimateState.startedAt;
+  return since < rules.freeSec ? { since, yaw: champion.yaw } : null;
+}
+
+// The first of each thing he does is Endhanced, once: the first strike, the first Dash, the first spell cast, the first
+// Technique. Each has a short scene of its own, which is his alone to watch: nothing harms or moves him while it lasts, and
+// nobody else is held up by it. None of them is a new ability: it is the one he has, done as he would do it.
+//   attack     the blade carried right across, and the cut of it goes on without him, wide, through all it meets
+//   dash       half as far again as his bolt, straight through people, each of whom it cuts and throws aside
+//   spell      off the sword, and three of it abreast (what is not thrown is had whole at once)
+//   technique  the sword whirled up first; and as he begins it a cut goes out from him the way the Technique goes
+// blow: when it is let go; free: when he has himself back; rooted: whether he stands to do it.
+export const CHAMPION_FIRSTS = Object.freeze({
+  attack: Object.freeze({ blow: 0.38, free: 0.84, rooted: true, arc: Object.freeze({ reach: 12, speed: 30, spread: 50, high: 1.9, damage: 26, guarded: 0.4, shove: 7, lift: 2.6, stagger: 36, from: 0 }) }),
+  dash: Object.freeze({ blow: 0, free: 0.78, rooted: false, carry: 2.8, path: Object.freeze({ half: 1.5, high: 1.9, damage: 24, guarded: 0.4, shove: 7.5, lift: 3, stagger: 32 }) }),
+  spell: Object.freeze({ blow: 0.46, free: 0.86, rooted: true, fan: Object.freeze([-13, 0, 13]), abreast: 0.55 }),
+  technique: Object.freeze({ blow: 0.42, free: 0.42, rooted: true,
+    // (a thrust and a throw go one way; a Whirl goes every way)
+    arc: Object.freeze({ reach: 12, speed: 34, spread: 14, high: 1.7, damage: 22, guarded: 0.4, shove: 6, lift: 2, stagger: 30, from: 0 }),
+    round: Object.freeze({ reach: 6.5, speed: 20, spread: 180, high: 1.7, damage: 22, guarded: 0.4, shove: 7, lift: 2.6, stagger: 30, from: 0 }) }),
+});
+/** What he is in the middle of, of those: { kind, since, at, until, yaw, ... } or null. */
+export function championAct(player, nowSec) {
+  const act = championOf(player)?.act; if (!act || player.ultimateState.phase !== 'active' || nowSec >= act.until) return null;
+  return { ...act, since: nowSec - act.at };
+}
+/** Whether his next `kind` of thing is the first of it. */
+export function firstLeft(player, kind, nowSec) {
+  const champion = championOf(player); if (!champion || champion.spent?.[kind] || player.ultimateState.phase !== 'active') return false;
+  return nowSec >= player.ultimateState.startedAt + CHAMPION.freeSec && nowSec < player.ultimateState.until && !championAct(player, nowSec);
+}
+/** Whether his hands and feet are not his own: becoming him, or in one of those he stands to do. */
+export const championRooted = (player, nowSec) => Boolean(championScene(player, nowSec)) || Boolean(CHAMPION_FIRSTS[championAct(player, nowSec)?.kind]?.rooted);
+/** What the Endhance in his hand is called now: what he is, once it is kept by or being spent; and what it is, before. */
+export const endhanceSaid = (player) => (player?.endhanced || player?.ultimateState?.champion || player?.ultimateState?.great || player?.ultimateState?.piece ? 'ENDHANCED' : 'ENDHANCE');
+/** Whether he can no longer be staggered out of it. */
+export const championCommitted = (player, nowSec) => player?.ultimateState?.phase === 'active' && Boolean(championScene(player, nowSec) ?? championAct(player, nowSec));

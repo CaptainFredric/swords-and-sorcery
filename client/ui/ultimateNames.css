@@ -4,8 +4,8 @@
   --name-width: 400px; position: absolute; left: 50%; bottom: var(--status-caption-bottom, 152px);
   width: var(--name-width); margin-left: calc(var(--name-width) / -2); pointer-events: none;
 }
-body:not(.touch-ui) .ultimate-name[data-name="chivalry"] { --name-width: 336px; left: 30px; bottom: 122px; margin-left: 0; }
-body:not(.touch-ui) .ultimate-name[data-name="chivalry"] small { margin-left: 0; transform: none; text-align: left; }
+body:not(.touch-ui) .ultimate-name:is([data-name="chivalry"], [data-name="champion"]) { --name-width: 336px; left: 30px; bottom: 122px; margin-left: 0; }
+body:not(.touch-ui) .ultimate-name:is([data-name="chivalry"], [data-name="champion"]) small { margin-left: 0; transform: none; text-align: left; }
 .ultimate-name[hidden] { display: none; }
 .ultimate-name[data-name="vortex"] { --name-width: 300px; }
 .ultimate-name[data-name="disasterpiece"] { --name-width: 620px; }

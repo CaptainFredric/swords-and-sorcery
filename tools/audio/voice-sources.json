@@ -103,6 +103,52 @@
   "certainlyAWay": [
     "certainly-a-way-1.mp3"
   ],
+  "championArmor": [
+    "champion-armor-1.mp3"
+  ],
+  "championBlast": [
+    "champion-blast-1.mp3"
+  ],
+  "championColors": [
+    "champion-colors-1.mp3"
+  ],
+  "championComprehend": [
+    "champion-comprehend-1.mp3"
+  ],
+  "championForgotten": [
+    "champion-forgotten-1.mp3"
+  ],
+  "championFought": [
+    "IHaveFoughtNowIFight.mp3:0.20-1.43",
+    "IHaveFoughtNowIFight.mp3:1.43-2.95"
+  ],
+  "championIntentions": [
+    "champion-intentions-1.mp3"
+  ],
+  "championLastBattle": [
+    "champion-last-battle-1.mp3"
+  ],
+  "championNoLonger": [
+    "champion-no-longer-1.mp3"
+  ],
+  "championRate": [
+    "champion-rate-1.mp3"
+  ],
+  "championRested": [
+    "champion-rested-1.mp3"
+  ],
+  "championSpeak": [
+    "champion-speak-1.mp3"
+  ],
+  "championTeach": [
+    "champion-teach-1.mp3"
+  ],
+  "championToday": [
+    "champion-today-1.mp3"
+  ],
+  "championTried": [
+    "champion-tried-1.mp3"
+  ],
   "chargeDefeat": [
     "charge-defeat-1.mp3"
   ],

@@ -35,6 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { CHAMPION, CHAMPION_BOLT, boltsNow, endhanceSaid, firstLeft } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -653,7 +654,8 @@ export class HUD {
     this.#preparedSpells(prepared);
     this.#pieceShown(local, serverNow);
     const shield = shieldTileView(local);
-    const face = shield ? `${spell.id}:${shield.label}` : bare ? 'none' : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
+    const called = spell.kind === 'pledge' ? endhanceSaid(local) : (spell.short ?? spell.label).toUpperCase();
+    const face = shield ? `${spell.id}:${shield.label}` : bare ? 'none' : `${spell.id}:${cooling ? 'fist' : called}`;
     if (shield && this.spell.dataset.face !== face) {
       this.spell.dataset.face = face;
       this.spell.dataset.spell = spell.id;
@@ -665,7 +667,7 @@ export class HUD {
       this.spell.dataset.face = face;
       this.spell.dataset.spell = spell.id;
       this.spell.classList.toggle('fist', cooling);
-      say(this.spellLabel, cooling ? 'GAUNTLET' : (spell.short ?? spell.label).toUpperCase());
+      say(this.spellLabel, cooling ? 'GAUNTLET' : called);
       this.spellIcon.innerHTML = iconSvg(cooling ? 'gauntlet' : spell.id);
       if (this.spellBadge) this.spellBadge.innerHTML = cooling && !bare ? iconSvg(spell.id) : '';
     }
@@ -687,7 +689,7 @@ export class HUD {
       this.dash.querySelector('.ability-icon').innerHTML=iconSvg(dashFace);
       say(this.dash.querySelector('em'), inFlight?'FLIGHT DASH':'DASH');
     }
-    this.#ability(this.dash,inFlight?0:Math.max(0,local.dashReadyAt-serverNow));
+    this.#ability(this.dash,inFlight?0:Math.max(0,local.dashReadyAt-serverNow),!inFlight&&boltsNow(local,serverNow)?CHAMPION_BOLT.cooldown:undefined);
     const flightDashActive=Boolean(inFlight&&flightMachine?.offensiveRun);
     this.dash.classList.toggle('active',flightDashActive);
     if(inFlight)tileSays(this.dash, flightDashActive?'DASHING':flightMachine?.runGroundPhase==='SPINUP'?'SPINNING':'READY');
@@ -695,6 +697,8 @@ export class HUD {
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
     this.#technique(local, snapshot, serverNow, practice);
+    // (as the champion of Stabborn, the first of each is still to come: its tile says so in his own light)
+    for (const [tile, kind] of [[this.spell, 'spell'], [this.dash, 'dash'], [this.technique, 'technique']]) tile?.classList.toggle('first', !inFlight && firstLeft(local, kind, serverNow));
     this.#keys(inFlight);
     this.#ultimate(local, serverNow, practice);
     showRust(local, { tiles: { technique: this.technique, spell: this.spell, dash: inFlight ? null : this.dash }, glass: this.glass ??= new CrackedGlass(this.root), guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
@@ -1108,7 +1112,7 @@ export class HUD {
         const tile = document.createElement('div');
         tile.className = 'prepared-spell';
         tile.dataset.spell = entry.id;
-        tile.innerHTML = `<kbd></kbd>${iconSvg(entry.id)}<span>${entry.spell.short ?? entry.spell.label}</span><b></b><i></i>`;
+        tile.innerHTML = `<kbd></kbd>${iconSvg(entry.id)}<span>${entry.called}</span><b></b><i></i>`;
         row.append(tile);
         this.preparedSlots.set(entry.id, tile);
       }
@@ -1121,7 +1125,7 @@ export class HUD {
       for (const id of order) row.append(this.preparedSlots.get(id));
       this.preparedOrder = order;
     }
-    const activeSec = ultimateFor('chivalry').activeSec;
+    const activeSec = view.champion ? CHAMPION.activeSec : ultimateFor('chivalry').activeSec;
     this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : 'Spells & Chivalry';
     // (docked, the R tile beside it has the seconds; the blade under its name burns down with them)
     this.preparedTimer.textContent = view.phase === 'active' && !docked ? `${view.left.toFixed(1)}s` : '';
@@ -1129,17 +1133,19 @@ export class HUD {
     // how to use them, while that is worth saying: preparing, choosing, and the first moments of it
     const fresh = view.phase === 'active' && view.left > activeSec - PREPARED_HINT_SEC;
     this.preparedPanel.classList.toggle('rising', view.phase === 'startup');
+    this.preparedPanel.classList.toggle('champion', view.champion);
     this.preparedPanel.classList.toggle('quiet', docked && view.phase === 'active' && !fresh && !this.preparedSelector);
     for (const entry of view.spells) {
       const tile = this.preparedSlots.get(entry.id);
       const highlighted = this.preparedSelector?.highlight === entry.id;
-      const status = view.phase === 'startup' ? 'PRESELECT' : entry.available ? 'READY' : entry.remaining > 0.01 ? `${entry.remaining.toFixed(1)}s` : 'GATHER';
+      const status = view.phase === 'startup' ? 'PRESELECT' : entry.kept && entry.available ? '' : entry.available ? 'READY' : entry.remaining > 0.01 ? `${entry.remaining.toFixed(1)}s` : 'GATHER';
       tile.classList.toggle('current', entry.current);
       tile.classList.toggle('highlighted', highlighted);
       tile.classList.toggle('cooling', !entry.available);
       // (its cooldown shades the tile from the top, as the ability tiles' do)
       tile.style.setProperty('--cooldown', String(Math.min(1, entry.remaining / Math.max(0.1, entry.spell.cooldownSec ?? 1))));
       tile.querySelector('kbd').textContent = String(view.spells.indexOf(entry) + 1);
+      say(tile.querySelector('span'), entry.called);
       tile.querySelector('b').textContent = status;
       tile.querySelector('i').textContent = highlighted ? 'SELECTED' : entry.current ? 'EQUIPPED' : '';
       tile.setAttribute('aria-label', `${entry.spell.label}, ${status}${entry.current ? ', equipped' : ''}${highlighted ? ', selected' : ''}`);
@@ -1295,7 +1301,7 @@ export class HUD {
     }
     // (its name cut ready before it is wanted, for the spell in hand: a Ballet is danced in it)
     const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}:${endhancedNext(local)}` : null;
-    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id === 'one_hit_of_wonders' && endhancedNext(local) ? 'disasterpiece' : view.ultimate.id, balletElement(local.spell, local.ballet)); }
+    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id === 'one_hit_of_wonders' && endhancedNext(local) ? 'disasterpiece' : view.ultimate.id === 'chivalry' && endhancedNext(local) ? 'champion' : view.ultimate.id, balletElement(local.spell, local.ballet)); }
     // (a Disaster's is a puzzle: each element gathered is a pane set into it)
     dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
     // (a Sunder's cracks and rusts with every slam; a Ballet's turns as the knight does)
@@ -1380,6 +1386,7 @@ export class HUD {
     const why = cooling ? null : spell.kind === 'pledge' ? proofRefusal(local, PROWESS.full, { free: practice }) : spell.kind === 'cannon' && cannonRefusal(local, { free: practice }) === 'prowess' ? 'prowess' : null;
     this.spell.classList.toggle('unproven', Boolean(why) && why !== 'kept');
     this.spell.classList.toggle('kept', why === 'kept');
+    if (spell.kind === 'pledge' && local.ultimateState && endhanceSaid(local) === 'ENDHANCED') return ''; // (it says what he is: there is nothing to be ready for)
     return why === 'ultimate' ? 'NOT YET' : why === 'kept' ? 'STORED' : why === 'prowess' ? 'NEEDS PROWESS' : null;
   }
 

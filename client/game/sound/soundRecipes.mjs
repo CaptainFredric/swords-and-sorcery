@@ -274,7 +274,13 @@ const whip = (rand, at, { up = 0.12, top = 4600, gain = 1 } = {}) => {
  * cut, the steel ringing in it, with the spell in hand (`element`, chivalryElements.mjs). The spin: a whip, swung round
  * him and cracked, hit or miss (the clang is the landing's).
  */
-export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', element = 'fire' } = {}) {
+export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', element = 'fire', champion = false } = {}) {
+  // (a champion's: every one of them comes with the storm; but the flash and the crash of it, not all of its rolling, or
+  // the next would be lost in it)
+  if (champion && strike !== 'stab') {
+    const own = chivalryStrikeRecipe(rand, { strike, element });
+    return { ...own, layers: [...storm(rand, STORM.slice(0, 20), { front: 1, level: 0.62, loose: 1 }), ...own.layers.map((layer) => (layer.gain ? { ...layer, gain: layer.gain * 0.6 } : layer))], hall: 0.16 };
+  }
   if (strike === 'spin') {
     return { layers: [
       ...whip(rand, 0, { up: 0.075, top: 2600, gain: 0.55 }),
@@ -887,6 +893,14 @@ export function castRecipe(rand = Math.random, { spell = 'fireball', release = 0
     ],
     reverb: 0.2,
   };
+}
+
+/** A champion's Dash: the air knocked aside as he goes, and the weight of him in it. No whistle, no zip. */
+export function boltRecipe(rand = Math.random) {
+  return { layers: [...storm(rand, STORM.slice(8, 14), { front: 0.55, level: 0.5 }),
+    { type: 'noise', filter: 'lowpass', freq: 900 * jitter(rand, 0.08), q: 0.6, attack: 0.012, decay: 0.32, gain: 0.7 },
+    { type: 'noise', filter: 'bandpass', freq: 420 * jitter(rand, 0.08), q: 0.8, attack: 0.05, decay: 0.4, gain: 0.4, at: 0.05 },
+    { type: 'tone', wave: 'sine', freq: 74 * jitter(rand, 0.05), attack: 0.004, decay: 0.24, gain: 0.5 }], reverb: 0.2 };
 }
 
 /** A short burst of armoured speed. */

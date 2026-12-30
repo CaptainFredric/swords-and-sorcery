@@ -42,6 +42,10 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
+import { championAct, championOf, championScene } from '../../shared/src/champion.mjs';
+import { championPose } from './championFilm.mjs';
+import { actPose } from './championActs.mjs';
+import { ChampionLook } from './championView.mjs';
 import { spellInHand, spellSize } from './handSpell.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
@@ -66,7 +70,7 @@ import { HIT_FLASH, HitFlash } from './hitFlash.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { StrideWay } from './strideWay.mjs';
 import { MEETING, armIsItsOwn, comesAtGuard, cutDue, cutShare, guardShare, myBladeAt, strokeOf, swordsMeet } from './swordMeeting.mjs';
-import { CHIVALRY_STRIKES, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, CHIVALRY_STRIKES, SWORD_STRIKE_TIMES, swiftAge } from '../../shared/src/combat.mjs';
 import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
 import { createGreatTrail, greatPose, greatShown } from './greatSunderView.mjs';
 import { LIMBS } from '../../shared/src/pieceLimbs.mjs';
@@ -739,6 +743,11 @@ export class RemotePlayers {
   }
 
   /** A knight's model as it is drawn (or null), for what is stuck in him. */
+  /** Where the grip of the sword is that he is still drawn with (another knight is drawn a moment behind what the server last said of him), or null. */
+  gripOf(id, out) {
+    const shell = this.#shellOf(id), grip = shell?.visualInstance?.sockets?.sword;
+    return grip && shell.root.visible && !shell.root.userData.swordGone ? grip.getWorldPosition(out) : null;
+  }
   modelOf(id) { return this.#shellOf(id)?.visualInstance?.root ?? null; }
 
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
@@ -824,7 +833,7 @@ export class RemotePlayers {
         shell.steelSheen?.dispose();
         shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
-      shell.greatTrail?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
+      shell.greatTrail?.dispose(); shell.championLook?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
         shell.root.userData.whiteFlag?.dispose();
@@ -974,6 +983,7 @@ export class RemotePlayers {
   }
 
   update(nowMs, dt = 0, view = null) {
+    this.seenFrom = view?.from ?? this.seenFrom ?? null; // (the camera's own place: what it is now, whenever it is asked)
     const frameDt = dt > 0 ? dt : this.lastPlaybackFrameAt === null ? 0 : (nowMs - this.lastPlaybackFrameAt) / 1000;
     this.lastPlaybackFrameAt = nowMs;
     this.playbackClock = advanceRemotePlaybackClock(this.playbackClock, this.latestSnapshot?.serverTime, frameDt);
@@ -1054,6 +1064,7 @@ export class RemotePlayers {
         shell.whirlBlade?.reset();
         shell.chivalryBlade?.reset();
         shell.cutTrail?.reset();
+        shell.championLook?.aside();
         shell.integrity?.tidy(); shell.dust?.clear(); shell.ascent?.clear();
         shell.visualInstance?.animator?.cloth?.setAmbientWind?.(null);
       }
@@ -1308,7 +1319,7 @@ export class RemotePlayers {
     if (!staggeredAsleep) d.restlessSleepAt = null;
     // lacking integrity, his chain is slower; a quick cut's is quicker: it is shown by its own clock (and known by when it
     // truly began)
-    if ((pb.attackPace ?? 1) !== 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackKey ?? pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
+    if ((pb.attackPace ?? 1) !== 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackKey ?? pb.attackStartedAt, attackStartedAt: serverNow - (championOf(pb) && pb.attackVariant === CHIVALRY_CHAIN ? swiftAge(pb, serverNow) : (serverNow - pb.attackStartedAt) / pb.attackPace) };
     // (in a Disasterpiece his body is his own but for what that makes of it, laid over it below)
     while (d.limbs?.length && serverNow >= d.limbs[0].at) d.limb = { ...d.limbs.shift(), was: d.limbPose ?? null };
     const piece = pb.alive && pb.ultimateState?.piece ? pieceShown(pb, serverNow, { stage: shell === this.self && this.staged, limb: d.limb }) : null, burning = pb;
@@ -1515,6 +1526,13 @@ export class RemotePlayers {
     const great = inHand ? null : greatShown(pb, serverNow, state);
     if (great) { greatPose(plan, great.since); shell.root.rotation.y = great.yaw; }
     d.great = great;
+    // becoming the champion: the sword passed over, facing where he began it
+    const crowned = inHand || state === 'dead' || state === 'stagger' ? null : championScene(pb, serverNow);
+    if (crowned) { championPose(plan, crowned.since); shell.root.rotation.y = crowned.yaw; }
+    d.crowned = crowned;
+    // ...and the first of each thing he does then (championActs.mjs)
+    const acting = inHand || state === 'dead' ? null : championAct(pb, serverNow);
+    if (acting) actPose(plan, acting);
     // a Disasterpiece: all of him in the scene of it, and his arms and back in each blow after
     if (piece && !inHand && state !== 'stagger') { piecePose(plan, piece); if (piece.scene) shell.root.rotation.y = piece.yaw + piece.turn; else if (piece.spin) shell.root.rotation.y += piece.spin; }
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
@@ -1605,7 +1623,7 @@ export class RemotePlayers {
     shell.visualInstance?.poseSorcery?.(character.gestures.find((g) => g.crystal)?.crystal ?? null);
     // (now and then he has his sword by the blade, the book out in front, and fights on with it so)
     d.grip ??= new ReversedGrip(drawn);
-    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }) * (d.great ? 1 - Math.min(1, d.great.since / 0.18) : 1)); // (by the hilt for a great Sunder)
+    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }) * (d.great ?? d.crowned ? 1 - Math.min(1, (d.great ?? d.crowned).since / 0.18) : 1)); // (by the hilt for a great Sunder)
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
     // (his own spell to himself; to others the plain crystal, until he has cast it in this life)
@@ -1734,7 +1752,7 @@ export class RemotePlayers {
         shell.whirlBlade.set(whirlActive, nowMs / 1000, { dt, interrupted: whirlInterrupted });
       }
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
-      const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
+      const chivalryAt = plan.chivalryChain && plan.layers?.sword && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
       // (and a Disaster of all five leaves the next of them on it: weatheredBlade.mjs)
       const thirst = thirstShare(pb, serverNow);
       const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) ?? (handsInfused(pb, serverNow) ? 'prowess' : thirst > 0 ? 'life' : endhancedNext(pb) ? 'endhanced' : null) : null;
@@ -1746,6 +1764,12 @@ export class RemotePlayers {
           shell.chivalryBladeOf = shell.visualInstance;
         }
         shell.chivalryBlade.set(chivalryAt, pb, nowMs / 1000, { dt, weather, share: weather === 'life' ? thirst : 1 });
+      }
+      // the champion: cloth and visor purple, and gold about him
+      const mayBe = pb.alive && pb.ultimate === 'chivalry' && (pb.spell === 'endhance' || endhancedNext(pb));
+      if (championOf(pb) || mayBe || shell.championLook) {
+        if (shell.championLookOf !== shell.visualInstance) { shell.championLook?.dispose(); shell.championLook = new ChampionLook(shell.visualInstance, this.scene); shell.championLookOf = shell.visualInstance; }
+        shell.championLook.set(pb, serverNow, dt, pb.position, { ready: mayBe, hot: shell.chivalryBlade?.steel, eye: (shell === this.self ? this.filmedFrom : null) ?? this.seenFrom ?? null });
       }
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')
@@ -1869,7 +1893,7 @@ export class RemotePlayers {
       shell.steelSheen?.dispose();
       shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
-      shell.greatTrail?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
+      shell.greatTrail?.dispose(); shell.championLook?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();
       shell.cutTrail?.dispose();

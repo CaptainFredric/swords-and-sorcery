@@ -1,3 +1,4 @@
+import { CHAMPION_SWING } from './champion.mjs';
 // A knight's health comes back once nothing has hurt them for a moment: after `delaySec`, at `perSec`.
 export const HEALTH_REGEN = Object.freeze({ delaySec: 6, perSec: 10 });
 
@@ -93,12 +94,45 @@ export function nextChainVariant(previous, startAt) {
   return previous.variant === 0 ? 1 : 0;
 }
 
+// A champion's strikes (champion.mjs): from its beginning until its blade has gone by (SETTLES past the contact) a strike
+// takes only a share of an ordinary one's time, and the rest of its time is the gap before the next. The chain's own clock
+// is as ever; only its pace changes, twice a strike, so whatever is timed or posed by that clock goes with it.
+const SETTLES = 0.11;
+/** The pace of the chain's clock in strike `strike` of a champion's chain, before its blade has gone by or after. */
+export function swiftPace(strike, settled, base = 1, swing = CHAMPION_SWING) {
+  const pace = swing.paces[strike] ?? 1; if (!settled) return base * pace;
+  const gone = SWORD_STRIKE_TIMES[strike] + SETTLES, next = SWORD_CHAIN.starts[strike + 1] ?? SWORD_STRIKE_TIMES[2] + SWORD_CHAIN.restart;
+  return base * (swing.every - pace * (gone - SWORD_CHAIN.starts[strike])) / (next - gone);
+}
+/**
+ * How far on a champion's chain is, from what is told of it ({ attackStartedAt, attackPace, attackCommitted }) at some
+ * moment before `now`: the strike it was told in the middle of may have gone by since, and its gap begun.
+ */
+export function swiftAge({ attackStartedAt, attackPace = 1, attackCommitted = 1 }, now) {
+  const strike = Math.max(0, attackCommitted - 1), age = (now - attackStartedAt) / attackPace, share = CHAMPION_SWING.paces[strike] ?? 1, gone = SWORD_STRIKE_TIMES[strike] + SETTLES;
+  if (attackPace >= 1 || !(age > gone)) return age; // (at a pace of 1 or more it is in its gap already)
+  return gone + (now - attackStartedAt - attackPace * gone) / swiftPace(strike, true, attackPace / share);
+}
+/** When strike `strike` of the chain a knight's told of has its contact (a champion's, gone by, at the pace it went by at). */
+export function strikeContact(player, strike) {
+  const { attackStartedAt, attackPace = 1, attackCommitted = 1 } = player;
+  if (!player.ultimateState?.champion || player.attackVariant !== CHIVALRY_CHAIN || attackPace < 1 || strike !== attackCommitted - 1) return attackStartedAt + attackPace * SWORD_STRIKE_TIMES[strike];
+  return attackStartedAt + attackPace * (SWORD_STRIKE_TIMES[strike] + SETTLES) - swiftPace(strike, false) * SETTLES;
+}
+/** When the strike after `spent` of them would begin in a champion's chain: clock { startedAt, pace, settled, base }. */
+export function swiftDue({ startedAt, pace, settled, base = 1 }, spent) {
+  const next = SWORD_CHAIN.starts[spent] ?? SWORD_STRIKE_TIMES[2] + SWORD_CHAIN.restart; if (settled >= spent) return startedAt + pace * next;
+  const gone = SWORD_STRIKE_TIMES[spent - 1] + SETTLES; return startedAt + pace * gone + swiftPace(spent - 1, true, base) * (next - gone);
+}
+
 /**
  * What a chain does next, `elapsed` seconds in: { kind: 'land', strike } (a committed strike lands), { kind: 'commit',
  * strike } (the next strike's swing would begin: it is committed if wanted, or the chain ends), or null when nothing is
- * due. chain: { committed, landed } (how many strikes so far).
+ * due. chain: { committed, landed } (how many strikes so far; settled: in a champion's, how many have gone by altogether:
+ * { kind: 'settle', strike }, and the gap begins).
  */
-export function nextChainStep({ committed, landed }, elapsed) {
+export function nextChainStep({ committed, landed, settled = Infinity }, elapsed) {
+  if (settled < landed) { const at = SWORD_STRIKE_TIMES[landed - 1] + SETTLES; return elapsed + 1e-9 < at ? null : { kind: 'settle', strike: landed - 1, at }; }
   const contact = landed < committed ? SWORD_STRIKE_TIMES[landed] : Infinity;
   const begin = committed < SWORD_STRIKE_TIMES.length ? SWORD_CHAIN.starts[committed] : Infinity;
   const at = Math.min(contact, begin);

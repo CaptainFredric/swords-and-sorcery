@@ -234,6 +234,100 @@
         "seconds": 3.65
       }
     ],
+    "championArmor": [
+      {
+        "file": "champion-armor-1",
+        "seconds": 1.72
+      }
+    ],
+    "championBlast": [
+      {
+        "file": "champion-blast-1",
+        "seconds": 1.91
+      }
+    ],
+    "championColors": [
+      {
+        "file": "champion-colors-1",
+        "seconds": 1.86
+      }
+    ],
+    "championComprehend": [
+      {
+        "file": "champion-comprehend-1",
+        "seconds": 1.58
+      }
+    ],
+    "championForgotten": [
+      {
+        "file": "champion-forgotten-1",
+        "seconds": 1.64
+      }
+    ],
+    "championFought": [
+      {
+        "file": "champion-fought-1",
+        "seconds": 0.94
+      },
+      {
+        "file": "champion-fought-2",
+        "seconds": 1.26
+      }
+    ],
+    "championIntentions": [
+      {
+        "file": "champion-intentions-1",
+        "seconds": 1.83
+      }
+    ],
+    "championLastBattle": [
+      {
+        "file": "champion-last-battle-1",
+        "seconds": 1.66
+      }
+    ],
+    "championNoLonger": [
+      {
+        "file": "champion-no-longer-1",
+        "seconds": 2.05
+      }
+    ],
+    "championRate": [
+      {
+        "file": "champion-rate-1",
+        "seconds": 2.63
+      }
+    ],
+    "championRested": [
+      {
+        "file": "champion-rested-1",
+        "seconds": 1.37
+      }
+    ],
+    "championSpeak": [
+      {
+        "file": "champion-speak-1",
+        "seconds": 1.59
+      }
+    ],
+    "championTeach": [
+      {
+        "file": "champion-teach-1",
+        "seconds": 1.49
+      }
+    ],
+    "championToday": [
+      {
+        "file": "champion-today-1",
+        "seconds": 1.89
+      }
+    ],
+    "championTried": [
+      {
+        "file": "champion-tried-1",
+        "seconds": 1.5
+      }
+    ],
     "chargeDefeat": [
       {
         "file": "charge-defeat-1",
@@ -2336,6 +2430,21 @@
     "surpassedJudgement": "2026-12-29",
     "claimReward": "2026-12-29",
     "receiveCompensation": "2026-12-29",
-    "claimRewardClear": "2026-12-29"
+    "claimRewardClear": "2026-12-29",
+    "championRate": "2026-12-30",
+    "championComprehend": "2026-12-30",
+    "championTeach": "2026-12-30",
+    "championRested": "2026-12-30",
+    "championForgotten": "2026-12-30",
+    "championColors": "2026-12-30",
+    "championTried": "2026-12-30",
+    "championIntentions": "2026-12-30",
+    "championSpeak": "2026-12-30",
+    "championArmor": "2026-12-30",
+    "championNoLonger": "2026-12-30",
+    "championLastBattle": "2026-12-30",
+    "championToday": "2026-12-30",
+    "championBlast": "2026-12-30",
+    "championFought": "2026-12-30"
   }
 }

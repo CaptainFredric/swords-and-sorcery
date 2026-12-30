@@ -3,6 +3,8 @@ import { SWORD_THROW, throwDraw } from '../../shared/src/thrownSword.mjs';
 import { LOOSE_BONE } from './looseSword.mjs';
 import { fistPose } from './gauntletJab.mjs';
 import { starTexture } from './softTextures.mjs';
+import { championOf } from '../../shared/src/champion.mjs';
+import { CHAMPION_SWORD, ChampionSword } from './championBlade.mjs';
 import { SHIVER, createSunderHeft, heavySteel } from './sunderHeft.mjs';
 
 // To the Point as it is seen (the rules: shared/src/thrownSword.mjs): the arm that throws, the empty hands after it, and
@@ -93,7 +95,7 @@ export function bracers(amount) {
 // --- in the world ------------------------------------------------------------------------------------------------------
 const SUNK = 0.13;       // how much of its point is in whatever it stands in
 const IN_HIM = 0.42;     // or in whomever
-const _a = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _g = new THREE.Vector3(), _a = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 // the sword of a loaded knight as a thing of its own: its point at the origin, its hilt behind it (+z)
 export function swordFrom(root) {
@@ -118,8 +120,9 @@ export function swordFrom(root) {
 export class LooseSwords {
   constructor(scene) { this.scene = scene; this.swords = new Map(); this.shape = null; }
 
-  /** players, serverTime: the latest snapshot's; now: the server's clock; body(id): that knight's model as drawn. */
-  update(players, serverTime, now, dt, { body: bodyOf, me = null, inside = false } = {}) {
+  /** players, serverTime: the latest snapshot's; now: the server's clock; body(id): that knight's model as drawn;
+   * gripOf(id, out): where he is still drawn holding it, if he is. */
+  update(players, serverTime, now, dt, { body: bodyOf, gripOf = null, me = null, inside = false } = {}) {
     const seen = new Set();
     for (const player of players ?? []) {
       const body = player.looseSword?.body;
@@ -129,25 +132,31 @@ export class LooseSwords {
       seen.add(player.id);
       let sword = this.swords.get(player.id);
       if (sword && sword.id !== body.id) { this.#gone(player.id, sword); sword = null; }
-      if (!sword) this.swords.set(player.id, sword = this.#made(player.id, body, now));
+      if (!sword) this.swords.set(player.id, sword = this.#made(player.id, body, now, championOf(player)));
       if (sword.mode !== body.mode && (body.mode === 'standing' || body.mode === 'lodged')) sword.heft?.kick(1.6, now);
       if (sword.heft) { sword.heft.update(true, now); sword.weight.uShiver.value = sword.heft.shiver; sword.weight.uShiverAt.value = (now * SHIVER.rate) % (Math.PI * 2); }
+      sword.great?.set({ level: 1, blaze: body.mode === 'flying' || body.mode === 'homeward' ? 0.6 : 0 }, dt);
       if (sword.mode !== body.mode) Object.assign(sword, { mode: body.mode, since: now, held: null });
       this.#place(sword, body, Math.max(0, Math.min(0.2, now - serverTime)), now, dt, bodyOf);
+      // (one sword, not two: none is seen in the air until the hand has let go of it, and then it leaves from there)
+      const grip = sword.away ? null : now - sword.born < 0.3 ? gripOf?.(player.id, _g) ?? null : null;
+      if (grip) sword.from = (sword.from ?? new THREE.Vector3()).copy(grip); else if (!sword.away) { sword.away = true; if (sword.from && body.mode === 'flying') { sword.at.copy(sword.from).addScaledVector(sword.way, this.shape.reach); sword.group.position.copy(sword.at); } }
       // (in me, seen from behind my own visor, it would only be in the way)
-      sword.group.visible = !(inside && body.mode === 'lodged' && body.hostId === me);
+      sword.group.visible = sword.away && !(inside && body.mode === 'lodged' && body.hostId === me);
       sword.glint.material.opacity = player.id === me && body.mode === 'standing' ? 0.45 + 0.4 * Math.sin(now * 3.4) : 0;
     }
     for (const [id, sword] of this.swords) if (!seen.has(id)) this.#gone(id, sword);
   }
 
-  #made(owner, body, now) {
+  #made(owner, body, now, champion = null) {
     const group = new THREE.Group();
     group.name = 'LooseSword';
     // (thrown while Sundering, it is as heavy out of the hand as in it)
     const weight = body.sunder ? { uHeft: { value: 1 }, uShiver: { value: 0 }, uShiverAt: { value: 0 } } : null, steels = [];
     const frame = weight && { matrix: new THREE.Matrix4().makeTranslation(0, 0, -this.shape.reach), aim: [0, 0, -1], wide: [1, 0, 0], reach: this.shape.reach, book: this.shape.reach - this.shape.blade };
-    for (const { geometry, material } of this.shape.parts) {
+    // (the champion of Stabborn's is his own)
+    const great = champion ? new ChampionSword(this.scene) : null; if (great) { great.group.rotation.x = -Math.PI / 2; great.group.position.z = CHAMPION_SWORD.reach; group.add(great.group); }
+    for (const { geometry, material } of great ? [] : this.shape.parts) {
       if (weight) steels.push(heavySteel(material.clone(), frame, weight));
       const mesh = new THREE.Mesh(geometry, weight ? steels.at(-1) : material);
       mesh.castShadow = true;
@@ -164,7 +173,7 @@ export class LooseSwords {
     const heft = weight ? createSunderHeft({ length: this.shape.blade }) : null;
     if (heft) { group.add(heft.group); heft.update(true, now - 1); }
     this.scene.add(group);
-    return { id: body.id, owner, heft, weight, steels, group, glint, wake, mode: body.mode, since: now, at: new THREE.Vector3(body.position.x, body.position.y, body.position.z), roll: 0, over: 0, way: new THREE.Vector3(body.way.x, body.way.y, body.way.z), held: null };
+    return { id: body.id, owner, great, heft, weight, steels, group, glint, wake, mode: body.mode, since: now, born: now, away: false, from: null, at: new THREE.Vector3(body.position.x, body.position.y, body.position.z), roll: 0, over: 0, way: new THREE.Vector3(body.way.x, body.way.y, body.way.z), held: null };
   }
 
   #place(sword, body, ahead, now, dt, bodyOf) {
@@ -216,7 +225,7 @@ export class LooseSwords {
   }
 
   #gone(id, sword) {
-    sword.heft?.dispose();
+    sword.heft?.dispose(); sword.great?.dispose();
     for (const steel of sword.steels) steel.dispose();
     sword.group.removeFromParent();
     sword.glint.material.dispose(); sword.wake.material.dispose();
