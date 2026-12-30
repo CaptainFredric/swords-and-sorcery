@@ -15,9 +15,7 @@ const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l
 export const BEATS = Object.freeze(['lift', 'lower', 'plant', 'wind', 'spin', 'raise', 'hang', 'strike', 'hold', 'recover']); // (raise: the second round, climbing)
 // seconds for each beat
 export const CUTS = Object.freeze({
-  swift: Object.freeze({ label: 'THE SWIFT ONE', beats: GREAT_BEATS, camera: 'jolt' }),
-  above: Object.freeze({ label: 'ABOVE', beats: GREAT_BEATS, camera: 'above' }),
-  glide: Object.freeze({ label: 'GLIDE', beats: GREAT_BEATS, camera: 'glide' }),
+  swift: Object.freeze({ label: 'THE SWIFT ONE', beats: GREAT_BEATS }),
 });
 export const cutSeconds = (cut) => CUTS[cut].beats.reduce((a, b) => a + b, 0);
 
@@ -98,15 +96,17 @@ export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -
 // keys: [beat, share of it, angle, distance, height, look height, how much the sword's point is followed, fov, how far ahead of him it looks]
 const WATCHED = 62;
 const OPENING = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0], ['lower', 1, 30, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 40, 2.3, 0.7, 1.05, 0.15, 48, 0], ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0]];
-const KEYS = Object.fromEntries(['above', 'glide', 'jolt'].map((end) => [end, [...OPENING, ['spin', 0.5, WATCHED, 3.0, 0.75, 1.05, 0.3, 52, 0],
+const HAUL = [...OPENING, ['spin', 0.5, WATCHED, 3.0, 0.75, 1.05, 0.3, 52, 0],
   // from here it is dragged round by the sword (hauled): close, low and wide, and rising with it
-  ['spin', 1, WATCHED, 2.8, 1.7, 1.15, 0.3, 62, 0], ['raise', 0.5, WATCHED, 2.65, 2.2, 1.3, 0.35, 68, 0],
-  ...(end === 'above' ? [['strike', 0.3, WATCHED, 1.5, 3.7, 1.5, 0.35, 64, 0.5], ['strike', 1, WATCHED, 1.15, 3.35, 0.2, 0.15, 62, 0.9]]
-    : end === 'glide' ? [['strike', 0, WATCHED, 3.0, 2.0, 1.4, 0.25, 64, 0.8], ['strike', 1, WATCHED, 3.3, 2.15, 1.2, 0.1, 62, 2]]
-      : [['strike', 0, WATCHED, 2.5, 1.9, 1.55, 0.35, 68, 0.6], ['strike', 1, WATCHED, 2.1, 1.6, 0.9, 0.15, 60, 1.4]])]]));
+  ['spin', 1, WATCHED, 2.8, 1.7, 1.15, 0.3, 62, 0], ['raise', 0.5, WATCHED, 2.65, 2.2, 1.3, 0.35, 68, 0]];
+const KEYS = {
+  // and it is let go of as the sword goes over: on past his left side by its own weight, low, to see the blow land
+  thrown: [...HAUL, ['raise', 0.75, WATCHED + 34, 2.7, 1.9, 1.45, 0.35, 68, 0.2], ['strike', 0, WATCHED + 82, 2.8, 1.45, 1.35, 0.3, 66, 0.5], ['strike', 0.7, WATCHED + 114, 2.9, 1.1, 1.0, 0.25, 62, 1.0], ['strike', 1, WATCHED + 118, 2.95, 1.0, 0.75, 0.2, 60, 1.1]],
+  calm: [...HAUL, ['strike', 0, WATCHED, 2.5, 1.9, 1.55, 0.35, 68, 0.6], ['strike', 1, WATCHED, 2.1, 1.6, 0.9, 0.15, 60, 1.4]],
+};
 
 // The sword pulls the camera round after it, as on a rope: nothing until the slack is out of it, then a heave, always a
-// good way behind the blade, leaning with the turn; and it is square behind him as the blow lands. (Worked out once.)
+// good way behind the blade, leaning with the turn; and it is behind him as the sword goes over. (Worked out once.)
 const SLACK = 64, BEHIND_HIM = 540, STEPS = 240, hauls = new Map();
 function hauled(cut, t) {
   const { starts } = beatAt(cut, 0), from = starts.spin, secs = starts.hold - from;
@@ -125,8 +125,8 @@ function hauled(cut, t) {
 
 /** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point), roll }. calm: for whoever would have the camera move less, the short way round and no lean. */
 export function cameraAt(cut, t, { calm = false } = {}) {
-  const { beat, u, starts } = beatAt(cut, t), lengths = CUTS[cut].beats, when = ([b, s]) => starts[b] + s * lengths[BEATS.indexOf(b)], end = CUTS[cut].camera;
-  const keys = KEYS[end];
+  const { beat, u, starts } = beatAt(cut, t), lengths = CUTS[cut].beats, when = ([b, s]) => starts[b] + s * lengths[BEATS.indexOf(b)];
+  const keys = KEYS[calm ? 'calm' : 'thrown'];
   let i = 0; while (i + 1 < keys.length && when(keys[i + 1]) <= t) i += 1;
   const point = (n) => keys[Math.max(0, Math.min(keys.length - 1, n))], a = point(i), b = point(i + 1), t0 = when(a), t1 = when(b), s = t1 > t0 ? clamp01((t - t0) / (t1 - t0)) : 1;
   // (a smooth line through the keys, in time: no stop at each one)
@@ -136,16 +136,9 @@ export function cameraAt(cut, t, { calm = false } = {}) {
   const haul = calm ? { angle: WATCHED + (180 - WATCHED) * smooth((t - starts.raise) / (starts.hold - starts.raise)), speed: 0 } : hauled(cut, t);
   let shot = { at: round(through(2) + haul.angle - WATCHED, through(3), Math.max(0.3, through(4))), look: [0, through(5), -through(8)], follow: clamp01(through(6)), fov: through(7), roll: 0.2 * clamp01(haul.speed / 420) * (1 - smooth((t - starts.strike) / lengths[7])) };
   if (beat === 'hold' || beat === 'recover') {
-    const since = t - starts.hold, rest = lengths[8] + lengths[9];
-    if (end === 'jolt') {
-      // the blow throws the camera off him: back and up, further than it means to go, and it settles where the player has him again
-      const flung = 1 - Math.exp(-since * 11), over = Math.sin(Math.PI * clamp01(since / 0.62)) * Math.exp(-since * 2.2), beyond = [0.6, 3.0, 4.6];
-      shot = { ...shot, at: mix(shot.at, BEHIND.at, flung).map((v, k) => v + (beyond[k] - BEHIND.at[k]) * over * 1.5), look: mix(shot.look, BEHIND.look, smooth(since / 0.5)), follow: shot.follow * (1 - flung), fov: lerp(shot.fov, BEHIND.fov, flung) + 9 * over, roll: calm ? 0 : -0.07 * over };
-    } else {
-      // (above: thrown up by it, to see the ground go every way; then down and back, to where the player has him again)
-      const linger = end === 'above' ? 0.3 : 0, s2 = smooth((since - linger) / (rest - linger - 0.04)), up = end === 'above' ? 1 - Math.exp(-since * 9) : 0;
-      shot = { ...shot, at: mix([shot.at[0], shot.at[1] + 2.1 * up, shot.at[2]], BEHIND.at, s2), look: mix(shot.look, BEHIND.look, s2), follow: shot.follow * (1 - s2), fov: lerp(shot.fov + 6 * up, BEHIND.fov, s2), roll: 0 };
-    }
+    // the blow throws the camera off him (a breath after it: it is seen to land): back and up, further than it means to go, and it settles where the player has him again
+    const since = Math.max(0, t - starts.hold - 0.05), flung = 1 - Math.exp(-since * 11), over = Math.sin(Math.PI * clamp01(since / 0.62)) * Math.exp(-since * 2.2), beyond = [0.6, 3.0, 4.6];
+    shot = { at: mix(shot.at, BEHIND.at, flung).map((v, k) => v + (beyond[k] - BEHIND.at[k]) * over * 1.5), look: mix(shot.look, BEHIND.look, smooth(since / 0.5)), follow: shot.follow * (1 - flung), fov: lerp(shot.fov, BEHIND.fov, flung) + 9 * over, roll: calm ? 0 : -0.07 * over };
   }
   return shot;
 }

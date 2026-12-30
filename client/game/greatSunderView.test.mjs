@@ -26,8 +26,8 @@ test('nothing in it jumps: sword and camera go on from one moment to the next', 
   for (let t = 0; t < cutSeconds('swift'); t += 1 / 120) {
     const p = performanceAt('swift', t), c = cameraAt('swift', t);
     if (was?.sword && p.sword && was.weight === 1 && p.weight === 1) assert.ok(Math.hypot(...p.sword.wrist.map((v, i) => v - was.sword.wrist[i])) < 0.2, `the hand at ${t.toFixed(3)}`);
-    // (but for the blow, which throws it)
-    if (cam) assert.ok(Math.hypot(...c.at.map((v, i) => v - cam.at[i])) < (Math.abs(t - GREAT_SUNDER.blowSec - 0.1) < 0.11 ? 0.45 : 0.2), `the camera at ${t.toFixed(3)}`);
+    // (it is hauled round fast for the turn, and thrown by the blow: still a line, and not a cut)
+    if (cam) assert.ok(Math.hypot(...c.at.map((v, i) => v - cam.at[i])) < (t > GREAT_SUNDER.blowSec ? 0.6 : t > GREAT_SUNDER.turnSec ? 0.36 : 0.1), `the camera at ${t.toFixed(3)}`);
     was = p; cam = c;
   }
   assert.equal(filmShare(0), 0); assert.equal(filmShare(1.5), 1); assert.equal(filmShare(GREAT_SUNDER.freeSec), 0);
@@ -52,12 +52,13 @@ test('earth rolls outward, and what is broken lies there until its time is up, h
   g.update(1); g.furrow({ x: 0, y: 0, z: 0 }, 1); g.update(1.1); g.update(20); assert.ok(g.waves.every((w) => !w.live)); assert.equal(g.clods.count, 0); g.dispose();
 });
 
-test('the sword hauls the camera round after it, never past it, and lets it go square behind him at the blow; the short way round for whoever wants less of that', () => {
+test('the sword hauls the camera round after it, never past it, and lets it go on past his left side at the blow; the short way round, to behind him, for whoever wants less of that', () => {
   const { spinFrom, blow } = { spinFrom: GREAT_SUNDER.turnSec, blow: GREAT_SUNDER.blowSec }, bearing = (t, calm) => { const { at } = cameraAt('swift', t, { calm }); return Math.atan2(at[0], -at[2]); };
   const travelled = (calm) => { let sum = 0, was = bearing(spinFrom, calm); for (let t = spinFrom; t <= blow - 1e-3; t += 1 / 120) { const now = bearing(t, calm), step = Math.atan2(Math.sin(now - was), Math.cos(now - was)); assert.ok(step > -0.01, 'never back'); sum += step; was = now; } return sum; };
   assert.ok(travelled(false) > 1.2 * 2 * Math.PI); assert.ok(travelled(true) < Math.PI);
-  for (const calm of [false, true]) assert.ok(Math.abs(Math.abs(bearing(blow - 1e-3, calm)) - Math.PI) < 0.05);
-  let was = cameraAt('swift', 0).at; for (let t = 0; t < 4.1; t += 1 / 60) { const { at } = cameraAt('swift', t); assert.ok(Math.hypot(...at.map((v, i) => v - was[i])) < 0.75, `no jump at ${t}`); was = at; }
+  assert.ok(Math.abs(Math.abs(bearing(blow - 1e-3, true)) - Math.PI) < 0.05); assert.ok(cameraAt('swift', blow - 1e-3).at[0] < -2 && cameraAt('swift', blow - 1e-3).at[2] < 0, 'to his left, and before him');
+  for (let t = blow - 0.03; t < blow + 0.04; t += 0.01) assert.ok(Math.hypot(...cameraAt('swift', t + 0.01).at.map((v, i) => v - cameraAt('swift', t).at[i])) < 0.06, 'and all but still to see it land');
+  let was = cameraAt('swift', 0).at; for (let t = 0; t < 4.1; t += 1 / 60) { const { at } = cameraAt('swift', t); assert.ok(Math.hypot(...at.map((v, i) => v - was[i])) < 1.2, `no jump at ${t}`); was = at; }
 });
 
 test('his other hand shuts as the sword goes into the ground, and is on the hilt for all of the turning', () => {
