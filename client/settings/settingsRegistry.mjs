@@ -221,6 +221,7 @@ registry
       { value: 'more_prowess', label: 'More Prowess to You' },
       { value: 'let_life_loose', label: 'Let Life Loose' },
       { value: 'endhance', label: 'Endhance' },
+      { value: 'cannonize', label: 'Cannonize' },
       { value: 'heater', label: 'Heater Shield' },
       { value: 'pavise', label: 'Pavise' },
     ],

@@ -22,6 +22,7 @@ import { STEEL } from './steel.mjs';
 import { PROWESS_THEFT } from './prowessTheft.mjs';
 import { LIFE_LOOSE } from './lifeLoose.mjs';
 import { GREAT_SUNDER } from './greatSunder.mjs';
+import { CANNONIZE, cannonball } from './cannonize.mjs';
 
 export const SPELLS = Object.freeze({
   fireball: Object.freeze({
@@ -144,6 +145,12 @@ export const SPELLS = Object.freeze({
   endhance: Object.freeze({
     id: 'endhance', label: 'Endhance', short: 'Endhance', kind: 'pledge', cooldownSec: GREAT_SUNDER.cooldownSec, gatherSec: 0,
   }),
+  // Cannonize: every bit of Prowess they have, fired as one ball (shared/src/cannonize.mjs). These are a full meter's; ask
+  // shotFrom() for the one in flight
+  cannonize: Object.freeze({
+    id: 'cannonize', label: 'Cannonize', short: 'Cannon', kind: 'cannon', cooldownSec: CANNONIZE.cooldownSec, gatherSec: CANNONIZE.gatherSec, windResist: 3,
+    speed: CANNONIZE.speed[1], directDamage: CANNONIZE.direct[1], edgeDamage: CANNONIZE.edge[1], radius: CANNONIZE.radius[1], shove: CANNONIZE.shove[1], size: CANNONIZE.size[1],
+  }),
   // The shields (shared/src/shield.mjs): no spell at all, but a thing carried in the spell's place. The spell's key
   // throws the one and sets down the other.
   heater: Object.freeze({ id: 'heater', label: 'Heater Shield', short: 'Shield', kind: 'shield', cooldownSec: 0, gatherSec: 0 }),
@@ -194,6 +201,9 @@ export const DEFAULT_SPELL = 'fireball';
 export function spellFor(id) {
   return SPELLS[id] ?? CONJURED[id] ?? SPELLS[DEFAULT_SPELL];
 }
+
+/** The spell a thing in flight is ({ spell, share }): a Cannonize's by how much Prowess went into it. */
+export const shotFrom = (shot) => { const spell = spellFor(shot?.spell); return spell.kind === 'cannon' ? cannonball(spell, shot.share ?? 1) : spell; };
 
 /** A spell's listed damage, as its Armory card states it: a direct hit's (and all of its burn), a gust's heart; what is not thrown, 0. */
 export function nominalSpellDamage(spell) {

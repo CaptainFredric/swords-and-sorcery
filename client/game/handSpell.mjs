@@ -1,3 +1,4 @@
+import { CANNONIZE, cannonShare } from '../../shared/src/cannonize.mjs';
 import * as THREE from 'three';
 
 // The spell a knight carries, small, over his open palm in place of the plain crystal (SorceryVolume.mjs): each a shape
@@ -37,6 +38,8 @@ const LOOKS = Object.freeze({
   more_prowess: { color: 0xffbe3c, glow: 0xc87800, heart: 0xfff0b0, spin: 0.22, body: crown, core: () => new THREE.OctahedronGeometry(0.03, 0).translate(0, 0.01, 0) },
   let_life_loose: { color: 0xe02a24, glow: 0xa80c10, heart: 0xff9a8a, spin: 0.1, body: () => lathe([[0, -0.08], [0.044, -0.062], [0.06, -0.022], [0.04, 0.03], [0.012, 0.085], [0, 0.12]]), core: () => new THREE.OctahedronGeometry(0.02, 0).translate(0.02, -0.03, 0.03) },
   endhance: { color: 0xb58cff, glow: 0x5c22c8, heart: 0xf0e4ff, spin: 0.16, body: () => merged([new THREE.BoxGeometry(0.02, 0.125, 0.008).translate(0, -0.03, 0), new THREE.BoxGeometry(0.075, 0.014, 0.016).translate(0, 0.036, 0), new THREE.BoxGeometry(0.014, 0.05, 0.014).translate(0, 0.066, 0)]), core: () => ring(0.05, 0.006, Math.PI / 2, 0).translate(0, -0.075, 0) },
+  // (solid iron, and as big as the Prowess there is to make it of: spellSize)
+  cannonize: { solid: true, color: 0x57504c, glow: 0x1c1006, heart: 0xffd27a, spin: 0.2, body: () => new THREE.IcosahedronGeometry(0.062, 1), core: () => ring(0.056, 0.007, Math.PI / 2, 0).translate(0, 0.098, 0) },
 });
 const UP = new THREE.Vector3(0, 1, 0), _at = new THREE.Vector3(), _size = new THREE.Vector3(), _turn = new THREE.Quaternion(), _spin = new THREE.Quaternion();
 const shapes = new Map(); // (shared by every hand, and kept)
@@ -45,6 +48,9 @@ const shape = (spell, part) => { const key = `${spell} ${part}`; if (!shapes.has
 export const handSpellLook = (spell) => (Object.hasOwn(LOOKS, spell ?? '') ? LOOKS[spell] : null);
 /** What a hand seen by `viewerId` holds: the spell, or null for the plain crystal. */
 export const spellInHand = (player, own) => (own || player?.spellSeen === player?.spell ? player?.spell ?? null : null);
+
+/** How big it is drawn there: a Cannonize by the Prowess it would be made of. */
+export const spellSize = (player) => (player?.spell !== 'cannonize' ? 1 : (player.prowess ?? 0) < CANNONIZE.least ? 0.6 : 0.8 + 0.7 * cannonShare(player.prowess));
 
 /** The spell over a palm: { set(spell), update(time, size), shown }. `material`: the crystal's own, tinted by set(). */
 export function createHandSpell(root, material) {
@@ -55,6 +61,8 @@ export function createHandSpell(root, material) {
   let spell = null;
   return {
     get shown() { return spell !== null; },
+    /** Whether it is a solid thing, not light: nothing of the crystal's shows about it. */
+    get solid() { return Boolean(spell && LOOKS[spell].solid); },
     set(next) {
       const look = handSpellLook(next), id = look ? next : null;
       if (id === spell) return;

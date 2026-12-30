@@ -34,6 +34,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
@@ -1352,9 +1353,10 @@ export class HUD {
   }
 
   /** A tile's readiness: its shade, and what it says (`word` in place of READY or the seconds left). */
-  // Endhance, ready to press but for something: the tile says what (null: nothing to say)
+  // Endhance or Cannonize, ready to press but for something: the tile says what (null: nothing to say)
   #proof(local, spell, serverNow, practice) {
-    const why = spell.kind === 'pledge' && !((local.spellReadyAt ?? 0) > serverNow && !practice) ? proofRefusal({ ...local, grounded: true }, PROWESS.full, { free: practice }) : null;
+    const cooling = (local.spellReadyAt ?? 0) > serverNow && !practice;
+    const why = cooling ? null : spell.kind === 'pledge' ? proofRefusal({ ...local, grounded: true }, PROWESS.full, { free: practice }) : spell.kind === 'cannon' && cannonRefusal(local, { free: practice }) === 'prowess' ? 'prowess' : null;
     this.spell.classList.toggle('unproven', Boolean(why));
     return why === 'ultimate' ? 'NEEDS SUNDER' : why === 'prowess' ? 'NEEDS PROWESS' : null;
   }

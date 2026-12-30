@@ -34,6 +34,7 @@ export const STEEL_DAMAGE_RANGES = Object.freeze({
   'so-fist': Object.freeze({ min: 48, max: 110 }),                        // 48 - 110
   'so-fist-flick': Object.freeze({ min: 51, max: 80 }),                   // 51 - 80
   'ram-charge': Object.freeze({ min: 25, max: 65 }),                      // 25 - 65
+  cannonize: Object.freeze({ min: 8, max: 70 }),                          // 8 - 70
   coreflagration: Object.freeze({ min: 13, max: 20 }),                    // 13 - 20
   line_of_conduct: Object.freeze({ min: 12, max: 20 }),                   // 12 - 20
   ember: Object.freeze({ min: 2, max: 4 }),

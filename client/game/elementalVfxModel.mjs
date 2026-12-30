@@ -1,7 +1,8 @@
-import { CONJURED } from '../../shared/src/spells.mjs';
+import { CONJURED, shotFrom } from '../../shared/src/spells.mjs';
 
 // Presentation budgets only. Gameplay reach and force remain in the shared spells.
-export function elementalProfile(spell = 'fireball') {
+export function elementalProfile(spell = 'fireball', share = 1) {
+  if (spell === 'cannonize') return cannonProfile(share);
   const frost = spell === 'frostfire' || Boolean(CONJURED[spell]?.cold); // (a Ballet's ice is Frost's)
   const core = spell === 'coreflagration';
   const conjured = CONJURED[spell];
@@ -26,6 +27,13 @@ export function elementalProfile(spell = 'fireball') {
     denseReach: frost ? 0.18 : core ? 0.32 : 0.26,
     frontOpacity: frost ? 0.16 : core ? 0.26 : 0.2,
   };
+}
+
+/** Cannonize: an iron ball in powder smoke and gilt fire, as big as the Prowess that went into it. */
+function cannonProfile(share) {
+  const { size } = shotFrom({ spell: 'cannonize', share });
+  return { frost: false, isCore: false, cannon: true, size, strength: 1 + 0.6 * share, core: 0xfff4d2, shell: 0xffb84a, trail: 0xffc766, coreScale: [1, 1, 1], shellScale: [1, 1, 1], trailLife: 0.2, trailSpacing: 0.16, maxTrailSamples: 4,
+    blastLife: 0.3, smokeCount: Math.round(5 + 5 * share), fragmentCount: 16, denseReach: 0.3, frontOpacity: 0.24 };
 }
 
 export function gatherEnvelope(age, duration) {

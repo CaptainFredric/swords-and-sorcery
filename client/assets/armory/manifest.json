@@ -89,6 +89,11 @@
       "file": "endhance",
       "seconds": 0.9,
       "channels": 2
+    },
+    "cannonize": {
+      "file": "cannonize",
+      "seconds": 0.92,
+      "channels": 2
     }
   }
 }

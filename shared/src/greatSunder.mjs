@@ -14,6 +14,7 @@
 //   nearer its middle, and more again where one slam's lies on another's.
 //
 // Current tuning (provisional).
+import { CANNONIZE } from './cannonize.mjs';
 import { RUPTURE } from './rupture.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -47,7 +48,8 @@ export const GREAT_SUNDER = Object.freeze({
   field: Object.freeze({ first: 7, after: 5, lastsSec: 6, edge: 0.2, most: 2, bites: 0.5, height: 1.4 }),
 });
 
-export const keepsProwess = (player) => Boolean(player) && player.spell === GREAT_SUNDER.spell;
+/** Whether nobody can take his Prowess: Endhance or Cannonize in hand. */
+export const keepsProwess = (player) => player?.spell === GREAT_SUNDER.spell || player?.spell === CANNONIZE.spell;
 
 /** Why the key would do nothing now: 'ultimate' (only Sunder answers it), 'prowess' (not a full measure), 'air'; null: it would. */
 export function proofRefusal(player, full = 100, { free = false } = {}) {

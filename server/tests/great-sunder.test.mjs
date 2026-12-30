@@ -45,9 +45,9 @@ test('it is staggered out of until the sword is in the ground, Prowess kept; aft
   const late = field(); tryCastSpell(late.room, 'a', AHEAD, 10); late.run(10.8);
   assert.equal(late.a.prowess, 0); assert.ok(greatScene(late.a, late.now()));
   staggerBy(late.room, late.a, 500, late.now(), 'b'); interruptHitActions(late.room, late.a, 'b', late.now()); applyDamage(late.room, 'b', 'a', 30, 'sword', late.now());
-  assert.equal(late.a.health, 70); const at = { ...late.a.position }; late.run(12.7);
+  assert.equal(late.a.health, 70); const at = { ...late.a.position }; late.run(12.92);
   assert.equal(late.a.ultimateState?.id, 'sunder'); assert.ok(Math.hypot(late.a.position.x - at.x, late.a.position.z - at.z) < 0.05);
-  late.run(12.8); assert.equal(late.types('groundBroken').length, 1); assert.equal(late.types('groundStrike').length, 1);
+  late.run(13.02); assert.equal(late.types('groundBroken').length, 1); assert.equal(late.types('groundStrike').length, 1);
   assert.deepEqual(late.types('tremor').map((e) => e.part), ['plant', 'first']);
   assert.equal(serializeSnapshot(late.room, late.now()).players.find((p) => p.id === 'a').ultimateState.great.yaw, 0);
   assert.ok(Math.abs(late.a.ultimateState.until - (10 + GREAT_SUNDER.blowSec + 8)) < 1e-6);

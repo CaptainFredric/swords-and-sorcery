@@ -599,6 +599,24 @@ def endhance(rng):
     return finish(room(out, rng, 0.14), low_cut=45)
 
 
+def cannonize(rng):
+    """iron rolled into the breech -> a held breath with one high ring in it -> and the gun, kept indoors: a knock, a low
+    body and the smoke. The ring is still there afterwards."""
+    n = frames(0.92)
+    out = np.zeros((2, n))
+    m = frames(0.26)
+    t = np.arange(m) / SR
+    place(out, svf(rng.standard_normal(m), 'band', sweep(m, 420, 780), 2.2) * (0.35 + 0.65 * np.abs(np.sin(2 * np.pi * 11 * t))) * np.hanning(m), 0.0, 1.1, pan=np.linspace(-0.6, 0.0, m))
+    place(out, impact(rng, 500, 3800, 0.002), 0.24, 1.0, pan=0.0)
+    place(out, modes(frames(0.6), [(880.0, 0.3, 0.5), (1318.5, 0.2, 0.42), (1760.0, 0.1, 0.3)], rng, attack=0.03), 0.25, 0.5, pan=0.1)
+    shot = 0.46
+    place(out, impact(rng, 260, 5200, 0.004), shot, 2.0, pan=0.0)
+    place(out, catch(frames(0.36), 150, 44, 0.002, 0.26), shot, 1.6, pan=0.0)
+    m = frames(0.4)
+    place(out, svf(rng.standard_normal(m), 'low', sweep(m, 1900, 180), 0.7) * np.exp(-np.linspace(0, 5, m)), shot, 1.1, pan=0.0)
+    return finish(room(out, rng, 0.16), low_cut=45)
+
+
 def one_hit_of_wonders(rng):
     """five elements caught, one after another and faster -> the fist closed on them. Flame, ice, wind, lightning and
     steel, each a single quick stroke across the field, then all of it shut in. The Disaster itself is the card's
@@ -653,6 +671,7 @@ CUES = {
     'more_prowess': (more_prowess, 26),
     'let_life_loose': (let_life_loose, 27),
     'endhance': (endhance, 28),
+    'cannonize': (cannonize, 29),
 }
 
 

@@ -1291,6 +1291,28 @@ export function greatBlowRecipe(rand = Math.random) {
   for (let i = 0; i < 22; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 320 + rand() * 1500, q: 2 + rand() * 2, attack: 0.001, decay: 0.05 + rand() * 0.1, gain: 1.1 * (1 - i / 30) * (0.6 + rand() * 0.4), at: 0.14 + (i / 22) ** 1.3 * 1.1 + rand() * 0.04 });
   return { layers, reverb: 0.6, hall: 0.5 };
 }
+/** A Cannonize let go (share 0..1: how much Prowess went into it): a gun, small or great, and the smoke of it. */
+export function cannonFireRecipe(rand = Math.random, { share = 1 } = {}) {
+  const j = jitter(rand, 0.05), k = 0.6 + 0.4 * share, low = 1.35 - 0.35 * share;
+  return { layers: [
+    { type: 'noise', filter: 'highpass', freq: 2000, q: 0.7, attack: 0.0004, decay: 0.05, gain: 1.0 * k },
+    { type: 'noise', filter: 'bandpass', freq: 760 * low, q: 0.6, sweepTo: 240, attack: 0.001, decay: 0.16 + 0.2 * share, gain: 1.9 * k },
+    { type: 'tone', wave: 'triangle', freq: 190 * low * j, slideTo: 58, attack: 0.001, decay: 0.2 + 0.2 * share, gain: 1.0 * k },
+    { type: 'tone', wave: 'sine', freq: 88 * low * j, slideTo: 32, attack: 0.002, decay: 0.3 + 0.5 * share, gain: 0.8 * k },
+    { type: 'noise', filter: 'lowpass', freq: 900, q: 0.5, sweepTo: 180, attack: 0.02, decay: 0.5 + 0.6 * share, gain: 0.7 * k, at: 0.03 },
+    // (and the halo rings)
+    { type: 'ring', partials: [{ freq: 880, gain: 0.07 * k, decay: 0.9, attack: 0.01 }, { freq: 1318.5, gain: 0.05 * k, decay: 0.8, attack: 0.02 }, { freq: 1760, gain: 0.03 * k, decay: 0.6, attack: 0.03 }] },
+  ], reverb: 0.5, hall: 0.2 + 0.2 * share };
+}
+/** ...and landing. */
+export function cannonHitRecipe(rand = Math.random, { share = 1 } = {}) {
+  const base = groundSlamRecipe(rand, { weight: 0.45 + 0.75 * share }), k = 0.6 + 0.4 * share;
+  return { ...base, layers: [...base.layers,
+    { type: 'noise', filter: 'bandpass', freq: 640, q: 0.6, sweepTo: 220, attack: 0.001, decay: 0.3, gain: 1.6 * k },
+    { type: 'tone', wave: 'triangle', freq: 170 * jitter(rand, 0.04), slideTo: 60, attack: 0.001, decay: 0.3, gain: 0.8 * k },
+    ring(rand, 392, { decay: 0.7, gain: 0.12 * k, partials: 3, bright: 0.6 }),
+  ] };
+}
 /** ...and the breath before it, drawn in over `seconds` and cut off: the quiet the blow falls into. */
 export function greatBreathRecipe(rand = Math.random, { seconds = 0.34 } = {}) {
   return { layers: [

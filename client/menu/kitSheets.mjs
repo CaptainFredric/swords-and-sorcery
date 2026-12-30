@@ -544,10 +544,21 @@ const pavise = Object.freeze({
   framing: framing(PAV.seconds, [[0, 0.9], [5.8, 0.8]]),
 });
 
+// Cannonize: a full meter's, down the line. The one it meets goes a long way back; the one behind him is caught by the burst.
+const SHOT_HIT = flown('cannonize', 0.6, 4.6);
+const cannonize = spellSheet({
+  id: 'cannonize', seconds: 4.1, light: { color: 0xffc060, intensity: 1.2 }, points: [[0, 0.8], [7.6, 1.1]],
+  cues: [{ at: CAST_AT + SPELLS.cannonize.gatherSec, type: 'shoot', spell: 'cannonize', to: point(4.6, 1.1) }],
+  rivals: [
+    rival({ path: [[0.1, 0, 7.4], [SHOT_HIT, 0, 4.9]], blows: [SHOT_HIT], dies: SHOT_HIT, thrown: { at: SHOT_HIT, over: 0.95, x: 0.1, z: 8.2, lift: 1.7 } }),
+    rival({ from: 0.2, path: [[0.2, 1.1, 8.6], [SHOT_HIT, 0.9, 6.2]], blows: [SHOT_HIT], dies: SHOT_HIT, thrown: { at: SHOT_HIT + 0.04, over: 0.8, x: 1.9, z: 8.2, lift: 1.1 } }),
+  ],
+});
+
 // Endhance: the great Sunder itself, as the game plays it (sunderCinematic.mjs), from a little after the card's
 // own cue. One rival has crept up behind him, and meets the sword on its second way round; the other walks up in front,
 // and is there for the blow.
-const PROOF = Object.freeze({ begin: 0.1, plant: 0.1 + GREAT_SUNDER.plantSec, drag: 0.1 + GREAT_SUNDER.turnSec, behind: 0.1 + GREAT_SUNDER.turnSec + 0.913 * GREAT_SUNDER.turningSec, blow: 0.1 + GREAT_SUNDER.blowSec, up: 0.1 + GREAT_SUNDER.blowSec + 0.8, rest: 4.6, seconds: 5.6 });
+const PROOF = Object.freeze({ begin: 0.1, plant: 0.1 + GREAT_SUNDER.plantSec, drag: 0.1 + GREAT_SUNDER.turnSec, behind: 0.1 + GREAT_SUNDER.turnSec + 0.913 * GREAT_SUNDER.turningSec, blow: 0.1 + GREAT_SUNDER.blowSec, up: 0.1 + GREAT_SUNDER.freeSec, rest: 4.9, seconds: 5.9 });
 const proof = Object.freeze({
   id: 'endhance', keepsCue: true, duration: PROOF.seconds, palmLight: { color: 0x9a5cff, intensity: 0.8 }, level: 1.3, beats: PROOF,
   hero: (t) => hero({ plan: idle(t), ...(t >= PROOF.begin && t < PROOF.up ? { great: t - PROOF.begin } : {}), sunder: t >= PROOF.plant && t < PROOF.rest, empty: t >= PROOF.plant,
@@ -561,6 +572,7 @@ const proof = Object.freeze({
     { at: PROOF.drag, type: 'drag' },
     { at: PROOF.behind - 0.2, type: 'swing', heavy: true },
     { at: PROOF.behind, type: 'hit', rival: 1 },
+    { at: PROOF.blow - 0.4, type: 'breath' },
     { at: PROOF.blow - 0.2, type: 'swing', heavy: true },
     { at: PROOF.blow, type: 'slam', great: true },
   ],
@@ -569,5 +581,5 @@ const proof = Object.freeze({
 
 export const KIT_SHEETS = Object.freeze({
   heater, pavise,
-  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, more_prowess: prowess, let_life_loose: loose, endhance: proof, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
+  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, more_prowess: prowess, let_life_loose: loose, endhance: proof, cannonize, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
 });

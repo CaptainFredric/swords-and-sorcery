@@ -103,7 +103,7 @@ import {
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
   whirlSpinRecipe, automaticParryRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
-  disasterAnvilRecipe, swordDragRecipe, greatBlowRecipe, greatBreathRecipe, ascentRecipe, glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
+  disasterAnvilRecipe, swordDragRecipe, cannonFireRecipe, cannonHitRecipe, greatBlowRecipe, greatBreathRecipe, ascentRecipe, glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
 import { ULTIMATES, ultimateFor, ultimateStartup, ultimateWhirl, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -180,6 +180,7 @@ import { caughtHint, vortexHint } from '../ui/ultimateView.mjs';
 import { BalletWinds } from './balletWinds.mjs';
 import { GreatSunderView } from './greatSunderView.mjs';
 import { greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
 import { EDGE_FINDS, journeyLine } from '../../shared/src/edgeFinds.mjs';
@@ -769,6 +770,13 @@ export class GameRuntime {
         this.#play(deniedRecipe(), null, 0.6);
         const say = { ultimate: ['ONLY SUNDER ANSWERS IT', 'CHOOSE SUNDER ALL THAT RUSTS AS YOUR ULTIMATE'], prowess: ['NOT ENOUGH PROWESS', 'IT TAKES A FULL METER'], air: ['FEET ON THE GROUND', null] }[why];
         if (say) this.hud.flashText(say[0], 'gold', 1300, say[1]);
+        return;
+      }
+      const empty = spell.kind === 'cannon' ? cannonRefusal(this.localAuth, { free: practice }) : null;
+      if (empty) {
+        this.hud.denied?.('spell');
+        this.#play(deniedRecipe(), null, 0.6);
+        this.hud.flashText(...(empty === 'busy' ? ['ONE THING AT A TIME', 'gold', 1000] : ['NOT ENOUGH PROWESS', 'gold', 1300, 'IT IS MADE OF PROWESS']));
         return;
       }
       this.weapon.setCombatPolicy(policy, this.localAuth, now);
@@ -2338,7 +2346,7 @@ export class GameRuntime {
             return { origin: palm ?? { x: current.x, y: current.y + 1.3, z: current.z }, direction };
           }, { gatherSec: release });
         }
-        if ((event.playerId !== me || this.#ownBodySeen) && (spell.id === 'fireball' || spell.id === 'frostfire') && release > 0) {
+        if ((event.playerId !== me || this.#ownBodySeen) && ['fireball', 'frostfire', 'cannonize'].includes(spell.id) && release > 0) {
           this.effects.spellGather(spell.id, () => {
             const body = this.remotePlayers.bodyAim?.(event.playerId);
             if (!body) return null;
@@ -2346,7 +2354,7 @@ export class GameRuntime {
             const palm = this.remotePlayers.palmPosition(event.playerId);
             const origin = palm ?? { x: body.x, y: body.y + (body.crouched ? POSTURES.crouched.eye : POSTURES.standing.eye), z: body.z };
             return { origin, direction };
-          }, { gatherSec: release });
+          }, { gatherSec: release, share: cannonShare((this.latestSnapshot?.players ?? []).find((p) => p.id === event.playerId)?.prowess) });
         }
         // SORCERY!! now and then; when it keeps quiet, the wildcard may not
         // (or, rarely, a complaint about the thing gathering in his own palm: a spell that flies, not a gust or a ward)
@@ -2364,6 +2372,7 @@ export class GameRuntime {
       // his Frostfire leaving a living foe properly chilled
       if (event.type === 'chilled' && event.by && event.by !== event.playerId && event.slow >= MOMENTS.chill.slow) this.#sayMoment(event.by, ['frostChill']);
 
+      if (event.type === 'cannonFired') this.#cannonFired(event);
       if (event.type === 'galeThrow' && event.playerId === me && this.localState && this.localGaleThrow?.done !== true) {
         if (this.localGaleThrow) this.localGaleThrow.done = true;
         launchBody(this.localState, event.recoil, event.recoil.maxUp);
@@ -2727,8 +2736,9 @@ export class GameRuntime {
         // the ground under it, for the wave and the mark the blast leaves
         const ground = this.activeWorld ? surfaceHeightAt(event.point.x, event.point.z, event.point.y, this.activeWorld) : null;
         if (spell.id === 'coreflagration' && event.stage === 'final') this.effects.coreEruption(event.point, event.radius ?? spell.radius, ground);
-        else this.effects.impact(event.point, { spell: spell.id, radius: event.radius ?? spell.radius, ground });
-        const recipe = spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size })
+        else this.effects.impact(event.point, { spell: spell.id, radius: event.radius ?? spell.radius, ground, share: event.share });
+        const recipe = spell.kind === 'cannon' ? cannonHitRecipe(Math.random, { share: event.share ?? 1 })
+          : spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size })
           : spell.id === 'coreflagration' ? null // phase-two magma blast in DisasterSoundscape
           : spell.chill ? frostImpactRecipe()
           : fireballImpactRecipe();
@@ -4700,6 +4710,15 @@ export class GameRuntime {
     if (onMe) { this.cameraKick = Math.max(this.cameraKick, 0.14); if (!(event.steel >= 0.02)) this.#play(hurtRecipe(Math.random, { heavy: true, amount: event.amount }), null, 1); }
     else this.#play(swordHitRecipe(Math.random, { strike: 2, quality: 1, impact: 1 }), mine ? null : event.point, 0.9);
     this.#play(sunderForceRecipe(), mine || onMe ? null : event.point, 0.6);
+  }
+
+  // Cannonize let go: heard, felt by whoever fired it, and seen leaving the hand
+  #cannonFired(event) {
+    const mine = event.playerId === this.playerId, way = event.direction;
+    this.#play(cannonFireRecipe(Math.random, { share: event.share }), mine ? null : event.point, mine ? 1 : 0.9);
+    if (mine) this.cameraKick = Math.max(this.cameraKick, 0.1 + 0.16 * event.share);
+    if (mine && event.kick && this.localState) launchBody(this.localState, event.kick, CANNONIZE.maxUp);
+    this.effects.cannonSmoke(event.point, way, event.share, { close: mine && !this.#ownBodySeen });
   }
 
   // ...the blow it was all for: heard over everything else for a moment

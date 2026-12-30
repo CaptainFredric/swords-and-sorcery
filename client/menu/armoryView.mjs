@@ -10,6 +10,7 @@ import { STEEL } from '../../shared/src/steel.mjs';
 import { PROWESS_THEFT } from '../../shared/src/prowessTheft.mjs';
 import { LIFE_LOOSE } from '../../shared/src/lifeLoose.mjs';
 import { GREAT_SUNDER } from '../../shared/src/greatSunder.mjs';
+import { CANNONIZE } from '../../shared/src/cannonize.mjs';
 import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -108,6 +109,11 @@ const SPELL_WORDS = Object.freeze({
     facts: () => `needs a full Prowess meter and Sunder equipped · you can be hurt throughout, but not interrupted once the sword is planted · the swing cuts for ${GREAT_SUNDER.turn.from} to ${GREAT_SUNDER.turn.to} · slams interrupt anyone close with their feet on the ground · damage taken on broken ground costs Integrity`,
     lore: 'The Spellblade was asked to show their working. Please stand well back.',
   },
+  cannonize: {
+    line: 'Fire all your Prowess at once, as a cannonball. The more you have, the bigger it is, the harder it hits, the wider it bursts, and the harder it kicks you back. Fire it at the ground and it throws you up. Carry it, and nobody can take your Prowess.',
+    facts: (s) => `${CANNONIZE.direct[0]} damage at ${CANNONIZE.least} Prowess, up to ${CANNONIZE.direct[1]} at a full meter · uses all of it, hit or miss · earns none back · lost to a stagger as you gather it, the Prowess is kept · ${s.cooldownSec}s cooldown`,
+    lore: 'The Spellblade was told a reputation is not something you can throw around. This was taken as a design problem.',
+  },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
   heater: {
     line: 'A shield on your sorcery arm. Whatever strikes it does not strike you. Guard raises it in front; Dash bashes with it; the spell key throws it. Keep Jump held as you leap from a Sprint and you land riding it. Broken, it is gone until your next life.',
@@ -167,6 +173,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   more_prowess:'Your next strike siphons that much prowess from the struck enemy.',
   let_life_loose:'Sprint on health when winded. Press, then hit fast to take their stamina.',
   endhance:'Your Prowess cannot be taken. With a full meter, press for Sunder in full.',
+  cannonize:'Fire all your Prowess as one cannonball. More Prowess, more cannonball.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',

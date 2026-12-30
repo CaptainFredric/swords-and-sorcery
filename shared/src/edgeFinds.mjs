@@ -21,6 +21,7 @@ export const EDGE_FINDS = Object.freeze({
   more_prowess: find('spell', 'more_prowess', 'book', 'How to Take a Compliment', 'More Prowess to You', 'And everything else.'),
   let_life_loose: find('spell', 'let_life_loose', 'book', 'Running Up a Tab', 'Let Life Loose', 'Pay as you go.'),
   endhance: find('spell', 'endhance', 'book', 'Show Your Working', 'Endhance', 'Every page is signed.'),
+  cannonize: find('spell', 'cannonize', 'book', 'The Lives of the Paints', 'Cannonize', 'Mostly about one knight.'),
   heater: find('spell', 'heater', 'shield', 'A Heater Shield', 'Heater shield', 'One previous owner.'),
   pavise: find('spell', 'pavise', 'shield', 'A Pavise', 'Pavise', 'Technically a door.'),
   // ultimates are things that bring one back to mind

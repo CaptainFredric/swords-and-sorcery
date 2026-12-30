@@ -21,7 +21,7 @@ import { createGaleOrb } from '../game/galeOrb.mjs';
 import { THIRD_PERSON_SPELL_ARM, THIRD_PERSON_SWORD_ARM, solveArm } from '../game/swordArmIK.mjs';
 import {
   blockRecipe, castRecipe, emberImpactRecipe, emberRecipe, galeGatherRecipe, galeReleaseRecipe, groundSlamRecipe, killRecipe,
-  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, swordDragRecipe, greatBlowRecipe, greatBreathRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
+  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, swordDragRecipe, cannonFireRecipe, cannonHitRecipe, greatBlowRecipe, greatBreathRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
   shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
@@ -491,6 +491,9 @@ export class ArmoryShowcase {
       case 'slam':
         this.#slam(cue.great ? GREAT_SUNDER.first : RUPTURE, cue.great);
         break;
+      case 'breath':
+        this.#play(greatBreathRecipe(), chest, 0.8);
+        break;
       case 'planted': {
         const at = this.#turf();
         this.#play(sunderDongRecipe(), chest, 0.9);
@@ -878,6 +881,10 @@ export class ArmoryShowcase {
       id: `showcase-${cue.spell}-${cue.at}`, spell: cue.spell, from, velocity: way.normalize().multiplyScalar(speed), age: 0,
       life: distance / speed, burst: to, arms: cue.arms ?? 0,
     });
+    if (cue.spell !== 'cannonize') return;
+    this.#play(cannonFireRecipe(), from, 1);
+    this.effects().cannonSmoke(from, way, 1);
+    this.shake = SLAM_SHAKE.size * 0.4;
   }
 
   // The elements of the All-Natural Disaster and of Line of Conduct (OneHitLiveEffects), told what a match would tell
@@ -1019,8 +1026,9 @@ export class ArmoryShowcase {
             continue;
           }
           this.effects().impact(projectile.burst, { spell: projectile.spell, radius: spell.radius ?? 1.8, ground });
-          const recipe = spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size }) : spell.chill ? frostImpactRecipe() : fireballImpactRecipe();
+          const recipe = spell.kind === 'cannon' ? cannonHitRecipe() : spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size }) : spell.chill ? frostImpactRecipe() : fireballImpactRecipe();
           this.#play(recipe, projectile.burst, spell.conjured ? 0.6 : 0.9);
+          if (spell.kind === 'cannon') this.shake = SLAM_SHAKE.size * 0.6;
         }
         continue;
       }

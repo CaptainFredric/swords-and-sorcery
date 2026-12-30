@@ -26,6 +26,9 @@ export const FIRE_LOOKS = Object.freeze({
   // standing here and there within, so the ice, stone and lightning in it still show
   disaster: Object.freeze({ core: 0xffefb0, mid: 0xff6a14, edge: 0xc01f1a, char: 0x17100b, smoke: [0x2a221e, 0x6b5a50], cover: 0.5,
     tongues: 124, width: 0.95, height: 1.45, puffs: 14, puff: 1.7, smokiness: 0.36, rise: 1.2 }),
+  // Cannonize: gilt, short and bright, in a great deal of pale powder smoke
+  cannon: Object.freeze({ core: 0xfff8dc, mid: 0xffc24c, edge: 0xb0641c, char: 0x16110c, smoke: [0x6a625a, 0xcfc6b8], cover: 0.6,
+    tongues: 40, width: 1, height: 1, puffs: 18, puff: 1.9, smokiness: 0.8, rise: 0.7 }),
   // Coreflagration: molten rock, deep red and heavy
   core: Object.freeze({ core: 0xffd873, mid: 0xf2470f, edge: 0x5e0d08, char: 0x120b08, smoke: [0x181210, 0x4a3b34], cover: 0.9,
     tongues: 40, width: 1, height: 1, puffs: 12, puff: 1.6, smokiness: 0.6, rise: 0.8 }),

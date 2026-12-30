@@ -3,7 +3,7 @@
 // tests use this; nothing in the game imports it.
 import { createHash } from 'node:crypto';
 
-export const SOURCES = Object.freeze(['sword', 'ram', 'gauntlet', 'fireball', 'burn', 'coreflagration', 'frostfire', 'gale',
+export const SOURCES = Object.freeze(['sword', 'ram', 'gauntlet', 'fireball', 'burn', 'coreflagration', 'cannonize', 'frostfire', 'gale',
   'line_of_conduct', 'electrical_backlash', 'abyss', 'fight-flight-repeater', 'fight-flight-rotor', 'fight-flight-burning-ground',
   'fight-flight-terminal', 'fight-flight-collapse', 'bibye-siege', 'bibye-conditioning', 'bibye-shockwave', 'bibye-sharp-turn',
   'bibye-blade-sweep', 'so-fist', 'so-fist-flick', 'so-fist-collapse', 'hellping-crush', 'knock-on-steel', 'rupture', 'vortex',

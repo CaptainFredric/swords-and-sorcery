@@ -61,6 +61,7 @@ body:not(.touch-ui) .abilities .ability[data-spell="gale"]:not(.fist) .ability-i
 body:not(.touch-ui) .abilities .ability[data-spell="more_prowess"]:not(.fist) .ability-icon { color: #ffc766; }
 body:not(.touch-ui) .abilities .ability[data-spell="let_life_loose"]:not(.fist) .ability-icon { color: #ff6b62; }
 body:not(.touch-ui) .abilities .ability[data-spell="endhance"]:not(.fist) .ability-icon { color: #b993ff; }
+body:not(.touch-ui) .abilities .ability[data-spell="cannonize"]:not(.fist) .ability-icon { color: #f2c98a; }
 body:not(.touch-ui) .abilities .ability[data-spell="steel"]:not(.fist) .ability-icon { color: #dfe8f1; }
 body:not(.touch-ui) .abilities .siege-skill-ability .ability-icon { color: #f1cb82; }
 body:not(.touch-ui) .abilities .ability.fist .ability-icon svg { opacity: 1; }

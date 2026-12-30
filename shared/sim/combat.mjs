@@ -80,7 +80,8 @@ import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } fr
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, greatCommitted, greatScene, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
-import { blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeShove, galeWindOnBody } from '../src/gale.mjs';
@@ -793,6 +794,7 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
   if (spell.kind === 'bargain') return letLifeLoose(room, player, spell, nowSec);
   if (spell.kind === 'pledge') return proveProwess(room, player, spell, nowSec);
+  if (spell.kind === 'cannon' && cannonRefusal(player, { free: practice })) return false;
   recordSpellUse(player, spell, nowSec, practice);
   player.castEndsAt = nowSec + spell.gatherSec;
   const policy = combatActionPolicy(player, nowSec);
@@ -884,7 +886,7 @@ function proveProwess(room, player, spell, nowSec) {
   return true;
 }
 // ...and while it is in hand, a blow caught on the guard earns a little
-const blockPays = (room, target) => { if (keepsProwess(target)) gainProwess(room, target, GREAT_SUNDER.blockPays); };
+const blockPays = (room, target) => { if (target?.spell === GREAT_SUNDER.spell) gainProwess(room, target, GREAT_SUNDER.blockPays); };
 
 // (what a knight spends of their own is nobody's blow; it only puts off its mending as one does)
 const lifeSpent = (player, nowSec) => { player.coreRegenPausedUntil = Math.max(player.coreRegenPausedUntil ?? -Infinity, nowSec + HEALTH_REGEN_DELAY_SEC); };
@@ -904,7 +906,7 @@ function takeStamina(room, attacker, victim, taken, nowSec) {
 // More Prowess to You: spent on the first blow to take health off an enemy who has any Prowess to give
 function takeProwess(room, attacker, victim, taken, had, nowSec) {
   if (!attacker || attacker === victim || !(taken > 0) || !handsInfused(attacker, nowSec)) return;
-  // (the Practice Yard's knights have earned nothing, and are generous about it; nobody takes any off Endhance)
+  // (the Practice Yard's knights have earned nothing, and are generous about it; nobody takes any off Endhance or Cannonize)
   const amount = keepsProwess(victim) ? 0 : prowessTaken(taken, room.mode === GAME_MODES.PRACTICE ? Math.max(had, taken) : had);
   if (!amount) {
     if (!attacker.prowessTheft.refused) room.events.push({ type: 'prowessNone', playerId: attacker.id, victimId: victim.id, at: nowSec });
@@ -2470,6 +2472,10 @@ function spawnSpell(room, player, nowSec, world) {
     releaseGale(room, player, spell, nowSec, world);
     return;
   }
+  if (spell.kind === 'cannon') {
+    fireCannon(room, player, nowSec);
+    return;
+  }
   const { eye: spawnEye, direction: normalized } = galeAim(player, room);
   const apertureOrigin = dragOonCastOrigin(room, player);
   const id = `f${++projectileCounter}`;
@@ -2489,6 +2495,27 @@ function spawnSpell(room, player, nowSec, world) {
   player.pendingSpell = null;
   player.castEndsAt = 0;
   room.events.push({ type: 'projectileSpawned', projectile: structuredClone(projectile), at: nowSec });
+}
+
+// Cannonize lets go: all of his Prowess, down the aim, and the kick of it (cannonize.mjs)
+function fireCannon(room, player, nowSec) {
+  player.pendingSpell = null; player.castEndsAt = 0;
+  const free = practising(room, player);
+  // (what he had as he began may have been spent since)
+  if (cannonRefusal(player, { free })) return;
+  const share = free ? 1 : cannonShare(player.prowess), shot = shotFrom({ spell: 'cannonize', share }), { eye, direction } = galeAim(player, room), hold = dragOonCastOrigin(room, player), id = `f${++projectileCounter}`;
+  if (!free) player.prowess = 0;
+  const from = hold ? { ...hold, ahead: 0.45, down: 0 } : { ...eye, ahead: 0.8, down: 0.12 };
+  const projectile = {
+    id, ownerId: player.id, spell: shot.id, share, ultimate: true, bornAt: nowSec,
+    position: { x: from.x + direction.x * from.ahead, y: from.y + direction.y * from.ahead - from.down, z: from.z + direction.z * from.ahead },
+    velocity: { x: direction.x * shot.speed, y: direction.y * shot.speed, z: direction.z * shot.speed },
+  };
+  room.projectiles.set(id, projectile);
+  const kick = hold || occupiedMachineId(player) ? null : cannonKick(direction, share);
+  if (kick) launchBody(player, kick, CANNONIZE.maxUp);
+  room.events.push({ type: 'projectileSpawned', projectile: structuredClone(projectile), at: nowSec });
+  room.events.push({ type: 'cannonFired', playerId: player.id, share, point: { ...projectile.position }, direction, ...(kick ? { kick } : {}), at: nowSec });
 }
 
 /**
@@ -2738,7 +2765,7 @@ function gatherCold(room, target, by, ball, exposure, nowSec) {
 // the blast: damage by distance, a shove away from its heart, then what the spell leaves behind (a burn, a chill)
 function explodeSpell(room, projectile, point, nowSec, worldHit = false, directVictimId = null, directComponent = null, directRamComponent = null, directTargetMachine = null) {
   room.projectiles.delete(projectile.id);
-  const spell = spellFor(projectile.spell);
+  const spell = shotFrom(projectile);
   // fire throws a body back; cold only staggers it a little (and an ember is a small fire)
   const shove = spell.shove ?? (spell.chill ? 0.5 : 1);
   // (an ultimate's own fire earns its thrower no prowess)
@@ -2813,7 +2840,7 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
   blastFleet(room, { point, radius: spell.radius, damage: machineDamage }, projectile.ownerId, spell.id, nowSec, excludedMachines);
 
   room.events.push({
-    type: 'projectileImpact', projectileId: projectile.id, ownerId: projectile.ownerId, spell: spell.id, radius: spell.radius, point, worldHit, at: nowSec,
+    type: 'projectileImpact', projectileId: projectile.id, ownerId: projectile.ownerId, spell: spell.id, radius: spell.radius, point, worldHit, ...(projectile.share === undefined ? {} : { share: projectile.share }), at: nowSec,
   });
 }
 
@@ -3034,8 +3061,8 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     if(hits.length){
       const hit=hits[0],point={x:hit.point[0],y:hit.point[1],z:hit.point[2]};
       if (projectile.spell === 'coreflagration' && hit.kind === 'player' && coreflagrationParry(room, projectile, hit.player, nowSec)) { projectile.position = { ...point }; continue; }
-      if(hit.kind==='world'&&hit.box&&String(hit.box.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,hit.box.id.split('-').slice(2,4).join('-'),spellFor(projectile.spell).directDamage??30,projectile.ownerId,nowSec);
-       if(hit.kind==='world'&&hit.box)damageStructureSolid(room,hit.box,projectile.spell==='coreflagration'?spellFor(projectile.spell).core.initialDamage:spellFor(projectile.spell).directDamage,projectile.ownerId,projectile.spell,nowSec,{point});
+      if(hit.kind==='world'&&hit.box&&String(hit.box.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,hit.box.id.split('-').slice(2,4).join('-'),shotFrom(projectile).directDamage??30,projectile.ownerId,nowSec);
+       if(hit.kind==='world'&&hit.box)damageStructureSolid(room,hit.box,projectile.spell==='coreflagration'?spellFor(projectile.spell).core.initialDamage:shotFrom(projectile).directDamage,projectile.ownerId,projectile.spell,nowSec,{point});
       const isMachine = ['machine', 'ram', 'ballista', 'flight', 'dragoon', 'medescision'].includes(hit.kind);
       const machineComp = isMachine ? (hit.componentId ?? hit.box?.componentId ?? null) : null;
       if (projectile.spell === 'coreflagration') armCoreflagration(room, projectile, point, nowSec, hit.kind !== 'player');

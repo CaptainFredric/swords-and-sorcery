@@ -10,12 +10,15 @@ export const BOLT_FIRES = Object.freeze({
   fireball: Object.freeze({ look: 'fireball', life: 0.27, wide: 0.5, head: 0.62, smoke: 0.5, sparks: [0xffd27a, 0xff7a2a], shed: 1.5, rise: 0.8 }),
   vortex: Object.freeze({ look: 'vortex', life: 0.2, wide: 0.44, head: 0.56, smoke: 0, sparks: [0xfff0b0, 0xffb347], shed: 1.2, rise: 0.8 }),
   core: Object.freeze({ look: 'core', life: 0.34, wide: 0.52, head: 0.4, smoke: 1, sparks: [0xffc05a, 0xff5a18], shed: 2.2, rise: 1.1 }),
+  // (the iron itself is seen: no fire round it, a little streaming off behind, and powder smoke)
+  cannon: Object.freeze({ look: 'cannon', life: 0.16, wide: 0.2, head: 0, smoke: 1.6, sparks: [0xfff0c0, 0xffb648], shed: 2.6, rise: 0.4 }),
   frostfire: Object.freeze({ look: 'frostfire', life: 0.3, wide: 0.42, head: 0.5, smoke: 0.7, sparks: [0xffffff, 0x9fe0ff], shed: 2.4, rise: -0.5 }),
 });
 /** Which of them a spell burns as. */
 export function boltFire(spell, profile) {
   if (profile.frost) return 'frostfire';
   if (profile.isCore) return 'core';
+  if (profile.cannon) return 'cannon';
   return spell === 'fireball' ? 'fireball' : 'vortex';
 }
 
@@ -106,6 +109,7 @@ export class SpellFires {
     for (const p of shed) this.#flame({ kind: p.kind, x: p.x, y: p.y, z: p.z, vx: 0, vy: 0.5, vz: 0, life: 0.24, from: p.from * 0.8, to: p.from * 0.2 });
     // the ball of the bolt itself, alight: a few flames always closing round it and torn off behind
     for (const b of bolts) {
+      if (!BOLT_FIRES[b.kind].head) continue;
       const look = BOLT_FIRES[b.kind], pool = this.#pool(b.kind), v = b.velocity; _way.set(v?.x ?? 0, v?.y ?? 0, v?.z ?? 0); if (_way.lengthSq() > 1e-6) _way.normalize();
       const near = clear(b.position.x, b.position.y, b.position.z); if (near <= 0) continue;
       _at.subVectors(_eye, b.position).normalize().multiplyScalar(0.16 * b.size);

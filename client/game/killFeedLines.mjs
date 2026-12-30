@@ -89,7 +89,7 @@ const rule = (id, spec, lines = []) => Object.freeze({
 
 // What a sword and the ordinary spells do becomes a show of mastery while Spells & Chivalry is active. Machines and
 // other ultimates keep their own identity.
-const HAND_WEAPONS = ['sword', 'sword_throw', 'plunge', 'ram', 'gauntlet', 'shield_bash', 'shield_throw', 'shield_slide', 'fireball', 'burn', 'frostfire', 'gale', 'coreflagration', 'line_of_conduct'];
+const HAND_WEAPONS = ['sword', 'sword_throw', 'plunge', 'ram', 'gauntlet', 'shield_bash', 'shield_throw', 'shield_slide', 'fireball', 'burn', 'frostfire', 'gale', 'coreflagration', 'cannonize', 'line_of_conduct'];
 
 /** Lines with their own odds, tried before the overkill and losing-streak jokes. `needs`: a condition; `odds`: 0..1. */
 export const ASIDES = Object.freeze([
@@ -284,6 +284,7 @@ export const RULES = Object.freeze([
   rule('vortex.tornado', { sources: ['ballet_tornado'], kind: 'gale', shelf: 'elements/vortex', when: 'Killed by the tornado of Blister Ballet, or what it did at the end.' }, [
     ['round', '{v} went round and round, thanks to {k}'], ['forecast', '{v} did not check the forecast. {k} was on it.']]),
   rule('fire', { sources: ['fireball'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by a Fireball.' }, [['incinerated', '{k} incinerated {v} pretty well.'], ['roasted', '{k} roasted {v} over a fire.']]),
+  rule('cannonize', { sources: ['cannonize'], kind: 'fire', shelf: 'elements/fire', when: 'Killed by a Cannonize.' }, [['cannonized', '{k} cannonized {v}.'], ['reputation', '{k\'s} reputation reached {v} before {k} did.']]),
   rule('burn', { sources: ['burn'], kind: 'fire', shelf: 'elements/fire', when: 'Finished by Burn.' }, [['down', '{k} burned {v} a lot.', { often: 2 }], ['stopped', '{v} stopped, dropped... and that\'s it.']]),
   rule('frost', { sources: ['frostfire'], kind: 'frost', shelf: 'elements/frost', when: 'Killed by Frostfire.' }, [['shattered', '{k} shattered {v}. Carefully.'], ['chilled', '{v} chilled with {k}.']]),
   rule('gale', { sources: ['gale'], kind: 'gale', shelf: 'elements/gale', when: 'Killed by a Gale.' }, [
