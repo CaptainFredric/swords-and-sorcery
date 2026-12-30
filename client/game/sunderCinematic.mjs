@@ -94,16 +94,17 @@ const round = (deg, far, high) => { const a = deg * Math.PI / 180; return [Math.
 export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -3.2], fov: 62 }); // where the game's own third-person view is
 
 // keys: [beat, share of it, angle, distance, height, look height, how much the sword's point is followed, fov, how far ahead of him it looks]
-// It stands for his first round, ahead of him on his right. As the second begins the sword takes it along: once round him,
-// all the way, at the blade's own pace, so that he and the sword are still and the world goes by; then up over him as the
-// blade goes up, and down with it to where the blow lands.
-const SIDE = 62; // (where it stands for that)
-const OPENING = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0], ['lower', 1, 34, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 46, 2.3, 0.7, 1.05, 0.15, 48, 0],
-  ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0], ['spin', 0.5, SIDE, 2.9, 0.75, 1.05, 0.3, 52, 0]];
-const KEYS = [...OPENING, ['spin', 1, SIDE, 2.95, 0.8, 1.15, 0.2, 54, 0], ['raise', 0.45, SIDE, 2.8, 1.2, 1.3, 0.2, 56, 0],
+// It crosses before him as the sword goes in, and stands for his first round ahead of him on his left. The blade comes round
+// at it, goes by, and takes it along: once round him, all the way, at about the blade's own pace, so that he and the sword
+// are steady and the world goes by; then up over him as the blade goes up, and down with it to where the blow lands.
+const SIDE = -58; // (where it stands for that)
+const OPENING = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0]];
+const KEYS = [...OPENING, ['lower', 1, 20, 2.0, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, -12, 2.35, 0.7, 1.05, 0.15, 48, 0], ['wind', 1, -40, 2.7, 0.8, 1.05, 0.15, 50, 0], ['spin', 0.3, SIDE, 2.9, 0.78, 1.05, 0.2, 52, 0],
+  ['spin', 1, SIDE, 2.95, 0.8, 1.15, 0.15, 54, 0], ['raise', 0.45, SIDE, 2.8, 1.2, 1.3, 0.2, 56, 0],
   ['raise', 0.75, SIDE, 2.4, 2.5, 1.5, 0.2, 60, 0.1], ['strike', 0, SIDE, 1.7, 3.6, 1.4, 0.2, 64, 0.5], ['strike', 1, SIDE, 2.05, 1.6, 0.6, 0.1, 62, 1.05]];
-// (for whoever would have it move less: only up past his side to above and behind him, and out over his right shoulder)
-const CALM = [...OPENING, ['spin', 0.75, 72, 3.0, 1.05, 1.1, 0.4, 54, 0], ['raise', 0.1, 112, 3.0, 1.75, 1.25, 0.4, 58, 0],
+// (for whoever would have it move less: from his right, only up past his side to above and behind him, and out over that shoulder)
+const CALM = [...OPENING, ['lower', 1, 34, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 46, 2.3, 0.7, 1.05, 0.15, 48, 0], ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0], ['spin', 0.5, 62, 2.9, 0.75, 1.05, 0.3, 52, 0],
+  ['spin', 0.75, 72, 3.0, 1.05, 1.1, 0.4, 54, 0], ['raise', 0.1, 112, 3.0, 1.75, 1.25, 0.4, 58, 0],
   ['raise', 0.6, 152, 2.9, 2.7, 1.4, 0.3, 62, 0.4], ['strike', 0, 158, 2.4, 3.1, 1.15, 0.2, 62, 1.0], ['strike', 1, 98, 1.25, 2.45, 0.25, 0.1, 62, 1.55]];
 // once round, all the way, in degrees: off with a tug, then as steadily as it can go, and in gently
 const OFF = 0.18, IN = 0.16, circled = (u) => { const s = clamp01(u), all = 1 - (OFF + IN) / 2; return (360 / all) * (s < OFF ? s * s / (2 * OFF) : s < 1 - IN ? s - OFF / 2 : all - (1 - s) ** 2 / (2 * IN)); };

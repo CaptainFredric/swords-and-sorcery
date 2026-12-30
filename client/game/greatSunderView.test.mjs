@@ -55,11 +55,13 @@ test('earth rolls outward, and what is broken lies there until its time is up, h
 test('the camera stands for his first round, goes once round him in the second at a pace that can be followed, up over him, down with the blade, and is thrown up and back', () => {
   const { turnSec, turningSec, blowSec, freeSec } = GREAT_SUNDER, second = [...Array(1000).keys()].find((i) => turned(i / 1000) >= 1.9 * Math.PI) / 1000 * turningSec + turnSec;
   const travel = (from, to, calm = false) => { let sum = 0, most = 0, was = null; for (let t = from; t < to; t += 1 / 120) { const { at } = cameraAt('swift', t, { calm }), b = Math.atan2(at[0], -at[2]) * 180 / Math.PI; if (was !== null) { const d = b - was - 360 * Math.round((b - was) / 360); sum += d; most = Math.max(most, Math.abs(d) * 120); } was = b; } return { sum, most }; };
-  assert.ok(Math.abs(travel(turnSec, second).sum) < 12, 'still until the blade has gone by'); const round = travel(second, blowSec);
+  assert.ok(Math.abs(travel(turnSec + 0.45, second).sum) < 12, 'still until the blade has gone by'); const round = travel(second, blowSec);
   assert.ok(Math.abs(round.sum - 360) < 12, `all the way, once: ${round.sum}`); assert.ok(round.most < 650, `${round.most} degrees a second`);
   assert.ok(Math.abs(travel(turnSec, blowSec, true).sum) < 120, 'and not for whoever wants less of that');
+  const stood = cameraAt('swift', second).at, past = turned((second - turnSec) / turningSec) - 2 * Math.PI - Math.atan2(stood[0], -stood[2]);
+  assert.ok(past > 0.5 && past < 1.4, `the blade has crossed before it, and is on its left: ${past}`);
   const over = cameraAt('swift', blowSec - 0.2).at, there = cameraAt('swift', blowSec - 1e-3).at;
-  assert.ok(over[1] > 3.3, 'over him'); assert.ok(there[1] < 1.8 && there[0] > 0 && there[2] < 0, 'and down beside the blow');
+  assert.ok(over[1] > 3.3, 'over him'); assert.ok(there[1] < 1.8 && Math.abs(there[0]) > 1 && there[2] < 0, 'and down beside the blow');
   for (let t = blowSec; t < blowSec + 0.06; t += 0.01) assert.ok(Math.hypot(...cameraAt('swift', t + 0.01).at.map((v, i) => v - cameraAt('swift', t).at[i])) < 0.06, 'all but still to see it land');
   const highest = (calm) => { let up = 0, back = 0; for (let t = blowSec; t < freeSec; t += 1 / 60) { const { at } = cameraAt('swift', t, { calm }); up = Math.max(up, at[1]); back = Math.max(back, at[2]); } return [up, back]; };
   assert.ok(highest(false)[0] > BEHIND.at[1] + 1 && highest(false)[1] > BEHIND.at[2] + 1);
