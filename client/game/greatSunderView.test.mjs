@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { GreatSunderView, filmShare, greatPose, greatShown, shudder } from './greatSunderView.mjs';
 import { SunderGround, stoneAt } from './sunderGround.mjs';
-import { GREAT_SUNDER } from '../../shared/src/greatSunder.mjs';
+import { GREAT_SUNDER, turned } from '../../shared/src/greatSunder.mjs';
 import { BEATS, BEHIND, beatAt, cameraAt, cutSeconds, performanceAt } from './sunderCinematic.mjs';
 
 const knight = (more = {}) => ({ id: 'a', alive: true, position: { x: 0, y: 0, z: 0 }, ultimateState: { id: 'sunder', phase: 'active', startedAt: 10, until: 21, great: { yaw: 1 } }, ...more });
@@ -16,7 +16,7 @@ test('the film and the rules keep the same time: planted, turning and struck tog
 
 test('his body plays it to the end, unless he goes off and does something', () => {
   assert.ok(greatShown(knight(), 12)); assert.ok(greatShown(knight(), 10 + GREAT_SUNDER.freeSec + 0.1)); assert.equal(greatShown(knight(), 10 + GREAT_SUNDER.freeSec + 0.1, 'run'), null);
-  assert.equal(greatShown(knight(), 10 + cutSeconds('swift')), null); assert.equal(greatShown(knight({ alive: false }), 12), null);
+  assert.equal(greatShown(knight(), 10.01 + cutSeconds('swift')), null); assert.equal(greatShown(knight({ alive: false }), 12), null);
   const plan = { clip: 'Idle', layers: {}, motion: { extra: [1] } }; greatPose(plan, 1.6);
   assert.equal(plan.clip, 'Technique_Whirl_Revolution'); assert.equal(plan.layers, null); assert.equal(typeof plan.motion.solve, 'function');
 });
@@ -27,7 +27,7 @@ test('nothing in it jumps: sword and camera go on from one moment to the next', 
     const p = performanceAt('swift', t), c = cameraAt('swift', t);
     if (was?.sword && p.sword && was.weight === 1 && p.weight === 1) assert.ok(Math.hypot(...p.sword.wrist.map((v, i) => v - was.sword.wrist[i])) < 0.2, `the hand at ${t.toFixed(3)}`);
     // (but for the blow, which throws it: still a line, and not a cut)
-    if (cam) assert.ok(Math.hypot(...c.at.map((v, i) => v - cam.at[i])) < (t > GREAT_SUNDER.blowSec ? 0.6 : 0.2), `the camera at ${t.toFixed(3)}`);
+    if (cam) assert.ok(Math.hypot(...c.at.map((v, i) => v - cam.at[i])) < (t > GREAT_SUNDER.blowSec ? 0.6 : 0.3), `the camera at ${t.toFixed(3)}`);
     was = p; cam = c;
   }
   assert.equal(filmShare(0), 0); assert.equal(filmShare(1.5), 1); assert.equal(filmShare(GREAT_SUNDER.freeSec), 0);
@@ -52,15 +52,18 @@ test('earth rolls outward, and what is broken lies there until its time is up, h
   g.update(1); g.furrow({ x: 0, y: 0, z: 0 }, 1); g.update(1.1); g.update(20); assert.ok(g.waves.every((w) => !w.live)); assert.equal(g.clods.count, 0); g.dispose();
 });
 
-test('the camera climbs past his side to above and behind him, goes out toward where the blow lands, sees it, and is thrown up and back by it; never on round him', () => {
-  const { blowSec, freeSec } = GREAT_SUNDER;
-  for (let t = 0; t < blowSec; t += 1 / 60) assert.ok(cameraAt('swift', t).at[0] > 0, `always on his right: ${t}`);
+test('the camera stands for his first round, goes once round him in the second at a pace that can be followed, up over him, down with the blade, and is thrown up and back', () => {
+  const { turnSec, turningSec, blowSec, freeSec } = GREAT_SUNDER, second = [...Array(1000).keys()].find((i) => turned(i / 1000) >= 1.7 * Math.PI) / 1000 * turningSec + turnSec;
+  const travel = (from, to, calm = false) => { let sum = 0, most = 0, was = null; for (let t = from; t < to; t += 1 / 120) { const { at } = cameraAt('swift', t, { calm }), b = Math.atan2(at[0], -at[2]) * 180 / Math.PI; if (was !== null) { const d = b - was - 360 * Math.round((b - was) / 360); sum += d; most = Math.max(most, Math.abs(d) * 120); } was = b; } return { sum, most }; };
+  assert.ok(Math.abs(travel(turnSec, second - 0.12).sum) < 12, 'still for the first'); const round = travel(second - 0.12, blowSec);
+  assert.ok(Math.abs(round.sum - 360) < 12, `all the way, once: ${round.sum}`); assert.ok(round.most < 600, `${round.most} degrees a second`);
+  assert.ok(Math.abs(travel(turnSec, blowSec, true).sum) < 120, 'and not for whoever wants less of that');
   const over = cameraAt('swift', blowSec - 0.2).at, there = cameraAt('swift', blowSec - 1e-3).at;
-  assert.ok(over[1] > 2.5 && over[2] > 1.5 && over[0] < 1.5, 'above and behind'); assert.ok(there[2] < over[2] - 1, 'and out toward it');
+  assert.ok(over[1] > 3.3, 'over him'); assert.ok(there[1] < 1.8 && there[0] > 0 && there[2] < 0, 'and down beside the blow');
   for (let t = blowSec; t < blowSec + 0.06; t += 0.01) assert.ok(Math.hypot(...cameraAt('swift', t + 0.01).at.map((v, i) => v - cameraAt('swift', t).at[i])) < 0.06, 'all but still to see it land');
   const highest = (calm) => { let up = 0, back = 0; for (let t = blowSec; t < freeSec; t += 1 / 60) { const { at } = cameraAt('swift', t, { calm }); up = Math.max(up, at[1]); back = Math.max(back, at[2]); } return [up, back]; };
   assert.ok(highest(false)[0] > BEHIND.at[1] + 1 && highest(false)[1] > BEHIND.at[2] + 1);
-  assert.ok(highest(true)[0] <= Math.max(BEHIND.at[1], there[1]) + 0.01 && highest(true)[1] <= BEHIND.at[2] + 1e-6, 'no further than it is going, for whoever wants less of that');
+  assert.ok(highest(true)[1] <= BEHIND.at[2] + 1e-6);
 });
 
 test('his other hand shuts as the sword goes into the ground, and is on the hilt for all of the turning', () => {

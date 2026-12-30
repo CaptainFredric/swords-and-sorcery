@@ -76,7 +76,7 @@ test('a tremor is felt the harder the nearer, and takes a spell begun close by; 
   assert.ok(tremorFelt(GREAT_SUNDER.tremor.first, 1) > tremorFelt(GREAT_SUNDER.tremor.first, 6)); assert.equal(tremorFelt(GREAT_SUNDER.tremor.first, 30), 0);
   const cast = (more) => { const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(BLOW - 0.05, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(BLOW + 0.02, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
   const near = cast({}); assert.equal(near.b.pendingSpell, null); assert.deepEqual(near.types('actionInterrupted')[0]?.what, ['spell']);
-  assert.ok(cast({ trembledAt: 12 }).b.pendingSpell);
+  assert.ok(cast({ trembledAt: BLOW - 1 }).b.pendingSpell);
   assert.ok(cast({ grounded: false, position: { x: 3.5, y: 40, z: 0 } }).types('actionInterrupted').length === 0);
 });
 

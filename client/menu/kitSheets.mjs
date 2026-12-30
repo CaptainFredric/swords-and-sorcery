@@ -558,7 +558,7 @@ const cannonize = spellSheet({
 // Endhance: the great Sunder itself, as the game plays it (sunderCinematic.mjs), from a little after the card's
 // own cue. One rival has crept up behind him, and meets the sword on its second way round; the other walks up in front,
 // and is there for the blow.
-const PROOF = Object.freeze({ begin: 0.1, plant: 0.1 + GREAT_SUNDER.plantSec, drag: 0.1 + GREAT_SUNDER.turnSec, behind: 0.1 + GREAT_SUNDER.turnSec + 0.913 * GREAT_SUNDER.turningSec, blow: 0.1 + GREAT_SUNDER.blowSec, up: 0.1 + GREAT_SUNDER.freeSec, rest: 4.9, seconds: 5.9 });
+const PROOF = Object.freeze({ begin: 0.1, plant: 0.1 + GREAT_SUNDER.plantSec, drag: 0.1 + GREAT_SUNDER.turnSec, behind: 0.1 + GREAT_SUNDER.turnSec + 0.913 * GREAT_SUNDER.turningSec, blow: 0.1 + GREAT_SUNDER.blowSec, up: 0.1 + GREAT_SUNDER.freeSec, rest: 5, seconds: 6 });
 const proof = Object.freeze({
   id: 'endhance', keepsCue: true, duration: PROOF.seconds, palmLight: { color: 0x9a5cff, intensity: 0.8 }, level: 1.3, beats: PROOF,
   hero: (t) => hero({ plan: idle(t), ...(t >= PROOF.begin && t < PROOF.up ? { great: t - PROOF.begin } : {}), sunder: t >= PROOF.plant && t < PROOF.rest, empty: t >= PROOF.plant,

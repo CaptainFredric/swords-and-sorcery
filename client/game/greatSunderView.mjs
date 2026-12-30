@@ -82,7 +82,7 @@ export class GreatSunderView {
       if (!scene) { this.heard.delete(p.id); continue; }
       this.heard.set(p.id, { of: p.ultimateState.startedAt, since: scene.since });
       if (p.ultimateState.phase !== 'active') continue;
-      for (const [kind, at] of [['drag', GREAT_SUNDER.turnSec], ['round', GREAT_SUNDER.turnSec + 0.72], ['over', GREAT_SUNDER.blowSec - 0.4], ['down', GREAT_SUNDER.blowSec - 0.22]]) if (from < at && scene.since >= at) hear?.(kind, p);
+      for (const [kind, at] of [['drag', GREAT_SUNDER.turnSec], ['round', GREAT_SUNDER.turnSec + 0.38 * GREAT_SUNDER.turningSec], ['over', GREAT_SUNDER.blowSec - 0.4], ['down', GREAT_SUNDER.blowSec - 0.22]]) if (from < at && scene.since >= at) hear?.(kind, p);
       if (scene.since < GREAT_SUNDER.turnSec || dragging(turned(turnShare(scene.since))) < 0.5) continue;
       const tip = tipOf(p.id), y = tip ? this.floor?.(tip.x, tip.z, p.position.y + 0.6) ?? p.position.y : null;
       if (tip && Math.abs(y - p.position.y) < 0.5) for (let n = 0; n < 2; n += 1) this.ground.furrow({ x: tip.x, y, z: tip.z }, clock);

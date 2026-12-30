@@ -20,7 +20,7 @@ import { RUPTURE } from './rupture.mjs';
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 // how long each part of it takes (seconds): lift, lower, plant, wind, spin, raise, hang, strike, hold, recover
-export const GREAT_BEATS = Object.freeze([0.2, 0.4, 0.34, 0.25, 1.24, 0.66, 0, 0.2, 0.5, 0.4]);
+export const GREAT_BEATS = Object.freeze([0.2, 0.4, 0.34, 0.25, 1.3, 0.7, 0, 0.2, 0.5, 0.4]);
 const upTo = (n) => GREAT_BEATS.slice(0, n).reduce((a, b) => a + b, 0);
 const arm = (angle, reach) => Object.freeze({ angle, reach });
 

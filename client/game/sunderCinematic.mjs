@@ -94,24 +94,33 @@ const round = (deg, far, high) => { const a = deg * Math.PI / 180; return [Math.
 export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -3.2], fov: 62 }); // where the game's own third-person view is
 
 // keys: [beat, share of it, angle, distance, height, look height, how much the sword's point is followed, fov, how far ahead of him it looks]
-// It watches his first round from ahead of him on his right. In the second it goes with the sword, up past his side and in
-// above and behind him (that much of the way round and no more), and then out over his right shoulder toward where the blow will land.
-const KEYS = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0], ['lower', 1, 34, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 46, 2.3, 0.7, 1.05, 0.15, 48, 0],
-  ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0], ['spin', 0.5, 62, 2.9, 0.75, 1.05, 0.3, 52, 0], ['spin', 0.75, 72, 3.0, 1.05, 1.1, 0.4, 54, 0], ['raise', 0.1, 112, 3.0, 1.75, 1.25, 0.4, 58, 0],
+// It stands for his first round, ahead of him on his right. As the second begins the sword takes it along: once round him,
+// all the way, at the blade's own pace, so that he and the sword are still and the world goes by; then up over him as the
+// blade goes up, and down with it to where the blow lands.
+const SIDE = 62; // (where it stands for that)
+const OPENING = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0], ['lower', 1, 34, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 46, 2.3, 0.7, 1.05, 0.15, 48, 0],
+  ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0], ['spin', 0.5, SIDE, 2.9, 0.75, 1.05, 0.3, 52, 0]];
+const KEYS = [...OPENING, ['spin', 1, SIDE, 2.95, 0.8, 1.15, 0.2, 54, 0], ['raise', 0.45, SIDE, 2.8, 1.2, 1.3, 0.2, 56, 0],
+  ['raise', 0.75, SIDE, 2.4, 2.5, 1.5, 0.2, 60, 0.1], ['strike', 0, SIDE, 1.7, 3.6, 1.4, 0.2, 64, 0.5], ['strike', 1, SIDE, 2.05, 1.6, 0.6, 0.1, 62, 1.05]];
+// (for whoever would have it move less: only up past his side to above and behind him, and out over his right shoulder)
+const CALM = [...OPENING, ['spin', 0.75, 72, 3.0, 1.05, 1.1, 0.4, 54, 0], ['raise', 0.1, 112, 3.0, 1.75, 1.25, 0.4, 58, 0],
   ['raise', 0.6, 152, 2.9, 2.7, 1.4, 0.3, 62, 0.4], ['strike', 0, 158, 2.4, 3.1, 1.15, 0.2, 62, 1.0], ['strike', 1, 98, 1.25, 2.45, 0.25, 0.1, 62, 1.55]];
+// once round, all the way, in degrees: off gently, then as steadily as it can go, and in gently
+const OFF = 0.3, IN = 0.18, circled = (u) => { const s = clamp01(u), all = 1 - (OFF + IN) / 2; return (360 / all) * (s < OFF ? s * s / (2 * OFF) : s < 1 - IN ? s - OFF / 2 : all - (1 - s) ** 2 / (2 * IN)); };
+const TAKEN = 0.625, LANDS = 0.07; // it is taken along this far through the turning, and is round again so many seconds into the blow
 const THROWN = [0.7, 2.6, 3.4]; // how much further than third person the blow throws it: across, up, back
 
-/** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point), roll }. calm: for whoever would have the camera move less, no further back than it is going, and no lean. */
+/** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point), roll }. calm: for whoever would have the camera move less, not round him, no further back than it is going, and no lean. */
 export function cameraAt(cut, t, { calm = false } = {}) {
   const { beat, u, starts } = beatAt(cut, t), lengths = CUTS[cut].beats, when = ([b, s]) => starts[b] + s * lengths[BEATS.indexOf(b)];
-  const keys = KEYS;
+  const keys = calm ? CALM : KEYS, turning = lengths[4] + lengths[5], carried = calm ? 0 : circled((t - starts.spin - TAKEN * turning) / ((1 - TAKEN) * turning + LANDS));
   let i = 0; while (i + 1 < keys.length && when(keys[i + 1]) <= t) i += 1;
   const point = (n) => keys[Math.max(0, Math.min(keys.length - 1, n))], a = point(i), b = point(i + 1), t0 = when(a), t1 = when(b), s = t1 > t0 ? clamp01((t - t0) / (t1 - t0)) : 1;
   // (a smooth line through the keys, in time: no stop at each one)
   const through = (k) => { const v = (n) => point(n)[k], T = (n) => when(point(n)), slope = (n) => (T(n + 1) - T(n - 1) > 1e-6 && n > i - 1 + (i === 0 ? 1 : 0) ? (v(n + 1) - v(n - 1)) / (T(n + 1) - T(n - 1)) : 0);
     const d = t1 - t0, m0 = i === 0 ? 0 : slope(i) * d, m1 = i + 1 >= keys.length - 1 ? 0 : slope(i + 1) * d, s2 = s * s, s3 = s2 * s;
     return (2 * s3 - 3 * s2 + 1) * v(i) + (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * v(i + 1) + (s3 - s2) * m1; };
-  let shot = { at: round(through(2), through(3), Math.max(0.3, through(4))), look: [0, through(5), -through(8)], follow: clamp01(through(6)), fov: through(7), roll: 0 };
+  let shot = { at: round(through(2) + carried, through(3), Math.max(0.3, through(4))), look: [0, through(5), -through(8)], follow: clamp01(through(6)), fov: through(7), roll: 0 };
   if (beat === 'hold' || beat === 'recover') {
     // the blow throws it (a breath after: it is seen to land) up and back, further than third person, looking at the broken ground all the way; and it comes down to where the player has him again
     const since = Math.max(0, t - starts.hold - 0.08), back = 1 - Math.exp(-since * 8.5), over = calm ? 0 : Math.sin(Math.PI * clamp01(since / 0.7)) * Math.exp(-since * 1.6);
