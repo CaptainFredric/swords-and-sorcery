@@ -102,6 +102,16 @@ class Stones {
 }
 
 /** The champion's look on one drawn knight. parent: where what leaves him lives (the world). firstPerson: only the arms in view. */
+// (light left behind the blade, gone to nothing at both of its long edges: it would end in a hard line in the air, and read as a sheet.
+// In its picture, not its program: a program of its own would be made in the middle of the scene, and stop it for half a second)
+let soft = null;
+const softBand = () => {
+  if (soft || typeof document === 'undefined') return soft;
+  const canvas = document.createElement('canvas'); canvas.width = 64; canvas.height = 4; const g = canvas.getContext('2d'); if (!g) return null;
+  const across = g.createLinearGradient(0, 0, 64, 0); for (const [at, light] of [[0, 0], [0.3, 0.08], [0.55, 0.4], [0.76, 0.85], [0.88, 0.5], [1, 0]]) across.addColorStop(at, `rgba(255,255,255,${light})`);
+  g.fillStyle = across; g.fillRect(0, 0, 64, 4); soft = new THREE.CanvasTexture(canvas); soft.colorSpace = THREE.SRGBColorSpace; return soft;
+};
+
 export class ChampionLook {
   constructor(instance, parent, { firstPerson = false, layer = null } = {}) {
     this.instance = instance; this.firstPerson = firstPerson; this.time = 0; this.due = 0; this.level = 0; this.live = []; this.meshes = []; this.bones = {}; this.drawn = 0;
@@ -117,7 +127,7 @@ export class ChampionLook {
       this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMaterial()); this.halo.name = 'ChampionHalo'; this.halo.frustumCulled = false; this.halo.renderOrder = 3; this.halo.visible = false; parent.add(this.halo);
       this.motes = new Motes(70); this.motes.mesh.visible = false; parent.add(this.motes.mesh);
       const blade = VORTEX_BLADES.thirdPerson; this.line = drawnBlade(instance, instance.sockets?.sword ?? null, blade);
-      this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.24, strength: 1.5, line: { foot: this.line.foot.clone().lerp(this.line.tip, 0.08), tip: this.line.foot.clone().lerp(this.line.tip, 1.14) }, pinch: 0.05 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail';
+      this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.2, strength: 1.2, line: { foot: this.line.foot.clone().lerp(this.line.tip, 0.08), tip: this.line.foot.clone().lerp(this.line.tip, 1.14) }, pinch: 0.05 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail'; this.trail.mesh.material.map = softBand() ?? this.trail.mesh.material.map;
       const visor = instance.materials?.VisorGlow ?? []; this.visor = visor.map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() ?? null }));
     }
     this.sword = hangChampionSword(instance.root, parent, firstPerson ? { behind: 0.02, shed: 0.4, wide: 0.7, bright: 0.55 } : {});

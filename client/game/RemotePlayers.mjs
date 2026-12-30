@@ -743,6 +743,11 @@ export class RemotePlayers {
   }
 
   /** A knight's model as it is drawn (or null), for what is stuck in him. */
+  /** Where the grip of the sword is that he is still drawn with (another knight is drawn a moment behind what the server last said of him), or null. */
+  gripOf(id, out) {
+    const shell = this.#shellOf(id), grip = shell?.visualInstance?.sockets?.sword;
+    return grip && shell.root.visible && !shell.root.userData.swordGone ? grip.getWorldPosition(out) : null;
+  }
   modelOf(id) { return this.#shellOf(id)?.visualInstance?.root ?? null; }
 
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */

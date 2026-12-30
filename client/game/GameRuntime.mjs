@@ -6973,7 +6973,7 @@ export class GameRuntime {
     this.looseShields.update(this.latestSnapshot?.players, this.latestSnapshot?.serverTime ?? 0, this.socket.serverNow(), dt);
     this.#spentLife(dt);
     this.looseSwords.update(this.latestSnapshot?.players, this.latestSnapshot?.serverTime ?? 0, this.socket.serverNow(), dt,
-      { body: (id) => this.remotePlayers.modelOf(id), me: this.playerId, inside: !this.onFootThirdPerson });
+      { body: (id) => this.remotePlayers.modelOf(id), gripOf: (id, out) => this.remotePlayers.gripOf(id, out), me: this.playerId, inside: !this.onFootThirdPerson });
     this.dragOonEffects?.update(this.latestSnapshot, this.socket.serverNow(), dt, (machineId, nodeName) =>
       this.fleetRenderer?.getRenderer(machineId)?.getNodeWorldPosition?.(nodeName) ?? null, this.activeWorld);
     const disasterCharge=this.localAuth?.ultimateState;
