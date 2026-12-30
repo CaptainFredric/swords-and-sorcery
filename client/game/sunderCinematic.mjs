@@ -94,11 +94,11 @@ const round = (deg, far, high) => { const a = deg * Math.PI / 180; return [Math.
 export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -3.2], fov: 62 }); // where the game's own third-person view is
 
 // keys: [beat, share of it, angle, distance, height, look height, how much the sword's point is followed, fov, how far ahead of him it looks]
-// It never goes round him. He turns, and it watches from ahead of him on his right, with its eye on the sword; as the sword
-// comes up it draws off, outward and forward, low, until it is abreast of where the blow will land, and waits for it there.
+// It watches his first round from ahead of him on his right. In the second it goes with the sword, up past his side and in
+// above and behind him (that much of the way round and no more), and then out over his right shoulder toward where the blow will land.
 const KEYS = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0], ['lower', 1, 34, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 46, 2.3, 0.7, 1.05, 0.15, 48, 0],
-  ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0], ['spin', 0.5, 60, 2.9, 0.75, 1.05, 0.3, 52, 0], ['spin', 1, 61, 3.1, 0.8, 1.15, 0.35, 56, 0.1],
-  ['raise', 0.5, 62, 3.3, 0.8, 1.3, 0.4, 57, 0.3], ['strike', 0, 63, 3.55, 0.72, 1.3, 0.35, 57, 0.6], ['strike', 1, 63, 3.6, 0.66, 0.8, 0.2, 51, 0.8]];
+  ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0], ['spin', 0.5, 62, 2.9, 0.75, 1.05, 0.3, 52, 0], ['spin', 0.75, 72, 3.0, 1.05, 1.1, 0.4, 54, 0], ['raise', 0.1, 112, 3.0, 1.75, 1.25, 0.4, 58, 0],
+  ['raise', 0.6, 152, 2.9, 2.7, 1.4, 0.3, 62, 0.4], ['strike', 0, 158, 2.4, 3.1, 1.15, 0.2, 62, 1.0], ['strike', 1, 98, 1.25, 2.45, 0.25, 0.1, 62, 1.55]];
 const THROWN = [0.7, 2.6, 3.4]; // how much further than third person the blow throws it: across, up, back
 
 /** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point), roll }. calm: for whoever would have the camera move less, no further back than it is going, and no lean. */
