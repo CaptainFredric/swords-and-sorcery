@@ -22,7 +22,7 @@ made out of tones; one take retuned to a tune; plucked strings; bells), being br
     rise        what begins the ultimate: the same voice, held, and a great many of it, each going up into its place in the
                 chord, and higher and higher ones coming in, until the blade goes by
     steady      what was in it next: the first of those calls and nothing else, on one note without a waver, over and over
-    counts      what is in the game now: twelve bars of that, four higher, two higher still, and then a long note and a long high one
+    counts      what is in the game now: twelve bars of that, eight higher, four higher still, and then a long note and a long high one
     bell        what is rung as the blade goes by, out of the silence (champion-bell.m4a)
     haa         what begins it now, on the stroke of the change: "haaa", high, on one chord, for three quarters of a second
     grand       to compare with steady: the same four beats as an orchestra has them, the note, up, the note, up, and no "ho"
@@ -365,7 +365,7 @@ def steady(a, b):
 
 
 # (bars, the note, the chord under it: twelve on the one note, four higher, two higher again; then two long notes. The user's own order)
-COUNTS = [(72, 'Am')] * 12 + [(74, 'Dm')] * 2 + [(74, 'G')] * 2 + [(76, 'C'), (76, 'Am')]
+COUNTS = [(72, 'Am')] * 12 + ([(74, 'Dm')] * 2 + [(74, 'G')] * 2) * 2 + [(76, 'C')] * 2 + [(76, 'Am')] * 2
 LONG = [(79, 'G', 1.4), (84, 'C', 2.6)]  # (the note, the chord, how many bars of it)
 
 
