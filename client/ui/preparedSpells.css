@@ -7,7 +7,8 @@
   background:linear-gradient(180deg, #321e1ded, #221d19e6); box-shadow:0 5px 16px #0005;
   animation:prepared-enter .16s ease-out;
 }
-.prepared-spells[hidden], .touch-prepared-fan[hidden] { display:none; }
+/* (whatever dress it is in: docked on the tiles it is a flex box, and once stayed up after the ultimate was over) */
+.prepared-spells[hidden], .touch-prepared-fan[hidden] { display:none !important; }
 .prepared-spells>small { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; color:var(--heraldry-brass-light); }
 .prepared-spells>small>span { font:400 16px/1 var(--font-inscription); letter-spacing:.04em; }
 .prepared-spells>small>b { font:700 11px/1 var(--font-script); font-variant-numeric:tabular-nums; color:var(--heraldry-cream); }

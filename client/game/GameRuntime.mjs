@@ -4554,7 +4554,7 @@ export class GameRuntime {
         this.weapon.brace(this.presentationNow()/1000+(event.commitAt-this.socket.serverNow()),{
           startupSec:ULTIMATES.one_hit_of_wonders.startupSec,lead:.34,oneHit:true,
         });
-        this.hud.flashText('ALL-NATURAL DISASTER','sunder',620);
+        this.hud.nameUltimate('one_hit_of_wonders');
       }
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);
@@ -4577,7 +4577,8 @@ export class GameRuntime {
           this.localState.grounded = false;
         }
         // its name, and under it (for this once) how it is steered; after that the tile says what it is doing
-        this.hud.flashText('BLISTER BALLET', 'vortex', 650, vortexHint({ element: this.#danced(event.playerId),  touch: Boolean(this.touch), bindings: this.input.bindings }));
+        const element = this.#danced(event.playerId);
+        this.hud.nameUltimate('vortex', { element, hint: vortexHint({ element, touch: Boolean(this.touch), bindings: this.input.bindings }) });
       }
       return;
     }
@@ -4602,7 +4603,7 @@ export class GameRuntime {
     const cry = cryMoment(event.ultimate);
     this.#ultimateCry(event.playerId, cry, voice);
     if (me) {
-      this.hud.flashText('SUNDER ALL THAT RUSTS', 'sunder', 620);
+      this.hud.nameUltimate('sunder');
       this.cameraKick = Math.max(this.cameraKick, 0.08);
     }
   }

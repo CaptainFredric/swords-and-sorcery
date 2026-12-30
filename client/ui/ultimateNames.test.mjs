@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { ULTIMATES } from '../../shared/src/ultimates.mjs';
+import { breakUp, composeName, hasNameArt, layBlocks, whirled } from './ultimateNames.mjs';
+
+const ctx = () => new Proxy({ drawn: 0 }, { get: (t, k) => k in t ? t[k] : (...a) => { if (k === 'drawImage') t.drawn += 1; for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${String(k)} ${a}`); return k === 'measureText' ? { width: a[0].length * 50 } : { addColorStop() {} }; }, set: (t, k, v) => { t[k] = v; return true; } });
+const make = (width, height) => ({ width, height, getContext: ctx });
+
+test('every ultimate is named in its own way: a banner, or letters of its own', () => {
+  for (const id of Object.keys(ULTIMATES)) assert.equal(hasNameArt(id), id !== 'chivalry', id);
+});
+
+test('each name is whole while it is read, and over soon after', () => {
+  for (const [id, element, letters] of [['sunder', '', 18], ['vortex', 'fire', 13], ['vortex', 'frost', 13], ['vortex', 'gale', 13], ['one_hit_of_wonders', '', 19]]) {
+    const reel = composeName(id, { width: 200, element, make });
+    assert.ok(reel.seconds <= 1.8, id);
+    const read = ctx(); reel.at(read, 0.7); assert.equal(read.drawn, letters, `${id}: every letter, once`);
+    for (let t = 0; t <= reel.seconds; t += 1 / 60) reel.at(ctx(), t);
+  }
+});
+
+test('the block letters fill the width they are given, and break into whole pieces', () => {
+  const { letters } = layBlocks([{ text: 'SUNDER' }, { text: 'ALL THAT RUSTS' }], 200);
+  for (const line of [0, 1]) { const row = letters.filter((l) => l.line === line), last = row.at(-1); assert.ok(Math.abs(row[0].x) < 1e-6 && Math.abs(last.x + last.w - 200) < 1e-6); }
+  for (const l of letters) assert.equal(breakUp(l, 4).length, 4);
+});
+
+test('a Ballet\'s letters end their turn where they belong, and are gone when they have flown', () => {
+  for (const [i, dx] of [[0, -80], [5, 10], [12, 80]]) {
+    const home = whirled(dx, -20, i, 13, 0.7, 100); assert.ok(Math.abs(home.x - dx) < 1e-6 && Math.abs(home.y + 20) < 1e-6 && home.alpha === 1 && Math.abs(home.lean) < 1e-9);
+    assert.ok(whirled(dx, -20, i, 13, 1.75, 100).alpha < 0.02);
+  }
+});
+
+test('nothing of Spells & Chivalry is left behind: its banner fades in its own dress, and its hidden panel is hidden', async () => {
+  const [hud, css] = await Promise.all(['./HUD.mjs', './preparedSpells.css'].map((p) => readFile(new URL(p, import.meta.url), 'utf8')));
+  assert.doesNotMatch(hud, /className = 'status-flash'/);
+  assert.match(css, /\.prepared-spells\[hidden\][^{]*\{ display:none !important; \}/);
+});

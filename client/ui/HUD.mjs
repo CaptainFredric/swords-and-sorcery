@@ -25,6 +25,8 @@ import { steelStrength } from '../../shared/src/steel.mjs';
 import { iconSvg } from './icons.mjs';
 import { ultimateView } from './ultimateView.mjs';
 import { disasterArt, dressDisaster, gatheredElements, gatheredLine, gatheredWords } from './disasterTile.mjs';
+import { createUltimateName } from './ultimateNames.mjs';
+import { balletElement } from '../../shared/src/ballet.mjs';
 import { balletTurns, dressSunder, spinMark, sunderArt } from './ultimateTiles.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
@@ -360,6 +362,7 @@ export class HUD {
     });
     this.root.append(this.siegeContextPrompt);
     this.flash = document.querySelector('#status-flash');
+    this.ultimateName = this.flash?.parentElement?.append && typeof requestAnimationFrame === 'function' ? createUltimateName(this.flash.parentElement) : null;
     this.subtitleLine = document.querySelector('#subtitle');
     this.deathCard = document.querySelector('#death-card');
     this.deathKiller = document.querySelector('#death-killer');
@@ -1267,6 +1270,9 @@ export class HUD {
       tile.dataset.ultimate = view.ultimate.id;
       tile.querySelector('.ability-icon').innerHTML = mark === 'one_hit_of_wonders' ? disasterArt() : mark === 'sunder' ? sunderArt() : iconSvg(mark, 'sunder');
     }
+    // (its name cut ready before it is wanted, for the spell in hand: a Ballet is danced in it)
+    const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}` : null;
+    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id, balletElement(local.spell, local.ballet)); }
     // (a Disaster's is a puzzle: each element gathered is a pane set into it)
     dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
     // (a Sunder's cracks and rusts with every slam; a Ballet's turns as the knight does)
@@ -1383,6 +1389,7 @@ export class HUD {
   }
 
   flashText(text, kind = '', durationMs = null, hint = null) {
+    this.ultimateName?.yield();
     this.flash.textContent = text;
     // (a smaller line under it, for the once it is worth saying: how a Vortex is steered)
     if (hint) {
@@ -1394,7 +1401,16 @@ export class HUD {
     clearTimeout(this.flashTimer);
     this.#syncStatusCaptionLane();
     const duration = compactCombatStatusDurationMs(text,durationMs);
-    this.flashTimer = setTimeout(() => { this.flash.className = 'status-flash'; }, duration);
+    // (it fades in the dress it wore: stripped of its kind as it goes, a banner is plain white words on black for its last moment)
+    this.flashTimer = setTimeout(() => { this.flash.classList.remove('show'); }, duration);
+  }
+
+  /** My ultimate's name as I take it up, done to its own letters (ultimateNames.mjs); hint: how it is steered, under it. */
+  nameUltimate(id, { element, hint } = {}) {
+    this.#syncStatusCaptionLane();
+    if (!this.ultimateName?.show(id, { element, hint })) return;
+    clearTimeout(this.flashTimer);
+    this.flash.classList.remove('show');
   }
 
   /** Edge of Victory: who has come, and what he was in the middle of. */
