@@ -598,6 +598,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),
       ultimateState: p.ultimateState ? {
         id: p.ultimateState.id, phase: p.ultimateState.phase, startedAt: p.ultimateState.startedAt, commitAt: p.ultimateState.commitAt, until: p.ultimateState.until,
+        ...(p.ultimateState.great ? { great: { yaw: p.ultimateState.great.yaw } } : {}),
         ...(p.ultimateState.gag ? { gag: p.ultimateState.gag } : {}),
         ...(p.ultimateState.crouched ? { crouched: true } : {}),
         ...(p.ultimateState.oneHit ? { oneHit: { ...p.ultimateState.oneHit, tiers: { ...p.ultimateState.oneHit.tiers } } } : {}),

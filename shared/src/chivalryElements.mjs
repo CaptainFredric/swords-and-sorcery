@@ -15,6 +15,7 @@ const ELEMENTS = Object.freeze({
   // (and a knight with only Prowess in hand has his Steel)
   more_prowess: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
   let_life_loose: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
+  proof_of_prowess: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
   // (a shield's knight has only his Steel)
   heater: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
   pavise: Object.freeze({ id: 'steel', guardImpacts: 2, stagger: 24 }),
@@ -24,13 +25,13 @@ const ELEMENTS = Object.freeze({
 
 /**
  * The spell a knight's elemental slash casts, through the blade and off the end of it (shared/sim/combat.mjs
- * castFromBlade): the one in hand. More Prowess to You and Let Life Loose are nothing to throw at anyone, so the next of the three prepared
+ * castFromBlade): the one in hand. More Prowess to You, Let Life Loose and Proof of Prowess are nothing to throw at anyone, so the next of the three prepared
  * goes in its place. null: none to cast (a shield carried in the spell's place, or no spell yet found).
  */
 export function bladeSpell(player) {
-  const thrown = (id) => Boolean(id) && Object.hasOwn(SPELLS, id) && !['shield', 'infusion', 'bargain'].includes(SPELLS[id].kind);
+  const thrown = (id) => Boolean(id) && Object.hasOwn(SPELLS, id) && !['shield', 'infusion', 'bargain', 'pledge'].includes(SPELLS[id].kind);
   if (thrown(player?.spell)) return player.spell;
-  if (!['more_prowess', 'let_life_loose'].includes(player?.spell)) return null;
+  if (!['more_prowess', 'let_life_loose', 'proof_of_prowess'].includes(player?.spell)) return null;
   return (player.preparedSpells ?? []).find(thrown) ?? null;
 }
 

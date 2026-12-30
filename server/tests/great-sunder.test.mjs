@@ -1,0 +1,88 @@
+// Proof of Prowess, and the great Sunder it is spent on (shared/src/greatSunder.mjs).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room } from '../../shared/sim/Room.mjs';
+import { GAME_MODES } from '../../shared/src/modes.mjs';
+import { applyDamage, interruptHitActions, setGuard, staggerBy, stepRoom, tryCastSpell } from '../../shared/sim/combat.mjs';
+import { serializeSnapshot } from '../../shared/sim/wire.mjs';
+import { GREAT_SUNDER, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
+
+const AHEAD = { x: 0, y: 0, z: -1 };
+function field(more = {}, foe = {}) {
+  const room = new Room({ code: 'PROOF', mode: GAME_MODES.DUEL });
+  room.state = 'PLAYING';
+  const [a, b] = ['a', 'b'].map((id) => room.addPlayer({ id, name: id }, 0));
+  for (const p of [a, b]) Object.assign(p, { alive: true, health: 100, spawnProtectionUntil: 0, staggerUntil: 0, guarding: false, grounded: true, guardStamina: 100 });
+  Object.assign(a, { spell: 'proof_of_prowess', spellReadyAt: 0, ultimate: 'sunder', prowess: 100, yaw: 0 }, more);
+  Object.assign(b, { spell: 'fireball', prowess: 0, position: { x: a.position.x + 60, y: a.position.y, z: a.position.z } }, foe);
+  const said = []; let now = 10;
+  const run = (until, each = null) => { while (now < until - 1e-9) { now += 1 / 60; for (const p of [a, b]) p.input = { ...p.input, forward: 0, right: 0, jump: false, sprint: false, yaw: p.yaw, pitch: 0, ...(p === a ? {} : {}) }; each?.(now); room.events.length = 0; stepRoom(room, 1 / 60, now); said.push(...room.events.map((e) => ({ ...e }))); } };
+  const beside = (dx, dz) => { b.position = { x: a.position.x + dx, y: a.position.y, z: a.position.z + dz }; b.velocity = { x: 0, y: 0, z: 0 }; b.grounded = true; };
+  return { room, a, b, run, beside, types: (type) => said.filter((e) => e.type === type), now: () => now };
+}
+
+test('its key wants a full measure, Sunder to put it into, and feet on the ground', () => {
+  assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 100, grounded: true }), null);
+  assert.equal(proofRefusal({ ultimate: 'vortex', prowess: 100 }), 'ultimate');
+  assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 99 }), 'prowess');
+  assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 100, grounded: false }), 'air');
+  const { room, a } = field({ prowess: 60 });
+  assert.ok(!tryCastSpell(room, 'a', AHEAD, 10)); assert.equal(a.prowess, 60); assert.equal(a.ultimateState ?? null, null);
+});
+
+test('the blade starts slowly, only ever goes on, and is quickest at the end', () => {
+  const at = Array.from({ length: 21 }, (_, i) => turned(i / 20)), steps = at.slice(1).map((v, i) => v - at[i]);
+  assert.equal(at[0], 0); assert.ok(Math.abs(at[20] - OVERHEAD) < 1e-9);
+  for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i] > steps[i - 1]);
+  assert.ok(turningBlade(0, 0).y < -0.4 && Math.abs(turningBlade(3 * Math.PI, 0).y) < 1e-9);
+  assert.ok(turningBlade(Math.PI / 2, 0).x > 0.8, 'over his right hand first');
+});
+
+test('it is staggered out of until the sword is in the ground, Prowess kept; after that it is not, though he can be hurt', () => {
+  const early = field(); assert.ok(tryCastSpell(early.room, 'a', AHEAD, 10));
+  early.run(10.3); staggerBy(early.room, early.a, 500, early.now(), 'b'); early.run(10.5);
+  assert.equal(early.a.ultimateState, null); assert.equal(early.a.prowess, 100);
+  const late = field(); tryCastSpell(late.room, 'a', AHEAD, 10); late.run(10.8);
+  assert.equal(late.a.prowess, 0); assert.ok(greatScene(late.a, late.now()));
+  staggerBy(late.room, late.a, 500, late.now(), 'b'); interruptHitActions(late.room, late.a, 'b', late.now()); applyDamage(late.room, 'b', 'a', 30, 'sword', late.now());
+  assert.equal(late.a.health, 70); const at = { ...late.a.position }; late.run(12.7);
+  assert.equal(late.a.ultimateState?.id, 'sunder'); assert.ok(Math.hypot(late.a.position.x - at.x, late.a.position.z - at.z) < 0.05);
+  late.run(12.8); assert.equal(late.types('groundBroken').length, 1); assert.equal(late.types('groundStrike').length, 1);
+  assert.deepEqual(late.types('tremor').map((e) => e.part), ['plant', 'first']);
+  assert.equal(serializeSnapshot(late.room, late.now()).players.find((p) => p.id === 'a').ultimateState.great.yaw, 0);
+  assert.ok(Math.abs(late.a.ultimateState.until - (10 + GREAT_SUNDER.blowSec + 8)) < 1e-6);
+});
+
+test('whoever comes near while it goes round is cut, harder the second time, on whichever side they stand', () => {
+  for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.6]]) {
+    const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(12.6, () => { f.beside(dx, dz); f.b.health = 100; f.b.maxHealth = 100; f.b.stagger = null; });
+    const cuts = f.types('damage').filter((e) => e.victimId === 'b' && e.source === 'sword').map((e) => e.amount);
+    assert.ok(cuts.length >= 1 && cuts.length <= 2, `${dx},${dz}: ${cuts}`); if (cuts[1]) assert.ok(cuts[1] > cuts[0]);
+  }
+  const far = field(); tryCastSpell(far.room, 'a', AHEAD, 10); far.run(12.6, () => far.beside(0, 6));
+  assert.equal(far.b.health, 100);
+});
+
+test('hurt on broken ground, by anyone, is integrity lost: more toward its middle, more where two lie together', () => {
+  const at = { x: 0, y: 0, z: 0 }, one = [{ ownerId: 'a', at, radius: 7, until: 20 }], here = (x, fields = one, now = 10) => brokenGround(fields, { x, y: 0, z: 0 }, () => true, now);
+  assert.ok(here(0.5) > here(3) && here(3) > here(6.5) && here(6.5) > 0); assert.equal(here(7.5), 0); assert.equal(here(1, one, 21), 0);
+  assert.ok(here(5, [...one, ...one]) > 1.9 * here(5)); assert.equal(brokenGround(one, at, () => false, 10), 0);
+  const lost = (dx) => { const f = field(); f.beside(dx, 0); f.room.sunderFields = [{ ownerId: 'a', at: { ...f.a.position }, radius: 7, until: 99 }]; applyDamage(f.room, 'a', 'b', 20, 'fireball', 10); return f.b.rust?.health ?? 0; };
+  assert.ok(lost(1) > lost(5) && lost(5) > 0); assert.equal(lost(9), 0);
+  const own = field(); own.room.sunderFields = [{ ownerId: 'a', at: { ...own.a.position }, radius: 7, until: 99 }]; applyDamage(own.room, 'b', 'a', 20, 'fireball', 10); assert.ok(!own.a.rust);
+});
+
+test('a tremor is felt the harder the nearer, and takes a spell begun close by; not from one in the air, and not twice at once', () => {
+  assert.ok(tremorFelt(GREAT_SUNDER.tremor.first, 1) > tremorFelt(GREAT_SUNDER.tremor.first, 6)); assert.equal(tremorFelt(GREAT_SUNDER.tremor.first, 30), 0);
+  const cast = (more) => { const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(12.7, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(12.77, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
+  const near = cast({}); assert.equal(near.b.pendingSpell, null); assert.deepEqual(near.types('actionInterrupted')[0]?.what, ['spell']);
+  assert.ok(cast({ trembledAt: 12 }).b.pendingSpell);
+  assert.ok(cast({ grounded: false, position: { x: 3.5, y: 40, z: 0 } }).types('actionInterrupted').length === 0);
+});
+
+test('with it in hand a blow caught earns Prowess, and none is taken off him', () => {
+  const f = field({ prowess: 40 }, { spell: 'more_prowess', prowess: 0, spellReadyAt: 0 });
+  f.beside(0, -2); f.b.yaw = Math.PI;
+  assert.ok(tryCastSpell(f.room, 'b', AHEAD, 10)); applyDamage(f.room, 'b', 'a', 20, 'sword', 10.1);
+  assert.ok(f.a.prowess >= 40); assert.equal(f.room.events.filter((e) => e.type === 'prowessTaken').length, 0);
+});
