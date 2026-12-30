@@ -646,8 +646,8 @@ export class Effects {
     this.sparks({ x: point.x, y: point.y + 0.1, z: point.z }, 0xff7a26, 12);
   }
   /** The ground heaved outward from a sword driven into it, and whoever was close with it. */
-  drivenBack(point, reach) {
-    for (let i = 0, n = this.#many(26); i < n; i += 1) { const a = i / n * Math.PI * 2 + Math.random() * 0.2, speed = reach * (1.9 + Math.random() * 0.8); this.#dust({ x: point.x + Math.cos(a) * 0.7, y: point.y, z: point.z + Math.sin(a) * 0.7 }, { size: 1.3 + Math.random() * 0.8, life: 0.6 + Math.random() * 0.2, velocity: new THREE.Vector3(Math.cos(a) * speed, 0.5 + Math.random() * 0.5, Math.sin(a) * speed) }); }
+  drivenBack(point, reach, { size = 1 } = {}) {
+    for (let i = 0, n = this.#many(26); i < n; i += 1) { const a = i / n * Math.PI * 2 + Math.random() * 0.2, speed = reach * (1.9 + Math.random() * 0.8); this.#dust({ x: point.x + Math.cos(a) * 0.7, y: point.y, z: point.z + Math.sin(a) * 0.7 }, { size: (1.3 + Math.random() * 0.8) * size, life: 0.6 + Math.random() * 0.2, velocity: new THREE.Vector3(Math.cos(a) * speed, 0.5 + Math.random() * 0.5, Math.sin(a) * speed) }); }
   }
 
   rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = 0, web = null, floor = null, pit = null } = {}) {

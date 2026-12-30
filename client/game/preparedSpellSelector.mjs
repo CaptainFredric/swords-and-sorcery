@@ -1,3 +1,4 @@
+import { championOf } from '../../shared/src/champion.mjs';
 import { isSpell, spellFor } from '../../shared/src/spells.mjs';
 
 // how long Q is held to open the choice instead of casting (a tap is shorter than this)
@@ -19,7 +20,8 @@ export function preparedSpellView(local, serverNow = 0) {
     const busy = Boolean(local?.castingSpell && serverNow < local.castEndsAt);
     return { id, spell, current: id === local?.spell, remaining, busy, available: phase === 'active' && remaining <= 0.01 && !busy };
   });
-  return { visible, phase, current: local?.spell, spells, left: phase === 'active' ? Math.max(0, state.until - serverNow) : 0 };
+  // (champion: whether it is the greater one: champion.mjs)
+  return { visible, phase, current: local?.spell, spells, champion: Boolean(championOf(local)), left: phase === 'active' ? Math.max(0, state.until - serverNow) : 0 };
 }
 
 /** Small local fan. Pointer lock callers feed accumulated deltas; touch callers feed displacement from press. */

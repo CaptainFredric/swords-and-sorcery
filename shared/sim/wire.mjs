@@ -603,6 +603,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateState: p.ultimateState ? {
         id: p.ultimateState.id, phase: p.ultimateState.phase, startedAt: p.ultimateState.startedAt, commitAt: p.ultimateState.commitAt, until: p.ultimateState.until,
         ...(p.ultimateState.great ? { great: { yaw: p.ultimateState.great.yaw } } : {}),
+        ...(p.ultimateState.champion ? { champion: { yaw: p.ultimateState.champion.yaw } } : {}),
         ...(p.ultimateState.piece ? { piece: { ...p.ultimateState.piece, tiers: { ...p.ultimateState.piece.tiers } } } : {}),
         ...(p.ultimateState.gag ? { gag: p.ultimateState.gag } : {}),
         ...(p.ultimateState.crouched ? { crouched: true } : {}),

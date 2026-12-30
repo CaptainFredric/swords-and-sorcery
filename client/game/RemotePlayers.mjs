@@ -42,6 +42,9 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
+import { championOf, championScene } from '../../shared/src/champion.mjs';
+import { championPose } from './championFilm.mjs';
+import { ChampionLook } from './championView.mjs';
 import { spellInHand, spellSize } from './handSpell.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
@@ -824,7 +827,7 @@ export class RemotePlayers {
         shell.steelSheen?.dispose();
         shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
-      shell.greatTrail?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
+      shell.greatTrail?.dispose(); shell.championLook?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
         shell.root.userData.whiteFlag?.dispose();
@@ -1515,6 +1518,10 @@ export class RemotePlayers {
     const great = inHand ? null : greatShown(pb, serverNow, state);
     if (great) { greatPose(plan, great.since); shell.root.rotation.y = great.yaw; }
     d.great = great;
+    // becoming the champion: the sword passed over, facing where he began it
+    const crowned = inHand || state === 'dead' || state === 'stagger' ? null : championScene(pb, serverNow);
+    if (crowned) { championPose(plan, crowned.since); shell.root.rotation.y = crowned.yaw; }
+    d.crowned = crowned;
     // a Disasterpiece: all of him in the scene of it, and his arms and back in each blow after
     if (piece && !inHand && state !== 'stagger') { piecePose(plan, piece); if (piece.scene) shell.root.rotation.y = piece.yaw + piece.turn; else if (piece.spin) shell.root.rotation.y += piece.spin; }
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
@@ -1605,7 +1612,7 @@ export class RemotePlayers {
     shell.visualInstance?.poseSorcery?.(character.gestures.find((g) => g.crystal)?.crystal ?? null);
     // (now and then he has his sword by the blade, the book out in front, and fights on with it so)
     d.grip ??= new ReversedGrip(drawn);
-    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }) * (d.great ? 1 - Math.min(1, d.great.since / 0.18) : 1)); // (by the hilt for a great Sunder)
+    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }) * (d.great ?? d.crowned ? 1 - Math.min(1, (d.great ?? d.crowned).since / 0.18) : 1)); // (by the hilt for a great Sunder)
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
     // (his own spell to himself; to others the plain crystal, until he has cast it in this life)
@@ -1747,6 +1754,12 @@ export class RemotePlayers {
         }
         shell.chivalryBlade.set(chivalryAt, pb, nowMs / 1000, { dt, weather, share: weather === 'life' ? thirst : 1 });
       }
+      // the champion: cloth and visor purple, and gold about him
+      const mayBe = pb.alive && pb.ultimate === 'chivalry' && (pb.spell === 'endhance' || endhancedNext(pb));
+      if (championOf(pb) || mayBe || shell.championLook) {
+        if (shell.championLookOf !== shell.visualInstance) { shell.championLook?.dispose(); shell.championLook = new ChampionLook(shell.visualInstance, this.scene); shell.championLookOf = shell.visualInstance; }
+        shell.championLook.set(pb, serverNow, dt, pb.position, { ready: mayBe });
+      }
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')
         ? cutDrawn(serverNow - pb.attackStartedAt, { strikes: Math.max(pb.attackCommitted ?? 0, pb.attackLanded ?? 0), variant: pb.attackVariant ?? 0 }) : null;
@@ -1869,7 +1882,7 @@ export class RemotePlayers {
       shell.steelSheen?.dispose();
       shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
-      shell.greatTrail?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
+      shell.greatTrail?.dispose(); shell.championLook?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();
       shell.cutTrail?.dispose();

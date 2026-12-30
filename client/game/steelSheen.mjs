@@ -4,6 +4,7 @@
 // patch, keyed alike, serves every knight. The sword keeps its own material (the steel is the armour's).
 
 import * as THREE from 'three';
+import { championed } from './clothDye.mjs';
 import { RUST_GLSL, RUST_ROUGH, dustUniforms, dustable, rustSurface } from './rustWear.mjs';
 
 const PATCH_KEY = 'spellblade-steel-sheen-3';
@@ -68,7 +69,7 @@ export function createSteelSheen(instance, { gauntlet = 'handL', ready = false }
       const next = list.map((material) => {
         if (!PLATE.test(material?.name ?? '')) return material;
         const wear = wearOf(object.name, dressed), key = `${material.uuid}:${wear}`;
-        if (!clones.has(key)) clones.set(key, dustable(patch(material.clone(), uniforms, wear), dust));
+        if (!clones.has(key)) { const copy = dustable(patch(material.clone(), uniforms, wear), dust); clones.set(key, instance.championDye ? championed(copy, instance.championDye) : copy); }
         return clones.get(key);
       });
       object.material = Array.isArray(object.material) ? next : next[0];

@@ -2,6 +2,7 @@ import { PROWESS } from '../../shared/src/prowess.mjs';
 import { ultimateFor, vortexTune } from '../../shared/src/ultimates.mjs';
 import { BALLET, balletElement } from '../../shared/src/ballet.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
+import { CHAMPION, championOf } from '../../shared/src/champion.mjs';
 import { pieceLeft, pieceOf } from '../../shared/src/disasterpiece.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 
@@ -27,7 +28,7 @@ export function ultimateView(local, serverNow, options = {}) {
   if (!local?.ultimateState && !view.action && endhancedNext(local)) return pictured({ ...view, endhanced: true, great: true, word: 'ENDHANCED' }, local);
   // (in a Disasterpiece it is the next slam, unless a teleport is being aimed)
   if (view.state === 'active' && !view.word && pieceOf(local)) return { ...view, piece: true, great: true, word: 'SLAM', label: pieceOf(local).used ? pieceLeft(local) ? `${pieceLeft(local)} LEFT` : 'DONE' : view.label };
-  return pictured(local?.ultimateState?.great || pieceOf(local) ? { ...view, great: true } : view, local);
+  return pictured(local?.ultimateState?.great || championOf(local) || pieceOf(local) ? { ...view, great: true } : view, local);
 }
 
 // (a Ballet's mark is its element's)
@@ -69,7 +70,7 @@ function viewOf(local, serverNow, { practice = false } = {}) {
     // (a wind Ballet's tornado is still gathering, or all there: what loosing it now would give)
     const gathering = state.element === 'gale' && emphasis === 'balanced' && ultimate.activeSec - left < BALLET.tornado.gathers.over;
     return {
-      state: 'active', charge: Math.max(0, Math.min(1, left / ultimate.activeSec)), label: left.toFixed(1), left, ultimate,
+      state: 'active', charge: Math.max(0, Math.min(1, left / (championOf(local) ? CHAMPION : ultimate).activeSec)), label: left.toFixed(1), left, ultimate,
       ...(emphasis ? { emphasis, element: state.element ?? 'fire', word: gathering ? 'GATHERING' : (EMPHASIS_WORDS[state.element] ?? EMPHASIS_WORDS.fire)[emphasis] } : {}),
     };
   }

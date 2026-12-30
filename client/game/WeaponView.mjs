@@ -59,6 +59,8 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
+import { championOf } from '../../shared/src/champion.mjs';
+import { ChampionLook } from './championView.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
@@ -1297,6 +1299,12 @@ export class WeaponView {
         }
         this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather, share: weather === 'life' ? thirst : 1 });
       }
+      // the champion's gold on the arms in view
+      const mayBe = this.combatPlayer?.alive !== false && this.combatPlayer?.ultimate === 'chivalry' && (this.combatPlayer.spell === 'endhance' || endhancedNext(this.combatPlayer));
+      if (championOf(this.combatPlayer) || mayBe || this.championLook) {
+        if (this.championLookOf !== this.productionInstance) { this.championLook?.dispose(); this.championLook = new ChampionLook(this.productionInstance, null, { firstPerson: true }); this.championLookOf = this.productionInstance; }
+        this.championLook.set(this.combatPlayer, swordNow, dt, null, { ready: mayBe });
+      }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false
         ? cutDrawn(this.comboLast.since, { variant: this.comboLast.variant ?? 0 }) : null;
@@ -1595,6 +1603,8 @@ export class WeaponView {
     this.vortexBlade = null;
     this.chivalryBlade?.dispose();
     this.chivalryBlade = this.chivalryBladeOf = null;
+    this.championLook?.dispose();
+    this.championLook = this.championLookOf = null;
     this.cutTrail?.dispose();
     this.cutTrail = this.cutTrailOf = null;
     this.whirlBlade?.dispose();

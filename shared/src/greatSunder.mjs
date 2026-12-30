@@ -72,8 +72,8 @@ export const GREAT_SUNDER = Object.freeze({
 /** Whether nobody can take his Prowess: Endhance or Cannonize in hand. */
 export const keepsProwess = (player) => player?.spell === GREAT_SUNDER.spell || player?.spell === CANNONIZE.spell;
 
-/** The ultimates Endhance raises: a great Sunder, and a Disasterpiece (disasterpiece.mjs). The rest are to come. */
-export const ENDHANCED = Object.freeze(['sunder', 'one_hit_of_wonders']);
+/** The ultimates Endhance raises: a great Sunder, a Disasterpiece (disasterpiece.mjs), and a champion's Spells & Chivalry (champion.mjs). The Ballet's is to come. */
+export const ENDHANCED = Object.freeze(['sunder', 'one_hit_of_wonders', 'chivalry']);
 
 /** Why Endhance's key would keep nothing by now: 'ultimate' (his has no greater form yet), 'kept' (there is one already), 'prowess' (not a full measure); null: it would. */
 export function proofRefusal(player, full = 100, { free = false } = {}) {

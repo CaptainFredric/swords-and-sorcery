@@ -35,6 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { CHAMPION } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -1121,7 +1122,7 @@ export class HUD {
       for (const id of order) row.append(this.preparedSlots.get(id));
       this.preparedOrder = order;
     }
-    const activeSec = ultimateFor('chivalry').activeSec;
+    const activeSec = view.champion ? CHAMPION.activeSec : ultimateFor('chivalry').activeSec;
     this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : 'Spells & Chivalry';
     // (docked, the R tile beside it has the seconds; the blade under its name burns down with them)
     this.preparedTimer.textContent = view.phase === 'active' && !docked ? `${view.left.toFixed(1)}s` : '';
@@ -1129,6 +1130,7 @@ export class HUD {
     // how to use them, while that is worth saying: preparing, choosing, and the first moments of it
     const fresh = view.phase === 'active' && view.left > activeSec - PREPARED_HINT_SEC;
     this.preparedPanel.classList.toggle('rising', view.phase === 'startup');
+    this.preparedPanel.classList.toggle('champion', view.champion);
     this.preparedPanel.classList.toggle('quiet', docked && view.phase === 'active' && !fresh && !this.preparedSelector);
     for (const entry of view.spells) {
       const tile = this.preparedSlots.get(entry.id);
@@ -1295,7 +1297,7 @@ export class HUD {
     }
     // (its name cut ready before it is wanted, for the spell in hand: a Ballet is danced in it)
     const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}:${endhancedNext(local)}` : null;
-    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id === 'one_hit_of_wonders' && endhancedNext(local) ? 'disasterpiece' : view.ultimate.id, balletElement(local.spell, local.ballet)); }
+    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id === 'one_hit_of_wonders' && endhancedNext(local) ? 'disasterpiece' : view.ultimate.id === 'chivalry' && endhancedNext(local) ? 'champion' : view.ultimate.id, balletElement(local.spell, local.ballet)); }
     // (a Disaster's is a puzzle: each element gathered is a pane set into it)
     dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
     // (a Sunder's cracks and rusts with every slam; a Ballet's turns as the knight does)

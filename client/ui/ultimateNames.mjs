@@ -353,7 +353,9 @@ export function bannerSlope(u, t) {
   return loose * (flutter * slack * thrown + crest);
 }
 
-function banner(width, make, dpr, measure) {
+// (its cloth, from the pole's shade to the light; its seams; what is rolled up of it)
+const BANNERS = { chivalry: { dye: ['#7c1a11', '#b92a1d', '#6d150f'], seam: '#3a0b07', roll: '#c9402c', shade: '#4a0e09' }, champion: { dye: ['#3c1066', '#6a24a6', '#341058'], seam: '#1c0634', roll: '#7e35bd', shade: '#260a44' } };
+function banner(width, make, dpr, measure, { dye: dyes, seam, roll: rolled, shade } = BANNERS.chivalry) {
   const tall = width * 0.165, long = width * 0.965, pole = width * 0.02, swing = tall * 0.76, height = tall * 1.5, family = '"IM Fell English SC", Georgia, serif', r = scatter(41);
   const cloth = make(Math.ceil(long * dpr), Math.ceil(tall * dpr)), c = cloth.getContext('2d'); c.scale(dpr, dpr);
   // its outline: straight at the pole, two torn tails at the other end, and a long edge that has seen weather
@@ -363,10 +365,10 @@ function banner(width, make, dpr, measure) {
   for (let x = 0.96; x > 0.05; x -= 0.045) edge.push([long * x, Math.min(tall, tall * 0.988 + rag())]);
   edge.push([0, tall]);
   const outline = () => { c.beginPath(); edge.forEach(([x, y], n) => (n ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
-  outline(); const dye = c.createLinearGradient(0, 0, 0, tall); dye.addColorStop(0, '#7c1a11'); dye.addColorStop(0.45, '#b92a1d'); dye.addColorStop(1, '#6d150f'); c.fillStyle = dye; c.fill();
+  outline(); const dye = c.createLinearGradient(0, 0, 0, tall); dye.addColorStop(0, dyes[0]); dye.addColorStop(0.45, dyes[1]); dye.addColorStop(1, dyes[2]); c.fillStyle = dye; c.fill();
   c.save(); outline(); c.clip();
   for (let n = 0; n < 90; n += 1) { c.fillStyle = n % 2 ? '#0000000f' : '#ffffff0d'; c.fillRect(r() * long, 0, 0.6 + r() * 1.4, tall); } // its weave
-  outline(); c.strokeStyle = '#3a0b07'; c.lineWidth = tall * 0.07; c.stroke();
+  outline(); c.strokeStyle = seam; c.lineWidth = tall * 0.07; c.stroke();
   // two gold bands along it, which keep to its tails
   c.strokeStyle = '#e2b45a'; c.lineWidth = Math.max(1, tall * 0.03);
   for (const y of [0.13, 0.87]) { c.beginPath(); c.moveTo(0, tall * y); c.lineTo(long, tall * (y < 0.5 ? y - 0.01 : y + 0.01)); c.stroke(); }
@@ -374,7 +376,7 @@ function banner(width, make, dpr, measure) {
   const text = 'Spells & Chivalry', probe = measure(); probe.font = `700 100px ${family}`;
   const room = long - cut * 1.05 - tall * 0.42, px = Math.min(tall * 0.74, 100 * room / Math.max(1, probe.measureText(text).width));
   c.font = `700 ${px}px ${family}`; c.textBaseline = 'middle'; c.textAlign = 'center'; c.lineJoin = 'round';
-  const tx = tall * 0.32 + room / 2, ty = tall * 0.515; c.strokeStyle = '#3a0b07'; c.lineWidth = Math.max(2, px * 0.15); c.strokeText(text, tx, ty); c.fillStyle = '#fff1d2'; c.fillText(text, tx, ty);
+  const tx = tall * 0.32 + room / 2, ty = tall * 0.515; c.strokeStyle = seam; c.lineWidth = Math.max(2, px * 0.15); c.strokeText(text, tx, ty); c.fillStyle = '#fff1d2'; c.fillText(text, tx, ty);
   const N = Math.max(48, Math.round(long / 3.5)), threads = Array.from({ length: 22 }, () => ({ y: r() * 2 - 1, v: 0.5 + r(), s: 0.8 + r() * 1.3, way: r() - 0.5, gold: r() < 0.45 }));
   return { height, seconds: BANNER.ends, at(ctx, t) {
     const { open, cracks, leaves, ends } = BANNER, middle = height / 2, opened = 1 - (1 - clamp((t - 0.05) / open)) ** 2.4, away = clamp((t - leaves) / (ends - leaves)), gone = 1 - ease(away);
@@ -395,7 +397,7 @@ function banner(width, make, dpr, measure) {
     }
     // what is still rolled up, running out along it
     if (opened < 1) {
-      const thick = tall * (0.1 + 0.3 * Math.sqrt(1 - opened)), roll = ctx.createLinearGradient(tip[0] - thick / 2, 0, tip[0] + thick / 2, 0); roll.addColorStop(0, '#4a0e09'); roll.addColorStop(0.4, '#c9402c'); roll.addColorStop(1, '#3a0b07');
+      const thick = tall * (0.1 + 0.3 * Math.sqrt(1 - opened)), roll = ctx.createLinearGradient(tip[0] - thick / 2, 0, tip[0] + thick / 2, 0); roll.addColorStop(0, shade); roll.addColorStop(0.4, rolled); roll.addColorStop(1, '#3a0b07');
       ctx.fillStyle = roll; ctx.fillRect(tip[0] - thick / 2, tip[1] - tall * 0.53, thick, tall * 1.06);
     }
     // the pole it flies from, and its brass
@@ -406,7 +408,7 @@ function banner(width, make, dpr, measure) {
     // threads off its tails as the whip cracks there
     const s = (t - cracks + 0.07) / 0.5;
     if (s > 0 && s < 1) for (const f of threads) {
-      const far = (1 - (1 - s) ** 2) * width * 0.15 * f.v; ctx.globalAlpha = (1 - s) * 0.9; ctx.strokeStyle = f.gold ? '#f0c86c' : '#c9402c'; ctx.lineWidth = f.s; ctx.lineCap = 'round';
+      const far = (1 - (1 - s) ** 2) * width * 0.15 * f.v; ctx.globalAlpha = (1 - s) * 0.9; ctx.strokeStyle = f.gold ? '#f0c86c' : rolled; ctx.lineWidth = f.s; ctx.lineCap = 'round';
       const fx = tip[0] + far, fy = tip[1] + f.y * tall * 0.4 + f.way * far * 0.9 + 26 * s * s; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.quadraticCurveTo(fx - 4 * f.v, fy + f.way * 5, fx - 8 * f.v, fy - f.way * 6); ctx.stroke();
     }
     ctx.restore(); ctx.globalAlpha = 1;
@@ -416,12 +418,12 @@ function banner(width, make, dpr, measure) {
   } };
 }
 
-const NAMES = { chivalry: 'Spells & Chivalry', sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster', disasterpiece: 'Disasterpiece' };
+const NAMES = { chivalry: 'Spells & Chivalry', sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster', disasterpiece: 'Disasterpiece', champion: 'Spells & Chivalry' };
 export const hasNameArt = (id) => id in NAMES;
 
 /** An ultimate's name as a little film: { height, seconds, at(ctx, t) }, drawn from its own top left corner. */
 export function composeName(id, { width, dpr = 1, element = 'fire', make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) }) {
-  if (id === 'chivalry') return banner(width, make, dpr, () => make(8, 8).getContext('2d'));
+  if (BANNERS[id]) return banner(width, make, dpr, () => make(8, 8).getContext('2d'), BANNERS[id]);
   if (id === 'vortex') return ballet(width, make, dpr, element, () => make(8, 8).getContext('2d'));
   if (id === 'disasterpiece') return disasterpiece(width, make, dpr); // (scene(ctx, { since, beats, lights, breaks }) in place of at(ctx, t): it goes by his clock)
   return (id === 'sunder' ? sunder : disaster)(width, make, dpr);
@@ -429,7 +431,7 @@ export function composeName(id, { width, dpr = 1, element = 'fire', make = (w, h
 
 // room about the letters, for what flies off them (CSS pixels): [left and right, above, below]. (A Disasterpiece's goes
 // all over the glass, as far as it is wide itself.) Rock has a way to fall.
-const ROOM = { chivalry: [56, 56, 48], sunder: [40, 64, 190], one_hit_of_wonders: [70, 64, 190], vortex: [130, 84, 84] };
+const ROOM = { chivalry: [56, 56, 48], champion: [56, 56, 48], sunder: [40, 64, 190], one_hit_of_wonders: [70, 64, 190], vortex: [130, 84, 84] };
 
 /** The one name on screen: `show` it, `clear` it. Its place is CSS's (ultimateNames.css); its size is read from there. */
 export function createUltimateName(root) {
@@ -465,8 +467,8 @@ export function createUltimateName(root) {
         step(); return true;
       }
       // (motion turned down: it stands there whole, and fades)
-      if (still) { paint({ sunder: 0.38, chivalry: 1.4 }[id] ?? 0.8); timer = setTimeout(() => { host.classList.add('leaving'); timer = setTimeout(clear, 260); }, 900); return true; }
-      const began = performance.now(), step = () => { const t = (performance.now() - began) / 1000; if (t >= reel.seconds) { clear(); return; } paint(t); host.classList.toggle('leaving', t > reel.seconds - (id === 'chivalry' ? 0.35 : 0.65)); frame = requestAnimationFrame(step); };
+      if (still) { paint({ sunder: 0.38, chivalry: 1.4, champion: 1.4 }[id] ?? 0.8); timer = setTimeout(() => { host.classList.add('leaving'); timer = setTimeout(clear, 260); }, 900); return true; }
+      const began = performance.now(), step = () => { const t = (performance.now() - began) / 1000; if (t >= reel.seconds) { clear(); return; } paint(t); host.classList.toggle('leaving', t > reel.seconds - (BANNERS[id] ? 0.35 : 0.65)); frame = requestAnimationFrame(step); };
       step();
       return true;
     },

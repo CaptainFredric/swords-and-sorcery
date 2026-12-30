@@ -121,6 +121,13 @@ export class SoundEngine {
     }
   }
 
+  /** How much of the music is heard (0..1) while something is sung in place of it; 1: all of it again. */
+  hushMusic(share = 1) {
+    if (!this.musicHush || this.hushedTo === share) return;
+    this.hushedTo = share;
+    this.musicHush.gain.setTargetAtTime(share, this.ctx.currentTime, share < 1 ? 0.18 : 0.6);
+  }
+
   /** Render into a given context instead of the speakers (an OfflineAudioContext, for checking the mix). */
   useContext(ctx) {
     this.ctx = ctx;
@@ -178,7 +185,10 @@ export class SoundEngine {
       // (the music and the wind pass through a duck of their own, for the voice: duck())
       if (VOICE_DUCK[name] !== undefined) {
         const duck = ctx.createGain();
-        bus.connect(duck).connect(this.master);
+        // (and the music through one more, for a hymn that is sung in place of it: hushMusic())
+        const hush = name === 'music' ? this.musicHush = ctx.createGain() : null;
+        if (hush) bus.connect(duck).connect(hush).connect(this.master);
+        else bus.connect(duck).connect(this.master);
         this.ducks[name] = duck;
       } else {
         bus.connect(this.master);

@@ -225,6 +225,8 @@ export async function createSpellbladeAsset({ kind = 'thirdPerson', manifestUrl 
   return {
     root,
     setCloth: (id) => clothDye.set(id),
+    championDye: clothDye.uniforms,
+    setChampion: (level, plane) => clothDye.champion(level, plane),
     setEmblem: (id) => emblemBanner.set(id),
     animator,
     sockets,
