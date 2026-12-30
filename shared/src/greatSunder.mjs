@@ -12,6 +12,9 @@
 //
 //   trembles: everyone near sees the world shake, the harder the nearer. Close by, with their feet on the ground, a
 //   swing, a spell or a fist begun is lost by it, though not again for a moment. Off the ground there is nothing to feel.
+//   webbed: the ground between the cracks breaks as well, and hurts as they do. Nobody stands safe between two of them, or
+//   behind a guard: the guard stops the sword, not the ground under it. Nor is it enough to hop: whoever it broke under
+//   while they were in the air must come down off it, or it gives way as they land. A jump has to take them somewhere.
 //   broken ground: whoever is hurt while they stand on it, by anything, loses integrity with it (rust.mjs), the more the
 //   nearer its middle, and more again where one slam's lies on another's.
 //
@@ -41,8 +44,10 @@ export const GREAT_SUNDER = Object.freeze({
   // and coming down
   blow: Object.freeze({ from: 44, to: 44, everySec: 0.4, shove: 4, lift: 2.4, stagger: 40, guardPressure: 2.2 }),
   // the ground it splits: all round him with the first slam (furthest before him), then ahead with every other
-  first: Object.freeze({ ...RUPTURE, speed: 15, count: 11, reach: 14, arms: Object.freeze([arm(-2, 14), arm(24, 10), arm(55, 8.4), arm(92, 9.2), arm(128, 7.6), arm(163, 8.8), arm(201, 7.8), arm(237, 8.8), arm(272, 7.8), arm(306, 9), arm(334, 10.4)]) }),
-  after: Object.freeze({ ...RUPTURE, speed: 11, reach: 10.5, arms: Object.freeze([arm(-27, 9), arm(-3, 10.5), arm(15, 9.6), arm(38, 7.8)]) }),
+  // (web: how much of the way out between two cracks breaks too; around: and where there is none, so far round the blow;
+  // over: whoever is no higher than this above it as it breaks has it to land on)
+  first: Object.freeze({ ...RUPTURE, web: Object.freeze({ share: 0.8, around: 0, gap: 100, over: 3 }), speed: 15, count: 11, reach: 14, arms: Object.freeze([arm(-2, 14), arm(24, 10), arm(55, 8.4), arm(92, 9.2), arm(128, 7.6), arm(163, 8.8), arm(201, 7.8), arm(237, 8.8), arm(272, 7.8), arm(306, 9), arm(334, 10.4)]) }),
+  after: Object.freeze({ ...RUPTURE, web: Object.freeze({ share: 0.8, around: 4.5, gap: 100, over: 3 }), speed: 11, reach: 10.5, arms: Object.freeze([arm(-27, 9), arm(-3, 10.5), arm(15, 9.6), arm(38, 7.8)]) }),
   // (planted, the first slam, every other): `felt` as far as this, and what they were doing is lost within `lost`
   tremor: Object.freeze({
     plant: Object.freeze({ power: 0.45, felt: 9, lost: 2.6 }), first: Object.freeze({ power: 1, felt: 18, lost: 6 }), after: Object.freeze({ power: 0.75, felt: 13, lost: 4 }),

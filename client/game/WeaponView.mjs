@@ -876,8 +876,8 @@ export class WeaponView {
    * @returns {{camera:{y:number,pitch:number,roll:number}, fov:number}} view offsets for the camera
    */
   /** Sundering (my sword's heat), and how unsteady I am (0..1: the arms sway with it; never the view or the aim). */
-  setCondition({ sunder = false, unsteady = 0, dizzy = 0 } = {}) {
-    this.sunderActive = Boolean(sunder);
+  setCondition({ sunder = false, great = null, unsteady = 0, dizzy = 0 } = {}) {
+    this.sunderActive = Boolean(sunder); this.sunderGreat = sunder ? great : null;
     this.unsteady = Math.max(0, Math.min(1, unsteady));
     // (dizzy, after a Vortex: the view rocks a little and the arms sway; the aim never moves)
     this.dizzy = Math.max(0, Math.min(1, dizzy));
@@ -1258,7 +1258,7 @@ export class WeaponView {
         this.sunderBlade = createSunderBlade(this.productionInstance.root);
         this.sunderBladeOf = this.productionInstance;
       }
-      this.sunderBlade.set(Boolean(this.sunderActive), timeSec);
+      this.sunderBlade.set(Boolean(this.sunderActive), timeSec, { great: this.sunderGreat });
       // (it is felt in the arms that hold it: a tremor, hard for a moment after a blow)
       const tremor = this.sunderBlade.shiver;
       if (tremor > 0) { this.productionOffset.position.y += Math.sin(timeSec * 131) * tremor * 0.32 - 0.006; this.productionOffset.position.x += Math.sin(timeSec * 97 + 1) * tremor * 0.22; this.productionOffset.rotation.z += Math.sin(timeSec * 113) * tremor * 0.3; }

@@ -25,3 +25,32 @@
 
 /* (a wind Ballet's longest word, on the phone's small round button) */
 .touch-ultimate.active[data-danced="gale"] .touch-face span { font-size: 6.500px; letter-spacing: 0; }
+
+/* An ultimate made greater by Endhance has a picture of its own (greatMarks.mjs), on Endhance's violet. */
+.sunder-art .rays, .sunder-art .glow, .sunder-art .furrow { display: none; }
+.sunder-art.greater .under { fill: #1a0b33; }
+.sunder-art.greater .iron, [data-slams]:not([data-slams="0"]) .sunder-art.greater .iron { fill: #4b3f66; stroke: #4b3f66; }
+.sunder-art.greater .rays { display: block; fill: #ffb45a; opacity: .5; stroke: none; }
+.sunder-art.greater .glow { display: block; fill: #ff8b2a; opacity: .42; stroke: none; }
+.sunder-art.greater .furrow { display: block; fill: none; stroke: #ff9a3c; stroke-width: 5; }
+.sunder-art.greater .furrow.hot { stroke: #fff0bd; stroke-width: 2.400; stroke-linecap: round; }
+.sunder-art.greater .great { transform-origin: 50px 76px; transform: scale(1.32, 1.16); }
+.sunder-art.greater .blade, [data-slams]:not([data-slams="0"]) .sunder-art.greater .blade { fill: #f7ecff; }
+.sunder-art.greater .facet, [data-slams]:not([data-slams="0"]) .sunder-art.greater .facet { fill: #bba2ea; }
+.sunder-art.greater .fuller { stroke: #7a4be0; stroke-width: 2.200; }
+.sunder-art.greater .guard, [data-slams]:not([data-slams="0"]) .sunder-art.greater .guard { fill: #ffd877; }
+/* the Disaster's panes stand burst apart, and he comes through the middle */
+.disaster-art.greater { background: #1a0b33; }
+.disaster-art.greater .pane { translate: calc(var(--ox) * .2) calc(var(--oy) * .2); }
+.disaster-art.greater .lead { display: none; }
+.disaster-art.greater .glass { stroke: #0f0720; stroke-width: 1.600; }
+.disaster-art.greater .hub .rays { fill: #b98cff; opacity: .42; }
+.disaster-art.greater .hub { transform-origin: 50px 50px; transform: scale(.8); }
+.disaster-art.greater .hub .edge { fill: #0f0720; stroke: none; }
+.disaster-art .helm { fill: #c9bfe0; stroke: none; } .disaster-art .helm.dark { fill: #8b7fae; } .disaster-art .crest { fill: #c23a34; stroke: none; }
+.disaster-art .slot { fill: #fff3c4; stroke: #ff8b2a; stroke-width: 1.600; }
+/* the others' marks stand on the violet themselves */
+.ability.ultimate.great .ability-icon:has(.great-mark), .touch-ultimate.great .touch-face:has(.great-mark) { color: #fff1c9; background: radial-gradient(circle at 50% 46%, #6a31c9, #1a0b33 74%); }
+.touch-ultimate .touch-face .great-mark { transform: scale(.8); translate: 0 -4%; }
+.touch-ultimate.great .touch-face:has(.great-mark) span { font-size: 6.500px; letter-spacing: 0; }
+body:not(.touch-ui) .abilities .ability.ultimate.endhanced:is(.ready, .cooling, .practice):is([data-gathered], [data-slams])[data-says="share"] strong { color: #f0e4ff; text-shadow: 0 1px 1px #000; }

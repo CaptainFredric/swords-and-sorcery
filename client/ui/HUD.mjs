@@ -25,10 +25,11 @@ import { shieldTileView } from './shieldTileView.mjs';
 import { steelStrength } from '../../shared/src/steel.mjs';
 import { iconSvg } from './icons.mjs';
 import { ultimateView } from './ultimateView.mjs';
-import { disasterArt, dressDisaster, gatheredElements, gatheredLine, gatheredWords } from './disasterTile.mjs';
+import { ultimatePicture } from './greatMarks.mjs';
+import { dressDisaster, gatheredElements, gatheredLine, gatheredWords } from './disasterTile.mjs';
 import { createUltimateName } from './ultimateNames.mjs';
 import { balletElement } from '../../shared/src/ballet.mjs';
-import { balletTurns, dressSunder, spinMark, sunderArt } from './ultimateTiles.mjs';
+import { balletTurns, dressSunder, spinMark } from './ultimateTiles.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
@@ -1286,10 +1287,11 @@ export class HUD {
     const view = ultimateView(local, serverNow, { practice });
     // (the tile is the ultimate carried: its own mark and name)
     const mark = view.icon ?? view.ultimate.id;
-    if (this.ultimateShown !== mark) {
-      this.ultimateShown = mark;
+    const shown = view.great ? `${mark}:great` : mark;
+    if (this.ultimateShown !== shown) {
+      this.ultimateShown = shown;
       tile.dataset.ultimate = view.ultimate.id;
-      tile.querySelector('.ability-icon').innerHTML = mark === 'one_hit_of_wonders' ? disasterArt() : mark === 'sunder' ? sunderArt() : iconSvg(mark, 'sunder');
+      tile.querySelector('.ability-icon').innerHTML = ultimatePicture(mark, view.great);
     }
     // (its name cut ready before it is wanted, for the spell in hand: a Ballet is danced in it)
     const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}:${endhancedNext(local)}` : null;
@@ -1335,6 +1337,7 @@ export class HUD {
     if (piece) tile.style.setProperty('--left', pieceAura(piece, serverNow).toFixed(3));
     tile.classList.toggle('in-piece', Boolean(view.piece));
     tile.classList.toggle('endhanced', Boolean(view.endhanced));
+    tile.classList.toggle('great', Boolean(view.great));
     tileSays(tile, view.label);
     const ready = view.state === 'ready';
     if (ready && !this.ultimateReady) this.onUltimateReady?.();

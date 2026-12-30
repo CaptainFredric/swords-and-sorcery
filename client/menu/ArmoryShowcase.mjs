@@ -21,7 +21,7 @@ import { createGaleOrb } from '../game/galeOrb.mjs';
 import { THIRD_PERSON_SPELL_ARM, THIRD_PERSON_SWORD_ARM, solveArm } from '../game/swordArmIK.mjs';
 import {
   blockRecipe, castRecipe, emberImpactRecipe, emberRecipe, galeGatherRecipe, galeReleaseRecipe, groundSlamRecipe, killRecipe,
-  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, swordDragRecipe, cannonFireRecipe, cannonHitRecipe, greatBlowRecipe, greatBreathRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
+  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, swordDragRecipe, cannonFireRecipe, cannonHitRecipe, greatBlowRecipe, greatBreathRecipe, sunderForceRecipe, bladeCrackRecipe, bladeShedRecipe, swingRecipe, swordHitRecipe,
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
   shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
@@ -39,10 +39,10 @@ import { HeldShield, LooseShields, bashTurns, throwPose } from '../game/shieldVi
 import { medescisionRecipe } from '../game/sound/MedescisionSound.mjs';
 import { ValkyrieKnightAuras } from '../worlds/valkyrieFireVisual.mjs';
 import { groundReach } from '../../shared/src/oneHitStatus.mjs';
-import { RUPTURE, planRupture } from '../../shared/src/rupture.mjs';
+import { RUPTURE, planRupture, planWeb } from '../../shared/src/rupture.mjs';
 import { GREAT_SUNDER, turnShare, turned } from '../../shared/src/greatSunder.mjs';
 import { SunderGround } from '../game/sunderGround.mjs';
-import { createGreatTrail, greatPose } from '../game/greatSunderView.mjs';
+import { PointLamp, createGreatTrail, greatPose, plantedMark, pointLight } from '../game/greatSunderView.mjs';
 import { dragging } from '../game/sunderCinematic.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { CASTLEWARD } from '../../shared/worlds/castleward.mjs';
@@ -341,7 +341,7 @@ export class ArmoryShowcase {
     }
     if (pose.sunder !== undefined) {
       this.sunderBlade ??= createSunderBlade(this.instance.root);
-      this.sunderBlade.set(pose.sunder, t);
+      this.sunderBlade.set(pose.sunder, t, { great: pose.blade ?? null });
     }
     // (what he held in his palm has been thrown: its light goes with it)
     if (pose.empty !== undefined && this.palmLight) this.palmLight.intensity = this.sheet.palmLight.intensity * (pose.empty ? 0.25 : 1);
@@ -363,6 +363,8 @@ export class ArmoryShowcase {
     this.#life(Boolean(pose.lifeLoose), dt);
     this.earth?.update(t);
     this.greatTrail?.set(pose.great ?? null, t, dt);
+    const bright = pose.great === undefined ? 0 : pointLight(pose.great);
+    if (bright > 0 || this.pointLamp) (this.pointLamp ??= new PointLamp()).set(this.effects?.lights, bright > 0 ? this.#swordTip() : null, bright, this.holder?.position.y ?? 0);
     if (this.sheet.loops) this.#suffer(pose, t, dt);
     else if (pose.disaster || pose.sparking) this.#elements(pose, dt);
     this.#palm(pose.palm, t);
@@ -499,6 +501,7 @@ export class ArmoryShowcase {
         const at = this.#turf();
         this.#play(sunderDongRecipe(), chest, 0.9);
         this.#play(groundSlamRecipe(Math.random, { weight: 0.8 }), at, 0.7);
+        this.#play(bladeCrackRecipe(), at, 0.8); plantedMark(effects, at, this.world);
         this.#earth().wave(at, { radius: 4.2, size: 0.5, now: this.time, floor: (x, z) => surfaceHeightAt(x, z, at.y + 0.5, this.world) });
         effects.sparks({ x: at.x, y: at.y + 0.06, z: at.z }, 0xffc070, 14);
         break;
@@ -954,10 +957,11 @@ export class ArmoryShowcase {
       });
     }
     const effects = this.effects();
-    effects.rupture(origin, fissures, { speed: rules.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
+    effects.rupture(origin, fissures, { speed: rules.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, web: planWeb(this.world, origin, { x: forward.x, z: forward.z }, rules), floor: (x, z) => surfaceHeightAt(x, z, origin.y + 0.5, this.world) });
     if (great) this.#earth().wave(origin, { radius: GREAT_SUNDER.field.first, lasts: 1.6, now: this.time, floor: (x, z) => surfaceHeightAt(x, z, origin.y + 0.5, this.world) });
     else effects.groundShock(origin);
     this.#play(great ? greatBlowRecipe() : groundSlamRecipe(), origin, 1);
+    if (great) this.#play(bladeShedRecipe(), origin, 0.8);
     if (!great) this.#play(sunderForceRecipe(), origin, 0.9);
     this.#play(ruptureRunRecipe(Math.random, {
       seconds: Math.max(...fissures.map((f) => f.length)) / rules.speed,
@@ -1158,7 +1162,7 @@ export class ArmoryShowcase {
     this.auras?.root.removeFromParent();
     this.sunderBlade?.dispose();
     this.earth?.dispose();
-    this.greatTrail?.dispose();
+    this.pointLamp?.set(null); this.greatTrail?.dispose();
     this.vortexBlade?.dispose();
     this.winds?.dispose();
     this.whirlBlade?.dispose();

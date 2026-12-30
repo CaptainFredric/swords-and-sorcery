@@ -1273,6 +1273,21 @@ const ANVIL = Object.freeze([[1, 0.24, 1.6], [2.76, 0.2, 1.3], [5.4, 0.14, 1.0],
  * A Sundering blow on a knight: iron struck like an anvil, ringing on, its bright ting riding over it (laid over the
  * blow's own sound and its weight). light: the ground's rupture catching them, a smaller, shorter ring.
  */
+/** Cracks running up a sword from its point: a run of small sharp ticks, each a little higher, and the steel complaining under them. */
+export function bladeCrackRecipe(rand = Math.random) {
+  const ticks = Array.from({ length: 9 }, (_, i) => ({ type: 'noise', filter: 'bandpass', freq: (1500 + 330 * i) * jitter(rand, 0.12), q: 3, attack: 0.0005, decay: 0.028 + 0.02 * rand(), gain: 0.75 - 0.045 * i, at: 0.03 + 0.034 * i + 0.014 * rand() }));
+  return { layers: [...ticks, { ...ring(rand, 540 * jitter(rand, 0.04), { decay: 0.32, gain: 0.12, partials: 5, bright: 0.9 }), at: 0.03 }], reverb: 0.28 };
+}
+
+/** All of the steel coming off it at once, and falling; or (glass) the black glass, thinner and brighter. */
+export function bladeShedRecipe(rand = Math.random, { glass = false } = {}) {
+  const k = glass ? 1.7 : 1, falling = Array.from({ length: 9 }, (_, i) => ({ ...ring(rand, (glass ? 1350 : 760) * jitter(rand, 0.4), { decay: glass ? 0.1 : 0.16, gain: 0.09 - 0.005 * i, partials: 3 }), at: 0.16 + 0.062 * i + 0.05 * rand() }));
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: 1900 * k, q: 0.9, attack: 0.0005, decay: 0.08, gain: 0.95 }, { type: 'noise', filter: 'highpass', freq: 2600 * k, q: 0.7, attack: 0.0005, decay: 0.22, gain: 0.4, at: 0.015 },
+    { ...ring(rand, (glass ? 980 : 430) * jitter(rand, 0.04), { decay: 0.5, gain: 0.18, partials: 6, bright: 1 }), at: 0.005 }, ...falling,
+  ], reverb: 0.35 };
+}
+
 export function greatBlowRecipe(rand = Math.random) {
   // the blow a great Sunder was all for: the crack of it, the body of it (kept where a small speaker can still give it), then
   // the ground dropping away under that, a beat later, and going on

@@ -3,8 +3,11 @@
 // camera, is sunderCinematic.mjs: this puts it into the game.
 import * as THREE from 'three';
 import { GREAT_SUNDER, greatScene, tremorFelt, turnShare, turned } from '../../shared/src/greatSunder.mjs';
+import { RUPTURE, planRupture, planWeb } from '../../shared/src/rupture.mjs';
+import { surfaceHeightAt } from '../../shared/src/collision.mjs';
+import { DraggedCut } from './brokenGround.mjs';
 import { SunderGround } from './sunderGround.mjs';
-import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveHands, trailing } from './sunderCinematic.mjs';
+import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveFeet, solveHands, trailing } from './sunderCinematic.mjs';
 import { spellHandTurns } from './spellHand.mjs';
 import { SUNDER_LIGHT } from './cutTrail.mjs';
 import { drawnBlade } from './chivalryBlade.mjs';
@@ -22,14 +25,17 @@ export function greatShown(pb, nowSec, state = 'idle') {
   return since >= 0 && since < FILM && state === 'idle' ? { since, yaw: great.yaw } : null;
 }
 
+const LEAN = 0.32;
 /** That moment of it laid over whatever his body was to do (a plan for SpellbladeAnimator.apply). */
 export function greatPose(plan, since) {
   const p = performanceAt('swift', since);
   Object.assign(plan, { clip: p.clip, time: p.time, loop: false, layers: null, concurrent: null, planted: false, turn: 0 });
   Object.assign(plan.motion, {
-    crouch: p.crouch, airFlex: 0,
-    extra: [...(p.bow ? [{ bone: 'head', axis: [1, 0, 0], angle: -p.bow }, { bone: 'chest', axis: [1, 0, 0], angle: -p.bow * 0.6 }, { bone: 'spine', axis: [1, 0, 0], angle: -p.bow * 0.4 }] : []), ...spellHandTurns({ fist: p.fist })],
-    solve: p.sword ? (bones) => solveHands(bones, p) : null,
+    crouch: p.crouch, airFlex: 0, aboutHips: true,
+    extra: [...(p.bow ? [{ bone: 'head', axis: [1, 0, 0], angle: -p.bow }, { bone: 'chest', axis: [1, 0, 0], angle: -p.bow * 0.6 }, { bone: 'spine', axis: [1, 0, 0], angle: -p.bow * 0.4 }] : []),
+      // (down over the sword he hauls, his back in it, and his eyes still up)
+      ...(p.lean > 0 ? [{ bone: 'spine', axis: [1, 0, 0], angle: -LEAN * p.lean }, { bone: 'chest', axis: [1, 0, 0], angle: -LEAN * p.lean }, { bone: 'head', axis: [1, 0, 0], angle: LEAN * 1.4 * p.lean }] : []), ...spellHandTurns({ fist: p.fist })],
+    solve: p.sword ? (bones) => { solveFeet(bones, p); solveHands(bones, p); } : null,
   });
 }
 
@@ -45,6 +51,28 @@ export function createGreatTrail(instance, { trailParent } = {}) {
   };
 }
 
+/** How bright the light at the great sword's point is `since` it began: it catches as the sword goes in, glows as long as
+ * the point is dragged and all the way round, and flares once as the blow lands, dying away as his hands come free. */
+export function pointLight(since) {
+  const { plantSec, turnSec, blowSec } = GREAT_SUNDER, spent = clamp01((since - blowSec) / POINT_LIGHT.dies);
+  if (since < plantSec || spent >= 1) return 0;
+  if (since >= blowSec) return POINT_LIGHT.blow * (1 - spent) ** 2;
+  return POINT_LIGHT.steady + POINT_LIGHT.plant * (1 - clamp01((since - plantSec) / (turnSec - plantSec)));
+}
+export const POINT_LIGHT = Object.freeze({ color: 0xff9a4a, reach: 7, falls: 1.6, steady: 3, plant: 6, blow: 26, dies: 0.5, above: 0.12 });
+
+/** The light at one such sword's point: one of the fight's few (lightPool.mjs), kept only while it is lit. */
+export class PointLamp {
+  /** lights: the pool; tip: the sword's point; ground: how high the ground is under it. Whether it is wanted still. */
+  set(lights, tip, bright, ground = 0) {
+    if (!lights || !(bright > 0) || !tip) { if (this.slot) { this.slot.light.decay = 2; this.from.release(this.slot); this.slot = null; } return false; }
+    if (!this.slot) { this.slot = lights.hold(POINT_LIGHT.color, POINT_LIGHT.reach); if (!this.slot) return true; this.from = lights; this.slot.light.decay = POINT_LIGHT.falls; }
+    // (in the ground, it lights the ground)
+    this.slot.light.position.set(tip.x, Math.max(tip.y, ground + POINT_LIGHT.above), tip.z); this.slot.light.intensity = bright;
+    return true;
+  }
+}
+
 /** How much the view is the film's (0..1) `since` it began: cut to, and all his own again as his hands are. */
 export const filmShare = (since) => (since < 0 ? 0 : 1) * (1 - smooth((since - GREAT_SUNDER.blowSec - 0.36) / (GREAT_SUNDER.freeSec - GREAT_SUNDER.blowSec - 0.37)));
 
@@ -55,11 +83,18 @@ export function shudder(age, felt) {
   return { pitch: k * 0.075 * Math.sin(age * 58), yaw: k * 0.035 * Math.sin(age * 47 + 1), roll: k * 0.06 * Math.sin(age * 39 + 2), x: k * 0.05 * Math.sin(age * 53), y: k * 0.09 * Math.sin(age * 61 + 0.6) };
 }
 
+// Where the sword went in: a little of the ground broken round it, there until the blow breaks all of it. No hurt in it.
+const MARK = Object.freeze({ ...RUPTURE, reach: 1.8, arms: Object.freeze([[-8, 1.75], [38, 1.1], [83, 1.6], [140, 1.05], [188, 1.45], [236, 1.1], [291, 1.7]].map(([angle, reach]) => Object.freeze({ angle, reach }))), web: Object.freeze({ share: 0.72, around: 0, gap: 100 }) });
+export function plantedMark(effects, point, world) {
+  const way = { x: 0, z: -1 }, fissures = planRupture(world, point, way, MARK); if (!fissures.length) return;
+  effects.rupture(point, fissures, { speed: 9, lastsSec: GREAT_SUNDER.blowSec - GREAT_SUNDER.plantSec - 0.25, width: 0.4, trailWidth: 0.3, web: planWeb(world, point, way, MARK), floor: (x, z) => surfaceHeightAt(x, z, point.y + 0.6, world) });
+}
+
 const LOOKS = 7, LOOK_FROM = 0.14, LOOK_TO = 0.62; // how often it looks where the camera is to be thrown, and at which moments of that
 const SMALL = 12000; // (corners in a mesh: the great ones are the ground and the castle, slow to look through, and their walls are solid already)
 export class GreatSunderView {
-  constructor(scene, { floor = null } = {}) {
-    Object.assign(this, { ground: new SunderGround(scene), floor, tremors: [], fields: [], heard: new Map(), dim: null, soft: new THREE.Vector3(), look: new THREE.Vector3(), own: new THREE.Quaternion(), film: new THREE.PerspectiveCamera(), at: new THREE.Vector3() });
+  constructor(scene, { floor = null, effects = null } = {}) {
+    Object.assign(this, { scene, cuts: new Map(), ground: new SunderGround(scene), floor, effects, lamps: new Map(), tremors: [], fields: [], heard: new Map(), dim: null, soft: new THREE.Vector3(), look: new THREE.Vector3(), own: new THREE.Quaternion(), film: new THREE.PerspectiveCamera(), at: new THREE.Vector3() });
   }
 
   /** The room's words for what the ground does. now: this client's clock for the scene. */
@@ -75,18 +110,42 @@ export class GreatSunderView {
 
   #floorAt(point) { return this.floor ? (x, z) => this.floor(x, z, point.y + 0.6) : null; }
 
-  /** The clods along the drag, for every knight at it. tipOf(id): where his sword's point is drawn; clockOf(id): the moment he is drawn at. hear(kind, player): a moment of it to be heard. */
+  // the furrow his sword's point is dragged through, hot at the bottom, all the way back to where it went in
+  #cut(id, since, now, tipOf, level) {
+    if (since === null || since < GREAT_SUNDER.plantSec || since >= GREAT_SUNDER.blowSec || dragging(turned(turnShare(since))) < 0.4) { this.cuts.get(id)?.end(now); return; }
+    let cut = this.cuts.get(id); if (cut?.ended) { cut.dispose(); cut = null; }
+    if (!cut) { cut = new DraggedCut(); this.cuts.set(id, cut); this.scene.add(cut.mesh); }
+    const tip = tipOf(id), y = tip ? this.floor?.(tip.x, tip.z, level + 0.6) ?? level : null;
+    if (tip && Math.abs(y - level) < 0.5) cut.to(tip.x, y, tip.z, now);
+  }
+
+  #light(id, tip, bright, ground) {
+    if (!this.lamps.has(id) && !(bright > 0)) return;
+    if (!this.lamps.has(id)) this.lamps.set(id, new PointLamp());
+    if (!this.lamps.get(id).set(this.effects?.lights, tip, bright, ground)) this.lamps.delete(id);
+  }
+
+  /** The light at every such sword's point, and the clods and sparks along the drag, for every knight at it. tipOf(id): where his sword's point is drawn; clockOf(id): the moment he is drawn at. hear(kind, player): a moment of it to be heard. */
   update(clock, players, tipOf, hear = null, clockOf = null) {
     for (const p of players ?? []) {
       const now = clockOf?.(p.id) ?? clock, scene = greatScene(p, now), from = scene ? this.heard.get(p.id)?.of === p.ultimateState.startedAt ? this.heard.get(p.id).since : scene.since : null;
-      if (!scene) { this.heard.delete(p.id); continue; }
+      this.#cut(p.id, scene?.since ?? null, now, tipOf, p.position.y);
+      if (!scene) { this.heard.delete(p.id); this.#light(p.id); continue; }
+      const bright = pointLight(scene.since), point = bright > 0 ? tipOf(p.id) : null;
+      this.#light(p.id, point, bright, point ? this.floor?.(point.x, point.z, p.position.y + 0.6) ?? p.position.y : 0);
       this.heard.set(p.id, { of: p.ultimateState.startedAt, since: scene.since });
       if (p.ultimateState.phase !== 'active') continue;
       for (const [kind, at] of [['drag', GREAT_SUNDER.turnSec], ['round', GREAT_SUNDER.turnSec + 0.38 * GREAT_SUNDER.turningSec], ['over', GREAT_SUNDER.blowSec - 0.4], ['down', GREAT_SUNDER.blowSec - 0.22]]) if (from < at && scene.since >= at) hear?.(kind, p);
       if (scene.since < GREAT_SUNDER.turnSec || dragging(turned(turnShare(scene.since))) < 0.5) continue;
       const tip = tipOf(p.id), y = tip ? this.floor?.(tip.x, tip.z, p.position.y + 0.6) ?? p.position.y : null;
-      if (tip && Math.abs(y - p.position.y) < 0.5) for (let n = 0; n < 2; n += 1) this.ground.furrow({ x: tip.x, y, z: tip.z }, clock);
+      if (tip && Math.abs(y - p.position.y) < 0.5) {
+        for (let n = 0; n < 2; n += 1) this.ground.furrow({ x: tip.x, y, z: tip.z }, clock);
+        if (clock >= (this.sparkAt ?? 0) || clock < this.sparkAt - 1) { this.sparkAt = clock + 1 / 30; this.effects?.sparks({ x: tip.x, y: y + 0.05, z: tip.z }, 0xff9a40, 1); }
+      }
     }
+    // (and whoever has left takes his light with him)
+    for (const id of [...this.lamps.keys()]) if (!players?.some((p) => p.id === id)) this.#light(id);
+    for (const [id, cut] of [...this.cuts]) if (!cut.update(clock)) { cut.dispose(); this.cuts.delete(id); }
     this.ground.update(clock);
   }
 
@@ -144,7 +203,7 @@ export class GreatSunderView {
     for (const light of lights) {
       const was = this.dim.get(light), base = was && light.intensity === was.set ? was.base : light.intensity;
       if (dark <= 0) { if (was) { light.intensity = base; this.dim.delete(light); } continue; }
-      light.intensity = base * (1 - (light.isDirectionalLight ? 0.6 : 0.5) * dark);
+      light.intensity = base * (1 - (light.isDirectionalLight ? 0.72 : 0.62) * dark);
       this.dim.set(light, { base, set: light.intensity });
     }
   }
@@ -166,6 +225,6 @@ export class GreatSunderView {
     return this.fields.some((f) => now < f.until && f.until - now < 30 && Math.abs(position.y - f.at.y) < GREAT_SUNDER.field.height && Math.hypot(position.x - f.at.x, position.z - f.at.z) < f.radius && hostile(f.ownerId));
   }
 
-  clear() { this.ground.clear(); this.tremors = []; this.fields = []; this.heard.clear(); }
-  dispose() { this.ground.dispose(); }
+  clear() { for (const id of [...this.lamps.keys()]) this.#light(id); for (const cut of this.cuts.values()) cut.dispose(); this.cuts.clear(); this.ground.clear(); this.tremors = []; this.fields = []; this.heard.clear(); }
+  dispose() { for (const cut of this.cuts.values()) cut.dispose(); this.cuts.clear(); this.ground.dispose(); }
 }

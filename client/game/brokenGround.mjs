@@ -3,6 +3,7 @@
 // (shared/src/rupture.mjs, shared/src/oneHitStatus.mjs), and what is drawn lies where it says and goes when it says.
 import * as THREE from 'three';
 import { LAID_OVER, NOISE, raw } from '../worlds/fireKit.mjs';
+import { webReach } from '../../shared/src/rupture.mjs';
 import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -143,6 +144,128 @@ export class Trenches {
   dispose() { this.group.removeFromParent(); this.cut.geometry.dispose(); this.cut.material.dispose(); this.turf.material.dispose(); this.turf.dispose(); }
 }
 
+const CUT = { most: 180, step: 0.07, half: 0.075, catches: 0.34, stays: 1.6, closes: 0.7 };
+/** The furrow a sword's point leaves, dragged along the ground: a trench, made as it goes. */
+export class DraggedCut {
+  constructor() {
+    const g = new THREE.BufferGeometry(), index = []; this.n = 0; this.far = 0; this.ended = null;
+    for (const [name, size] of [['position', 3], ['aRun', 4], ['aSide', 1], ['aSeed', 1]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(CUT.most * 3 * size), size).setUsage(THREE.DynamicDrawUsage));
+    for (let k = 1; k < CUT.most; k += 1) { const b = k * 3, a = b - 3; for (const j of [0, 1]) index.push(a + j, b + j, b + j + 1, a + j, b + j + 1, a + j + 1); }
+    g.setIndex(index); g.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(g, trenchMaterial(false)); this.mesh.name = 'the furrow the sword is dragged through'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+  }
+  /** The point is here now. */
+  to(x, y, z, now) {
+    this.bornAt ??= now;
+    const last = this.last, dx = last ? x - last.x : 0, dz = last ? z - last.z : 0, gone = Math.hypot(dx, dz);
+    if (last && (gone < CUT.step || this.n >= CUT.most)) return;
+    const { position, aRun, aSide, aSeed } = this.mesh.geometry.attributes, put = (k, p, ax, az) => { for (const s of [-1, 0, 1]) { const i = k * 3 + s + 1, w = s * (CUT.catches + 0.1); position.setXYZ(i, p.x + ax * w, p.y + 0.024, p.z + az * w); aRun.setXYZW(i, p.d, CUT.half, CUT.catches, 1); aSide.setX(i, w); aSeed.setX(i, 5.3); } };
+    this.far += gone; const here = { x, y, z, d: this.far }, ax = gone ? dz / gone : 1, az = gone ? -dx / gone : 0;
+    if (this.n === 1) put(0, last, ax, az); // (it did not know which way it was going)
+    put(this.n, here, ax, az); this.n += 1; this.last = here;
+    for (const a of [position, aRun, aSide, aSeed]) a.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, Math.max(0, this.n - 1) * 12);
+  }
+  end(now) { this.ended ??= now; }
+  /** Whether there is any of it left. */
+  update(now) {
+    const u = this.mesh.material.uniforms, over = this.ended === null ? 0 : now - this.ended, left = clamp01(1 - (over - CUT.stays) / CUT.closes);
+    u.head.value = this.far + 0.45; u.time.value = now - (this.bornAt ?? now); u.left.value = left; u.warm.value = 1 - 0.4 * clamp01(over / CUT.stays);
+    return left > 0 && over > -1;
+  }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
+const RINGS = [0.5, 1.25, 2.15, 3.2, 4.4, 5.75, 7.25, 8.9, 10.8], PLATE = 1.35, RIFT = 0.1; // (RIFT: half the breadth of a round crack)
+const TAU = 2 * Math.PI, about = (a) => ((a % TAU) + TAU) % TAU;
+/**
+ * The plates a web breaks into (shared/src/rupture.mjs planWeb): ring outside ring, cut across from crack to crack, every
+ * edge jagged and the same for the plate either side of it: [{ rim: [[x, z], ...] (from the middle), far, on }]. The cracks
+ * are left open between them. on: 0 at the middle, 1 at its broken edge.
+ */
+export function webPlates(web, fissures) {
+  const reach = (a) => webReach(web, Math.sin(a), Math.cos(a)), arms = [...new Set(fissures.map((f) => Math.round(about(Math.atan2(f.dir.x, f.dir.z)) * 1e4) / 1e4))].sort((a, b) => a - b), plates = [];
+  if (!arms.length) return plates;
+  const ring = (j, a) => RINGS[j] * (1 + 0.075 * Math.sin(a * 9 + j * 2.1) + 0.05 * Math.sin(a * 17 + j * 4.7));
+  arms.forEach((from, n) => {
+    const wide = about((arms[(n + 1) % arms.length] ?? from) - from) || TAU;
+    for (let j = 0; j + 1 < RINGS.length; j += 1) {
+      const cells = Math.max(1, Math.round(wide * (RINGS[j] + RINGS[j + 1]) / 2 / PLATE)), step = wide / cells;
+      for (let k = 0; k < cells; k += 1) {
+        const seed = n * 57 + j * 13 + k, skew = (i) => (i && i < cells ? (hash(n * 31 + j * 7 + i) - 0.5) * 0.45 * step : 0), a0 = from + step * k + skew(k), a1 = from + step * (k + 1) + skew(k + 1), mid = (a0 + a1) / 2, end = reach(mid);
+        if (ring(j, mid) + 0.35 > end) continue;
+        const points = [], rimmed = ring(j + 1, mid) >= end;
+        for (const [a, side] of [[a0, 1], [mid, 0], [a1, -1]]) points.push([a, ring(j, a) + RIFT, side]);
+        for (const [a, side] of [[a1, -1], [mid, 0], [a0, 1]]) points.push([a, Math.max(ring(j, a) + 0.2, Math.min(ring(j + 1, a) - RIFT, reach(a) * (rimmed ? 0.86 + 0.2 * hash(seed + a) : 1))), side]);
+        // (drawn in from a crack by the breadth of it, and from the next plate by a finger)
+        const rim = points.map(([a, r, side]) => { const inset = side * ((side > 0 ? k === 0 : k === cells - 1) ? 0.27 : 0.05); return [Math.sin(a) * r + Math.cos(a) * inset, Math.cos(a) * r - Math.sin(a) * inset]; });
+        plates.push({ rim, far: (ring(j, mid) + Math.min(end, ring(j + 1, mid))) / 2, on: Math.min(1, RINGS[j + 1] / end), seed });
+      }
+    }
+  });
+  return plates;
+}
+
+const webUnder = (steel) => { const heat = HEAT[steel ? 'steel' : 'ember']; return new THREE.ShaderMaterial({ ...LAID_OVER, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  uniforms: { head: { value: 0 }, time: { value: 0 }, left: { value: 1 }, warm: { value: 1 }, cHot: { value: raw(heat.hot) }, cGlow: { value: raw(heat.glow) } },
+  vertexShader: 'attribute float aOn; varying float on; varying vec2 at; void main(){ on=aOn; at=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  // the dark under the plates, and the heat in it, going outward in slow beats and dying as it cools
+  fragmentShader: `varying float on; varying vec2 at; uniform float head,time,left,warm; uniform vec3 cHot,cGlow; ${NOISE}
+    void main(){ float d=length(at), n=vn(at*2.6), open=smoothstep(0.,.6,head-d)*left; if(open<=0.) discard;
+      float cover=(1.-smoothstep(.78,1.,on+.22*(n-.5)))*open, beat=pow(.5+.5*cos(d*1.7-time*4.2),4.);
+      float lit=(.62+.6*beat)*(.45+.8*n)*warm*(1.-.55*on);
+      vec3 c=mix(vec3(.05,.03,.02),vec3(.14,.1,.07),n)*cover+mix(cGlow,cHot,.35*beat)*lit*cover;
+      gl_FragColor=vec4(c,cover*.96); }` }); };
+
+/** The ground broken between a great Sunder's cracks: plates heaved up ring by ring as the breaking runs out, some of
+ * them stood on edge, over the glow of what is under them; and it settles, cools and closes when the cracks do. */
+export class WebbedGround {
+  /** web, fissures: as the room gives them; floor(x, z): how high the ground is there. */
+  constructor(origin, web, fissures, { speed = 11, lastsSec = 2.5, steel = false, floor = null } = {}) {
+    this.group = new THREE.Group(); this.group.name = 'the ground broken between the cracks';
+    this.group.position.set(origin.x, origin.y, origin.z); this.speed = speed;
+    this.longest = Math.max(...web.reach, ...fissures.map((f) => f.length)); this.activeSec = this.longest / speed + lastsSec; this.closing = CLOSING.ember; this.life = this.activeSec + this.closing;
+    const high = (x, z) => { const y = floor?.(origin.x + x, origin.z + z); return Number.isFinite(y) && Math.abs(y - origin.y) < 1.2 ? y - origin.y : 0; };
+    const at = [], paint = [], hub = [], kick = [], tones = [0x8b7a63, 0x786a57, 0x8f8574, 0x6d5d49, 0x7d7264].map((hex) => new THREE.Color(hex)), cut = new THREE.Color(0x3c2f22), tone = new THREE.Color();
+    this.plates = webPlates(web, fissures);
+    for (const { rim, far, on, seed } of this.plates) {
+      const mid = rim.reduce((m, p) => [m[0] + p[0] / rim.length, m[1] + p[1] / rim.length], [0, 0]), y = high(...mid), r = hash(seed + 3), stood = hash(seed + 11) > 0.84 && far > 1.8 ? 1 : 0, colour = tones[Math.floor(hash(seed + 7) * 5)];
+      const put = (p, h, c, dark) => { tone.copy(c).multiplyScalar(dark); at.push(p[0], y + h, p[1]); paint.push(tone.r, tone.g, tone.b); hub.push(mid[0], y, mid[1]); kick.push(r, on, far, stood); };
+      rim.forEach((a, i) => { const b = rim[(i + 1) % rim.length], v = 0.85 + 0.3 * hash(seed * 3 + i);
+        put(mid, 0.05, colour, 1); put(a, 0, colour, v); put(b, 0, colour, v);
+        put(a, 0, cut, 1); put(a, -0.26, cut, 0.4); put(b, -0.26, cut, 0.4); put(a, 0, cut, 1); put(b, -0.26, cut, 0.4); put(b, 0, cut, 1); });
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(paint, 3)); g.setAttribute('aHub', new THREE.Float32BufferAttribute(hub, 3)); g.setAttribute('aKick', new THREE.Float32BufferAttribute(kick, 4));
+    if (at.length) g.computeVertexNormals();
+    this.uniforms = { uAge: { value: 0 }, uSpeed: { value: speed }, uLeft: { value: 1 } };
+    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.uniforms);
+      shader.vertexShader = `attribute vec3 aHub; attribute vec4 aKick; uniform float uAge,uSpeed,uLeft;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        { float since=uAge-aKick.z/uSpeed, up=smoothstep(0.,.1,since), jolt=1.+1.3*exp(-max(0.,since)*6.)*cos(max(0.,since)*19.), s=aKick.x*6.2832, here=up*uLeft;
+          vec3 off=position-aHub; vec2 away=normalize(aHub.xz+vec2(1e-4)), lean=vec2(cos(s*3.),sin(s*3.))*(.05+.09*aKick.x)-away*(.1*aKick.y+aKick.w*(.42+.3*aKick.x));
+          off.y+=(-dot(off.xz,lean)+.04+.07*aKick.x+.12*aKick.w+.05*aKick.y)*jolt;
+          transformed=aHub+off*here-vec3(0.,(1.-here)*.3,0.); if(since<=0.||uLeft<=0.) transformed=aHub-vec3(0.,3.,0.); }`);
+    };
+    material.customProgramCacheKey = () => 'webbed-ground';
+    this.mesh = new THREE.Mesh(g, material); this.mesh.name = 'plates of it'; this.mesh.receiveShadow = true;
+    // under them
+    const u = [], on = [], N = web.reach.length, corner = (i, k) => { const a = web.from - (i * TAU) / N, r = Math.min(web.reach[i % N], (web.reach[(i + 1) % N] + web.reach[(i + N - 1) % N]) / 2 + 0.6) * k; const x = Math.sin(a) * r, z = Math.cos(a) * r; u.push(x, high(x, z) + 0.012, z); on.push(k); };
+    for (let i = 0; i < N; i += 1) for (let k = 0; k < 4; k += 1) { const a = k / 4, b = (k + 1) / 4; corner(i, a); corner(i, b); corner(i + 1, b); corner(i, a); corner(i + 1, b); corner(i + 1, a); }
+    const under = new THREE.BufferGeometry(); under.setAttribute('position', new THREE.Float32BufferAttribute(u, 3)); under.setAttribute('aOn', new THREE.Float32BufferAttribute(on, 1));
+    this.under = new THREE.Mesh(under, webUnder(steel)); this.under.material.side = THREE.DoubleSide; this.under.name = 'the dark under them'; this.under.renderOrder = 1;
+    for (const mesh of [this.mesh, this.under]) mesh.frustumCulled = false;
+    this.group.add(this.under, this.mesh); this.update(0);
+  }
+  update(age) {
+    const left = smooth(1 - (age - this.activeSec) / this.closing), u = this.under.material.uniforms;
+    Object.assign(this.uniforms.uAge, { value: age }); this.uniforms.uLeft.value = left;
+    u.head.value = age * this.speed; u.time.value = age; u.left.value = left; u.warm.value = 1 - 0.65 * clamp01(age / this.activeSec);
+  }
+  dispose() { this.group.removeFromParent(); for (const mesh of [this.mesh, this.under]) { mesh.geometry.dispose(); mesh.material.dispose(); } }
+}
+
 /**
  * The patch a Disaster leaves: the ground broken into plates that rock and shiver on nothing, dished toward the blow and
  * heaved up in a ragged rim exactly where the patch ends. It is still level to stand on: only the look of it moves.
@@ -196,8 +319,8 @@ export class BrokenPlates {
 
 /** One of each, never seen, so the first blow of a match does not stop to build their shaders. */
 export function warmBrokenGround() {
-  const group = new THREE.Group(), arm = [{ dir: { x: 1, z: 0 }, length: 1, core: 0.7 }];
-  const parts = [new Trenches({ x: 0, y: 0, z: 0 }, arm), new BrokenPlates({ radius: 1, count: 12 })];
-  group.add(parts[0].group, parts[1].mesh);
+  const group = new THREE.Group(), arm = [{ dir: { x: 1, z: 0 }, length: 1, core: 0.7 }], at = { x: 0, y: 0, z: 0 };
+  const parts = [new Trenches(at, arm), new BrokenPlates({ radius: 1, count: 12 }), new WebbedGround(at, { from: 0, reach: Array(40).fill(2) }, arm)];
+  group.add(parts[0].group, parts[1].mesh, parts[2].group);
   return { group, dispose: () => { for (const part of parts) part.dispose(); } };
 }

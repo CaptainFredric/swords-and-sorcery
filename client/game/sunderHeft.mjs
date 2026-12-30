@@ -24,7 +24,8 @@ export const shiverOf = (struck = Infinity, force = 1) => SHIVER.rest + (struck 
 /**
  * A sword's steel, heavy: `material` (a copy, this sword's own) darkened, and shivering in its vertex shader. frame:
  * { matrix (the geometry's space to the sword's bone), aim, wide, reach, book } (looseSword.mjs). uniforms: { uHeft
- * (0..1), uShiver (metres), uShiverAt (radians) }.
+ * (0..1), uShiver (metres), uShiverAt (radians); and for a great one's (obsidianBlade.mjs) uGreat (whether it is one),
+ * uGlass (whether the steel is off it), uCrack (how far up it is cracked), uGlow, uVein (the colour in the cracks) }.
  */
 export function heavySteel(material, frame, uniforms) {
   const aim = new THREE.Vector3().fromArray(frame.aim), across = new THREE.Vector3().crossVectors(aim, _p.fromArray(frame.wide)).normalize();
@@ -41,18 +42,34 @@ export function heavySteel(material, frame, uniforms) {
         // (held at the hilt and free at the point, with one still place in between, as a struck blade rings)
         transformed += uAcross * uShiver * sin(uShiverAt) * vAlong * (vAlong * 1.9 - .9);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uWide;\nuniform float uHalf;\nuniform float uBladeLong;\nuniform float uHeft;\nuniform float uShiver;\nvarying float vAlong;\nvarying vec3 vSwordAt;')
+      .replace('#include <common>', `#include <common>\nuniform vec3 uWide;\nuniform float uHalf;\nuniform float uBladeLong;\nuniform float uHeft;\nuniform float uShiver;\nuniform float uGreat;\nuniform float uGlass;\nuniform float uCrack;\nuniform float uGlow;\nuniform vec3 uVein;\nvarying float vAlong;\nvarying vec3 vSwordAt;
+        // (the pieces it would break into: x how near the line between two of them, yz each one's own)
+        vec2 bladeHash(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+        vec3 bladePieces(vec2 p) { vec2 n = floor(p), f = fract(p), own = vec2(0.); float a = 9., b = 9.;
+          for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), o = bladeHash(n + g); float d = length(g + .15 + .7 * o - f); if (d < a) { b = a; a = d; own = bladeHash(n + g + 17.); } else if (d < b) b = d; }
+          return vec3(b - a, own); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float heavy = uHeft * smoothstep(.0, .04, vAlong), seamed = 0.;
         // (dark all through, its grain pressed close along it; the heat is at its two edges)
         float acrossIt = dot(vSwordAt, uWide), grained = fract(sin(floor(acrossIt * 900.) * 12.9898) * 43758.5453);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .026, .03) * (.55 + .9 * grained), heavy * .95);
-        seamed = heavy * smoothstep(.78, .97, abs(acrossIt) / (uHalf * min(1., (1. - vAlong) * (uBladeLong / .2) + .02)));`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .026, .03) * (.55 + .9 * grained), heavy * .95 * (1. - uGreat));
+        // a great one's: cracked from the point up, steel at first and then black glass, each piece of it its own dark
+        float onBlade = uGreat * smoothstep(.0, .03, vAlong); vec2 lies = vec2(vAlong * uBladeLong, acrossIt);
+        vec3 pieces = bladePieces(lies * vec2(13., 21.) + 3.), veins = bladePieces(lies * vec2(7., 34.) + 11.);
+        float run = smoothstep(0., .1, uCrack * 1.12 - (1. - vAlong) - .06 * pieces.y), split = (1. - smoothstep(.03, .12, pieces.x)) * run * onBlade, vein = (1. - smoothstep(.0, .05, veins.x)) * uGlass * onBlade;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.008, .006, .012) * (.5 + 1.5 * pieces.z), uGlass * onBlade);
+        diffuseColor.rgb *= 1. - .85 * split;
+        seamed = heavy * (1. - uGreat) * smoothstep(.78, .97, abs(acrossIt) / (uHalf * min(1., (1. - vAlong) * (uBladeLong / .2) + .02)));`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .3 + .22 * pieces.y, uGlass * onBlade);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .05, uGlass * onBlade);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (vec3(pieces.yz, .5) - .5) * .4 * uGlass * onBlade);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // (brighter as it rings)
-        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(.95, .13, .02) * seamed * (.16 + min(1.3, uShiver * 62.)), heavy);`);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(.95, .13, .02) * seamed * (.16 + min(1.3, uShiver * 62.)), heavy * (1. - uGreat));
+        // (the light in its cracks; and in the glass, thin in its veins and along whatever of it is turned away)
+        totalEmissiveRadiance += uVein * split * uGlow * 1.9 + uVein * vein * (.5 + min(.35, uShiver * 14.)) + uVein * uGlass * onBlade * .16 * pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 4.);`);
   };
-  material.customProgramCacheKey = () => 'spellblade-heavy-steel-3';
+  material.customProgramCacheKey = () => 'spellblade-heavy-steel-7';
   return material;
 }
 

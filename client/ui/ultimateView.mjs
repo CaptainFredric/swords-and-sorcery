@@ -19,13 +19,19 @@ const EMPHASIS_WORDS = Object.freeze({
   gale: Object.freeze({ balanced: 'WIND', blade: 'DRAWN IN', fire: 'TORNADO' }),
 });
 
-/** (a Ballet not yet begun already shows the element it would be danced in: the spell in hand's, or fire by choice) */
+/** great: it is, or will be, the one Endhance makes of it, and is pictured so (greatMarks.mjs).
+ * (a Ballet not yet begun already shows the element it would be danced in: the spell in hand's, or fire by choice) */
 export function ultimateView(local, serverNow, options = {}) {
   const view = viewOf(local, serverNow, options);
   // (Endhance has a full measure kept for it: what comes will be the greater one)
-  if (!local?.ultimateState && !view.action && endhancedNext(local)) return { ...view, endhanced: true, word: 'ENDHANCED' };
+  if (!local?.ultimateState && !view.action && endhancedNext(local)) return pictured({ ...view, endhanced: true, great: true, word: 'ENDHANCED' }, local);
   // (in a Disasterpiece it is the next slam, unless a teleport is being aimed)
-  if (view.state === 'active' && !view.word && pieceOf(local)) return { ...view, piece: true, word: 'SLAM', label: pieceOf(local).used ? pieceLeft(local) ? `${pieceLeft(local)} LEFT` : 'DONE' : view.label };
+  if (view.state === 'active' && !view.word && pieceOf(local)) return { ...view, piece: true, great: true, word: 'SLAM', label: pieceOf(local).used ? pieceLeft(local) ? `${pieceLeft(local)} LEFT` : 'DONE' : view.label };
+  return pictured(local?.ultimateState?.great || pieceOf(local) ? { ...view, great: true } : view, local);
+}
+
+// (a Ballet's mark is its element's)
+function pictured(view, local) {
   if (view.ultimate.id !== 'vortex') return view;
   const element = view.element ?? (local?.ultimateState?.id === 'vortex' ? local.ultimateState.element : null) ?? balletElement(local?.spell, local?.ballet);
   return { ...view, element, icon: element === 'fire' ? 'vortex' : `vortex_${element}` };
