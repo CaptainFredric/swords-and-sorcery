@@ -29,6 +29,7 @@ import { gaitFootfall, inSiegeMachine, plannedGait } from './sound/footsteps.mjs
 import { STEEL_RIPPLE, createSteelSheen } from './steelSheen.mjs';
 import { KnightIntegrity } from './rustWear.mjs';
 import { RustedToDust } from './rustedToDust.mjs';
+import { HOLE, SUNK, swallowedDrop } from './abyssPit.mjs';
 import { AscendedToLight, ascentRise, ascentTurns } from './ascent.mjs';
 import { bladeSnapped, lackingIntegrity } from '../../shared/src/rust.mjs';
 import { joinPlates } from './knightDraws.mjs';
@@ -1384,7 +1385,13 @@ export class RemotePlayers {
 
     // Dead bodies keep the ordinary authoritative position, including abyss falls.
     // Visibility ends only when the room removes this player, never on a death timer.
-    shell.root.visible = true;
+    // (all but whoever the ground let through, who is gone down it: abyssPit.mjs)
+    const fallen = state === 'dead' && pb.swallowed && Number.isFinite(pb.deathAt) ? Math.max(0, serverNow - pb.deathAt) : null;
+    shell.root.visible = fallen === null || fallen < HOLE.gone;
+    // (and lower while it is going from under him)
+    shell.sunk = fallen !== null || state === 'dead' ? shell.sunk ?? 0 : (shell.sunk ?? 0) + ((pb.sinking ?? 0) - (shell.sunk ?? 0)) * (1 - Math.exp(-Math.max(0, dt) * 10));
+    if (fallen > HOLE.gone) shell.sunk = 0;
+    shell.root.position.y -= SUNK * shell.sunk + (fallen === null ? 0 : swallowedDrop(fallen));
 
     // landing: remember the fastest fall while airborne and absorb it on touch-down
     const verticalVelocity = pb.velocity?.y ?? 0;

@@ -81,7 +81,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
+import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
@@ -339,6 +339,8 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.deathByFire = false;
   player.deathByRust = false;
   player.deathByAscension = null;
+  player.swallowed = false;
+  player.sinking = 0;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
   player.lastAttackerId = null;
@@ -1642,6 +1644,7 @@ function sweepStrike(room, player, nowSec, world) {
   if (player.attackSweep === live && live.sampledTo >= window.to - 1e-9) {
     player.attackSweep = null;
     arcOn(room, player, live, nowSec);
+    if (live.ruptures && player.ultimateState?.great) throwWake(room, player, live.struck, nowSec);
     // (a slam that went through someone and found no ground beneath was no miss)
     if (!live.struck) room.events.push({ type: 'swordMiss', playerId: player.id, strikeIndex: live.strike, kind: blade, at: nowSec });
   }
@@ -4629,7 +4632,7 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       state.phase = 'active';
       state.until = state.commitAt + ultimate.activeSec;
       // (a great Sunder's own time begins with its first blow; the sword goes into the ground here)
-      if (state.great) { state.until = state.startedAt + GREAT_SUNDER.blowSec + ultimate.activeSec; tremble(room, player, greatPoint(player, state, 0.5), GREAT_SUNDER.tremor.plant, 'plant', nowSec); }
+      if (state.great) { state.until = state.startedAt + GREAT_SUNDER.blowSec + ultimate.activeSec; tremble(room, player, greatPoint(player, state, 0.5), GREAT_SUNDER.tremor.plant, 'plant', nowSec); driveBack(room, player, nowSec, world); }
       // (the strike is the same one whichever way the sword reached the ground: judged from a standing body)
       player.prone = false;
       if (ultimate.id === 'one_hit_of_wonders' && Number.isFinite(state.teleportHoldAt)) state.crouched = Boolean(player.crouched || player.input?.crouch);
@@ -4951,14 +4954,16 @@ export function groundStrike(room, player, strikeIndex, met, nowSec, world, { th
   const web = great ? planWeb(world, point, { x: f.x, z: f.z }, rules) : null;
   // (Full Steel holds the ground open exactly as long as it holds the field it broke)
   const speed = great ? rules.speed : RUPTURE.speed, running = ruptureReach({ fissures, web }) / speed;
-  const lastsSec = oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
-  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, ...(great ? { speed } : {}), ...(web ? { web } : {}), bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
+  // (the first of a great Sunder's stays broken for as long as his Sunder lasts, and will not bear an enemy for long)
+  const pit = part === 'first' && web ? { until: player.ultimateState.until, load: {}, aloft: {} } : null;
+  const lastsSec = pit ? Math.max(RUPTURE.lastsSec, pit.until - nowSec - running) : oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
+  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, ...(great ? { speed } : {}), ...(web ? { web } : {}), ...(pit ? { pit } : {}), bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
   (room.ruptures ??= []).push(rupture);
   room.events.push({
     type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed,
     ...(lastsSec === RUPTURE.lastsSec ? {} : { lastsSec }),
     fissures: fissures.map((fissure) => ({ dir: fissure.dir, length: fissure.length, core: fissure.core })),
-    ...(web ? { web: { from: web.from, reach: web.reach } } : {}),
+    ...(web ? { web: { from: web.from, reach: web.reach } } : {}), ...(pit ? { pit: true } : {}),
     ...(oneHit?.steel||oneHit?.terminalGale ?
       { radial:true,steel:oneHit.steel??0,
         ...(oneHit?.terminalGale?{terminalGale:true}:{}) } : {}), at: nowSec,
@@ -5059,10 +5064,95 @@ function tremble(room, player, point, tremor, part, nowSec) {
     room.events.push({ type: 'actionInterrupted', playerId: target.id, by: player.id, what, tremor: true, reelUntil: nowSec, at: nowSec });
   }
 }
+// ...and as it goes in: whoever is close is thrown clear of him. Nothing is hurt by it, and no guard is any use against it.
+function driveBack(room, player, nowSec, world) {
+  const rules = GREAT_SUNDER.force, f = forwardFromYaw(player.yaw), thrown = [];
+  for (const target of room.players.values()) {
+    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id) || occupiedMachineId(target) || greatCommitted(target, nowSec)) continue;
+    const dx = target.position.x - player.position.x, dz = target.position.z - player.position.z, away = Math.hypot(dx, dz);
+    if (away > rules.reach || Math.abs(target.position.y - player.position.y) > rules.height) continue;
+    const way = away > 1e-6 ? { x: dx / away, z: dz / away } : { x: f.x, z: f.z };
+    if (away > 0.6 && findSwordWorldHit([player.position.x, player.position.y + 1, player.position.z], [way.x, 0, way.z], away, world?.solids ?? [])) continue;
+    const push = rules.shove * (rules.least + (1 - rules.least) * (1 - away / rules.reach));
+    shoveBody(target, { x: way.x * push, y: Math.max(0, rules.lift - Math.max(0, target.velocity.y)), z: way.z * push });
+    Object.assign(target, { lastAttackerId: player.id, lastKnockbackAt: nowSec, lastKnockbackBy: player.id, lastKnockbackSource: 'rupture' });
+    thrown.push(target.id);
+  }
+  if (thrown.length) room.events.push({ type: 'drivenBack', playerId: player.id, targets: thrown, at: nowSec });
+}
+
+// A slam of his with no ground to meet: the air is opened instead, and what it opened closes again.
+function throwWake(room, player, spared, nowSec) {
+  const rules = GREAT_SUNDER.wake, pitch = Math.max(-1.1, Math.min(0.35, player.pitch ?? 0)), f = forwardFromYaw(player.yaw), c = Math.cos(pitch);
+  const wake = { ownerId: player.id, at: { x: player.position.x, y: player.position.y + postureOf(player).eye - 0.35, z: player.position.z }, way: { x: f.x * c, y: Math.sin(pitch), z: f.z * c }, bornAt: nowSec, reached: 0, caught: spared ? [spared] : [], drawn: [] };
+  (room.airWakes ??= []).push(wake);
+  room.events.push({ type: 'airWake', playerId: player.id, at: nowSec, point: { ...wake.at }, way: { ...wake.way } });
+}
+function stepWakes(room, nowSec, world) {
+  if (!room.airWakes?.length) return;
+  const rules = GREAT_SUNDER.wake;
+  for (const wake of room.airWakes) {
+    const from = wake.reached, to = Math.min(rules.reach, (nowSec - wake.bornAt) * rules.speed), flat = Math.hypot(wake.way.x, wake.way.z) || 1;
+    const open = (body) => { const d = { x: body.x - wake.at.x, y: body.y - wake.at.y, z: body.z - wake.at.z }, far = Math.hypot(d.x, d.y, d.z) || 1; return !findSwordWorldHit([wake.at.x, wake.at.y, wake.at.z], [d.x / far, d.y / far, d.z / far], Math.max(0, far - 0.4), world?.solids ?? []); };
+    wake.reached = to;
+    if (from < rules.reach) {
+      for (const target of room.players.values()) {
+        if (target.id === wake.ownerId || !target.alive || wake.caught.includes(target.id) || target.spawnProtectionUntil > nowSec || areAllies(room, wake.ownerId, target.id) || occupiedMachineId(target)) continue;
+        const body = { x: target.position.x, y: target.position.y + 0.95, z: target.position.z };
+        if (!wakeMeets(wake.at, wake.way, from, to, body) || !open(body)) continue;
+        wake.caught.push(target.id); wake.drawn.push(target.id);
+        const guarded = swordGuards(target, { position: wake.at, history: [] }, nowSec), was = target.health;
+        applyDamage(room, wake.ownerId, target.id, Math.round(rules.damage * (guarded ? rules.guarded : 1)), 'rupture', nowSec, { x: wake.way.x / flat * rules.shove, y: rules.lift, z: wake.way.z / flat * rules.shove }, { ultimate: true });
+        if (!guarded) staggerBy(room, target, rules.stagger, nowSec, wake.ownerId);
+        if (steelStrength(target.steel, nowSec) <= 0.005) rustKnight(room, target, wake.ownerId, { taken: was - Math.max(0, target.health), part: 'trail' }, nowSec);
+        room.events.push({ type: 'wakeCaught', playerId: target.id, ownerId: wake.ownerId, guarded, at: nowSec });
+      }
+      for (const machine of getAllSiegeMachines(room)) {
+        const key = `machine:${machine?.id}`;
+        if (!machine || machine.retired || machine.mode === 'DESTROYED' || !(machine.health > 0) || wake.caught.includes(key) || machineIsAllyOf(room, wake.ownerId, machine)) continue;
+        const body = { x: machine.x, y: (machine.y ?? 0) + 0.95, z: machine.z };
+        if (!wakeMeets(wake.at, wake.way, from, to, body)) continue;
+        wake.caught.push(key);
+        damageFleetMachine(room, machine, rules.damage, wake.ownerId, 'rupture', nowSec, { point: body, rust: { part: 'trail', by: wake.ownerId } });
+      }
+    }
+    // (and the air comes back in after it, with whoever it caught)
+    if (!wake.over && nowSec >= wake.bornAt + rules.rushSec) {
+      wake.over = true;
+      for (const id of wake.drawn) { const target = room.players.get(id); if (target?.alive) shoveBody(target, { x: -wake.way.x / flat * rules.draws, y: 0, z: -wake.way.z / flat * rules.draws }); }
+    }
+  }
+  room.airWakes = room.airWakes.filter((wake) => !wake.over);
+}
+
+// The ground a great Sunder's first slam broke, sinking under whoever stands on it, and in the end letting them through.
+const ON_WEB = Object.freeze({ ...RUPTURE, width: RUPTURE.tornWidth, airborne: 0.05 });
+function stepAbyss(room, dt, nowSec) {
+  const pits = (room.ruptures ?? []).filter((rupture) => rupture.pit);
+  for (const target of room.players.values()) {
+    let most = 0;
+    for (const rupture of pits) {
+      const { pit } = rupture, { load, aloft } = pit;
+      if (!target.alive || target.id === rupture.ownerId || nowSec < target.spawnProtectionUntil || areAllies(room, rupture.ownerId, target.id) || occupiedMachineId(target) || target.hellpingCapturedBy || target.hellpingCarriedBy) { delete load[target.id]; delete aloft[target.id]; continue; }
+      if (!(nowSec >= rupture.bornAt + GREAT_SUNDER.abyss.settles)) continue;
+      const on = target.grounded && webHit(rupture.origin, rupture.web, 0, rupture.reached, target.position, ON_WEB), over = !target.grounded && webHit(rupture.origin, rupture.web, 0, rupture.reached, target.position, OVER_WEB);
+      load[target.id] = sinking(load[target.id] ?? 0, dt, { on, over, landed: on && aloft[target.id] });
+      aloft[target.id] = over;
+      if (load[target.id] < GREAT_SUNDER.abyss.holds) { most = Math.max(most, load[target.id] / GREAT_SUNDER.abyss.holds); continue; }
+      target.swallowed = true;
+      room.events.push({ type: 'swallowed', playerId: target.id, ownerId: rupture.ownerId, point: { ...target.position }, at: nowSec });
+      killPlayer(room, target.id, rupture.ownerId, 'abyss', nowSec);
+      break;
+    }
+    target.sinking = target.alive ? Math.round(most * 20) / 20 : 0;
+  }
+}
+
 function breakGround(room, player, point, radius, nowSec) {
   const lasts = GREAT_SUNDER.field.lastsSec, live = (room.sunderFields ?? []).filter((field) => nowSec < field.until);
-  room.sunderFields = [...live, { ownerId: player.id, at: { ...point }, radius, until: nowSec + lasts }].slice(-24);
-  room.events.push({ type: 'groundBroken', playerId: player.id, point: { ...point }, radius, lastsSec: lasts, at: nowSec });
+  const f = forwardFromYaw(player.yaw), way = radius < GREAT_SUNDER.field.first ? { way: { x: f.x, z: f.z } } : {};
+  room.sunderFields = [...live, { ownerId: player.id, at: { ...point }, radius, ...way, until: nowSec + lasts }].slice(-24);
+  room.events.push({ type: 'groundBroken', playerId: player.id, point: { ...point }, radius, ...way, lastsSec: lasts, at: nowSec });
 }
 
 // each rupture's fissures run on; whoever stands on the ground they split as they pass is caught, once by each rupture
@@ -5077,7 +5167,11 @@ function stepRuptures(room, nowSec) {
   for (const rupture of [...room.ruptures]) {
     const longest = ruptureReach(rupture);
     const reached = Math.min(longest, (nowSec - rupture.bornAt) * (rupture.speed ?? RUPTURE.speed));
+    // (one that stays broken a long while breaks nobody afresh at its edge: only those it already has over it)
+    const still = Boolean(rupture.pit) && rupture.stoppedAt !== undefined;
+    if (rupture.pit) { const his = room.players.get(rupture.ownerId)?.ultimateState; if (!his?.great || his.until !== rupture.pit.until || nowSec >= rupture.pit.until) { rupture.pit = null; rupture.lastsSec = 0; rupture.stoppedAt ??= nowSec; room.events.push({ type: 'abyssClosed', ownerId: rupture.ownerId, at: nowSec }); } }
     for (const target of room.players.values()) {
+      if (still && !rupture.over?.includes(target.id)) continue;
       if (target.id === rupture.ownerId || !target.alive || rupture.caught.includes(target.id) || target.spawnProtectionUntil > nowSec || areAllies(room, rupture.ownerId, target.id)) continue;
       const struck = target.id === rupture.through && Math.hypot(target.position.x - rupture.origin.x, target.position.z - rupture.origin.z) <= RUPTURE.throughReach;
       // (the worst of the arms that reach them: a core over a trailing crack; the knight it was driven through, the core)
@@ -5095,7 +5189,7 @@ function stepRuptures(room, nowSec) {
           }
         }
       }
-      for (const fissure of rupture.fissures) {
+      if (!still) for (const fissure of rupture.fissures) {
         const part = fissureHit(rupture.origin, fissure, rupture.reached, reached, target.position);
         if (part === 'core') { hit = 'core'; break; }
         hit ??= part;
@@ -5663,6 +5757,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   }
 
   stepRuptures(room, nowSec);
+  stepWakes(room, nowSec, world);
+  stepAbyss(room, dt, nowSec);
   // bodies do not share space: overlapping Spellblades are eased apart (never off a ledge or into a wall)
   separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId&&!p.operatingMedescisionId&&!p.medescisionPatientOf), effectiveWorld);
   const activeActorId = room.inspectionActorId ?? room.inspectionControlId ?? [...room.players.values()].find(p => p.actorKind === 'human')?.id ?? null;

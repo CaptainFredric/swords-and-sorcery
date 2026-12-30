@@ -206,25 +206,42 @@ export function webPlates(web, fissures) {
   return plates;
 }
 
-const webUnder = (steel) => { const heat = HEAT[steel ? 'steel' : 'ember']; return new THREE.ShaderMaterial({ ...LAID_OVER, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
-  uniforms: { head: { value: 0 }, time: { value: 0 }, left: { value: 1 }, warm: { value: 1 }, cHot: { value: raw(heat.hot) }, cGlow: { value: raw(heat.glow) } },
+/** The end of ground that let people through: seconds it takes to fall in, lies open, and comes up again. */
+export const CAVES = Object.freeze({ falls: 1.0, stays: 0.3, rises: 0.7 });
+const FEET = 10;
+// (a plate under somebody goes down with them, shaking, its sides hot; one that lets go falls straight away from under
+// them: drawn smaller and darker, as a thing is that is falling away down there, since there is no down there)
+const SINKS = `
+        { float sunk=0., fell=0., held=1.; for(int i=0;i<${FEET};i++){ float d=distance(aHub.xz,uFeet[i].xy); if(uFeet[i].w<-.5) held*=smoothstep(.7,1.5,d); else fell=max(fell,uFeet[i].w*(1.-smoothstep(.95,1.7+.5*aKick.x,d))); sunk=max(sunk,uFeet[i].z*(1.-smoothstep(.55,2.1,d))); }
+          float cave=clamp((uCave*1.75-aKick.x*.4-.35*(1.-aKick.z/uLongest))/1.,0.,1.); fell=max(fell,cave*cave*held);
+          transformed.y-=sunk*(.2+.12*aKick.x); transformed.xz+=vec2(sin(uAge*61.+aKick.x*40.),cos(uAge*53.+aKick.x*70.))*.014*sunk;
+          float side=smoothstep(.01,-.2,position.y-aHub.y); vHot=sunk*sunk*(.12+1.5*side)*(1.-fell);
+          float small=1./(1.+fell*fell*9.); transformed=mix(aHub,transformed,small); vColor.rgb*=mix(1.,.0,smoothstep(.0,.85,fell)); if(fell>.97) transformed=aHub-vec3(0.,3.,0.); }`;
+
+const webUnder = (steel, pit = false) => { const heat = HEAT[steel ? 'steel' : 'ember']; return new THREE.ShaderMaterial({ ...LAID_OVER, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  uniforms: { head: { value: 0 }, time: { value: 0 }, left: { value: 1 }, warm: { value: 1 }, cHot: { value: raw(heat.hot) }, cGlow: { value: raw(heat.glow) }, ...(pit ? { cave: { value: 0 } } : {}) },
   vertexShader: 'attribute float aOn; varying float on; varying vec2 at; void main(){ on=aOn; at=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   // the dark under the plates, and the heat in it, going outward in slow beats and dying as it cools
-  fragmentShader: `varying float on; varying vec2 at; uniform float head,time,left,warm; uniform vec3 cHot,cGlow; ${NOISE}
+  fragmentShader: `varying float on; varying vec2 at; ${pit ? 'uniform float cave;' : 'const float cave=0.;'} uniform float head,time,left,warm; uniform vec3 cHot,cGlow; ${NOISE}
     void main(){ float d=length(at), n=vn(at*2.6), open=smoothstep(0.,.6,head-d)*left; if(open<=0.) discard;
       float cover=(1.-smoothstep(.78,1.,on+.22*(n-.5)))*open, beat=pow(.5+.5*cos(d*1.7-time*4.2),4.);
       float lit=(.62+.6*beat)*(.45+.8*n)*warm*(1.-.55*on);
       vec3 c=mix(vec3(.05,.03,.02),vec3(.14,.1,.07),n)*cover+mix(cGlow,cHot,.35*beat)*lit*cover;
+      // (fallen in: black, and hot only round the edge of it)
+      float edge=smoothstep(.62,.9,on+.2*(n-.5)); c=mix(c,(vec3(.006,.004,.008)+cGlow*edge*.35*n)*cover,cave);
       gl_FragColor=vec4(c,cover*.96); }` }); };
 
 /** The ground broken between a great Sunder's cracks: plates heaved up ring by ring as the breaking runs out, some of
- * them stood on edge, over the glow of what is under them; and it settles, cools and closes when the cracks do. */
+ * them stood on edge, over the glow of what is under them; and it settles, cools and closes when the cracks do.
+ * pit: ground that will not bear everyone (greatSunder.mjs abyss): plates sink and glow under whoever is too long on them
+ * (tread), drop away under whoever is let through (letGo), and at the end of it (close, or its own time) all fall in, but
+ * for those somebody still stands on, and come up again whole. */
 export class WebbedGround {
   /** web, fissures: as the room gives them; floor(x, z): how high the ground is there. */
-  constructor(origin, web, fissures, { speed = 11, lastsSec = 2.5, steel = false, floor = null } = {}) {
+  constructor(origin, web, fissures, { speed = 11, lastsSec = 2.5, steel = false, floor = null, pit = false } = {}) {
     this.group = new THREE.Group(); this.group.name = 'the ground broken between the cracks';
     this.group.position.set(origin.x, origin.y, origin.z); this.speed = speed;
-    this.longest = Math.max(...web.reach, ...fissures.map((f) => f.length)); this.activeSec = this.longest / speed + lastsSec; this.closing = CLOSING.ember; this.life = this.activeSec + this.closing;
+    this.longest = Math.max(...web.reach, ...fissures.map((f) => f.length)); this.activeSec = this.longest / speed + lastsSec; this.closing = CLOSING.ember; this.caves = pit ? CAVES.falls + CAVES.stays + CAVES.rises : 0; this.life = this.activeSec + this.caves + this.closing; this.pit = pit; this.gone = [];
     const high = (x, z) => { const y = floor?.(origin.x + x, origin.z + z); return Number.isFinite(y) && Math.abs(y - origin.y) < 1.2 ? y - origin.y : 0; };
     const at = [], paint = [], hub = [], kick = [], tones = [0x8b7a63, 0x786a57, 0x8f8574, 0x6d5d49, 0x7d7264].map((hex) => new THREE.Color(hex)), cut = new THREE.Color(0x3c2f22), tone = new THREE.Color();
     this.plates = webPlates(web, fissures);
@@ -238,7 +255,7 @@ export class WebbedGround {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(paint, 3)); g.setAttribute('aHub', new THREE.Float32BufferAttribute(hub, 3)); g.setAttribute('aKick', new THREE.Float32BufferAttribute(kick, 4));
     if (at.length) g.computeVertexNormals();
-    this.uniforms = { uAge: { value: 0 }, uSpeed: { value: speed }, uLeft: { value: 1 } };
+    this.uniforms = { uAge: { value: 0 }, uSpeed: { value: speed }, uLeft: { value: 1 }, ...(pit ? { uCave: { value: 0 }, uLongest: { value: this.longest }, uFeet: { value: Array.from({ length: FEET }, () => new THREE.Vector4(0, 0, 0, 0)) } } : {}) };
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0, side: THREE.DoubleSide });
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms);
@@ -246,20 +263,37 @@ export class WebbedGround {
         { float since=uAge-aKick.z/uSpeed, up=smoothstep(0.,.1,since), jolt=1.+1.3*exp(-max(0.,since)*6.)*cos(max(0.,since)*19.), s=aKick.x*6.2832, here=up*uLeft;
           vec3 off=position-aHub; vec2 away=normalize(aHub.xz+vec2(1e-4)), lean=vec2(cos(s*3.),sin(s*3.))*(.05+.09*aKick.x)-away*(.1*aKick.y+aKick.w*(.42+.3*aKick.x));
           off.y+=(-dot(off.xz,lean)+.04+.07*aKick.x+.12*aKick.w+.05*aKick.y)*jolt;
-          transformed=aHub+off*here-vec3(0.,(1.-here)*.3,0.); if(since<=0.||uLeft<=0.) transformed=aHub-vec3(0.,3.,0.); }`);
+          transformed=aHub+off*here-vec3(0.,(1.-here)*.3,0.); if(since<=0.||uLeft<=0.) transformed=aHub-vec3(0.,3.,0.); }${pit ? SINKS : ''}`);
+      if (!pit) return;
+      shader.vertexShader = `uniform float uCave,uLongest; uniform vec4 uFeet[${FEET}]; varying float vHot;\n${shader.vertexShader}`;
+      shader.fragmentShader = `varying float vHot;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(1.,.3,.05)*vHot;');
     };
-    material.customProgramCacheKey = () => 'webbed-ground';
+    material.customProgramCacheKey = () => (pit ? 'webbed-ground-pit' : 'webbed-ground');
     this.mesh = new THREE.Mesh(g, material); this.mesh.name = 'plates of it'; this.mesh.receiveShadow = true;
     // under them
     const u = [], on = [], N = web.reach.length, corner = (i, k) => { const a = web.from - (i * TAU) / N, r = Math.min(web.reach[i % N], (web.reach[(i + 1) % N] + web.reach[(i + N - 1) % N]) / 2 + 0.6) * k; const x = Math.sin(a) * r, z = Math.cos(a) * r; u.push(x, high(x, z) + 0.012, z); on.push(k); };
     for (let i = 0; i < N; i += 1) for (let k = 0; k < 4; k += 1) { const a = k / 4, b = (k + 1) / 4; corner(i, a); corner(i, b); corner(i + 1, b); corner(i, a); corner(i + 1, b); corner(i + 1, a); }
     const under = new THREE.BufferGeometry(); under.setAttribute('position', new THREE.Float32BufferAttribute(u, 3)); under.setAttribute('aOn', new THREE.Float32BufferAttribute(on, 1));
-    this.under = new THREE.Mesh(under, webUnder(steel)); this.under.material.side = THREE.DoubleSide; this.under.name = 'the dark under them'; this.under.renderOrder = 1;
+    this.under = new THREE.Mesh(under, webUnder(steel, pit)); this.under.material.side = THREE.DoubleSide; this.under.name = 'the dark under them'; this.under.renderOrder = 1;
     for (const mesh of [this.mesh, this.under]) mesh.frustumCulled = false;
     this.group.add(this.under, this.mesh); this.update(0);
   }
+  /** Who is on it: [{ x, z, sink (0..1: how much of what it will bear they have used), stands (it is held up under them as the rest falls) }]. */
+  tread(feet) { this.feet = feet; }
+  /** It has let somebody through at x, z. */
+  letGo(x, z) { this.gone.push({ x, z, at: this.age ?? 0 }); }
+  /** Its time is up, whatever it was to have been. */
+  close() { this.activeSec = Math.min(this.activeSec, this.age ?? 0); }
+  #sinks(age) {
+    const o = this.group.position, since = age - this.activeSec, { falls, stays, rises } = CAVES, list = this.uniforms.uFeet.value, cave = since <= 0 ? 0 : since < falls + stays ? clamp01(since / falls) : 1 - clamp01((since - falls - stays) / rises);
+    this.gone = this.gone.filter((g) => age - g.at < 2.4);
+    const all = [...this.gone.map((g) => ({ ...g, fall: smooth((age - g.at) / 0.4) * (1 - smooth((age - g.at - 1.45) / 0.8)) })), ...(this.feet ?? []).map((f) => ({ ...f, fall: f.stands ? -1 : 0 }))];
+    list.forEach((v, i) => { const f = all[i]; if (f) v.set(f.x - o.x, f.z - o.z, f.sink ?? 0, f.fall); else v.set(0, 0, 0, 0); });
+    this.uniforms.uCave.value = cave; this.under.material.uniforms.cave.value = smooth(cave * 1.6);
+  }
   update(age) {
-    const left = smooth(1 - (age - this.activeSec) / this.closing), u = this.under.material.uniforms;
+    this.age = age; if (this.pit) this.#sinks(age);
+    const left = smooth(1 - (age - this.activeSec - this.caves) / this.closing), u = this.under.material.uniforms;
     Object.assign(this.uniforms.uAge, { value: age }); this.uniforms.uLeft.value = left;
     u.head.value = age * this.speed; u.time.value = age; u.left.value = left; u.warm.value = 1 - 0.65 * clamp01(age / this.activeSec);
   }

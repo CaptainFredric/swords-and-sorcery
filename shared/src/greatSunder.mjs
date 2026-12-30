@@ -10,6 +10,12 @@
 // cannot move or guard while he does it, and everything hurts him as it always would. Then an ordinary Sunder's time is
 // his, with more in every slam: the ground splits further, trembles, and stays broken.
 //
+//   driven back: whoever is close as the sword goes in is thrown clear of him, guard or no guard, unhurt: room to do it in.
+//   the abyss: all that the first slam broke, round him, will not bear an enemy long. It sinks under whoever stands on it,
+//   and once it has borne them for so long in all, it lets them through (sinking); firm ground gives that back, slowly. It
+//   lasts as long as his Sunder, bears him and his own, and is whole again after.
+//   a wake: a slam swung with no ground to meet opens the air instead (airWake). It goes out ahead of him in a wide arc,
+//   and hurts a little less than the ground would have; then the air comes rushing back in, and draws them after it.
 //   trembles: everyone near sees the world shake, the harder the nearer. Close by, with their feet on the ground, a
 //   swing, a spell or a fist begun is lost by it, though not again for a moment. Off the ground there is nothing to feel.
 //   webbed: the ground between the cracks breaks as well, and hurts as they do. Nobody stands safe between two of them, or
@@ -47,7 +53,14 @@ export const GREAT_SUNDER = Object.freeze({
   // (web: how much of the way out between two cracks breaks too; around: and where there is none, so far round the blow;
   // over: whoever is no higher than this above it as it breaks has it to land on)
   first: Object.freeze({ ...RUPTURE, web: Object.freeze({ share: 0.8, around: 0, gap: 100, over: 3 }), speed: 15, count: 11, reach: 14, arms: Object.freeze([arm(-2, 14), arm(24, 10), arm(55, 8.4), arm(92, 9.2), arm(128, 7.6), arm(163, 8.8), arm(201, 7.8), arm(237, 8.8), arm(272, 7.8), arm(306, 9), arm(334, 10.4)]) }),
-  after: Object.freeze({ ...RUPTURE, web: Object.freeze({ share: 0.8, around: 4.5, gap: 100, over: 3 }), speed: 11, reach: 10.5, arms: Object.freeze([arm(-27, 9), arm(-3, 10.5), arm(15, 9.6), arm(38, 7.8)]) }),
+  after: Object.freeze({ ...RUPTURE, web: Object.freeze({ share: 0.84, around: 0, gap: 100, over: 3 }), speed: 11, reach: 10.5, arms: Object.freeze([arm(-43, 7.6), arm(-22, 9.2), arm(-3, 10.5), arm(17, 9.6), arm(34, 8.6), arm(52, 7.2)]) }),
+  // (as it is planted: thrown back from within `reach`, the harder the nearer, down to `least` of it)
+  force: Object.freeze({ reach: 4.6, shove: 13, lift: 3.4, least: 0.6, height: 1.8 }),
+  // (seconds: how long after it has stopped breaking before it begins to sink; how long it bears somebody; what coming down
+  // on it from a jump is worth; and how much of that a second on firm ground gives back)
+  abyss: Object.freeze({ settles: 0.35, holds: 1.6, landing: 0.3, recovers: 0.5 }),
+  // (metres and metres a second; `spread` either side, degrees; `high` over and under its line; guarded: what a guard leaves of it)
+  wake: Object.freeze({ reach: 8.5, speed: 26, spread: 38, high: 1.9, damage: 10, guarded: 0.5, shove: 4.5, lift: 1.4, stagger: 18, rushSec: 0.34, draws: 3.2, power: 0.55, felt: 11 }),
   // (planted, the first slam, every other): `felt` as far as this, and what they were doing is lost within `lost`
   tremor: Object.freeze({
     plant: Object.freeze({ power: 0.45, felt: 9, lost: 2.6 }), first: Object.freeze({ power: 1, felt: 18, lost: 6 }), after: Object.freeze({ power: 0.75, felt: 13, lost: 4 }),
@@ -102,11 +115,31 @@ export const turnDamage = (angle, rules = GREAT_SUNDER.turn) => Math.round(rules
 /** How hard a tremor is felt `away` metres off (0..1): the harder the nearer. */
 export function tremorFelt(tremor, away) { const u = clamp01(1 - away / tremor.felt); return tremor.power * u * (0.35 + 0.65 * u); }
 
+/** How much of what broken ground will bear somebody has used of it (seconds), `dt` later. on: they stand on it; over: they are in the air above it; landed: and have just come down. */
+export function sinking(was, dt, { on = false, over = false, landed = false } = {}, rules = GREAT_SUNDER.abyss) {
+  if (on) return was + dt + (landed ? rules.landing : 0);
+  return over ? was : Math.max(0, was - dt * rules.recovers);
+}
+/** Whether a wake that has gone from `from` to `to` metres out along `way` (a unit vector) from `at` has met a body whose middle is at `body`. */
+export function wakeMeets(at, way, from, to, body, rules = GREAT_SUNDER.wake) {
+  const dx = body.x - at.x, dz = body.z - at.z, away = Math.hypot(dx, dz), flat = Math.hypot(way.x, way.z) || 1;
+  if (away > to + 0.4 || away < from - 0.4 || away > rules.reach) return false;
+  if (away > 1 && (dx * way.x + dz * way.z) / (away * flat) < Math.cos(rules.spread * Math.PI / 180)) return false;
+  return Math.abs(body.y - (at.y + (way.y / flat) * away)) <= rules.high;
+}
+
 /** How broken the ground is under a knight's feet (0: whole): every slam's that reaches them, each the stronger the nearer its middle. */
+/** Whether ground broken one way only (field.way: all but the first slam's) lies toward `position`. */
+export function fieldReaches(field, position) {
+  if (!field.way) return true;
+  const x = position.x - field.at.x, z = position.z - field.at.z, away = Math.hypot(x, z);
+  return away < 0.8 || (x * field.way.x + z * field.way.z) / away > Math.cos(FAN);
+}
+const FAN = 58 * Math.PI / 180;
 export function brokenGround(fields, position, hostile = () => true, nowSec = -Infinity, rules = GREAT_SUNDER.field) {
   let sum = 0;
   for (const field of fields ?? []) {
-    if (nowSec >= field.until || Math.abs(position.y - field.at.y) > rules.height || !hostile(field.ownerId)) continue;
+    if (nowSec >= field.until || Math.abs(position.y - field.at.y) > rules.height || !hostile(field.ownerId) || !fieldReaches(field, position)) continue;
     const away = Math.hypot(position.x - field.at.x, position.z - field.at.z);
     if (away < field.radius) sum += rules.edge + (1 - rules.edge) * (1 - away / field.radius);
   }

@@ -2,12 +2,13 @@
 // him, for himself; the ground he breaks; and the shaking of it, for whoever is near. The film itself, its poses and its
 // camera, is sunderCinematic.mjs: this puts it into the game.
 import * as THREE from 'three';
-import { GREAT_SUNDER, greatScene, tremorFelt, turnShare, turned } from '../../shared/src/greatSunder.mjs';
+import { GREAT_SUNDER, fieldReaches, greatScene, tremorFelt, turnShare, turned } from '../../shared/src/greatSunder.mjs';
 import { RUPTURE, planRupture, planWeb } from '../../shared/src/rupture.mjs';
 import { surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { DraggedCut } from './brokenGround.mjs';
 import { SunderGround } from './sunderGround.mjs';
 import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveFeet, solveHands, trailing } from './sunderCinematic.mjs';
+import { AirWake } from './airWake.mjs';
 import { spellHandTurns } from './spellHand.mjs';
 import { SUNDER_LIGHT } from './cutTrail.mjs';
 import { drawnBlade } from './chivalryBlade.mjs';
@@ -104,8 +105,16 @@ export class GreatSunderView {
   }
 
   broken(event, now) {
-    this.fields = [...this.fields.filter((f) => now < f.until), { ownerId: event.playerId, at: event.point, radius: event.radius, until: now + event.lastsSec }];
-    this.ground.wave(event.point, { radius: event.radius, lasts: event.lastsSec, now, floor: this.#floorAt(event.point) });
+    this.fields = [...this.fields.filter((f) => now < f.until), { ownerId: event.playerId, at: event.point, radius: event.radius, way: event.way ?? null, until: now + event.lastsSec }];
+    this.ground.wave(event.point, { radius: event.radius, way: event.way ?? null, lasts: event.lastsSec, now, floor: this.#floorAt(event.point) });
+  }
+
+  /** A slam of somebody's with nothing under it but air: that opened, and felt by him and, less, by whoever is near. */
+  wake(event, now) {
+    this.tremors = [...this.tremors.filter((t) => now - t.at < 1.5), { point: event.point, part: 'wake', at: now, mine: event.playerId }];
+    this.wakes ??= []; let free = this.wakes.find((w) => w.at === undefined);
+    if (!free) { if (this.wakes.length >= 4) free = this.wakes[0]; else { free = new AirWake(this.scene); this.wakes.push(free); } }
+    free.begin(event.point, event.way, now);
   }
 
   #floorAt(point) { return this.floor ? (x, z) => this.floor(x, z, point.y + 0.6) : null; }
@@ -146,7 +155,7 @@ export class GreatSunderView {
     // (and whoever has left takes his light with him)
     for (const id of [...this.lamps.keys()]) if (!players?.some((p) => p.id === id)) this.#light(id);
     for (const [id, cut] of [...this.cuts]) if (!cut.update(clock)) { cut.dispose(); this.cuts.delete(id); }
-    this.ground.update(clock);
+    this.ground.update(clock); for (const wake of this.wakes ?? []) wake.update(clock);
   }
 
   // Where the blow will throw the camera, and how much of the way there is open (0..1) at each moment of it. What is only
@@ -210,11 +219,12 @@ export class GreatSunderView {
 
   /** What every tremor still going does to a view at `position`, together (null: nothing). */
   shaking(now, position, { grounded = true, mine = null } = {}) {
-    if (!grounded || !position) return null;
+    if (!position) return null;
     let sum = null;
     for (const t of this.tremors) {
-      if (Math.abs(position.y - t.point.y) > 3) continue;
-      const felt = tremorFelt(GREAT_SUNDER.tremor[t.part], Math.hypot(position.x - t.point.x, position.z - t.point.z)) * (t.mine === mine ? 0.45 : 1), one = shudder(now - t.at, felt);
+      // (the ground's is felt standing on it; the air's anywhere in it)
+      const air = t.part === 'wake'; if (!air && (!grounded || Math.abs(position.y - t.point.y) > 3)) continue;
+      const felt = tremorFelt(air ? GREAT_SUNDER.wake : GREAT_SUNDER.tremor[t.part], Math.hypot(position.x - t.point.x, position.z - t.point.z)) * (t.mine === mine ? (air ? 0.8 : 0.45) : air ? 0.6 : 1), one = shudder(now - t.at, felt);
       if (one) { sum ??= { pitch: 0, yaw: 0, roll: 0, x: 0, y: 0 }; for (const k in one) sum[k] += one[k]; }
     }
     return sum;
@@ -222,9 +232,9 @@ export class GreatSunderView {
 
   /** Whether somebody stands on ground broken against him. hostile(ownerId). */
   standsOn(now, position, hostile) {
-    return this.fields.some((f) => now < f.until && f.until - now < 30 && Math.abs(position.y - f.at.y) < GREAT_SUNDER.field.height && Math.hypot(position.x - f.at.x, position.z - f.at.z) < f.radius && hostile(f.ownerId));
+    return this.fields.some((f) => now < f.until && f.until - now < 30 && Math.abs(position.y - f.at.y) < GREAT_SUNDER.field.height && Math.hypot(position.x - f.at.x, position.z - f.at.z) < f.radius && fieldReaches(f, position) && hostile(f.ownerId));
   }
 
   clear() { for (const id of [...this.lamps.keys()]) this.#light(id); for (const cut of this.cuts.values()) cut.dispose(); this.cuts.clear(); this.ground.clear(); this.tremors = []; this.fields = []; this.heard.clear(); }
-  dispose() { for (const cut of this.cuts.values()) cut.dispose(); this.cuts.clear(); this.ground.dispose(); }
+  dispose() { for (const cut of this.cuts.values()) cut.dispose(); this.cuts.clear(); this.ground.dispose(); for (const wake of this.wakes ?? []) wake.dispose(); this.wakes = []; }
 }

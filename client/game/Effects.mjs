@@ -1,6 +1,8 @@
 import { CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, cutMark, warmChivalryLights } from './chivalryBlade.mjs';
 import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import { WebbedGround, Trenches } from './brokenGround.mjs';
+import { FallShaft, SwallowingHole } from './abyssPit.mjs';
+import { AirWake } from './airWake.mjs';
 import { webReach } from '../../shared/src/rupture.mjs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -188,6 +190,14 @@ function settleOnFloor(transient) {
 }
 
 const smoothly = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+
+// everything of a great Sunder's abyss and its wake once over, so that no shader of theirs is built as it is first wanted
+function warmAbyss() {
+  const all = new THREE.Group(), hole = new SwallowingHole({ x: 0, y: 0, z: 0 }), shaft = new FallShaft(all), wake = new AirWake(all);
+  const web = { from: Math.PI, reach: Array(40).fill(1.6) }, webbed = new WebbedGround({ x: 0, y: 0, z: 0 }, web, [0, 2, 4].map((a) => ({ dir: { x: Math.sin(a), z: Math.cos(a) }, length: 1.6, core: 1, level: 0 })), { pit: true });
+  all.add(hole.group, webbed.group); all.traverse((o) => { o.visible = true; o.frustumCulled = false; }); void shaft; void wake;
+  return all;
+}
 
 export class Effects {
   constructor(scene, camera) {
@@ -612,7 +622,35 @@ export class Effects {
    * narrow as it catches (`trailWidth`). steel: a Steel-infused Disaster's (1 Half, 2 Full: white heat, held to the end).
    * fissures: [{ dir: {x, z}, length, core }] (as the host planned them; without a core, the whole of it is core).
    */
-  rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = 0, web = null, floor = null } = {}) {
+  /** Somebody has Endhance by them: what may come of it is drawn a few frames where nobody sees it (far under everything), so that the card has met it. Once. */
+  meetAbyss() {
+    if (this.metAbyss || !this.warmAbyss) return;
+    this.metAbyss = true; const all = this.warmAbyss, group = new THREE.Group(); group.position.y = -400; all.traverse((o) => { o.visible = true; }); group.add(all); let frames = 0;
+    this.#addTransient(group, { life: 3, essential: true, tick: () => { if ((frames += 1) > 5) group.visible = false; } });
+  }
+  /** Ground a great Sunder broke that will not bear everyone: who is on it now (WebbedGround.tread), by whose it is. */
+  tread(ownerId, feet) { this.pits?.get(ownerId)?.webbed.tread(feet); }
+  /** ...its time over, and all of it falling in. */
+  caveIn(ownerId) {
+    const pit = this.pits?.get(ownerId); if (!pit) return null;
+    for (const other of this.webs) if (Math.hypot(other.group.position.x - pit.at.x, other.group.position.z - pit.at.z) < pit.webbed.longest) { other.close(); other.trenches.activeSec = Math.min(other.trenches.activeSec, other.age ?? 0); }
+    for (let i = 0, n = this.#many(18); i < n; i += 1) { const a = i * 2.4, r = 1.5 + 6 * Math.sqrt((i + 0.5) / n); this.#dust({ x: pit.at.x + Math.cos(a) * r, y: pit.at.y, z: pit.at.z + Math.sin(a) * r }, { size: 1.5, rise: 1.2, life: 0.9 }); }
+    return pit.at;
+  }
+  /** ...and letting somebody through, at `point`. */
+  swallow(ownerId, point) {
+    this.pits?.get(ownerId)?.webbed.letGo(point.x, point.z);
+    const hole = new SwallowingHole(point);
+    this.#addTransient(hole.group, { life: hole.life, essential: true, onEnd: () => hole.dispose(), tick: (age) => hole.update(age) });
+    for (let i = 0, n = this.#many(12); i < n; i += 1) { const a = i / n * Math.PI * 2; this.#dust({ x: point.x + Math.cos(a) * 1.2, y: point.y, z: point.z + Math.sin(a) * 1.2 }, { size: 1.2, rise: 1.5, life: 0.7 }); }
+    this.sparks({ x: point.x, y: point.y + 0.1, z: point.z }, 0xff7a26, 12);
+  }
+  /** The ground heaved outward from a sword driven into it, and whoever was close with it. */
+  drivenBack(point, reach) {
+    for (let i = 0, n = this.#many(26); i < n; i += 1) { const a = i / n * Math.PI * 2 + Math.random() * 0.2, speed = reach * (1.9 + Math.random() * 0.8); this.#dust({ x: point.x + Math.cos(a) * 0.7, y: point.y, z: point.z + Math.sin(a) * 0.7 }, { size: 1.3 + Math.random() * 0.8, life: 0.6 + Math.random() * 0.2, velocity: new THREE.Vector3(Math.cos(a) * speed, 0.5 + Math.random() * 0.5, Math.sin(a) * speed) }); }
+  }
+
+  rupture(origin, fissures, { speed = 8.5, lastsSec = 2.5, width = 0.55, trailWidth = 0.4, steel = 0, web = null, floor = null, pit = null } = {}) {
     // the ground stays torn (no sprinting over it for anyone but whoever split it) until every fissure has stopped and
     // `lastsSec` more has passed: for that long the crack is seen to be live (a dull ember light in it, the torn
     // strip either side of it); then it settles and fades, and is only ground again
@@ -638,9 +676,11 @@ export class Effects {
     const trenches = new Trenches(at, fissures, { speed, lastsSec, width, trailWidth, steel: steel >= 1, held: steel >= 2, density: this.#many(20) / 20 });
     if (web) {
       // (a great one: the ground between them too, with dust going up all along the breaking edge of it)
-      const webbed = new WebbedGround(at, web, fissures, { speed, lastsSec, steel: steel >= 1, floor });
+      const webbed = new WebbedGround(at, web, fissures, { speed, lastsSec, steel: steel >= 1, floor, pit: Boolean(pit) });
+      webbed.trenches = trenches; (this.webs ??= new Set()).add(webbed);
+      if (pit) (this.pits ??= new Map()).set(pit, { webbed, trenches, at });
       let puffAt = 0;
-      this.#addTransient(webbed.group, { life: webbed.life, essential: true, onEnd: () => webbed.dispose(), tick: (age) => {
+      this.#addTransient(webbed.group, { life: webbed.life, essential: true, onEnd: () => { webbed.dispose(); this.webs.delete(webbed); if (this.pits?.get(pit)?.webbed === webbed) this.pits.delete(pit); }, tick: (age) => {
         webbed.update(age);
         const d = age * speed; if (d > webbed.longest || age < puffAt) return;
         puffAt = age + 0.05;
@@ -1361,6 +1401,7 @@ export class Effects {
     this.warmChivalry ??= warmChivalryLights();
     group.add(this.warmChivalry);
     this.warmShards ??= warmBladeShards(); group.add(this.warmShards);
+    this.warmAbyss ??= warmAbyss(); group.add(this.warmAbyss);
     group.add(new THREE.Sprite(this.windPuffMaterial));
     group.add(new THREE.Mesh(this.windStreakGeometry, this.windMaterial));
     group.add(new THREE.Sprite(this.dustMaterials.get('earth')));

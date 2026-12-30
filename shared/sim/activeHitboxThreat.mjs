@@ -38,7 +38,13 @@ export function activeHitboxThreat(room,actor,foe,nowSec){
   // volume. Only its approaching head threatens NEW damage; the crack left
   // behind does not repeatedly injure somebody standing there.
   if(actor.grounded)for(const rupture of room?.ruptures??[]){
-    if(rupture.ownerId!==foe.id||rupture.caught?.includes(actor.id))continue;
+    if(rupture.ownerId!==foe.id)continue;
+    // (the ground going from under him, felt before he makes anything of it: off it, the nearest way)
+    if(rupture.pit&&(actor.sinking??0)>=.3&&(rupture.pit.load?.[actor.id]??0)>0){
+      const x=actor.position.x-rupture.origin.x,z=actor.position.z-rupture.origin.z,away=Math.hypot(x,z)||1;
+      return {kind:'rupture',x:x/away,z:z/away};
+    }
+    if(rupture.caught?.includes(actor.id))continue;
     const born=rupture.bornAt??nowSec;
     const reached=Math.min(RUPTURE.reach,Math.max(0,nowSec-born)*RUPTURE.speed);
     // (a great one's web breaks all round: the way out of it is straight away from its middle)

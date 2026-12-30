@@ -1288,6 +1288,30 @@ export function bladeShedRecipe(rand = Math.random, { glass = false } = {}) {
   ], reverb: 0.35 };
 }
 
+/** Ground going from under somebody: stone grinding on stone, lower and louder the nearer it is to letting go (share: 0..1). */
+export function groundSinksRecipe(rand = Math.random, { share = 0.5 } = {}) {
+  const k = Math.max(0, Math.min(1, share)), knocks = Array.from({ length: 4 }, (_, i) => ({ type: 'noise', filter: 'bandpass', freq: 760 * jitter(rand, 0.35), q: 2.2, attack: 0.001, decay: 0.05, gain: 0.35 + 0.5 * k, at: 0.05 + i * 0.09 * jitter(rand, 0.3) }));
+  return { layers: [{ type: 'noise', filter: 'bandpass', freq: 330 * jitter(rand, 0.1), q: 0.9, sweepTo: 210, attack: 0.06, decay: 0.5, gain: 0.9 + 1.3 * k }, { type: 'tone', wave: 'triangle', freq: 96 * jitter(rand, 0.06), slideTo: 70, attack: 0.05, decay: 0.45, gain: 0.4 + 0.4 * k }, ...knocks], reverb: 0.2 };
+}
+/** ...and letting go: the slab breaking, and what was on it going a long way down. */
+export function groundOpensRecipe(rand = Math.random) {
+  const stones = Array.from({ length: 8 }, (_, i) => ({ type: 'noise', filter: 'bandpass', freq: (1250 - 105 * i) * jitter(rand, 0.15), q: 2.4, attack: 0.001, decay: 0.07, gain: 0.8 * (1 - i / 10), at: 0.12 + i * 0.13 + i * i * 0.012 }));
+  return { layers: [{ type: 'noise', filter: 'bandpass', freq: 880, q: 0.7, sweepTo: 300, attack: 0.0005, decay: 0.32, gain: 2.4 }, { type: 'tone', wave: 'triangle', freq: 190 * jitter(rand, 0.04), slideTo: 58, attack: 0.001, decay: 0.6, gain: 1 }, { type: 'noise', filter: 'lowpass', freq: 640, q: 0.6, sweepTo: 140, attack: 0.03, decay: 1.3, gain: 1.3, at: 0.05 }, ...stones], reverb: 0.5 };
+}
+/** The air cut so hard it stays open (a slam that met no ground): the crack of it, the rush going out, and then all of it coming back in and shutting. rushSec: when that is. */
+export function airWakeRecipe(rand = Math.random, { rushSec = 0.34 } = {}) {
+  const j = jitter(rand, 0.04);
+  return { layers: [
+    { type: 'noise', filter: 'highpass', freq: 2200, q: 0.7, attack: 0.0004, decay: 0.05, gain: 1.1 },
+    { type: 'noise', filter: 'bandpass', freq: 1300 * j, q: 0.8, sweepTo: 360, attack: 0.008, decay: 0.36, gain: 2.3 },
+    { type: 'tone', wave: 'triangle', freq: 210 * j, slideTo: 76, attack: 0.002, decay: 0.3, gain: 0.75 },
+    // (coming back: rising into it, and stopped dead)
+    { type: 'noise', filter: 'bandpass', freq: 380, q: 1, sweepTo: 1500, attack: 0.2, decay: 0.05, gain: 1.7, at: rushSec },
+    { type: 'noise', filter: 'bandpass', freq: 700 * j, q: 0.8, attack: 0.0005, decay: 0.09, gain: 1.6, at: rushSec + 0.24 },
+    { type: 'tone', wave: 'triangle', freq: 150 * j, slideTo: 62, attack: 0.001, decay: 0.22, gain: 0.8, at: rushSec + 0.24 },
+  ], reverb: 0.3 };
+}
+
 export function greatBlowRecipe(rand = Math.random) {
   // the blow a great Sunder was all for: the crack of it, the body of it (kept where a small speaker can still give it), then
   // the ground dropping away under that, a beat later, and going on

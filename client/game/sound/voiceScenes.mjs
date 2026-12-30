@@ -133,7 +133,7 @@ export const SCENES = Object.freeze({
     heraldAfter: 0.7,      // a beat after they fall, before the complaint
   }),
   sunderSentence: Object.freeze({
-    graceSec: 1.5,         // no Sundering swing for this long: the sentence is dropped
+    graceSec: 2.6,         // no Sundering swing for this long: the sentence is dropped (a step or a jump between two is not)
     thanksAfter: 0.3,      // a beat after the foe falls, before "Thank. You."
     thanksFrom: 9,         // "Thank. You." once this many words are said (as far as "For.")
   }),
@@ -271,8 +271,8 @@ export class VoiceScenes {
     this.heavy.delete(speaker);
   }
 
-  /** `speaker`'s Sundering blade was driven into the ground (a genuine slam): the first of them may begin the sentence. */
-  groundSlam(speaker, at) {
+  /** `speaker`'s Sundering blade was driven into the ground (a genuine slam): the first of them may begin the sentence. busy: seconds from then that he can swing nothing (a great Sunder's going round). */
+  groundSlam(speaker, at, busy = 0) {
     const sentence = this.sentences.get(speaker);
     if (!sentence || sentence.state !== 'waiting') return;
     // (the one roll: the line's own odds and cooldown, as any line's; begun, it takes the voice, even from the cry
@@ -280,7 +280,7 @@ export class VoiceScenes {
     const said = this.say(LINES.sentence, speaker, { part: 0, opening: true, ultimate: true });
     sentence.state = said ? 'running' : 'over';
     sentence.index = said ? 1 : 0;
-    sentence.lastAt = at;
+    sentence.lastAt = at + busy;
     // (a sentence begun is this Sunder's speech: nothing about the weight of it)
     if (said) this.heavy.set(speaker, 'weighed');
   }
@@ -289,7 +289,7 @@ export class VoiceScenes {
    * `speaker` swung a Sundering slam (hit or miss): the next word, if the sentence is running and they have kept on;
    * or, the sentence never begun, the weight of it remarked on (once a Sunder, at the first slam his mouth is free for).
    */
-  slamSwung(speaker, at) {
+  slamSwung(speaker, at, busy = 0) {
     const sentence = this.sentences.get(speaker);
     if (this.heavy.get(speaker) === 'waiting' && (!sentence || sentence.state === 'over') && this.free(speaker)) {
       this.heavy.set(speaker, 'weighed');
@@ -305,7 +305,7 @@ export class VoiceScenes {
     if (sentence.index >= words) return;
     this.say(LINES.sentence, speaker, { part: sentence.index, earned: true });
     sentence.index += 1;
-    sentence.lastAt = at;
+    sentence.lastAt = at + busy;
     if (sentence.index >= words) sentence.state = 'said';
   }
 
