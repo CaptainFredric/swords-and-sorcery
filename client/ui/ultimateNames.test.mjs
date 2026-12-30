@@ -48,3 +48,15 @@ test('nothing of Spells & Chivalry is left behind: its banner fades in its own d
   assert.doesNotMatch(hud, /className = 'status-flash'/);
   assert.match(css, /\.prepared-spells\[hidden\][^{]*\{ display:none !important; \}/);
 });
+
+test('a Disasterpiece\'s name keeps his clock: bare stone, lit as he is, whole until he comes through it, and then in pieces', async () => {
+  const [{ pieceBeats }, { lights }, { shatterAt }] = await Promise.all(['../../shared/src/disasterpiece.mjs', '../game/disasterpieceView.mjs', '../game/disasterpieceFilm.mjs'].map((p) => import(p)));
+  const reel = composeName('disasterpiece', { width: 600, make });
+  for (const tiers of [{}, { frost: 1 }, { fire: 2, frost: 1, gale: 2 }, { fire: 2, frost: 2, lightning: 2, gale: 2, steel: 2 }]) {
+    const beats = pieceBeats(tiers), breaks = shatterAt(beats), drawn = (since, still) => { const c = ctx(); reel.scene(c, { since, beats, lights: lights(beats, since), breaks }, still); return c.drawn; };
+    assert.ok(breaks > beats.leap && breaks < beats.cut, 'as he comes through');
+    assert.ok(drawn(0.6) === 13, 'thirteen letters of stone'); assert.ok(drawn(breaks - 0.01) >= 13 && drawn(breaks - 0.01) <= 26);
+    assert.ok(drawn(breaks + 0.05) >= 65, 'five pieces of each');
+    for (let t = 0; t < beats.free; t += 1 / 60) { drawn(t); drawn(t, true); }
+  }
+});

@@ -1281,7 +1281,7 @@ export class HUD {
     }
     // (its name cut ready before it is wanted, for the spell in hand: a Ballet is danced in it)
     const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}` : null;
-    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id, balletElement(local.spell, local.ballet)); }
+    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id === 'one_hit_of_wonders' && local.spell === 'endhance' ? 'disasterpiece' : view.ultimate.id, balletElement(local.spell, local.ballet)); }
     // (a Disaster's is a puzzle: each element gathered is a pane set into it)
     dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
     // (a Sunder's cracks and rusts with every slam; a Ballet's turns as the knight does)
@@ -1426,9 +1426,9 @@ export class HUD {
   }
 
   /** My ultimate's name as I take it up, done to its own letters (ultimateNames.mjs); hint: how it is steered, under it. */
-  nameUltimate(id, { element, hint } = {}) {
+  nameUltimate(id, { element, hint, scene } = {}) {
     this.#syncStatusCaptionLane();
-    if (!this.ultimateName?.show(id, { element, hint })) return;
+    if (!this.ultimateName?.show(id, { element, hint, scene })) return;
     clearTimeout(this.flashTimer);
     this.flash.classList.remove('show');
   }

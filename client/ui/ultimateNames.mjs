@@ -4,6 +4,9 @@
 //     as it turns; then it opens out, bursts, and is gone.
 //   All-Natural Disaster: four elements, two letters each. The fire burns up, the ice shatters, the wind carries its
 //     own off, and the lightning's jump away.
+//   Disasterpiece (All-Natural Disaster, Endhanced): bare stone at the foot of the film, two letters to an element and
+//     PIECE for steel. Each takes on its element as he does, half of it or the whole; it cracks as he runs, and he comes
+//     through it. It keeps his time, not its own.
 //   Spells & Chivalry: a banner on its pole. It is thrown open, waves, is cracked like a whip from the pole to its tails
 //     as if to be had straight for once, and waves regardless.
 // Drawn on one small canvas for a second and a half (the banner, two) and then cleared; what each looks like at a given moment is settled by `at(seconds)` alone.
@@ -19,12 +22,14 @@ const scatter = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () =>
 // Outlines, fourteen units tall: [width, contour, contour...] (a second contour is the hole)
 const L = {
   A: [10, [2.8, 0, 7.2, 0, 10, 14, 6.6, 14, 6.2, 11.4, 3.8, 11.4, 3.4, 14, 0, 14], [4.2, 8.4, 5.8, 8.4, 5, 3.8]],
+  C: [9.6, [1.8, 0, 9.6, 0, 9.6, 3.4, 4.4, 3.4, 3.6, 4.2, 3.6, 9.8, 4.4, 10.6, 9.6, 10.6, 9.6, 14, 1.8, 14, 0, 12.2, 0, 1.8]],
   D: [10, [0, 0, 7.4, 0, 10, 2.6, 10, 11.4, 7.4, 14, 0, 14], [3.6, 3.4, 3.6, 10.6, 5.7, 10.6, 6.5, 9.8, 6.5, 4.2, 5.7, 3.4]],
   E: [9, [0, 0, 9, 0, 9, 3.4, 3.6, 3.4, 3.6, 5.4, 8, 5.4, 8, 8.6, 3.6, 8.6, 3.6, 10.6, 9, 10.6, 9, 14, 0, 14]],
   H: [10, [0, 0, 3.6, 0, 3.6, 5.2, 6.4, 5.2, 6.4, 0, 10, 0, 10, 14, 6.4, 14, 6.4, 8.6, 3.6, 8.6, 3.6, 14, 0, 14]],
   I: [3.8, [0, 0, 3.8, 0, 3.8, 14, 0, 14]],
   L: [8.6, [0, 0, 3.6, 0, 3.6, 10.6, 8.6, 10.6, 8.6, 14, 0, 14]],
   N: [10, [0, 0, 3.4, 0, 6.6, 6.6, 6.6, 0, 10, 0, 10, 14, 6.6, 14, 3.4, 7.4, 3.4, 14, 0, 14]],
+  P: [10, [0, 0, 7.6, 0, 10, 2.4, 10, 7, 7.6, 9.4, 3.6, 9.4, 3.6, 14, 0, 14], [3.6, 3.2, 3.6, 6.2, 5.7, 6.2, 6.4, 5.5, 6.4, 3.9, 5.7, 3.2]],
   R: [10, [0, 0, 7.6, 0, 10, 2.4, 10, 6.6, 8.3, 8.4, 10, 14, 6.4, 14, 5, 9.3, 3.6, 9.3, 3.6, 14, 0, 14], [3.6, 3.2, 3.6, 6.2, 5.7, 6.2, 6.4, 5.5, 6.4, 3.9, 5.7, 3.2]],
   S: [10, [1.8, 0, 9.6, 0, 9.6, 3.4, 4.2, 3.4, 3.6, 4, 3.6, 4.8, 4.2, 5.4, 8.2, 5.4, 10, 7.2, 10, 12.2, 8.2, 14, 0.2, 14, 0.2, 10.6, 5.8, 10.6, 6.4, 10, 6.4, 9.2, 5.8, 8.6, 1.8, 8.6, 0, 6.8, 0, 1.8]],
   T: [10, [0, 0, 10, 0, 10, 3.4, 6.8, 3.4, 6.8, 14, 3.2, 14, 3.2, 3.4, 0, 3.4]],
@@ -68,6 +73,9 @@ const FACES = {
   fire: { top: '#ffe08a', mid: '#f0702a', low: '#a8330f', side: '#3d1208', sideLit: '#6a2413', edge: '#fff3c4', stain: ['#ffb14a', '#d9481a'] },
   frost: { top: '#f2fbff', mid: '#8fcdee', low: '#3585b3', side: '#12303f', sideLit: '#28536b', edge: '#ffffff', stain: ['#d8f2ff', '#5fb0da'] },
   gale: { top: '#f0fbea', mid: '#a9d3ae', low: '#4d8a64', side: '#17301f', sideLit: '#365c44', edge: '#ffffff', stain: ['#d9f5d6', '#7fb58d'] },
+  steel: { top: '#ffffff', mid: '#b4bfcd', low: '#5d6878', side: '#161a20', sideLit: '#39424f', edge: '#ffffff', stain: ['#e4ebf4', '#8693a4'] },
+  bare: { ...ROCK, top: '#8d8478', mid: '#696157', low: '#433c35', edge: '#b8ab99', stain: ['#5b5248', '#4a433b'] },
+  amber: { top: '#fff9c8', mid: '#ffd23e', low: '#c27a10', side: '#2e1c06', sideLit: '#5a3a10', edge: '#fffde6', stain: ['#ffe98a', '#e79a1c'] },
   lightning: { top: '#fff6b8', mid: '#f1cf55', low: '#7a5cc4', side: '#1f1740', sideLit: '#3b2f63', edge: '#fffde6', stain: ['#ffe25a', '#9c84e0'] },
 };
 
@@ -264,6 +272,55 @@ function disaster(width, make, dpr) {
   } };
 }
 
+// ------------------------------------------------------------------------------------------------------ a Disasterpiece
+// (the order his elements come up in, and the letters that are each one's: DI SA ST ER, and PIECE)
+const PIECES = ['fire', 'frost', 'lightning', 'gale', 'steel'], SPARKS = { fire: ['#ffe08a', '#ff8a2e'], frost: ['#ffffff', '#8fd0f2'], lightning: ['#fffbd0', '#ffd23e'], gale: ['#f2fff0', '#a9dca4'], steel: ['#ffffff', '#b4bfcd'], bare: ['#a99b89', '#6d6459'] };
+function disasterpiece(width, make, dpr) {
+  const { letters, height } = layBlocks([{ text: 'DISASTERPIECE' }], width), r = scatter(53), middle = width / 2;
+  const all = letters.map((l) => { const n = Math.min(4, l.i >> 1); return { ...l, n, bare: hew(make, l, 'bare', dpr), lit: hew(make, l, PIECES[n] === 'lightning' ? 'amber' : PIECES[n], dpr), pieces: breakUp(l, 5).map((p) => ({ ...p, near: r(), up: r(), turn: (r() - 0.5) * 11 })) }; });
+  const bits = Array.from({ length: 70 }, () => ({ x: r(), y: r(), v: 0.4 + r(), up: r(), s: 1 + r() * 2, late: r() * 0.05, i: Math.floor(r() * 13), c: r() < 0.5 ? 0 : 1 }));
+  const face = (ctx, l, level) => { // (bare stone, and its element up it from the foot as far as he has it)
+    if (level < 1) drawHewn(ctx, l.bare, dpr);
+    if (!(level > 0)) return;
+    ctx.save(); if (level < 1) { const top = l.h * (1 - level); ctx.beginPath(); ctx.moveTo(-9, l.h + 12); ctx.lineTo(-9, top); for (let x = 0; x <= 6; x += 1) ctx.lineTo(mix(0, l.w, x / 6), top + Math.sin(x * 2.1 + l.i * 1.7) * l.h * 0.05); ctx.lineTo(l.w + 12, top); ctx.lineTo(l.w + 12, l.h + 12); ctx.clip(); }
+    drawHewn(ctx, l.lit, dpr); ctx.restore();
+  };
+  const at = (ctx, scene, still = false) => {
+    const { since: t, beats, lights, breaks } = scene, s = t - breaks, split = still ? 0 : clamp((t - beats.run) / (breaks - beats.run)), over = clamp((beats.free - t) / 0.22);
+    // (it comes nearer as he does)
+    const grown = still ? 1 : 1 + 0.12 * split * split, strain = split > 0 && s < 0 ? Math.sin(t * 95) * 1.1 * split : 0;
+    ctx.save(); ctx.translate(middle, height); ctx.scale(grown, grown); ctx.translate(-middle, -height);
+    if (still || s < 0) {
+      for (const l of all) {
+        const drop = still ? 1 : clamp((t - 0.04 - l.i * 0.016) / 0.15); if (drop <= 0) continue;
+        const { level, flare } = lights[l.n], since = t - 0.19 - l.i * 0.016, jolt = !still && since > 0 && since < 0.14 ? Math.sin(since * 70) * 2.4 * (1 - since / 0.14) : 0;
+        ctx.save(); ctx.globalAlpha = clamp(drop * 3) * (still ? over : 1); ctx.translate(l.x + strain, l.y - (1 - drop * drop) * 60 + jolt);
+        if (!still && flare > 0.01) { const k = 1 + 0.16 * flare; ctx.translate(l.w / 2, l.h); ctx.scale(k, k); ctx.translate(-l.w / 2, -l.h); }
+        face(ctx, l, level);
+        if (split > 0) { trace(ctx, l.c, l.k); ctx.clip('evenodd'); ctx.lineJoin = 'round'; for (const p of l.pieces) { const [a, b, c] = p.ray, first = clamp(split * 2.2), then = clamp(split * 1.8 - 0.5); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(mix(a[0], b[0], first), mix(a[1], b[1], first)); if (then) ctx.lineTo(mix(b[0], c[0], then), mix(b[1], c[1], then)); ctx.strokeStyle = '#120b07'; ctx.lineWidth = 0.6 + 0.2 * l.k * split; ctx.stroke(); } }
+        ctx.restore();
+      }
+      ctx.restore(); ctx.globalAlpha = 1; return;
+    }
+    // he is through it: it goes out from where he struck it and up at us, and what is left of it comes down
+    const drag = (v) => (1 - Math.exp(-5 * v)) / 2.3, far = drag(s);
+    const flown = []; for (const l of all) for (const p of l.pieces) flown.push({ l, p }); flown.sort((a, b) => a.p.near - b.p.near);
+    for (const { l, p } of flown) {
+      const x = l.x + p.pivot[0], y = l.y + p.pivot[1], out = (x - middle) / middle, near = 1 + far * (0.7 + 5 * p.near ** 3), fall = 620 * s * s * (0.7 + 0.6 * p.near);
+      ctx.save(); ctx.globalAlpha = over * (1 - 0.5 * clamp((near - 1.5) / 1.2));
+      ctx.translate(x + (out * (0.9 + 0.7 * p.near) + (p.up - 0.5) * 0.7) * width * 1.3 * far, y - (0.35 + 2 * p.up * (1.2 - Math.abs(out) * 0.6)) * width * 0.9 * far + fall); ctx.rotate(p.turn * far * 2); ctx.scale(near, near); ctx.translate(-p.pivot[0], -p.pivot[1]);
+      ctx.beginPath(); p.shape.forEach(([a, b], n) => (n ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath(); ctx.clip(); face(ctx, l, lights[l.n].level); ctx.restore();
+    }
+    for (const b of bits) {
+      const f = (s - b.late) / (0.35 + 0.4 * b.up); if (f <= 0 || f >= 1) continue;
+      const l = all[b.i], element = lights[l.n].level > 0 ? PIECES[l.n] : 'bare', x = l.x + b.x * l.w, y = l.y + b.y * l.h, d = drag(s) * width * 1.5 * b.v, a = Math.atan2(-0.35 - b.up, (x - middle) / middle * 1.4 + (b.up - 0.5) * 0.5);
+      ctx.globalAlpha = 1 - f * f; bit(ctx, element === 'fire' ? 'fire' : 'frost', x + Math.cos(a) * d, y + Math.sin(a) * d + 260 * s * s, a, b.s * l.k * 0.5, SPARKS[element][b.c]);
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+  };
+  return { height, scene: at, art: all.length };
+}
+
 // ------------------------------------------------------------------------------------------------------------- a banner
 const BANNER = { open: 0.42, whip: 0.9, cracks: 1.28, leaves: 1.85, ends: 2.2 };
 
@@ -343,17 +400,19 @@ function banner(width, make, dpr, measure) {
   } };
 }
 
-const NAMES = { chivalry: 'Spells & Chivalry', sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster' };
+const NAMES = { chivalry: 'Spells & Chivalry', sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster', disasterpiece: 'Disasterpiece' };
 export const hasNameArt = (id) => id in NAMES;
 
 /** An ultimate's name as a little film: { height, seconds, at(ctx, t) }, drawn from its own top left corner. */
 export function composeName(id, { width, dpr = 1, element = 'fire', make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) }) {
   if (id === 'chivalry') return banner(width, make, dpr, () => make(8, 8).getContext('2d'));
   if (id === 'vortex') return ballet(width, make, dpr, element, () => make(8, 8).getContext('2d'));
+  if (id === 'disasterpiece') return disasterpiece(width, make, dpr); // (scene(ctx, { since, beats, lights, breaks }) in place of at(ctx, t): it goes by his clock)
   return (id === 'sunder' ? sunder : disaster)(width, make, dpr);
 }
 
-// room about the letters, for what flies off them (CSS pixels): [left and right, above, below]. Rock has a way to fall.
+// room about the letters, for what flies off them (CSS pixels): [left and right, above, below]. (A Disasterpiece's goes
+// all over the glass, as far as it is wide itself.) Rock has a way to fall.
 const ROOM = { chivalry: [56, 56, 48], sunder: [40, 64, 190], one_hit_of_wonders: [70, 64, 190], vortex: [130, 84, 84] };
 
 /** The one name on screen: `show` it, `clear` it. Its place is CSS's (ultimateNames.css); its size is read from there. */
@@ -364,7 +423,7 @@ export function createUltimateName(root) {
   const clear = () => { cancelAnimationFrame(frame); clearTimeout(timer); host.hidden = true; host.classList.remove('leaving', 'yielding'); };
   const film = (id, element) => {
     if (host.hidden) host.dataset.name = id;
-    const width = Math.round(Number.parseFloat(getComputedStyle(host).getPropertyValue('--name-width'))) || 260, dpr = Math.min(2, globalThis.devicePixelRatio || 1), key = [id, id === 'vortex' ? element : '', width, dpr].join(':');
+    const width = Math.round(Number.parseFloat(getComputedStyle(host).getPropertyValue('--name-width'))) || 260, dpr = Math.min(id === 'disasterpiece' ? 1.5 : 2, globalThis.devicePixelRatio || 1), key = [id, id === 'vortex' ? element : '', width, dpr].join(':');
     if (!kept.has(key)) { if (kept.size > 3) kept.clear(); kept.set(key, { ...composeName(id, { width, dpr, element }), width, dpr }); }
     return kept.get(key);
   };
@@ -374,13 +433,21 @@ export function createUltimateName(root) {
     yield() { if (!host.hidden) host.classList.add('yielding'); },
     /** Cut the letters ahead of time, so that the moment itself costs nothing. */
     ready(id, element = 'fire') { if (hasNameArt(id)) film(id, element); },
-    show(id, { element = 'fire', hint = '' } = {}) {
-      if (!hasNameArt(id)) return false;
+    show(id, { element = 'fire', hint = '', scene = null } = {}) {
+      if (!hasNameArt(id) || (id === 'disasterpiece' && !scene)) return false;
       clear(); host.dataset.name = id; name.textContent = NAMES[id]; small.textContent = hint; host.hidden = false;
-      const reel = film(id, element), [side, above, below] = ROOM[id], still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      const reel = film(id, element), [side, above, below] = ROOM[id] ?? [0.62, 0.6, 0.2].map((k) => Math.round(k * reel.width)), still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
       canvas.width = (reel.width + side * 2) * reel.dpr; canvas.height = (reel.height + above + below) * reel.dpr;
       Object.assign(canvas.style, { width: `${reel.width + side * 2}px`, height: `${reel.height + above + below}px`, margin: `${-above}px ${-side}px ${-below}px` });
       const ctx = canvas.getContext('2d'), paint = (t) => { ctx.setTransform(reel.dpr, 0, 0, reel.dpr, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.translate(side, above); reel.at(ctx, t); };
+      if (scene) { // (his clock; and stopped short, it goes with him)
+        let begun = false; const from = performance.now(), step = () => {
+          const now = scene(); if (!now && (begun || performance.now() - from > 600)) { clear(); return; }
+          if (now) { begun = true; ctx.setTransform(reel.dpr, 0, 0, reel.dpr, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.translate(side, above); reel.scene(ctx, now, still); }
+          frame = requestAnimationFrame(step);
+        };
+        step(); return true;
+      }
       // (motion turned down: it stands there whole, and fades)
       if (still) { paint({ sunder: 0.38, chivalry: 1.4 }[id] ?? 0.8); timer = setTimeout(() => { host.classList.add('leaving'); timer = setTimeout(clear, 260); }, 900); return true; }
       const began = performance.now(), step = () => { const t = (performance.now() - began) / 1000; if (t >= reel.seconds) { clear(); return; } paint(t); host.classList.toggle('leaving', t > reel.seconds - (id === 'chivalry' ? 0.35 : 0.65)); frame = requestAnimationFrame(step); };

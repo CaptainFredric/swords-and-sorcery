@@ -27,7 +27,7 @@ function field(tiers = {}, more = {}) {
 test('one Disaster, and one more for every element, Half or Full; the scene is the longer for each', () => {
   assert.equal(pieceSlams(none), 1); assert.equal(pieceSlams({ ...none, fire: 1 }), 2); assert.equal(pieceSlams({ ...none, fire: 2, gale: 1 }), 3); assert.equal(pieceSlams(full), 6);
   const lengths = [none, { ...none, fire: 1 }, { ...none, fire: 1, frost: 1, lightning: 1 }, full].map((t) => pieceBeats(t).blow);
-  assert.ok(lengths.every((l, i) => !i || l > lengths[i - 1])); assert.ok(lengths[0] > 1.8 && lengths[3] < 5.6, String(lengths));
+  assert.ok(lengths.every((l, i) => !i || l > lengths[i - 1])); assert.ok(lengths[0] > 1.8 && lengths[3] < 6, String(lengths));
   assert.equal(pieceBeats(full).tense.at(-1).element, 'steel'); assert.ok(pieceBeats(full).spin && !pieceBeats({ ...full, steel: 0 }).spin);
   assert.deepEqual(pieceLit(full, PIECE.stanceSec + 0.01), { fire: 2 });
 });
@@ -46,6 +46,13 @@ test('nobody crowds him while he shows what he has: thrown off as he takes his s
   f.b.position = { x: 0, y: 0, z: -3.6 }; f.b.impulse = { x: 0, z: 0 }; f.b.velocity = { x: 0, y: 0, z: 0 }; setGuard(f.room, 'b', true, f.now());
   f.run(11.25); assert.ok(off() > 3, `on his guard too: ${off().toFixed(2)} m`);
   f.run(f.blow - 0.1); assert.deepEqual(f.types('pieceFlare').map((e) => e.element), [null, 'frost', 'steel']);
+});
+
+test('with all five he goes round once, and all of it going off throws them off him once more', () => {
+  const f = field({ fire: 2, frost: 2, lightning: 2, gale: 2, steel: 2 }); f.a.position = { x: 0, y: 0, z: -5 }; f.a.yaw = 0; f.begin();
+  assert.ok(f.beats.spin < f.beats.burst && f.beats.burst < f.beats.back); f.run(10 + f.beats.burst - 0.05);
+  f.b.position = { x: 0, y: 0, z: -3.8 }; f.b.impulse = { x: 0, z: 0 }; f.b.velocity = { x: 0, y: 0, z: 0 }; f.run(10 + f.beats.back + 0.2);
+  assert.equal(f.types('pieceFlare').at(-1).element, 'all'); assert.ok(Math.hypot(f.b.position.x, f.b.position.z + 5) > 2.4); assert.equal(f.b.health, 100);
 });
 
 test('staggered while he shows what he has, he loses it and keeps his Prowess and his elements; not once he runs', () => {

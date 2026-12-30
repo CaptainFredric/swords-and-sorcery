@@ -72,9 +72,12 @@ distinct element carried and one more (0 elements: 1; all five: 6). The knight s
 one part of the body for each element, and that part and its place on the backdrop light up: Fire the right arm, Frost the
 left, Lightning the left leg, Gale the right leg, Steel the chest, always last. A Half element lights half its corner and
 gives its blow; a Full one lights all of it and gives what it gives an ordinary Disaster as well (Lightning: hold Attack and
-it is brought down where the knight looks; Gale: in the air it is a clap, and its wave goes the way they look). With all five
-there is a turn on the spot and a somersault into the first blow, boots first; it is always brought down where they stand.
-As he takes his stance, and as each element lights, whoever is within a couple of steps is thrown off him: a shove, no hurt.
+it is brought down where the knight looks; Gale: in the air it is a clap, and its wave goes the way they look). Then a spring
+back, four steps of a sprint at the glass, and a leap through it. With all five
+there is first a turn on the spot, the whole backdrop turning with it, and all five go off together: one flash, a wave of
+light over the floor, and the grey is gone, the floor laid in the same quarters as the wall with steel between them. The leap is
+then a somersault, boots first. (With fewer, the floor takes the colours they have, more quietly.) It is always brought down where they stand.
+As he takes his stance, as each element lights, and when all five go off, whoever is within a couple of steps is thrown off him: a shove, no hurt.
 Everyone else sees the same tensing and the same lit limbs in the world, not the backdrop. He can be hurt throughout, and a
 stagger before the run at the glass ends it, Prowess and elements kept.
 
@@ -83,7 +86,9 @@ goes dark. What is round them runs out in 5 seconds and is whole again with ever
 had left. Each blow is a full All-Natural Disaster, field, wave, trail and all, and is meant to kill.
 
 **On the glass** (`client/ui/cinemaBars.mjs`): either scene is watched between two black bars, the HUD away, until the knight
-has their hands again. Subtitles go in the bar below. In a Disasterpiece the bars' edges take the colour of each corner.
+has their hands again. Subtitles go in the bar below. In a Disasterpiece the bars' edges take the colour of each corner,
+and its name stands at the foot of the picture in bare stone: DI, SA, ST, ER and PIECE each take on their element as the knight
+does (half of it for a Half), crack through the run, and are broken as the knight comes through.
 
 ## Cannonize
 

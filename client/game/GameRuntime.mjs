@@ -182,8 +182,9 @@ import { caughtHint, vortexHint } from '../ui/ultimateView.mjs';
 import { BalletWinds } from './balletWinds.mjs';
 import { GreatSunderView } from './greatSunderView.mjs';
 import { PIECE, pieceOf, pieceScene } from '../../shared/src/disasterpiece.mjs';
+import { shatterAt } from './disasterpieceFilm.mjs';
 import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera } from './disasterpieceView.mjs';
-import { pieceDingRecipe, pieceGatherRecipe, pieceStanceRecipe } from './sound/pieceRecipes.mjs';
+import { pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
 import { GREAT_SUNDER, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
@@ -3803,7 +3804,7 @@ export class GameRuntime {
       return;
     }
     const { since, beats, yaw } = act, shot = pieceCamera(beats, since, feet, yaw, { calm: motion < 0.5 }), share = since < beats.blow ? 1 : 1 - THREE.MathUtils.smoothstep(since, beats.blow + 0.12, beats.free);
-    film.position.copy(shot.at); film.up.set(0, 1, 0); film.lookAt(shot.look);
+    film.position.copy(shot.at); film.up.set(0, 1, 0); film.lookAt(shot.look); if (shot.roll) film.rotateZ(shot.roll);
     if (since >= beats.cut) { // (in the world there are walls)
       const heart = [feet.x, feet.y + 1.25, feet.z], clear = Math.min(this.#reach(heart, film.position.toArray()), stage.openAt(since, beats));
       if (clear < 1) film.position.lerpVectors(_heart.fromArray(heart), film.position, Math.max(0.12, clear - 0.05));
@@ -3814,13 +3815,16 @@ export class GameRuntime {
     const root = self.visualInstance.root, bone = (name) => root.getObjectByName(name) ?? root.getObjectByName(name.replace('.', ''));
     root.updateWorldMatrix(true, true);
     const ahead = -root.position.z, boots = ['foot.L', 'foot.R'].map(bone).filter(Boolean);
-    stage.set(pieceLights(beats, since), camera, { feet: { x: feet.x - Math.sin(yaw) * ahead, y: feet.y, z: feet.z - Math.cos(yaw) * ahead }, chest: bone('chest').getWorldPosition(_heart), boots, up: self.root.userData.body?.stands ? 0 : self.root.userData.body?.y ?? 0, yaw, time: since, glow: self.pieceGlow?.light });
+    stage.set(pieceLights(beats, since), camera, { feet: { x: feet.x - Math.sin(yaw) * ahead, y: feet.y, z: feet.z - Math.cos(yaw) * ahead }, chest: bone('chest').getWorldPosition(_heart), boots, up: self.root.userData.body?.stands ? 0 : self.root.userData.body?.y ?? 0, yaw, time: since, glow: self.pieceGlow?.light, home: feet, beats, calm: motion < 0.5 });
   }
 
   #pieceHeard(kind, player, { step, element, full, seconds }) {
     const at = player.id === this.playerId ? null : this.#bodyPosition(player.id), k = at ? 0.75 : 1;
     if (kind === 'ding') this.#play(pieceDingRecipe(Math.random, { step, element, full }), at, 0.8 * k);
     else if (kind === 'stance') this.#play(pieceStanceRecipe(), at, 0.9 * k);
+    else if (kind === 'burst') this.#play(pieceBurstRecipe(), at, 0.95 * k);
+    else if (kind === 'step') { if (!at) this.#play(pieceStepRecipe(Math.random, { step }), null, 0.7); } // (he only runs at whoever watches him on his own backdrop)
+    else if (kind === 'shatter') { if (!at) this.#play(pieceShatterRecipe(), null, 0.9); } // (its name is only on his own glass)
     else this.#play(greatBreathRecipe(Math.random, { seconds: seconds ?? PIECE.spinSec }), at, 0.7 * k);
   }
 
@@ -4629,7 +4633,9 @@ export class GameRuntime {
         if(!event.piece)this.weapon.brace(this.presentationNow()/1000+(event.commitAt-this.socket.serverNow()),{
           startupSec:ULTIMATES.one_hit_of_wonders.startupSec,lead:.34,oneHit:true,
         });
-        this.hud.nameUltimate('one_hit_of_wonders');
+        // (a Disasterpiece's name lights with him, and is what he comes through: it goes by his own clock)
+        const scene = event.piece ? () => { const act = this.playing && !this.inspectionFree ? pieceScene(this.localAuth, this.socket.serverNow()) : null; return act && { since: act.since, beats: act.beats, lights: pieceLights(act.beats, act.since), breaks: shatterAt(act.beats) }; } : null;
+        this.hud.nameUltimate(scene ? 'disasterpiece' : 'one_hit_of_wonders', { scene });
       }
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);

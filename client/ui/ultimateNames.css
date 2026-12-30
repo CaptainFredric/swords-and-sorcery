@@ -8,6 +8,8 @@ body:not(.touch-ui) .ultimate-name[data-name="chivalry"] { --name-width: 336px; 
 body:not(.touch-ui) .ultimate-name[data-name="chivalry"] small { margin-left: 0; transform: none; text-align: left; }
 .ultimate-name[hidden] { display: none; }
 .ultimate-name[data-name="vortex"] { --name-width: 300px; }
+.ultimate-name[data-name="disasterpiece"] { --name-width: 620px; }
+@media (max-height: 560px), (max-width: 900px) { .ultimate-name[data-name="disasterpiece"] { --name-width: 380px; } }
 .ultimate-name canvas { display: block; }
 .ultimate-name .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ultimate-name small {
@@ -24,4 +26,6 @@ body:not(.touch-ui) .ultimate-name[data-name="chivalry"] small { margin-left: 0;
 /* (rock has further to fall) */
 .touch-ui .ultimate-name:not([data-name="vortex"]) { bottom: calc(var(--safe-b, 0px) + 36px); }
 .touch-ui .ultimate-name[data-name="vortex"] { --name-width: 158px; }
+/* (the glass is cleared for this one: it has the middle of it) */
+.touch-ui .ultimate-name[data-name="disasterpiece"] { --name-width: 330px; left: 50%; margin-left: -165px; bottom: calc(var(--bar, 30px) + 6px); }
 .touch-ui .ultimate-name small { max-width: 31cqw; margin: 4px 0 0; transform: none; padding: 2px 6px; text-align: left; font-size: 9px; line-height: 1.2; letter-spacing: .03em; }

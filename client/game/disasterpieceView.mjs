@@ -3,7 +3,7 @@
 // from is disasterpieceFilm.mjs; every blow, trail and field is the Disaster's own (OneHitLiveEffects and the rest).
 import * as THREE from 'three';
 import { PIECE, pieceAura, pieceLeft, pieceOf, pieceScene } from '../../shared/src/disasterpiece.mjs';
-import { DING, blowAt, cameraAt, performanceAt, posed } from './disasterpieceFilm.mjs';
+import { DING, blowAt, cameraAt, footfalls, performanceAt, posed, shatterAt } from './disasterpieceFilm.mjs';
 import { ELEMENT_LOOKS, Motes } from './elementKit.mjs';
 import { LAID_OVER } from '../worlds/fireKit.mjs';
 
@@ -12,11 +12,12 @@ const linear = (hex) => new THREE.Color(hex), ORDER = PIECE.order;
 
 /** How alight each element is `since` it began: [{ level (0, 0.5 Half, 1 Full, coming up), flare (just lit: 1..0) }], in PIECE.order. */
 export function lights(beats, since) {
+  const all = beats.burst === null ? -1 : since - beats.burst, off = all < 0 ? 0 : 0.42 * Math.min(1, all / 0.07) * Math.exp(-all * 4); // (all five going off together)
   return ORDER.map((element) => {
     const one = beats.tense.find((t) => t.element === element); if (!one) return { level: 0, flare: 0 };
     const age = since - one.at - one.sec * DING; // (half first, and then the rest of it)
     if (age < 0) return { level: 0, flare: 0 };
-    return { level: 0.5 * smooth(age / 0.12) + (one.full ? 0.5 * smooth((age - 0.1) / 0.22) : 0), flare: Math.min(1, age / 0.07) * Math.exp(-age * 4.5) };
+    return { level: 0.5 * smooth(age / 0.12) + (one.full ? 0.5 * smooth((age - 0.1) / 0.22) : 0), flare: Math.max(off, Math.min(1, age / 0.07) * Math.exp(-age * 4.5)) };
   });
 }
 
@@ -138,7 +139,7 @@ export function alight(pb, nowSec) {
 // --- the backdrop -----------------------------------------------------------------------------------------------------
 /** Only this is drawn while he is before it: himself, his backdrop and what lights him. */
 export const STAGE_LAYER = 4;
-const LOOKS = 7;
+const LOOKS = 7, STEPS = 5;
 /** ...a knight put on it (he stays in the world too). */
 export const onStage = (root) => root?.traverse?.((o) => o.layers.enable(STAGE_LAYER));
 /** A dull cloth behind him, and the floor it comes down to. Each element has a part of it: his arms the corners over
@@ -147,14 +148,14 @@ export class PieceStage {
   constructor(scene) {
     this.material = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, fog: false, toneMapped: false,
       uniforms: { level: { value: [0, 0, 0, 0, 0] }, flare: { value: [0, 0, 0, 0, 0] }, body: { value: COLOURS.map((c) => linear(c.body)) }, light: { value: COLOURS.map((c) => linear(c.light)) }, deep: { value: COLOURS.map((c) => linear(c.deep)) },
-        time: { value: 0 }, aspect: { value: 1.78 }, back: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, feet: { value: new THREE.Vector4() }, middle: { value: new THREE.Vector2() }, boots: { value: [new THREE.Vector3(), new THREE.Vector3()] } },
+        time: { value: 0 }, aspect: { value: 1.78 }, back: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, feet: { value: new THREE.Vector4() }, middle: { value: new THREE.Vector2() }, home: { value: new THREE.Vector4() }, whirl: { value: new THREE.Vector2() }, burst: { value: new THREE.Vector2(-1, 0) }, steps: { value: Array.from({ length: STEPS }, () => new THREE.Vector4(0, 0, -1, 0)) }, boots: { value: [new THREE.Vector3(), new THREE.Vector3()] } },
       vertexShader: 'varying vec2 vP; void main(){ vP=position.xy; gl_Position=vec4(position.xy,1.,1.); }',
-      fragmentShader: `varying vec2 vP; uniform float level[5], flare[5], time, aspect; uniform vec3 body[5], light[5], deep[5], eye; uniform vec4 feet; uniform vec2 middle; uniform vec3 boots[2]; uniform mat4 back; ${NOISE}
+      fragmentShader: `varying vec2 vP; uniform float level[5], flare[5], time, aspect; uniform vec3 body[5], light[5], deep[5], eye; uniform vec4 feet; uniform vec2 middle; uniform vec3 boots[2]; uniform vec4 home, steps[${STEPS}]; uniform vec2 whirl, burst; uniform mat4 back; ${NOISE}
         mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
         vec2 cells(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=vec2(h21(i+g),h21(i+g+19.7));float d=length(g+o-f);if(d<a){b=a;a=d;id=h21(i+g+4.1);}else b=min(b,d);}return vec2(b-a,id);}
         // what fills each part: how much of it is there (0..1) and its colour. q: from its own corner; d: how far (1: all of its part)
         vec4 fire(vec2 p,float d,float l){float n=fb(p*vec2(2.4,1.5)+vec2(sin(time*.5)*.2,-time*1.25))+.45*fb(p*vec2(6.,3.6)+vec2(3.,-time*2.3));float f=l*1.25-d+n*.95-.62;
-          vec3 c=mix(deep[0],body[0],smoothstep(.1,.32,f));c=mix(c,vec3(1.,.47,.07),smoothstep(.45,.75,f));c=mix(c,vec3(1.,.72,.26),smoothstep(.95,1.2,f+.35*(n-.7)));c*=.72+.5*smoothstep(.45,.95,n);return vec4(c,smoothstep(.0,.07,f));}
+          float cover_=smoothstep(.0,.07,f);if(burst.x>0.)f=mix(f,min(f,.12+.92*n),smoothstep(0.,.3,burst.x));vec3 c=mix(deep[0],body[0],smoothstep(.1,.32,f));c=mix(c,vec3(1.,.47,.07),smoothstep(.45,.75,f));c=mix(c,vec3(1.,.72,.26),smoothstep(.95,1.2,f+.35*(n-.7)));c*=.72+.5*smoothstep(.45,.95,n);return vec4(c,cover_);}
         vec4 frost(vec2 p,float d,float l){vec2 c=cells(p*3.1),e=cells(p*7.3+5.);float f=l*1.12-d-(c.y-.5)*.42;float edge=1.-smoothstep(.02,.07,c.x),fine=1.-smoothstep(.01,.05,e.x);
           float glint=pow(.5+.5*sin(time*1.6+c.y*40.),6.);vec3 k=mix(deep[1]*.75,body[1],.25+.6*c.y);k=mix(k,light[1],edge*.85+fine*.18+glint*.3);return vec4(k,smoothstep(.0,.03,f));}
         float jag(float x,float s){float i=floor(x),f=fract(x);return mix(h21(vec2(i,s)),h21(vec2(i+1.,s)),f)-.5;}
@@ -166,21 +167,46 @@ export class PieceStage {
         vec4 plate(vec2 q,float l){float r=length(q),n=26.,a=atan(q.y,q.x)+time*.12,i=floor(a*n/6.2832),k=fract(a*n/6.2832);float R=.98*l*(mod(i,2.)<.5?1.:.78);float half_=min(k,1.-k)*6.2832/n*r;float f=min(half_-.006,(R-r)*.4-abs(k-.5)*6.2832/n*r);
           float bevel=smoothstep(0.,.5,k)*(1.-smoothstep(.5,1.,k)),sheen=pow(.5+.5*cos(a-time*1.5),14.);vec3 c=mix(deep[4]*.35,body[4]*.8,k<.5?.75:.2);c=mix(c,light[4],sheen*.55+(1.-smoothstep(.0,.008,abs(f)))*.55);c*=.45+.55*smoothstep(.1,.6,r);
           return vec4(c,smoothstep(0.,.005,f));}
+        // the floor: the same four quarters under him as there are behind him (his own right and back, and so on), each lit as
+        // its element is, and what is not lit taken by its neighbours; steel laid between them, and in a ring about his feet
+        vec3 ground_(vec2 g,vec3 stone,float wave,out float lit_){
+          float r=length(g),a=atan(g.y,g.x),wob=(fb(g*1.4+3.)-.5)*.5;vec2 dir=vec2(cos(a+wob*min(1.,r*.5)),sin(a+wob*min(1.,r*.5)));
+          float best=-9.,next=-9.,l=0.;int own=-1;for(int i=0;i<4;i++){if(level[i]<.004)continue;vec2 way_=vec2(i==0||i==3?1.:-1.,i<2?1.:-1.)*.7071;float s=dot(dir,way_);if(s>best){next=best;best=s;own=i;l=level[i];}else next=max(next,s);}
+          float steel=level[4],R=max(l*(.55+.75*max(0.,best)),wave)+(fb(g*3.)-.5)*.35;lit_=smoothstep(0.,.18,R-r);vec3 c=stone;
+          if(own>=0){vec4 m=own==0?fire(g*.9,.25,.8):own==1?frost(g*.8,0.,1.):own==2?storm(g*.8,.1,1.):wind(g*.8,0.,1.);c=mix(stone,mix(stone*body[own]*2.2,m.rgb*.82,.8),lit_*m.a);}
+          else if(steel>.004){lit_=steel*smoothstep(0.,.18,max(wave,.9)-r);c=mix(stone,deep[4]*(.35+.5*pow(.5+.5*cos(a*13.+time*.6),3.)),lit_*.85);}
+          // (the steel in it: along the seams, and round him)
+          float seam=own>=0&&next>-8.?smoothstep(.0,.05,.075/max(r,.35)-(best-next)):0.,ring_=1.-smoothstep(.022,.034,abs(r-.98));
+          c=mix(c,mix(body[4],light[4],.35+.35*sin(r*7.-time*3.)),max(seam*smoothstep(.98,1.02,r),ring_)*steel*smoothstep(0.,.15,wave-r)*.85);return c;}
         void main(){
           vec2 p=vP*vec2(aspect,1.);vec4 far_=back*vec4(vP,1.,1.);vec3 way=normalize(far_.xyz/far_.w-eye);
           // the cloth: dull, a little brown, folded, and lit in the middle; it comes down and runs forward under him
           float folds=fb(vec2(p.x*2.2+fb(p*.8)*1.2,p.y*.35))*.5+fb(p*3.1)*.12;vec3 cloth=mix(vec3(.083,.074,.063),vec3(.205,.186,.158),folds+.25-.3*length(p-vec2(0.,.05)));
           vec3 c=cloth;
-          float down=way.y<-1e-3?(feet.y-eye.y)/way.y:1e5;vec3 at=eye+way*down;float away=length(at.xz-feet.xz);float ground=(1.-smoothstep(2.6,5.2,away))*step(down,5e4);
+          float down=way.y<-1e-3?(feet.y-eye.y)/way.y:1e5;vec3 at=eye+way*down;float away=length(at.xz-feet.xz);float ground=(1.-smoothstep(3.1,6.4,length(at.xz-home.xz)))*step(down,5e4);
           vec3 boards=mix(vec3(.10,.088,.073),vec3(.21,.188,.155),fb(at.xz*1.7)*.8)*(1.-.35*smoothstep(.6,3.,away));
           vec3 cast_=vec3(0.);float all=0.;
+          // (as he goes round, all of it goes round behind him; and when it goes off, the parts of it close over what cloth is left)
+          float since=burst.x,wave=since<0.?0.:since*since*26.+since*2.5,close_=since<0.?0.:smoothstep(0.,.3,since),turn_=whirl.x+whirl.y*exp(-length(p-middle)*.8);
+          vec2 b=turn_==0.?p:rot(turn_)*(p-middle)+middle;
           float w=max(.9,aspect*.94);
+          // (closing over it, each keeps to the side of it that is nearest its own corner)
+          float near_[4];for(int i=0;i<4;i++){vec2 corner=vec2(i==0||i==3?-aspect:aspect,i<2?1.:-1.);near_[i]=level[i]<.004?9.:length((b-corner)/vec2(w,1.02))/1.02;}float seam_=(vn(b*3.)-.5)*.16;
           for(int i=0;i<5;i++){float l=level[i];if(l<.004)continue;float k=1.+flare[i]*.9;vec4 m;
-            if(i==4)m=plate(p-middle,l);
-            else{vec2 corner=vec2(i==0||i==3?-aspect:aspect,i<2?1.:-1.);vec2 q=p-corner;float d=length(q/vec2(w,1.02))/1.02;m=i==0?fire(p,d,l*1.02):i==1?frost(p,d,l*1.02):i==2?storm(q*vec2(-1.,1.),d,l*1.02):wind(q,d,l*1.02);}
+            if(i==4)m=plate((b-middle)/(1.+.22*burst.y*exp(-max(since,0.)*4.)),l);
+            else{vec2 corner=vec2(i==0||i==3?-aspect:aspect,i<2?1.:-1.);vec2 q=b-corner;float d=near_[i];float n_=l*(1.02+.5*close_);m=i==0?fire(b,d,n_):i==1?frost(b,d,n_):i==2?storm(q*vec2(-1.,1.),d,n_):wind(q,d,n_);if(close_>0.){float o=9.;for(int j=0;j<4;j++)if(j!=i)o=min(o,near_[j]);m.a*=mix(1.,smoothstep(-.012,.012,o-d+seam_*(i==0||i==2?1.:-1.)),close_);}}
             float a=m.a*(i==4?.92:1.);c=mix(c,m.rgb*min(k,1.45)*.74,a);cast_+=body[i]*l*(.35+flare[i]*1.2);all+=l;}
           boards+=cast_*.30*exp(-away*.85);
-          c=mix(c,boards,ground*.94);
+          if(ground>.002){
+            vec2 g=at.xz-home.xz;float hc=cos(home.w),hs=sin(home.w);g=vec2(g.x*hc-g.y*hs,g.x*hs+g.y*hc);if(turn_!=0.)g=rot(-whirl.x)*g;
+            float lit_;boards=ground_(g,boards,wave,lit_);float fall=1.-.5*smoothstep(1.2,4.5,length(g));boards*=fall;
+            // (each boot he comes down on rings out of it; the wave of it going off runs over it first)
+            float r=length(g);if(since>=0.)boards+=mix(vec3(1.,.8,.5),vec3(1.),.4)*burst.y*.6*exp(-abs(r-wave)*2.6)*exp(-since*3.);
+            for(int i=0;i<${STEPS};i++){float age=steps[i].z;if(age<0.||age>.5)continue;float o=length(at.xz-steps[i].xy);vec3 tint=steps[i].w<.5?body[2]:body[3];boards+=tint*all*.2*exp(-abs(o-age*3.4)*9.)*exp(-age*6.);}
+          }
+          c=mix(c,boards,ground*.96);
+          // once, and over in half a second: a warm light out from him, and its edge going out across the cloth
+          if(since>=0.&&burst.y>0.){float r=length(p-middle),glow=min(1.,since/.07)*exp(-since*5.);c+=vec3(1.,.83,.58)*burst.y*glow*(.5*exp(-r*1.5)+.32*exp(-abs(r-since*4.2)*5.));}
           float under=length((at.xz-feet.xz)*vec2(1.,1.))/feet.w;float dark_=.42*(1.-smoothstep(.2,1.,under));for(int i=0;i<2;i++)dark_=max(dark_,boots[i].z*(1.-smoothstep(.07,.27,length(at.xz-boots[i].xy))));c*=1.-dark_*step(down,5e4);
           c*=1.-.32*smoothstep(.9,2.1,length(p*vec2(.86,1.)));
           gl_FragColor=vec4(c,1.);
@@ -194,11 +220,18 @@ export class PieceStage {
     scene.add(this.mesh, this.lamps);
   }
   /** Before the camera draws: levels (lights()), where his feet and his chest are drawn, how high over the floor he is, which way he faces. */
-  set(levels, camera, { feet, chest, boots = [], up = 0, yaw = 0, time, glow = null }) {
-    if (glow?.sum > 0) this.heart.color.setRGB(glow.r / glow.sum, glow.g / glow.sum, glow.b / glow.sum); this.heart.intensity = Math.min(9, (glow?.sum ?? 0) * 3.2);
+  set(levels, camera, { feet, chest, boots = [], up = 0, yaw = 0, time, glow = null, home = feet, beats = null, calm = false }) {
+    if (glow?.sum > 0) this.heart.color.setRGB(glow.r / glow.sum, glow.g / glow.sum, glow.b / glow.sum); this.heart.intensity = Math.min(9, (glow?.sum ?? 0) * 3.2) * (beats?.burst && time > beats.burst ? 0.6 : 1) * (beats ? 1 - smooth((time - beats.leap) / 0.12) : 1); // (he goes right through where it is)
     const u = this.material.uniforms; levels.forEach(({ level, flare }, i) => { u.level.value[i] = level; u.flare.value[i] = flare; });
     camera.updateMatrixWorld(); u.back.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.eye.value.copy(camera.position); u.aspect.value = camera.aspect; u.time.value = time;
     u.feet.value.set(feet.x, feet.y, feet.z, 0.75 + up * 0.7); _v.copy(chest).project(camera); u.middle.value.set(_v.x * camera.aspect * 0.5, 0.12 + _v.y * 0.3);
+    u.home.value.set(home.x, home.y, home.z, yaw);
+    if (beats) {
+      const round = beats.spin === null ? 0 : clamp01((time - beats.spin) / (beats.burst - beats.spin)), some = beats.tense.length > 0;
+      u.whirl.value.set(calm || !(round > 0 && round < 1) ? 0 : 2 * Math.PI * smooth(round), calm ? 0 : 1.5 * Math.sin(Math.PI * round) ** 2);
+      u.burst.value.set(some && time >= (beats.burst ?? beats.back) ? time - (beats.burst ?? beats.back) : -1, beats.all ? (calm ? 0.5 : 1) : 0.4);
+      const steps = footfalls(beats); u.steps.value.forEach((step, i) => { const one = steps[i]; if (one) step.set(home.x - Math.sin(yaw) * one.ahead, home.z - Math.cos(yaw) * one.ahead, time - one.at, one.side === 'L' ? 0 : 1); else step.z = -1; });
+    }
     boots.forEach((boot, i) => { boot.getWorldPosition(_v); u.boots.value[i].set(_v.x, _v.z, 0.75 * clamp01(1 - Math.max(0, _v.y - feet.y - 0.13) * 3.5)); });
     this.lamps.position.set(feet.x, feet.y, feet.z); this.lamps.rotation.y = yaw; this.mesh.visible = this.lamps.visible = true;
   }
@@ -230,7 +263,7 @@ export class PieceStage {
 /** The film's camera placed in the world: { at, look, fov } about his feet and the way he began it. */
 export function pieceCamera(beats, since, feet, yaw, { calm = false } = {}) {
   const shot = cameraAt(beats, since, { calm }), c = Math.cos(yaw), s = Math.sin(yaw), placed = ([x, y, z]) => new THREE.Vector3(feet.x + x * c + z * s, feet.y + y, feet.z - x * s + z * c);
-  return { at: placed(shot.at), look: placed(shot.look), fov: shot.fov };
+  return { at: placed(shot.at), look: placed(shot.look), fov: shot.fov, roll: shot.roll };
 }
 
 /** What is heard of everybody's, once each: hear(kind, player, { step, element, full, seconds }). */
@@ -245,6 +278,9 @@ export class PieceHeard {
       if (over(0.1)) hear('stance', p, {});
       scene.beats.tense.forEach((one, step) => { if (over(one.at + one.sec * DING)) hear('ding', p, { step, element: one.element, full: one.full }); });
       if (scene.beats.spin !== null && over(scene.beats.spin)) hear('spin', p, {});
+      if (scene.beats.burst !== null && over(scene.beats.burst)) hear('burst', p, {});
+      footfalls(scene.beats).forEach((one, step) => { if (over(one.at)) hear('step', p, { step }); });
+      if (over(shatterAt(scene.beats))) hear('shatter', p, {});
       if (over(scene.beats.leap)) hear('leap', p, { seconds: scene.beats.cut - scene.beats.leap });
     }
   }

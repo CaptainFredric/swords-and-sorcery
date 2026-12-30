@@ -16,3 +16,7 @@
 /* (what is said goes in the bar below, as at a play in another tongue; the ultimate's name stands on its edge. A phone's bars are too thin to hold words) */
 body.cinema:not(.touch-ui) #hud > .subtitle { bottom: calc(var(--bar, 86px) / 2 - 18px); background: none; border-color: transparent; box-shadow: none; }
 body.cinema:not(.touch-ui) #hud > .ultimate-name { bottom: calc(var(--bar, 86px) + 6px); }
+/* (his boots are what is lit: this one is let down into the bar a little, clear of what is said there) */
+body.cinema:not(.touch-ui) #hud > .ultimate-name[data-name="disasterpiece"] { bottom: calc(var(--bar, 86px) - 18px); }
+/* (and on a phone, where the name takes the foot of the picture, what is said goes to the head of it) */
+body.cinema.touch-ui #hud > .ultimate-name[data-name="disasterpiece"]:not([hidden]) ~ .subtitle { bottom: auto; top: calc(var(--bar, 20px) + 5px); }

@@ -678,12 +678,13 @@ export class DisasterElementEffects {
   // --- the blow lands ---------------------------------------------------------------------------------------------
   /** Whoever was close is thrown off (a Disasterpiece, as he takes his stance and as each element lights): dust driven out along the ground, and that element's own light in it. */
   flare({ point, element = null, full = false }) {
-    const look = ELEMENT_LOOKS[element], reach = full ? 1.25 : 1;
+    const every = element === 'all', reach = full ? 1.25 : 1, looks = every ? ['fire', 'frost', 'lightning', 'gale', 'steel'].map((one) => ELEMENT_LOOKS[one]) : [ELEMENT_LOOKS[element]];
     for (let i = 0, n = this.#n(18); i < n; i += 1) {
       const a = i / n * TAU + rand(0.25), out = rand(5, 7.5) * reach;
       this.#dust({ x: point.x + Math.cos(a) * 0.5, y: point.y + 0.12, z: point.z + Math.sin(a) * 0.5 }, { x: Math.cos(a) * out, y: rand(0.1, 0.7), z: Math.sin(a) * out }, rand(0.16, 0.28), rand(0.45, 0.7));
     }
-    if (look) for (let i = 0, n = this.#n(full ? 34 : 20); i < n; i += 1) {
+    if (looks[0]) for (let i = 0, n = this.#n(every ? 70 : full ? 34 : 20); i < n; i += 1) {
+      const look = looks[i % looks.length];
       const a = rand(TAU), out = rand(5, 9) * reach;
       this.glow.spawn({ x: point.x + Math.cos(a) * 0.45, y: point.y + rand(0.2, 1.5), z: point.z + Math.sin(a) * 0.45, vx: Math.cos(a) * out, vy: rand(-0.4, 1.4), vz: Math.sin(a) * out,
         sx: rand(0.02, 0.045), sy: rand(0.12, 0.3), ttl: rand(0.25, 0.45), color: i % 3 ? look.body : look.light, drag: 3, align: true });

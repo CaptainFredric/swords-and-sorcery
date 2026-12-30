@@ -4,7 +4,8 @@
 // First he shows what he has. The sword is put away; he takes his stance; and every element he carries comes up in its own
 // part of him, always the same part, which he tenses and which burns with it from then on. Half of one lights half of it.
 // Then he runs at whoever is watching, and the first Disaster is his landing. (Staggered before he begins to run, he loses
-// it and keeps his Prowess.) With all five he goes round once and comes in boots first.
+// it and keeps his Prowess.) With all five he goes round once, which sets the lot of it off together (and throws off whoever
+// is close once more), and comes in boots first.
 //
 // Then he is his own again, with two fists: he moves, dashes, jumps and guards. Every press of Attack is another
 // Disaster, whole, with all that he carries in it: one for each element, over and above the first. What each element does
@@ -19,9 +20,9 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 export const PIECE = Object.freeze({
   order: Object.freeze(['fire', 'frost', 'lightning', 'gale', 'steel']), // (as they come up in him: steel, his middle, last)
   part: Object.freeze({ fire: 'arm.R', frost: 'arm.L', lightning: 'leg.L', gale: 'leg.R', steel: 'chest' }),
-  // seconds: the stance; each element (quicker and quicker); once round (all five only); back a step; the run; the leap at
-  // us; and down out of the air
-  stanceSec: 0.72, tenseSec: Object.freeze([0.56, 0.48, 0.42, 0.38, 0.5]), spinSec: 0.5, backSec: 0.34, runSec: 0.5, leapSec: 0.42, fallSec: 0.4,
+  // seconds: the stance; each element (quicker and quicker); once round, and all of it going off (all five only); a spring
+  // back; the run; the leap at us; and down out of the air
+  stanceSec: 0.72, tenseSec: Object.freeze([0.56, 0.48, 0.42, 0.38, 0.5]), spinSec: 0.55, burstSec: 0.36, backSec: 0.4, runSec: 0.7, leapSec: 0.42, fallSec: 0.4,
   recoverSec: 0.32,       // his feet are his own this long after the first has landed
   // and every blow after it, from the press: two fists on the ground, or a clap in the air; and the next no sooner
   slamSec: 0.3, clapSec: 0.22, waveSec: 0.06, againSec: 0.24,
@@ -39,17 +40,20 @@ export const pieceElements = (tiers) => PIECE.order.filter((element) => (tiers?.
 /** How many Disasters are in it: one, and one more for every element. */
 export const pieceSlams = (tiers) => 1 + pieceElements(tiers).length;
 
-/** When everything in the scene happens (seconds from its start): { tense: [{ element, at, sec, full }], spin (or null), back, run, leap, cut (the world again), blow, free }. */
+/** When everything in the scene happens (seconds from its start): { tense: [{ element, at, sec, full }], spin, burst (null but with all five), back, run, leap, cut (the world again), blow, free }. */
 export function pieceBeats(tiers) {
   let at = PIECE.stanceSec;
   const tense = pieceElements(tiers).map((element, i) => { const one = { element, at, sec: PIECE.tenseSec[i], full: tiers[element] >= 2 }; at += one.sec; return one; });
-  const all = tense.length === PIECE.order.length, spin = all ? at : null; if (all) at += PIECE.spinSec;
+  const all = tense.length === PIECE.order.length, spin = all ? at : null, burst = all ? at + PIECE.spinSec : null; if (all) at = burst + PIECE.burstSec;
   const back = at, run = back + PIECE.backSec, leap = run + PIECE.runSec, cut = leap + PIECE.leapSec, blow = cut + PIECE.fallSec;
-  return { tense, all, spin, back, run, leap, cut, blow, free: blow + PIECE.recoverSec };
+  return { tense, all, spin, burst, back, run, leap, cut, blow, free: blow + PIECE.recoverSec };
 }
 
-/** When he throws off whoever is close: { at, element (null: his stance), full }. */
-export const pieceFlares = (tiers) => [{ at: PIECE.flare.at, element: null, full: false }, ...pieceBeats(tiers).tense.map(({ element, at, sec, full }) => ({ at: at + sec * 0.3, element, full }))];
+/** When he throws off whoever is close: { at, element (null: his stance; 'all': the five of them at once), full }. */
+export function pieceFlares(tiers) {
+  const { tense, burst } = pieceBeats(tiers), each = tense.map(({ element, at, sec, full }) => ({ at: at + sec * 0.3, element, full }));
+  return [{ at: PIECE.flare.at, element: null, full: false }, ...each, ...(burst === null ? [] : [{ at: burst, element: 'all', full: true }])];
+}
 
 /** What is alight in him `since` it began: the tiers, an element at a time. */
 export const pieceLit = (tiers, since) => Object.fromEntries(pieceBeats(tiers).tense.filter((one) => since >= one.at).map((one) => [one.element, tiers[one.element]]));

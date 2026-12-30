@@ -33,3 +33,31 @@ export function pieceGatherRecipe(rand = Math.random, { seconds = 0.3 } = {}) {
     { type: 'tone', wave: 'triangle', freq: 84, slideTo: 210, attack: seconds * 0.9, decay: seconds * 0.1, gain: 0.2 },
   ], reverb: 0.1 };
 }
+/** All five going off together: their bells as one chord, the steel under them, and the air thrown out. */
+export function pieceBurstRecipe(rand = Math.random) {
+  return { layers: [
+    { type: 'tone', wave: 'sine', freq: 118 * about(rand, 0.03), slideTo: 38, attack: 0.002, decay: 0.6, gain: 1.1 },
+    { type: 'noise', filter: 'lowpass', freq: 2600, sweepTo: 180, q: 0.7, attack: 0.002, decay: 0.55, gain: 0.95 },
+    { type: 'noise', filter: 'bandpass', freq: 700, sweepTo: 2800, q: 0.9, attack: 0.03, decay: 0.4, gain: 0.35 },
+    ...STEPS.map((f, i) => ({ type: 'ring', at: i * 0.012, partials: [{ freq: f, gain: 0.17, decay: 1.5 }, { freq: f * 2.003, gain: 0.08, decay: 0.8 }] })),
+    { type: 'ring', at: 0.01, partials: [{ freq: 196, gain: 0.3, decay: 1.5 }, { freq: 196 * 2.76, gain: 0.14, decay: 0.9 }] },
+  ], reverb: 0.45, hall: 0.3 };
+}
+/** A plated boot at full run, each a little harder than the last. */
+export function pieceStepRecipe(rand = Math.random, { step = 0 } = {}) {
+  const k = 0.75 + Math.min(4, step) * 0.09;
+  return { layers: [
+    { type: 'tone', wave: 'triangle', freq: 104 * about(rand, 0.06), slideTo: 52, attack: 0.001, decay: 0.12, gain: 0.8 * k },
+    { type: 'noise', filter: 'lowpass', freq: 700, q: 0.7, attack: 0.001, decay: 0.09, gain: 0.8 * k },
+    { type: 'noise', filter: 'bandpass', freq: 2300 * about(rand, 0.08), q: 2, attack: 0.001, decay: 0.05, gain: 0.3 * k, at: 0.012 },
+  ], reverb: 0.16 };
+}
+/** Letters of stone gone through: one crack, and what is left of them coming down. */
+export function pieceShatterRecipe(rand = Math.random) {
+  return { layers: [
+    { type: 'noise', filter: 'highpass', freq: 1700, q: 0.6, attack: 0.0005, decay: 0.09, gain: 0.9 },
+    { type: 'noise', filter: 'lowpass', freq: 900, sweepTo: 160, q: 0.8, attack: 0.001, decay: 0.42, gain: 1 },
+    { type: 'tone', wave: 'triangle', freq: 150, slideTo: 48, attack: 0.001, decay: 0.24, gain: 0.7 },
+    ...Array.from({ length: 9 }, (_, i) => ({ type: 'noise', filter: 'bandpass', freq: 900 + rand() * 2600, q: 3.5, attack: 0.0005, decay: 0.03 + rand() * 0.05, gain: 0.42 * (1 - i / 12), at: 0.05 + i * 0.055 + rand() * 0.03 })),
+  ], reverb: 0.25 };
+}
