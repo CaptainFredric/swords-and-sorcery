@@ -1,0 +1,128 @@
+// A great Sunder (shared/src/greatSunder.mjs) as it is seen: the knight doing it, for everyone; the camera that watches
+// him, for himself; the ground he breaks; and the shaking of it, for whoever is near. The film itself, its poses and its
+// camera, is sunderCinematic.mjs: this puts it into the game.
+import * as THREE from 'three';
+import { GREAT_SUNDER, greatScene, tremorFelt, turnShare, turned } from '../../shared/src/greatSunder.mjs';
+import { SunderGround } from './sunderGround.mjs';
+import { cameraAt, cutSeconds, dragging, hush, performanceAt } from './sunderCinematic.mjs';
+import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
+
+const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+const FILM = cutSeconds('swift');
+
+/** The scene as his body plays it: the rules' own, and then the sword coming up out of the ground, unless he is off doing something else. */
+export function greatShown(pb, nowSec, state = 'idle') {
+  const scene = greatScene(pb, nowSec);
+  if (scene) return scene;
+  const great = pb?.alive ? pb.ultimateState?.great : null, since = great ? nowSec - pb.ultimateState.startedAt : Infinity;
+  return since >= 0 && since < FILM && state === 'idle' ? { since, yaw: great.yaw } : null;
+}
+
+/** That moment of it laid over whatever his body was to do (a plan for SpellbladeAnimator.apply). */
+export function greatPose(plan, since) {
+  const p = performanceAt('swift', since);
+  Object.assign(plan, { clip: p.clip, time: p.time, loop: false, layers: null, concurrent: null, planted: false, turn: 0 });
+  Object.assign(plan.motion, {
+    crouch: p.crouch, airFlex: 0,
+    extra: p.bow ? [{ bone: 'head', axis: [1, 0, 0], angle: -p.bow }, { bone: 'chest', axis: [1, 0, 0], angle: -p.bow * 0.6 }, { bone: 'spine', axis: [1, 0, 0], angle: -p.bow * 0.4 }] : [],
+    solve: p.sword ? (bones) => solveArm(bones, THIRD_PERSON_SWORD_ARM, p.sword, p.weight) : null,
+  });
+}
+
+/** How much the view is the film's (0..1) `since` it began: taken quickly, and all his own again as his hands are. */
+export const filmShare = (since) => smooth(since / 0.28) * (1 - smooth((since - GREAT_SUNDER.blowSec - 0.2) / (GREAT_SUNDER.freeSec - GREAT_SUNDER.blowSec - 0.21)));
+
+/** The shaking of a view: { pitch, yaw, roll, x, y } at `age` seconds of a tremor felt that hard (0..1). A shudder that dies away; no light in it. */
+export function shudder(age, felt) {
+  if (!(age >= 0) || age > 1.4 || !(felt > 0)) return null;
+  const k = felt * Math.exp(-age * 3) * Math.min(1, age / 0.03 + 0.4);
+  return { pitch: k * 0.075 * Math.sin(age * 58), yaw: k * 0.035 * Math.sin(age * 47 + 1), roll: k * 0.06 * Math.sin(age * 39 + 2), x: k * 0.05 * Math.sin(age * 53), y: k * 0.09 * Math.sin(age * 61 + 0.6) };
+}
+
+export class GreatSunderView {
+  constructor(scene, { floor = null } = {}) {
+    Object.assign(this, { ground: new SunderGround(scene), floor, tremors: [], fields: [], heard: new Map(), dim: null, soft: new THREE.Vector3(), look: new THREE.Vector3(), own: new THREE.Quaternion(), film: new THREE.PerspectiveCamera(), at: new THREE.Vector3() });
+  }
+
+  /** The room's words for what the ground does. now: this client's clock for the scene. */
+  tremor(event, now) {
+    this.tremors = [...this.tremors.filter((t) => now - t.at < 1.5), { point: event.point, part: event.part, at: now, mine: event.playerId }];
+    if (event.part === 'plant') this.ground.wave(event.point, { radius: 4.2, size: 0.5, now, floor: this.#floorAt(event.point) });
+  }
+
+  broken(event, now) {
+    this.fields = [...this.fields.filter((f) => now < f.until), { ownerId: event.playerId, at: event.point, radius: event.radius, until: now + event.lastsSec }];
+    this.ground.wave(event.point, { radius: event.radius, lasts: event.lastsSec, now, floor: this.#floorAt(event.point) });
+  }
+
+  #floorAt(point) { return this.floor ? (x, z) => this.floor(x, z, point.y + 0.6) : null; }
+
+  /** The clods along the drag, for every knight at it. tipOf(id): where his sword's point is drawn; clockOf(id): the moment he is drawn at. hear(kind, player): a moment of it to be heard. */
+  update(clock, players, tipOf, hear = null, clockOf = null) {
+    for (const p of players ?? []) {
+      const now = clockOf?.(p.id) ?? clock, scene = greatScene(p, now), from = scene ? this.heard.get(p.id)?.of === p.ultimateState.startedAt ? this.heard.get(p.id).since : scene.since : null;
+      if (!scene) { this.heard.delete(p.id); continue; }
+      this.heard.set(p.id, { of: p.ultimateState.startedAt, since: scene.since });
+      if (p.ultimateState.phase !== 'active') continue;
+      for (const [kind, at] of [['drag', GREAT_SUNDER.turnSec], ['round', GREAT_SUNDER.turnSec + 0.72], ['over', GREAT_SUNDER.blowSec - 0.4], ['down', GREAT_SUNDER.blowSec - 0.22]]) if (from < at && scene.since >= at) hear?.(kind, p);
+      if (scene.since < GREAT_SUNDER.turnSec || dragging(turned(turnShare(scene.since))) < 0.5) continue;
+      const tip = tipOf(p.id), y = tip ? this.floor?.(tip.x, tip.z, p.position.y + 0.6) ?? p.position.y : null;
+      if (tip && Math.abs(y - p.position.y) < 0.5) for (let n = 0; n < 2; n += 1) this.ground.furrow({ x: tip.x, y, z: tip.z }, clock);
+    }
+    this.ground.update(clock);
+  }
+
+  /** The film's camera over the game's own, for the knight doing it. feet: where he is; tip: his sword's point; reach(from, to): how much of the way is clear. */
+  frame(camera, scene, feet, tip, dt, { reach = null, floor = null } = {}) {
+    const share = scene ? filmShare(scene.since) : 0;
+    if (share <= 0) { this.soft.set(0, 0, 0); return 0; }
+    const shot = cameraAt('swift', scene.since), c = Math.cos(scene.yaw), s = Math.sin(scene.yaw);
+    const placed = ([x, y, z], into) => into.set(feet.x + x * c + z * s, feet.y + y, feet.z - x * s + z * c);
+    placed(shot.look, this.look);
+    if (tip) { if (!this.soft.lengthSq()) this.soft.copy(tip); this.soft.lerp(tip, 1 - Math.exp(-dt * 18)); this.look.lerp(this.soft, shot.follow); }
+    placed(shot.at, this.at);
+    // (never through a wall, nor into rising ground)
+    const heart = [feet.x, feet.y + 1.25, feet.z], clear = reach ? reach(heart, this.at.toArray()) : 1;
+    if (clear < 1) { const k = Math.max(0.12, clear - 0.08); this.at.set(heart[0] + (this.at.x - heart[0]) * k, heart[1] + (this.at.y - heart[1]) * k, heart[2] + (this.at.z - heart[2]) * k); }
+    const under = floor?.(this.at.x, this.at.z, this.at.y + 1);
+    if (Number.isFinite(under)) this.at.y = Math.max(this.at.y, under + 0.28);
+    this.film.position.copy(this.at); this.film.up.set(0, 1, 0); this.film.lookAt(this.look);
+    camera.position.lerp(this.at, share);
+    this.own.copy(camera.quaternion).slerp(this.film.quaternion, share);
+    camera.quaternion.copy(this.own);
+    this.fov = shot.fov;
+    return share;
+  }
+
+  /** The world held in shadow for him while he does it: lights: [light...], as they are set this frame. */
+  darken(lights, since) {
+    const dark = since === null ? 0 : hush('swift', since);
+    this.dim ??= new Map();
+    for (const light of lights) {
+      const was = this.dim.get(light), base = was && light.intensity === was.set ? was.base : light.intensity;
+      if (dark <= 0) { if (was) { light.intensity = base; this.dim.delete(light); } continue; }
+      light.intensity = base * (1 - (light.isDirectionalLight ? 0.6 : 0.5) * dark);
+      this.dim.set(light, { base, set: light.intensity });
+    }
+  }
+
+  /** What every tremor still going does to a view at `position`, together (null: nothing). */
+  shaking(now, position, { grounded = true, mine = null } = {}) {
+    if (!grounded || !position) return null;
+    let sum = null;
+    for (const t of this.tremors) {
+      if (Math.abs(position.y - t.point.y) > 3) continue;
+      const felt = tremorFelt(GREAT_SUNDER.tremor[t.part], Math.hypot(position.x - t.point.x, position.z - t.point.z)) * (t.mine === mine ? 0.45 : 1), one = shudder(now - t.at, felt);
+      if (one) { sum ??= { pitch: 0, yaw: 0, roll: 0, x: 0, y: 0 }; for (const k in one) sum[k] += one[k]; }
+    }
+    return sum;
+  }
+
+  /** Whether somebody stands on ground broken against him. hostile(ownerId). */
+  standsOn(now, position, hostile) {
+    return this.fields.some((f) => now < f.until && f.until - now < 30 && Math.abs(position.y - f.at.y) < GREAT_SUNDER.field.height && Math.hypot(position.x - f.at.x, position.z - f.at.z) < f.radius && hostile(f.ownerId));
+  }
+
+  clear() { this.ground.clear(); this.tremors = []; this.fields = []; this.heard.clear(); }
+  dispose() { this.ground.dispose(); }
+}

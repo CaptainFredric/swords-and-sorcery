@@ -1,6 +1,6 @@
 // The ground a great Sunder breaks: every time the sword goes into it a wave of broken earth rolls outward, lifting as
 // it passes; and the furrow the sword's point cuts as it is dragged round. What the wave throws up may stay lying there,
-// hot where the blow was hardest: that is the broken ground a knight's integrity goes into (shared/src/sunderField.mjs),
+// hot where the blow was hardest: that is the broken ground a knight's integrity goes into (shared/src/greatSunder.mjs brokenGround),
 // thickest and brightest at its middle, and one slam's lies on another's.
 import * as THREE from 'three';
 
@@ -23,7 +23,8 @@ export class SunderGround {
     this.material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
     this.earth = EARTH.map((hex) => new THREE.Color(hex));
     this.matrix = new THREE.Matrix4(); this.at = new THREE.Vector3(); this.turn = new THREE.Quaternion(); this.size = new THREE.Vector3(); this.euler = new THREE.Euler(); this.color = new THREE.Color();
-    this.clods = null; this.clodList = [];
+    // (in the scene from the first, with nothing in it: its shader is built before anyone needs it)
+    this.clodList = []; this.clods = this.#mesh(WAVE.clods); this.clods.count = 0;
   }
 
   #mesh(count) {
@@ -39,7 +40,7 @@ export class SunderGround {
     let wave = this.waves.length < WAVE.most ? null : this.waves[this.next++ % WAVE.most];
     if (!wave) { wave = { mesh: this.#mesh(WAVE.stones) }; this.waves.push(wave); }
     const r = this.random, k = size * Math.min(1.15, 0.45 + radius / 9);
-    Object.assign(wave, { bornAt: now, radius, lasts, live: true });
+    Object.assign(wave, { bornAt: now, radius, lasts, live: true, drawnAt: -Infinity });
     wave.stones = Array.from({ length: WAVE.stones }, (_, i) => {
       const a = i * 2.39996 + r() * 0.3, far = Math.sqrt((i + 0.5) / WAVE.stones) ** (lasts > 0 ? 1.35 : 1), d = 0.35 + (radius - 0.35) * far, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
       const y = floor?.(x, z) ?? at.y;
@@ -50,10 +51,9 @@ export class SunderGround {
 
   /** The sword's point cutting along the ground at `at`: a clod turned up out of the furrow. */
   furrow(at, now = 0) {
-    this.clods ??= this.#mesh(WAVE.clods);
     const r = this.random, a = r() * Math.PI * 2, i = this.cursor++ % WAVE.clods;
     this.clodList[i] = { x: at.x, y: at.y, z: at.z, vx: Math.cos(a) * 0.9, vz: Math.sin(a) * 0.9, up: 0.12 + 0.3 * r(), size: 0.035 + 0.06 * r(), bornAt: now, e: [r() * 6, r() * 6, r() * 6] };
-    this.clods.visible = true;
+    this.clods.count = WAVE.clods;
   }
 
   #place(mesh, i, x, y, z, [ex, ey, ez], spin, size) {
@@ -66,6 +66,9 @@ export class SunderGround {
       if (!wave.live) continue;
       const age = now - wave.bornAt;
       if (age > wave.lasts + wave.radius / WAVE.speed + WAVE.flight + 1.3 || age < -1) { wave.live = wave.mesh.visible = false; continue; }
+      // (all of it down, and only cooling: a few times a second is plenty)
+      if (age > wave.radius / WAVE.speed + WAVE.flight && age < wave.lasts && now - wave.drawnAt < 0.15 && now >= wave.drawnAt) continue;
+      wave.drawnAt = now;
       wave.stones.forEach((s, i) => {
         const k = stoneAt(age, wave.radius, s.far, wave.lasts);
         this.#place(wave.mesh, i, s.x, s.y + 0.02 + k.up * s.hop, s.z, s.e, k.turn * 5, s.gone ? 1e-4 : Math.max(1e-4, k.size * s.size));
@@ -73,15 +76,16 @@ export class SunderGround {
       });
       wave.mesh.instanceMatrix.needsUpdate = true; wave.mesh.instanceColor.needsUpdate = true;
     }
-    if (!this.clods?.visible) return;
+    if (!this.clods.count) return;
     let any = false;
     for (let i = 0; i < WAVE.clods; i += 1) {
       const c = this.clodList[i], age = c ? now - c.bornAt : Infinity, u = Math.min(1, age / 0.4);
       if (age >= 0 && age < WAVE.clodSec) { any = true; this.#place(this.clods, i, c.x + c.vx * u * 0.4, c.y + 0.015 + 4 * u * (1 - u) * c.up, c.z + c.vz * u * 0.4, c.e, u * 4, Math.max(1e-4, c.size * (1 - smooth((age - WAVE.clodSec + 0.8) / 0.8)))); } else this.#place(this.clods, i, 0, -50, 0, [0, 0, 0], 0, 1e-4);
     }
-    this.clods.visible = any; this.clods.instanceMatrix.needsUpdate = true;
+    if (!any) this.clods.count = 0;
+    this.clods.instanceMatrix.needsUpdate = true;
   }
 
-  clear() { for (const wave of this.waves) wave.live = wave.mesh.visible = false; this.clodList = []; if (this.clods) this.clods.visible = false; }
-  dispose() { for (const mesh of [...this.waves.map((w) => w.mesh), this.clods]) { mesh?.removeFromParent(); mesh?.dispose(); } this.waves = []; this.clods = null; this.geometry.dispose(); this.material.dispose(); }
+  clear() { for (const wave of this.waves) wave.live = wave.mesh.visible = false; this.clodList = []; this.clods.count = 0; }
+  dispose() { for (const mesh of [...this.waves.map((w) => w.mesh), this.clods]) { mesh?.removeFromParent(); mesh?.dispose(); } this.waves = []; this.geometry.dispose(); this.material.dispose(); }
 }

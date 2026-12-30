@@ -1,6 +1,9 @@
-// The enhanced Sunder All That Rusts, as a short film of the knight doing it (a draft: nothing in the game plays it yet).
+// A great Sunder (shared/src/greatSunder.mjs), as a short film of the knight doing it; greatSunderView.mjs plays it in the game.
 // One performance in ten beats, and several cuts of it: a cut is how long each beat lasts and where the camera is.
 // Pure: seconds in; the knight's pose and the camera out, both in the knight's own frame (he faces -z, his right is +x).
+
+import { GREAT_BEATS, OVERHEAD, turned } from '../../shared/src/greatSunder.mjs';
+export { OVERHEAD, turned };
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); };
@@ -11,7 +14,7 @@ const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l
 export const BEATS = Object.freeze(['lift', 'lower', 'plant', 'wind', 'spin', 'raise', 'hang', 'strike', 'hold', 'recover']); // (raise: the second round, climbing)
 // seconds for each beat
 export const CUTS = Object.freeze({
-  swift: Object.freeze({ label: 'THE SWIFT ONE', beats: [0.2, 0.4, 0.3, 0.25, 1.05, 0.38, 0, 0.17, 0.45, 0.35], camera: 'swift' }),
+  swift: Object.freeze({ label: 'THE SWIFT ONE', beats: GREAT_BEATS, camera: 'swift' }),
 });
 export const cutSeconds = (cut) => CUTS[cut].beats.reduce((a, b) => a + b, 0);
 
@@ -30,10 +33,7 @@ const between = (a, b, t) => ({ wrist: mix(a.wrist, b.wrist, t), aim: unit(mix(a
 // the magic hand laid over the pommel while the sword stands in the ground
 export const OVER = { wrist: [-0.05, 1.31, -0.34], aim: unit([0.15, -1, -0.05]), roll: [1, 0, 0] };
 
-// The turning, all one: how far round the sword has gone (radians; 0 before him, on over his right hand) by the share of
-// the time given to it. It starts slowly, dragged, and is quickest as it comes over.
-export const OVERHEAD = 3.5 * Math.PI;
-export const turned = (v) => OVERHEAD * (0.3 * v + 0.7 * v * v);
+// The turning, all one (how far round it is and when: greatSunder.mjs, whose blade it is that cuts).
 const LOW = 0.56, LEVEL = [0.23, 1.3, -0.6], TOP = [0.22, 2.02, -0.06], DOWN = -0.86;
 // The point is dragged along the ground, trailing his hand; it comes up out of it little by little through the first round
 // and into the second; and behind him there the circle itself tips up on its side, so the same turn goes on over his head.

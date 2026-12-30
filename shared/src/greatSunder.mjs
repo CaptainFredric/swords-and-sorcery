@@ -31,14 +31,14 @@ export const GREAT_SUNDER = Object.freeze({
   turnSec: upTo(4),        // it begins to go round
   turningSec: GREAT_BEATS[4] + GREAT_BEATS[5],
   blowSec: upTo(8),        // it comes down
-  freeSec: upTo(8) + 0.35, // his hands and feet are his own again
+  freeSec: upTo(8) + 0.5, // his hands and feet are his own again
   // the blade going round: its hurt as it starts and at its quickest, and how soon it can find the same body again
   turn: Object.freeze({ from: 14, to: 30, everySec: 0.4, shove: 3.2, lift: 1.2, stagger: 16, guardPressure: 1.4 }),
   // and coming down
   blow: Object.freeze({ from: 44, to: 44, everySec: 0.4, shove: 4, lift: 2.4, stagger: 40, guardPressure: 2.2 }),
   // the ground it splits: the first slam's, then every other's
-  first: Object.freeze({ ...RUPTURE, count: 5, reach: 14, arms: Object.freeze([arm(-36, 8.5), arm(-17, 10), arm(0, 14), arm(19, 10), arm(37, 8.5)]) }),
-  after: Object.freeze({ ...RUPTURE, reach: 10.5, arms: Object.freeze([arm(-27, 9), arm(-3, 10.5), arm(15, 9.6), arm(38, 7.8)]) }),
+  first: Object.freeze({ ...RUPTURE, speed: 15, count: 5, reach: 14, arms: Object.freeze([arm(-36, 8.5), arm(-17, 10), arm(0, 14), arm(19, 10), arm(37, 8.5)]) }),
+  after: Object.freeze({ ...RUPTURE, speed: 11, reach: 10.5, arms: Object.freeze([arm(-27, 9), arm(-3, 10.5), arm(15, 9.6), arm(38, 7.8)]) }),
   // (planted, the first slam, every other): `felt` as far as this, and what they were doing is lost within `lost`
   tremor: Object.freeze({
     plant: Object.freeze({ power: 0.45, felt: 9, lost: 2.6 }), first: Object.freeze({ power: 1, felt: 18, lost: 6 }), after: Object.freeze({ power: 0.75, felt: 13, lost: 4 }),
@@ -79,7 +79,7 @@ export function turningBlade(angle, yaw) {
   return { x: -Math.sin(a) * flat, y: low, z: -Math.cos(a) * flat };
 }
 /** What it does to whoever it meets when it is that far round. */
-export const turnDamage = (angle, rules = GREAT_SUNDER.turn) => rules.from + (rules.to - rules.from) * clamp01(angle / LAST_CUT);
+export const turnDamage = (angle, rules = GREAT_SUNDER.turn) => Math.round(rules.from + (rules.to - rules.from) * clamp01(angle / LAST_CUT));
 
 /** How hard a tremor is felt `away` metres off (0..1): the harder the nearer. */
 export function tremorFelt(tremor, away) { const u = clamp01(1 - away / tremor.felt); return tremor.power * u * (0.35 + 0.65 * u); }

@@ -4757,12 +4757,12 @@ export function groundStrike(room, player, strikeIndex, met, nowSec, world, { th
   room.events.push({ type: 'groundStrike', playerId: player.id, strikeIndex, point, ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), at: nowSec });
   if (!fissures.length) return;
   // (Full Steel holds the ground open exactly as long as it holds the field it broke)
-  const running = Math.max(...fissures.map((fissure) => fissure.length)) / RUPTURE.speed;
+  const speed = great ? rules.speed : RUPTURE.speed, running = Math.max(...fissures.map((fissure) => fissure.length)) / speed;
   const lastsSec = oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
-  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
+  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, ...(great ? { speed } : {}), bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
   (room.ruptures ??= []).push(rupture);
   room.events.push({
-    type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed: RUPTURE.speed,
+    type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed,
     ...(lastsSec === RUPTURE.lastsSec ? {} : { lastsSec }),
     fissures: fissures.map((fissure) => ({ dir: fissure.dir, length: fissure.length, core: fissure.core })),
     ...(oneHit?.steel||oneHit?.terminalGale ?
@@ -4841,6 +4841,7 @@ function landGreat(room, attacker, target, met, rules, damage, nowSec) {
   const away = apart > 1e-6 ? { x: dx / apart, z: dz / apart } : { x: f.x, z: f.z };
   applyDamage(room, attacker.id, target.id, armour.amount, 'sword', nowSec, { x: away.x * rules.shove, y: rules.lift, z: away.z * rules.shove }, { steel: armour.strength, turned: Math.round(damage) - armour.amount, ultimate: true, rawDamage: damage, level: DAMAGE_LEVELS.elevated });
   if (!plated) rustKnight(room, target, attacker.id, { taken: was - Math.max(0, target.health), part: slam ? 'slam' : 'trail' }, nowSec);
+  room.events.push({ type: 'greatHit', playerId: attacker.id, targetId: target.id, slam, amount: was - Math.max(0, target.health), steel: armour.strength, point, at: nowSec });
   staggerBy(room, target, rules.stagger, nowSec, attacker.id);
 }
 
@@ -4876,7 +4877,7 @@ function stepRuptures(room, nowSec) {
   if (!room.ruptures?.length) return;
   for (const rupture of [...room.ruptures]) {
     const longest = Math.max(...rupture.fissures.map((fissure) => fissure.length));
-    const reached = Math.min(longest, (nowSec - rupture.bornAt) * RUPTURE.speed);
+    const reached = Math.min(longest, (nowSec - rupture.bornAt) * (rupture.speed ?? RUPTURE.speed));
     for (const target of room.players.values()) {
       if (target.id === rupture.ownerId || !target.alive || rupture.caught.includes(target.id) || target.spawnProtectionUntil > nowSec || areAllies(room, rupture.ownerId, target.id)) continue;
       const struck = target.id === rupture.through && Math.hypot(target.position.x - rupture.origin.x, target.position.z - rupture.origin.z) <= RUPTURE.throughReach;

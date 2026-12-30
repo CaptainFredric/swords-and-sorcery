@@ -66,6 +66,7 @@ import { StrideWay } from './strideWay.mjs';
 import { MEETING, armIsItsOwn, comesAtGuard, cutDue, cutShare, guardShare, myBladeAt, strokeOf, swordsMeet } from './swordMeeting.mjs';
 import { CHIVALRY_STRIKES, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
+import { greatPose, greatShown } from './greatSunderView.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 // which body reacts to which combat event, and how
@@ -504,6 +505,7 @@ export function turnOver(root, body, leaning = null, sway = null, tip = null) {
   root.position.y += body.y ?? 0;
 }
 
+const _tipTurn = new THREE.Quaternion(), _tipAt = new THREE.Vector3();
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
     this.now = now;
@@ -978,6 +980,8 @@ export class RemotePlayers {
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
       if (ready.length) d.riposteBraceCues = d.riposteBraceCues.filter(cue => cue.at > renderTime);
       this.#pose(id, shell, pb, renderTime, nowMs, dt, ready[0]);
+      // (all but against the camera of a film of my own: greatSunderView.mjs)
+      if (this.standAside && Math.hypot(shell.root.position.x - this.standAside.x, shell.root.position.z - this.standAside.z) < 1.35) shell.root.visible = false;
       for (const cue of ready) cue.show();
     }
     if (this.meetings?.length) {
@@ -1101,6 +1105,14 @@ export class RemotePlayers {
     if (!shell) return;
     const gestures = shell.root.userData.gestures ??= new GestureLayer();
     if (over) gestures.cease('emote:rest', at); else gestures.emote('rest', at, id);
+  }
+
+  /** Where the point of a drawn knight's sword is (world), or null. */
+  swordTip(id, into = new THREE.Vector3()) {
+    const grip = this.boneOf(id, 'socket_sword');
+    if (!grip) return null;
+    grip.updateWorldMatrix(true, false);
+    return into.fromArray(THIRD_PERSON_SWORD_ARM.aim).normalize().multiplyScalar(0.94).applyQuaternion(grip.getWorldQuaternion(_tipTurn)).add(grip.getWorldPosition(_tipAt));
   }
 
   /** One of a drawn knight's bones, by name, or null. */
@@ -1455,6 +1467,9 @@ export class RemotePlayers {
       shell.root.visible = !inHand.shut;
     }
     d.held = inHand;
+    // a great Sunder: all of him is in it, and facing where he began it
+    const great = inHand ? null : greatShown(pb, serverNow, state);
+    if (great) { greatPose(plan, great.since); shell.root.rotation.y = great.yaw; }
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if (pb.alive && (pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition)) {

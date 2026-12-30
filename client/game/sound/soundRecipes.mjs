@@ -1215,6 +1215,16 @@ export function sunderDongRecipe(rand = Math.random) {
   };
 }
 
+/** A great Sunder's sword dragged round through the ground (`seconds` of it): steel grinding on stone, rising as it quickens, over the earth it turns up. */
+export function swordDragRecipe(rand = Math.random, { seconds = 0.85 } = {}) {
+  const grind = (freq, sweepTo, q, gain, at = 0) => ({ type: 'noise', filter: 'bandpass', freq: freq * jitter(rand, 0.05), q, sweepTo, attack: seconds * 0.55, decay: seconds * 0.5, gain, at });
+  const layers = [grind(620, 1500, 3.5, 0.5), grind(1900, 4200, 6, 0.2, 0.05), { type: 'noise', filter: 'lowpass', freq: 260, q: 0.6, attack: seconds * 0.4, decay: seconds * 0.6, gain: 0.6 },
+    ring(rand, 540 * jitter(rand, 0.03), { decay: seconds, gain: 0.05, partials: 3, bright: 0.5 })];
+  // (what the point catches on)
+  for (let i = 0; i < 12; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 900 + rand() * 2400, q: 3, attack: 0.001, decay: 0.03 + rand() * 0.03, gain: 0.12 + rand() * 0.22, at: seconds * Math.sqrt((i + rand()) / 12) });
+  return { layers, reverb: 0.25 };
+}
+
 /** Under a Sundering blow: the low-frequency weight of it (a deep whump and the air it moves), laid under the hit. */
 export function sunderForceRecipe(rand = Math.random) {
   return {
