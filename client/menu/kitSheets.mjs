@@ -561,7 +561,7 @@ const cannonize = spellSheet({
 const PROOF = Object.freeze({ begin: 0.1, plant: 0.1 + GREAT_SUNDER.plantSec, drag: 0.1 + GREAT_SUNDER.turnSec, behind: 0.1 + GREAT_SUNDER.turnSec + 0.913 * GREAT_SUNDER.turningSec, blow: 0.1 + GREAT_SUNDER.blowSec, up: 0.1 + GREAT_SUNDER.freeSec, rest: 5, seconds: 6 });
 const proof = Object.freeze({
   id: 'endhance', keepsCue: true, duration: PROOF.seconds, palmLight: { color: 0x9a5cff, intensity: 0.8 }, level: 1.3, beats: PROOF,
-  hero: (t) => hero({ plan: idle(t), ...(t >= PROOF.begin && t < PROOF.up ? { great: t - PROOF.begin } : {}), sunder: t >= PROOF.plant && t < PROOF.rest, empty: t >= PROOF.plant,
+  hero: (t) => hero({ plan: idle(t), ...(t >= PROOF.begin && t < PROOF.up ? { great: t - PROOF.begin } : {}), sunder: t >= PROOF.plant && t < PROOF.rest, blade: { since: t - PROOF.begin, left: PROOF.rest - t }, empty: t >= PROOF.plant,
     turn: keyed([[0, 0], [PROOF.plant - 0.05, RANGE_TURN], [PROOF.rest, RANGE_TURN], [PROOF.seconds - 0.1, 0]], t) }),
   rivals: [
     rival({ path: [[0.05, 0, 6.8], [PROOF.blow - 0.35, 0, 2.5]], blows: [PROOF.blow + 0.05], dies: PROOF.blow + 0.05, thrown: { at: PROOF.blow + 0.05, over: 0.8, x: 0.3, z: 5.4, lift: 1.3 } }),

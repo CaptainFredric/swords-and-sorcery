@@ -84,7 +84,7 @@ import { renownTrialControlsLocked } from './trialControlPolicy.mjs';
 import { movementIntentDuringRenderStall } from './renderStallSafety.mjs';
 import { TouchControls } from './TouchControls.mjs';
 import { TouchLayoutEditor } from './TouchLayoutEditor.mjs';
-import { RemotePlayers } from './RemotePlayers.mjs';
+import { sunderBladeOf, RemotePlayers } from './RemotePlayers.mjs';
 import { WeaponView } from './WeaponView.mjs';
 import { Effects } from './Effects.mjs';
 import { SCENE_PRESENTATION } from './scenePresentation.mjs';
@@ -98,7 +98,7 @@ import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
   deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, staminaTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
-  groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
+  groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, bladeCrackRecipe, bladeShedRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
@@ -180,7 +180,7 @@ import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
 import { buttonWord, caughtHint, vortexHint } from '../ui/ultimateView.mjs';
 import { BalletWinds } from './balletWinds.mjs';
-import { GreatSunderView } from './greatSunderView.mjs';
+import { plantedMark, GreatSunderView } from './greatSunderView.mjs';
 import { PIECE, pieceOf, pieceScene } from '../../shared/src/disasterpiece.mjs';
 import { shatterAt } from './disasterpieceFilm.mjs';
 import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera } from './disasterpieceView.mjs';
@@ -2592,6 +2592,7 @@ export class GameRuntime {
       if (event.type === 'ultimateActive' && event.ultimate === 'sunder') this.scenes.sunderBegan(event.playerId);
       if (event.type === 'ultimateEnded') this.scenes.sunderEnded(event.playerId);
       // (the activation over: the next one has its own line)
+      if (event.type === 'ultimateEnded' && event.great) this.#play(bladeShedRecipe(Math.random, { glass: true }), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.75 : 0.6);
       if (event.type === 'ultimateEnded') this.ultimateLines.end(event.playerId);
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
       if (event.type === 'groundStrike') this.scenes.groundSlam(event.playerId, event.at);
@@ -4817,6 +4818,9 @@ export class GameRuntime {
     if (mine) this.weapon.sunderStruck(1.6); else this.remotePlayers.sunderStruck(event.playerId, 1.6);
     this.#play(disasterAnvilRecipe(Math.random, { full: true }), mine ? null : event.point, 0.5);
     this.#play(groundSlamRecipe(Math.random, { weight: 0.8 }), mine ? null : event.point, 0.7);
+    this.#play(bladeCrackRecipe(), mine ? null : event.point, 0.8);
+    // (and the ground is marked where it went in, until the blow breaks all of it)
+    plantedMark(this.effects, event.point, this.activeWorld);
     this.effects.sparks({ x: event.point.x, y: event.point.y + 0.06, z: event.point.z }, 0xffc070, 14);
   }
 
@@ -4844,6 +4848,7 @@ export class GameRuntime {
   #greatBlow(event) {
     const mine = event.playerId === this.playerId;
     this.#play(greatBlowRecipe(), mine ? null : event.point, 1);
+    this.#play(bladeShedRecipe(), mine ? null : event.point, 0.8);
     this.sound?.duck?.(1.1, { amount: mine ? 0.9 : 0.6 });
     if (mine) this.cameraKick = Math.max(this.cameraKick, 0.3);
   }
@@ -4875,7 +4880,9 @@ export class GameRuntime {
     const level = (me.stagger?.level ?? 0) / (me.stagger?.max ?? STAGGER.max);
     // (dizzy for a moment after a Vortex: strongest as it ends, gone by the end of it)
     const dizzy = me.alive ? Math.max(0, Math.min(1, ((me.dizzyUntil ?? -Infinity) - serverNow) / ULTIMATES.vortex.dizzySec)) : 0;
-    this.weapon.setCondition({ sunder, unsteady: Math.max(0, (level - 0.4) / 0.6), dizzy });
+    // (the sword he would do it with, first and third person: its shader built before it is wanted)
+    for (const blade of [this.weapon.sunderBlade, this.remotePlayers.self?.visualInstance ? sunderBladeOf(this.remotePlayers.self) : null]) if (blade && !this.readied?.has(blade)) { (this.readied ??= new WeakSet()).add(blade); blade.ready(this.renderer, this.camera, this.scene); }
+    this.weapon.setCondition({ sunder, great: sunder && me.ultimateState.great ? { since: serverNow - me.ultimateState.startedAt, left: me.ultimateState.until - serverNow } : null, unsteady: Math.max(0, (level - 0.4) / 0.6), dizzy });
     const recovering = (me.stagger?.recoverUntil ?? -Infinity) > serverNow;
     if (me.alive && level >= 0.72 && !recovering && serverNow >= (this.strainAt ?? -Infinity)) {
       this.strainAt = serverNow + 0.7;

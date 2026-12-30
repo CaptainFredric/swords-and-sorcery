@@ -21,6 +21,7 @@ import { createConductDischarge, updateConductAppearance } from './ConductVisual
 import { HealShimmers } from '../worlds/healShimmer.mjs';
 import { BodyFire, FireBurst, warmFireKit, wingsMesh } from '../worlds/fireKit.mjs';
 import { CONJURED } from '../../shared/src/spells.mjs';
+import { warmBladeShards } from './obsidianBlade.mjs';
 import { warmVortexTrail } from './vortexBlade.mjs';
 import { Blast, GroundSkin, IceBurst, warmElementKit } from './elementKit.mjs';
 import { SpellFires, boltFire } from './spellFires.mjs';
@@ -1359,6 +1360,7 @@ export class Effects {
     group.add(this.warmVortex);
     this.warmChivalry ??= warmChivalryLights();
     group.add(this.warmChivalry);
+    this.warmShards ??= warmBladeShards(); group.add(this.warmShards);
     group.add(new THREE.Sprite(this.windPuffMaterial));
     group.add(new THREE.Mesh(this.windStreakGeometry, this.windMaterial));
     group.add(new THREE.Sprite(this.dustMaterials.get('earth')));

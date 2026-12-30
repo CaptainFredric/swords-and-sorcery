@@ -144,6 +144,38 @@ export class Trenches {
   dispose() { this.group.removeFromParent(); this.cut.geometry.dispose(); this.cut.material.dispose(); this.turf.material.dispose(); this.turf.dispose(); }
 }
 
+const CUT = { most: 180, step: 0.07, half: 0.075, catches: 0.34, stays: 1.6, closes: 0.7 };
+/** The furrow a sword's point leaves, dragged along the ground: a trench, made as it goes. */
+export class DraggedCut {
+  constructor() {
+    const g = new THREE.BufferGeometry(), index = []; this.n = 0; this.far = 0; this.ended = null;
+    for (const [name, size] of [['position', 3], ['aRun', 4], ['aSide', 1], ['aSeed', 1]]) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(CUT.most * 3 * size), size).setUsage(THREE.DynamicDrawUsage));
+    for (let k = 1; k < CUT.most; k += 1) { const b = k * 3, a = b - 3; for (const j of [0, 1]) index.push(a + j, b + j, b + j + 1, a + j, b + j + 1, a + j + 1); }
+    g.setIndex(index); g.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(g, trenchMaterial(false)); this.mesh.name = 'the furrow the sword is dragged through'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+  }
+  /** The point is here now. */
+  to(x, y, z, now) {
+    this.bornAt ??= now;
+    const last = this.last, dx = last ? x - last.x : 0, dz = last ? z - last.z : 0, gone = Math.hypot(dx, dz);
+    if (last && (gone < CUT.step || this.n >= CUT.most)) return;
+    const { position, aRun, aSide, aSeed } = this.mesh.geometry.attributes, put = (k, p, ax, az) => { for (const s of [-1, 0, 1]) { const i = k * 3 + s + 1, w = s * (CUT.catches + 0.1); position.setXYZ(i, p.x + ax * w, p.y + 0.024, p.z + az * w); aRun.setXYZW(i, p.d, CUT.half, CUT.catches, 1); aSide.setX(i, w); aSeed.setX(i, 5.3); } };
+    this.far += gone; const here = { x, y, z, d: this.far }, ax = gone ? dz / gone : 1, az = gone ? -dx / gone : 0;
+    if (this.n === 1) put(0, last, ax, az); // (it did not know which way it was going)
+    put(this.n, here, ax, az); this.n += 1; this.last = here;
+    for (const a of [position, aRun, aSide, aSeed]) a.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, Math.max(0, this.n - 1) * 12);
+  }
+  end(now) { this.ended ??= now; }
+  /** Whether there is any of it left. */
+  update(now) {
+    const u = this.mesh.material.uniforms, over = this.ended === null ? 0 : now - this.ended, left = clamp01(1 - (over - CUT.stays) / CUT.closes);
+    u.head.value = this.far + 0.45; u.time.value = now - (this.bornAt ?? now); u.left.value = left; u.warm.value = 1 - 0.4 * clamp01(over / CUT.stays);
+    return left > 0 && over > -1;
+  }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
 const RINGS = [0.5, 1.25, 2.15, 3.2, 4.4, 5.75, 7.25, 8.9, 10.8], PLATE = 1.35, RIFT = 0.1; // (RIFT: half the breadth of a round crack)
 const TAU = 2 * Math.PI, about = (a) => ((a % TAU) + TAU) % TAU;
 /**

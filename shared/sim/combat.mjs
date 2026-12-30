@@ -4675,7 +4675,7 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       player.dizzyUntil = spent.dizzyUntil;
       player.attackRestartAt = Math.max(player.attackRestartAt ?? -Infinity, spent.recoverUntil);
     }
-    room.events.push({ type: 'ultimateEnded', playerId: player.id, ultimate: ultimate.id, ...(spent ?? {}), at: nowSec });
+    room.events.push({ type: 'ultimateEnded', playerId: player.id, ultimate: ultimate.id, ...(state?.great ? { great: true } : {}), ...(spent ?? {}), at: nowSec });
   }
 }
 

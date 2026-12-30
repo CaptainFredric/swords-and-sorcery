@@ -521,6 +521,16 @@ export function inTheWay(at, camera, of = null) {
 
 const DARK = Array.from({ length: 5 }, () => ({ level: 0, flare: 0 })); // (none of a Disasterpiece's elements alight)
 const _tipTurn = new THREE.Quaternion(), _tipAt = new THREE.Vector3();
+/** A knight's sword as Sunder has it: one for as long as he has that body. */
+export function sunderBladeOf(shell) {
+  if (shell.sunderBladeOf !== shell.visualInstance) {
+    shell.sunderBlade?.dispose();
+    shell.sunderBlade = createSunderBlade(shell.visualInstance.root);
+    shell.sunderBladeOf = shell.visualInstance;
+  }
+  return shell.sunderBlade;
+}
+
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
     this.now = now;
@@ -1661,12 +1671,8 @@ export class RemotePlayers {
       // Sundering: the weight in that knight's sword (sunderBlade.mjs)
       const sunder = pb.ultimateState?.id === 'sunder' && pb.ultimateState.phase === 'active' && serverNow < (pb.ultimateState.until ?? 0);
       if (sunder || shell.sunderBlade) {
-        if (shell.sunderBladeOf !== shell.visualInstance) {
-          shell.sunderBlade?.dispose();
-          shell.sunderBlade = createSunderBlade(shell.visualInstance.root);
-          shell.sunderBladeOf = shell.visualInstance;
-        }
-        shell.sunderBlade.set(sunder, nowMs / 1000);
+        sunderBladeOf(shell);
+        shell.sunderBlade.set(sunder, nowMs / 1000, { great: sunder && pb.ultimateState.great ? { since: serverNow - pb.ultimateState.startedAt, left: pb.ultimateState.until - serverNow } : null });
       }
       if (d.great || shell.greatTrail) {
         if (shell.greatTrailOf !== shell.visualInstance) {
