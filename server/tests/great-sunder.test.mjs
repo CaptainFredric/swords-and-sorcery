@@ -7,7 +7,7 @@ import { applyDamage, interruptHitActions, setGuard, staggerBy, stepRoom, tryCas
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { GREAT_SUNDER, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
 
-const AHEAD = { x: 0, y: 0, z: -1 };
+const AHEAD = { x: 0, y: 0, z: -1 }, BLOW = 10 + GREAT_SUNDER.blowSec; // (every one of them begins it at 10)
 function field(more = {}, foe = {}) {
   const room = new Room({ code: 'PROOF', mode: GAME_MODES.DUEL });
   room.state = 'PLAYING';
@@ -45,9 +45,9 @@ test('it is staggered out of until the sword is in the ground, Prowess kept; aft
   const late = field(); tryCastSpell(late.room, 'a', AHEAD, 10); late.run(10.8);
   assert.equal(late.a.prowess, 0); assert.ok(greatScene(late.a, late.now()));
   staggerBy(late.room, late.a, 500, late.now(), 'b'); interruptHitActions(late.room, late.a, 'b', late.now()); applyDamage(late.room, 'b', 'a', 30, 'sword', late.now());
-  assert.equal(late.a.health, 70); const at = { ...late.a.position }; late.run(12.92);
+  assert.equal(late.a.health, 70); const at = { ...late.a.position }; late.run(BLOW - 0.05);
   assert.equal(late.a.ultimateState?.id, 'sunder'); assert.ok(Math.hypot(late.a.position.x - at.x, late.a.position.z - at.z) < 0.05);
-  late.run(13.02); assert.equal(late.types('groundBroken').length, 1); assert.equal(late.types('groundStrike').length, 1);
+  late.run(BLOW + 0.05); assert.equal(late.types('groundBroken').length, 1); assert.equal(late.types('groundStrike').length, 1);
   assert.deepEqual(late.types('tremor').map((e) => e.part), ['plant', 'first']);
   assert.equal(serializeSnapshot(late.room, late.now()).players.find((p) => p.id === 'a').ultimateState.great.yaw, 0);
   assert.ok(Math.abs(late.a.ultimateState.until - (10 + GREAT_SUNDER.blowSec + 8)) < 1e-6);
@@ -55,11 +55,11 @@ test('it is staggered out of until the sword is in the ground, Prowess kept; aft
 
 test('whoever comes near while it goes round is cut, harder the second time, on whichever side they stand', () => {
   for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.6]]) {
-    const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(12.6, () => { f.beside(dx, dz); f.b.health = 100; f.b.maxHealth = 100; f.b.stagger = null; });
+    const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(BLOW - 0.35, () => { f.beside(dx, dz); f.b.health = 100; f.b.maxHealth = 100; f.b.stagger = null; });
     const cuts = f.types('damage').filter((e) => e.victimId === 'b' && e.source === 'sword').map((e) => e.amount);
     assert.ok(cuts.length >= 1 && cuts.length <= 2, `${dx},${dz}: ${cuts}`); if (cuts[1]) assert.ok(cuts[1] > cuts[0]);
   }
-  const far = field(); tryCastSpell(far.room, 'a', AHEAD, 10); far.run(12.6, () => far.beside(0, 6));
+  const far = field(); tryCastSpell(far.room, 'a', AHEAD, 10); far.run(BLOW - 0.35, () => far.beside(0, 6));
   assert.equal(far.b.health, 100);
 });
 
@@ -74,7 +74,7 @@ test('hurt on broken ground, by anyone, is integrity lost: more toward its middl
 
 test('a tremor is felt the harder the nearer, and takes a spell begun close by; not from one in the air, and not twice at once', () => {
   assert.ok(tremorFelt(GREAT_SUNDER.tremor.first, 1) > tremorFelt(GREAT_SUNDER.tremor.first, 6)); assert.equal(tremorFelt(GREAT_SUNDER.tremor.first, 30), 0);
-  const cast = (more) => { const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(12.92, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(12.99, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
+  const cast = (more) => { const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(BLOW - 0.05, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(BLOW + 0.02, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
   const near = cast({}); assert.equal(near.b.pendingSpell, null); assert.deepEqual(near.types('actionInterrupted')[0]?.what, ['spell']);
   assert.ok(cast({ trembledAt: 12 }).b.pendingSpell);
   assert.ok(cast({ grounded: false, position: { x: 3.5, y: 40, z: 0 } }).types('actionInterrupted').length === 0);

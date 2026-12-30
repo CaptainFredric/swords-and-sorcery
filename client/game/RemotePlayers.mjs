@@ -66,7 +66,7 @@ import { StrideWay } from './strideWay.mjs';
 import { MEETING, armIsItsOwn, comesAtGuard, cutDue, cutShare, guardShare, myBladeAt, strokeOf, swordsMeet } from './swordMeeting.mjs';
 import { CHIVALRY_STRIKES, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
-import { greatPose, greatShown } from './greatSunderView.mjs';
+import { createGreatTrail, greatPose, greatShown } from './greatSunderView.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 // which body reacts to which combat event, and how
@@ -792,6 +792,7 @@ export class RemotePlayers {
         shell.steelSheen?.dispose();
         shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
+      shell.greatTrail?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
         shell.root.userData.whiteFlag?.dispose();
@@ -1470,6 +1471,7 @@ export class RemotePlayers {
     // a great Sunder: all of him is in it, and facing where he began it
     const great = inHand ? null : greatShown(pb, serverNow, state);
     if (great) { greatPose(plan, great.since); shell.root.rotation.y = great.yaw; }
+    d.great = great;
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if (pb.alive && (pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition)) {
@@ -1557,7 +1559,7 @@ export class RemotePlayers {
     shell.visualInstance?.poseSorcery?.(character.gestures.find((g) => g.crystal)?.crystal ?? null);
     // (now and then he has his sword by the blade, the book out in front, and fights on with it so)
     d.grip ??= new ReversedGrip(drawn);
-    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }));
+    shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }) * (d.great ? 1 - Math.min(1, d.great.since / 0.18) : 1)); // (by the hilt for a great Sunder)
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
     // (his own spell to himself; to others the plain crystal, until he has cast it in this life)
@@ -1636,6 +1638,14 @@ export class RemotePlayers {
           shell.sunderBladeOf = shell.visualInstance;
         }
         shell.sunderBlade.set(sunder, nowMs / 1000);
+      }
+      if (d.great || shell.greatTrail) {
+        if (shell.greatTrailOf !== shell.visualInstance) {
+          shell.greatTrail?.dispose();
+          shell.greatTrail = createGreatTrail(shell.visualInstance, { trailParent: this.scene });
+          shell.greatTrailOf = shell.visualInstance;
+        }
+        shell.greatTrail.set(d.great?.since ?? null, nowMs / 1000, dt);
       }
       // a Vortex: the blade lit (the star at its point first), and the arc of fire it draws as it goes round
       const share = spin ? 1 - (spin.commitAt - serverNow) / ULTIMATES.vortex.startupSec : 0;
@@ -1804,6 +1814,7 @@ export class RemotePlayers {
       shell.steelSheen?.dispose();
       shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
+      shell.greatTrail?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();
       shell.cutTrail?.dispose();

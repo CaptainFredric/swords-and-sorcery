@@ -42,7 +42,7 @@ import { groundReach } from '../../shared/src/oneHitStatus.mjs';
 import { RUPTURE, planRupture } from '../../shared/src/rupture.mjs';
 import { GREAT_SUNDER, turnShare, turned } from '../../shared/src/greatSunder.mjs';
 import { SunderGround } from '../game/sunderGround.mjs';
-import { greatPose } from '../game/greatSunderView.mjs';
+import { createGreatTrail, greatPose } from '../game/greatSunderView.mjs';
 import { dragging } from '../game/sunderCinematic.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { CASTLEWARD } from '../../shared/worlds/castleward.mjs';
@@ -256,7 +256,7 @@ export class ArmoryShowcase {
       yaw: pose.turn,
     };
     this.#gestures(this.instance, pose.gestures);
-    if (pose.great !== undefined) { greatPose(plan, pose.great); this.#dragged(pose.great, t); }
+    if (pose.great !== undefined) { greatPose(plan, pose.great); this.#dragged(pose.great, t); this.greatTrail ??= createGreatTrail(this.instance, { trailParent: this.scene }); }
     if (pose.carriage?.patient && this.carriage?.ready) {
       // in the bed, not on his feet
       this.carriage.place(pose.carriage, this.holder);
@@ -362,6 +362,7 @@ export class ArmoryShowcase {
     }
     this.#life(Boolean(pose.lifeLoose), dt);
     this.earth?.update(t);
+    this.greatTrail?.set(pose.great ?? null, t, dt);
     if (this.sheet.loops) this.#suffer(pose, t, dt);
     else if (pose.disaster || pose.sparking) this.#elements(pose, dt);
     this.#palm(pose.palm, t);
@@ -1157,6 +1158,7 @@ export class ArmoryShowcase {
     this.auras?.root.removeFromParent();
     this.sunderBlade?.dispose();
     this.earth?.dispose();
+    this.greatTrail?.dispose();
     this.vortexBlade?.dispose();
     this.winds?.dispose();
     this.whirlBlade?.dispose();

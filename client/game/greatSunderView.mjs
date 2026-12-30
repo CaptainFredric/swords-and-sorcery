@@ -4,7 +4,12 @@
 import * as THREE from 'three';
 import { GREAT_SUNDER, greatScene, tremorFelt, turnShare, turned } from '../../shared/src/greatSunder.mjs';
 import { SunderGround } from './sunderGround.mjs';
-import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveHands } from './sunderCinematic.mjs';
+import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveHands, trailing } from './sunderCinematic.mjs';
+import { spellHandTurns } from './spellHand.mjs';
+import { SUNDER_LIGHT } from './cutTrail.mjs';
+import { drawnBlade } from './chivalryBlade.mjs';
+import { VORTEX_BLADES } from './vortexBlade.mjs';
+import { createWhirlBlade } from './whirlBlade.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const FILM = cutSeconds('swift');
@@ -23,9 +28,21 @@ export function greatPose(plan, since) {
   Object.assign(plan, { clip: p.clip, time: p.time, loop: false, layers: null, concurrent: null, planted: false, turn: 0 });
   Object.assign(plan.motion, {
     crouch: p.crouch, airFlex: 0,
-    extra: p.bow ? [{ bone: 'head', axis: [1, 0, 0], angle: -p.bow }, { bone: 'chest', axis: [1, 0, 0], angle: -p.bow * 0.6 }, { bone: 'spine', axis: [1, 0, 0], angle: -p.bow * 0.4 }] : [],
+    extra: [...(p.bow ? [{ bone: 'head', axis: [1, 0, 0], angle: -p.bow }, { bone: 'chest', axis: [1, 0, 0], angle: -p.bow * 0.6 }, { bone: 'spine', axis: [1, 0, 0], angle: -p.bow * 0.4 }] : []), ...spellHandTurns({ fist: p.fist })],
     solve: p.sword ? (bones) => solveHands(bones, p) : null,
   });
+}
+
+/** The light the great sword leaves behind it, once it is up off the ground: the whole blade's, going quickly, and its
+ * edge's, hotter and hanging longer. { set(since or null, timeSec, dt), dispose() } */
+export function createGreatTrail(instance, { trailParent } = {}) {
+  const blade = VORTEX_BLADES.thirdPerson, { foot, tip } = drawnBlade(instance, instance?.sockets?.sword ?? null, blade), part = (k) => new THREE.Vector3().lerpVectors(tip, foot, k);
+  const broad = createWhirlBlade(instance, { blade, trailParent, fadeSeconds: 0.3, strength: 1.1, line: { foot: part(0.85), tip }, pinch: 0.05 }), edge = createWhirlBlade(instance, { blade, trailParent, fadeSeconds: 0.55, strength: 1.16, line: { foot: part(0.3), tip }, pinch: 0.1 });
+  for (const ribbon of [broad, edge]) { ribbon.tint(SUNDER_LIGHT); ribbon.mesh.name = 'GreatTrail'; }
+  return {
+    set(since, timeSec, dt = null) { const on = since !== null && trailing('swift', since); for (const ribbon of [broad, edge]) ribbon.set(on, timeSec, { dt }); },
+    dispose() { broad.dispose(); edge.dispose(); },
+  };
 }
 
 /** How much the view is the film's (0..1) `since` it began: taken quickly, and all his own again as his hands are. */
@@ -72,10 +89,10 @@ export class GreatSunderView {
   }
 
   /** The film's camera over the game's own, for the knight doing it. feet: where he is; tip: his sword's point; reach(from, to): how much of the way is clear. */
-  frame(camera, scene, feet, tip, dt, { reach = null, floor = null } = {}) {
+  frame(camera, scene, feet, tip, dt, { reach = null, floor = null, calm = false } = {}) {
     const share = scene ? filmShare(scene.since) : 0;
     if (share <= 0) { this.soft.set(0, 0, 0); return 0; }
-    const shot = cameraAt('swift', scene.since), c = Math.cos(scene.yaw), s = Math.sin(scene.yaw);
+    const shot = cameraAt('swift', scene.since, { calm }), c = Math.cos(scene.yaw), s = Math.sin(scene.yaw);
     const placed = ([x, y, z], into) => into.set(feet.x + x * c + z * s, feet.y + y, feet.z - x * s + z * c);
     placed(shot.look, this.look);
     if (tip) { if (!this.soft.lengthSq()) this.soft.copy(tip); this.soft.lerp(tip, 1 - Math.exp(-dt * 18)); this.look.lerp(this.soft, shot.follow); }
@@ -85,7 +102,7 @@ export class GreatSunderView {
     if (clear < 1) { const k = Math.max(0.12, clear - 0.08); this.at.set(heart[0] + (this.at.x - heart[0]) * k, heart[1] + (this.at.y - heart[1]) * k, heart[2] + (this.at.z - heart[2]) * k); }
     const under = floor?.(this.at.x, this.at.z, this.at.y + 1);
     if (Number.isFinite(under)) this.at.y = Math.max(this.at.y, under + 0.28);
-    this.film.position.copy(this.at); this.film.up.set(0, 1, 0); this.film.lookAt(this.look);
+    this.film.position.copy(this.at); this.film.up.set(0, 1, 0); this.film.lookAt(this.look); if (shot.roll) this.film.rotateZ(shot.roll);
     camera.position.lerp(this.at, share);
     this.own.copy(camera.quaternion).slerp(this.film.quaternion, share);
     camera.quaternion.copy(this.own);
