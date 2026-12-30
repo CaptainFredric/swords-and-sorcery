@@ -105,6 +105,7 @@ function freshCombatState(spawn, nowSec = 0) {
     // balance, prowess and the ultimate start each match fresh (prowess is kept through a death, not past a match)
     stagger: freshStagger(),
     prowess: 0,
+    endhanced: false, // (a full measure of it kept by with Endhance: greatSunder.mjs)
     ultimateState: null,
     oneHitInfusions: emptyInfusions(),
     oneHitSeenUses: {},

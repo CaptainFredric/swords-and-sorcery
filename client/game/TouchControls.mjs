@@ -1552,7 +1552,7 @@ export class TouchControls {
         (view.ultimate.short ?? view.ultimate.label).toUpperCase());
     button.dataset.action=view.action??'ultimate';
     // Its normal Ultimate word comes back as soon as the held aim ends.
-    const word = teleportAim ? 'DRAG TO AIM' :
+    const word = teleportAim ? 'DRAG TO AIM' : view.piece && local.ultimateState.piece.used ? view.label : view.endhanced ? 'GREATER' : // (short: it is a small round button)
       (view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase());
     const label = button.querySelector('span');
     if (label.textContent !== word) label.textContent = word;
@@ -1561,6 +1561,7 @@ export class TouchControls {
     const emphasis = view.emphasis ?? '';
     if ((button.dataset.emphasis ?? '') !== emphasis) button.dataset.emphasis = emphasis;
     button.style.setProperty('--left', view.state === 'active' ? view.charge.toFixed(3) : '0');
+    button.classList.toggle('endhanced', Boolean(view.endhanced));
     button.classList.toggle('charging', view.state === 'charging' || view.state === 'locked');
     button.classList.toggle('ready', view.state === 'ready');
     button.classList.toggle('practice',practice&&view.state==='ready');

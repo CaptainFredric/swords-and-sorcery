@@ -224,7 +224,7 @@ const sum = () => canvasOf(640, 400, (g, w, h) => {
   chalk([[[412, 130], [496, 130], [496, 206], [454, 284], [412, 206], [412, 130]], [[454, 130], [454, 284]], [[412, 186], [496, 186]]]);
   chalk([[[518, 190], [552, 190]], [[518, 214], [552, 214]]], 9, '#f2c879');
   chalk([[[576, 164], [580, 142], [600, 134], [620, 146], [620, 166], [600, 186], [600, 214]], [[600, 240], [600, 243]]], 11, '#f7e9b0');
-  g.fillStyle = 'rgba(238,240,230,0.85)'; g.font = "italic 25px Georgia, serif"; g.fillText('show your working', 218, 356); g.fillText('(see over)', 498, 356);
+  g.fillStyle = 'rgba(238,240,230,0.85)'; g.font = "italic 25px Georgia, serif"; g.fillText('show your work', 218, 356); g.fillText('(see over)', 498, 356);
   g.font = "italic 20px Georgia, serif"; g.globalAlpha = 0.5; g.fillText('= 4', 60, 46); g.fillText('= a mess', 150, 46); g.globalAlpha = 1; chalk([[[54, 40], [98, 38]], [[146, 40], [236, 37]]], 3);
 });
 

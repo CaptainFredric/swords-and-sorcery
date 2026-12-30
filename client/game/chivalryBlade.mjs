@@ -32,6 +32,7 @@ export const ELEMENT_LIGHT = Object.freeze({
   steel: Object.freeze({ tip: 0xffffff, base: 0xcfe0ee, wake: 0x6d869c }),
   lightning: Object.freeze({ tip: 0xfff08a, base: 0xffc414, wake: 0xa06a0a }),
   life: Object.freeze({ tip: 0xff8a72, base: 0xff2a1c, wake: 0x7a0c0c }), // (Let Life Loose, while it still takes)
+  endhanced: Object.freeze({ tip: 0xdcc8ff, base: 0x7a35f0, wake: 0x2e1070 }), // (Endhance, with a full measure kept by)
   prowess: PROWESS_LIGHT, // (More Prowess to You, waiting for its blow)
 });
 

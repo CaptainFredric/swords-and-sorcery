@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { applyDamage, interruptHitActions, setGuard, staggerBy, stepRoom, tryCastSpell } from '../../shared/sim/combat.mjs';
+import { applyDamage, interruptHitActions, setGuard, staggerBy, stepRoom, tryCastSpell, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { CREST, GREAT_SUNDER, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
 
@@ -13,7 +13,7 @@ function field(more = {}, foe = {}) {
   room.state = 'PLAYING';
   const [a, b] = ['a', 'b'].map((id) => room.addPlayer({ id, name: id }, 0));
   for (const p of [a, b]) Object.assign(p, { alive: true, health: 100, spawnProtectionUntil: 0, staggerUntil: 0, guarding: false, grounded: true, guardStamina: 100 });
-  Object.assign(a, { spell: 'endhance', spellReadyAt: 0, ultimate: 'sunder', prowess: 100, yaw: 0 }, more);
+  Object.assign(a, { spell: 'endhance', spellReadyAt: 0, ultimate: 'sunder', prowess: 100, endhanced: true, yaw: 0 }, more);
   Object.assign(b, { spell: 'fireball', prowess: 0, position: { x: a.position.x + 60, y: a.position.y, z: a.position.z } }, foe);
   const said = []; let now = 10;
   const run = (until, each = null) => { while (now < until - 1e-9) { now += 1 / 60; for (const p of [a, b]) p.input = { ...p.input, forward: 0, right: 0, jump: false, sprint: false, yaw: p.yaw, pitch: 0, ...(p === a ? {} : {}) }; each?.(now); room.events.length = 0; stepRoom(room, 1 / 60, now); said.push(...room.events.map((e) => ({ ...e }))); } };
@@ -21,12 +21,12 @@ function field(more = {}, foe = {}) {
   return { room, a, b, run, beside, types: (type) => said.filter((e) => e.type === type), now: () => now };
 }
 
-test('its key wants a full measure, Sunder to put it into, and feet on the ground', () => {
-  assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 100, grounded: true }), null);
+test('its key wants a full measure, a greater ultimate to come of it, and none kept by already', () => {
+  assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 100 }), null);
   assert.equal(proofRefusal({ ultimate: 'vortex', prowess: 100 }), 'ultimate');
   assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 99 }), 'prowess');
-  assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 100, grounded: false }), 'air');
-  const { room, a } = field({ prowess: 60 });
+  assert.equal(proofRefusal({ ultimate: 'sunder', prowess: 100, endhanced: true }), 'kept');
+  const { room, a } = field({ prowess: 60, endhanced: false });
   assert.ok(!tryCastSpell(room, 'a', AHEAD, 10)); assert.equal(a.prowess, 60); assert.equal(a.ultimateState ?? null, null);
 });
 
@@ -40,10 +40,10 @@ test('the blade starts slowly, only ever goes on, is quickest at its crest and g
 });
 
 test('it is staggered out of until the sword is in the ground, Prowess kept; after that it is not, though he can be hurt', () => {
-  const early = field(); assert.ok(tryCastSpell(early.room, 'a', AHEAD, 10));
+  const early = field(); assert.ok(tryUltimate(early.room, 'a', 10));
   early.run(10.3); staggerBy(early.room, early.a, 500, early.now(), 'b'); early.run(10.5);
   assert.equal(early.a.ultimateState, null); assert.equal(early.a.prowess, 100);
-  const late = field(); tryCastSpell(late.room, 'a', AHEAD, 10); late.run(10.8);
+  const late = field(); tryUltimate(late.room, 'a', 10); late.run(10.8);
   assert.equal(late.a.prowess, 0); assert.ok(greatScene(late.a, late.now()));
   staggerBy(late.room, late.a, 500, late.now(), 'b'); interruptHitActions(late.room, late.a, 'b', late.now()); applyDamage(late.room, 'b', 'a', 30, 'sword', late.now());
   assert.equal(late.a.health, 70); const at = { ...late.a.position }; late.run(BLOW - 0.05);
@@ -56,12 +56,24 @@ test('it is staggered out of until the sword is in the ground, Prowess kept; aft
 
 test('whoever comes near while it goes round is cut, harder the second time, on whichever side they stand', () => {
   for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.6]]) {
-    const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(BLOW - 0.35, () => { f.beside(dx, dz); f.b.health = 100; f.b.maxHealth = 100; f.b.stagger = null; });
+    const f = field(); tryUltimate(f.room, 'a', 10); f.run(BLOW - 0.35, () => { f.beside(dx, dz); f.b.health = 100; f.b.maxHealth = 100; f.b.stagger = null; });
     const cuts = f.types('damage').filter((e) => e.victimId === 'b' && e.source === 'sword').map((e) => e.amount);
     assert.ok(cuts.length >= 1 && cuts.length <= 2, `${dx},${dz}: ${cuts}`); if (cuts[1]) assert.ok(cuts[1] > cuts[0]);
   }
-  const far = field(); tryCastSpell(far.room, 'a', AHEAD, 10); far.run(BLOW - 0.35, () => far.beside(0, 6));
+  const far = field(); tryUltimate(far.room, 'a', 10); far.run(BLOW - 0.35, () => far.beside(0, 6));
   assert.equal(far.b.health, 100);
+});
+
+test('nobody stays beside the blade going round: thrown clear with integrity lost, and a guard that holds is driven back', () => {
+  for (const guarding of [false, true]) for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.6]]) {
+    const f = field(); f.a.position = { x: 0, y: 0, z: -5 }; tryUltimate(f.room, 'a', 10); let off = 0; // (no wall near anyone)
+    const away = () => Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z);
+    f.run(10 + GREAT_SUNDER.turnSec, () => f.beside(dx, dz));
+    if (guarding) { f.b.yaw = Math.atan2(dx, dz); assert.ok(setGuard(f.room, 'b', true, f.now()) !== false); }
+    f.run(BLOW - 0.1, () => { off = Math.max(off, away()); });
+    assert.ok(off > 3.2, `${guarding ? 'guarding' : 'cut'} at ${dx},${dz}: ${off.toFixed(2)} m`);
+    assert.ok(f.types('rusted').some((e) => e.playerId === 'b' && e.part === (guarding ? 'caught' : 'trail') && e.guard > 0), 'with integrity lost');
+  }
 });
 
 test('hurt on broken ground, by anyone, is integrity lost: more toward its middle, more where two lie together', () => {
@@ -75,7 +87,7 @@ test('hurt on broken ground, by anyone, is integrity lost: more toward its middl
 
 test('a tremor is felt the harder the nearer, and takes a spell begun close by; not from one in the air, and not twice at once', () => {
   assert.ok(tremorFelt(GREAT_SUNDER.tremor.first, 1) > tremorFelt(GREAT_SUNDER.tremor.first, 6)); assert.equal(tremorFelt(GREAT_SUNDER.tremor.first, 30), 0);
-  const cast = (more) => { const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(BLOW - 0.05, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(BLOW + 0.02, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
+  const cast = (more) => { const f = field(); tryUltimate(f.room, 'a', 10); f.run(BLOW - 0.05, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(BLOW + 0.02, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
   const near = cast({}); assert.equal(near.b.pendingSpell, null); assert.deepEqual(near.types('actionInterrupted')[0]?.what, ['spell']);
   assert.ok(cast({ trembledAt: BLOW - 1 }).b.pendingSpell);
   assert.ok(cast({ grounded: false, position: { x: 3.5, y: 40, z: 0 } }).types('actionInterrupted').length === 0);

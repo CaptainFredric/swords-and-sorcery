@@ -4,16 +4,16 @@
 // smaller share (the knight on the losing end is not locked out of theirs); a parry, a broken guard, a foe thrown
 // well off their feet a small fixed piece. Nothing for standing about, nothing for hurting yourself, nothing for what an ultimate does while it is active (Sunder does not pay for the next Sunder).
 // It holds one ultimate at most, it is kept through a death, and it starts each match empty. Tuned so it is an
-// event, not a routine: some two and a half health bars of back and forth (dealt and taken) earn one, or three to
-// four kills for a knight having it all their own way; two or three in a match to ten. Current tuning (provisional).
+// event, not a routine: some three health bars of back and forth (dealt and taken) earn one, or four
+// kills for a knight having it all their own way; two or three in a match to ten. Current tuning (provisional).
 
 export const PROWESS = Object.freeze({
   full: 100,
-  dealt: 0.28,         // per point of health taken off a foe
-  taken: 0.14,         // per point of health lost to a foe
-  parry: 4,
-  guardBreak: 5,
-  displaced: 2.5,      // a foe thrown well off their feet (a gust's heart, a spell's burst square on)
+  dealt: 0.24,         // per point of health taken off a foe
+  taken: 0.12,         // per point of health lost to a foe
+  parry: 3.5,
+  guardBreak: 4.5,
+  displaced: 2.2,      // a foe thrown well off their feet (a gust's heart, a spell's burst square on)
 });
 
 /** Whether a room pays prowess generally (Practice trainees have an individual exception). */

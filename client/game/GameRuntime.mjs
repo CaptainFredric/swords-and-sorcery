@@ -147,6 +147,8 @@ import { DeathTally, deathCardView } from '../ui/deathCard.mjs';
 import { WAKING, abyssView, nextAbyssFilm, wakingEyes } from './abyssFilm.mjs';
 import { ascentRise } from './ascent.mjs';
 import { Eyelids } from '../ui/eyelids.mjs';
+import { CinemaBars, fovBetween } from '../ui/cinemaBars.mjs';
+import { ELEMENT_LOOKS } from './elementKit.mjs';
 import { ALLY_CAM, allyCamera, allyToWatch, blendViews, deathCamera, deathCardText, glimpseOver, killerCamPolicy, knightToWatch, nextToWatch, clip } from './deathCam.mjs';
 import { createWorldRenderer, rendererKeyForWorld } from '../worlds/WorldRendererFactory.mjs';
 import { CastlewardRenderer } from '../worlds/CastlewardRenderer.mjs';
@@ -176,10 +178,15 @@ import { aimVector, chaseAim, chaseCamera, chaseLimit, chaseWanted, reticleDista
 import { disasterCameraWanted, disasterHolding, disasterTeleportAiming, stepDisasterReveal } from './oneHitCamera.mjs';
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
-import { caughtHint, vortexHint } from '../ui/ultimateView.mjs';
+import { buttonWord, caughtHint, vortexHint } from '../ui/ultimateView.mjs';
 import { BalletWinds } from './balletWinds.mjs';
 import { GreatSunderView } from './greatSunderView.mjs';
-import { greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { PIECE, pieceOf, pieceScene } from '../../shared/src/disasterpiece.mjs';
+import { shatterAt } from './disasterpieceFilm.mjs';
+import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera } from './disasterpieceView.mjs';
+import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
+import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
+import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
@@ -196,6 +203,7 @@ const FLIGHT_SIGHT_NEAR = 0.12;
 const SHADOW_REACH = 16;
 const _seen = new THREE.Sphere();
 const _seenAt = new THREE.Vector3();
+const _heart = new THREE.Vector3();
 const _viewed = new THREE.Matrix4();
 const _sunLook = new THREE.Matrix4();
 const _sunFocus = new THREE.Vector3();
@@ -270,6 +278,7 @@ export class GameRuntime {
     this.container = container;
     this.socket = socket;
     this.hud = hud;
+    hud.pieceKeys = () => ({ attack: buttonWord('attack', 'ATTACK', { touch: this.touch, bindings: this.input?.bindings }), ultimate: buttonWord('ultimate', 'ULTIMATE', { touch: this.touch, bindings: this.input?.bindings }) });
     this.sound = sound;
     // A single bounded event/snapshot audio director, using the same SFX bus,
     // spatializer and user volume preferences as every other combat sound.
@@ -321,10 +330,12 @@ export class GameRuntime {
     this.valkyrieAuras=new ValkyrieKnightAuras(this.scene);
     this.whirlFunnels = new WhirlFunnels(this.scene);
     this.balletWinds = new BalletWinds(this.scene);
+    this.pieceStage = new PieceStage(this.scene); this.pieceHeard = new PieceHeard(); this.pieceFilm = new THREE.PerspectiveCamera();
     this.greatSunder = new GreatSunderView(this.scene, { floor: (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld) });
     this.edgeRest = new EdgeRestView(this.scene);
     this.findLabels = new FindLabels(this.hud.root);
     this.eyelids = new Eyelids(this.hud.root);
+    this.cinema = new CinemaBars(this.hud.root);
     this.hud.onWatch = (what) => (what === 'enough' ? this.watchedEnough() : this.watchNext(what === 'before' ? -1 : 1));
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
@@ -372,6 +383,7 @@ export class GameRuntime {
     this.worldId = null;
     this.worldError = null;
     this.remotePlayers = new RemotePlayers(this.scene, socket.playerId, { now: () => this.presentationNow() });
+    this.remotePlayers.onLimbOut = (...blow) => this.#limbOut(...blow);
     // (a crouched knight's steps are soft and light)
     this.remotePlayers.onFootstep = (id, position, heavy, crouched) => this.#footstep(id, position, crouched ? 0 : heavy, FOOTSTEPS.other * (crouched ? 0.55 : 1));
     // another knight coming down hard: the ground answers round his feet
@@ -762,13 +774,15 @@ export class GameRuntime {
       }
       const spell = spellFor(intendedSpell);
       if (spell.kind === 'shield') { this.#useShieldLocal(now); return; }
-      // Endhance: the scene is the host's to begin (ultimateStart); what stops it is said at once
+      // Endhance: a full measure kept by is the host's to say (endhanced); what stops it is said at once. (One kept by
+      // already, the key is the gauntlet's)
       if (spell.kind === 'pledge') {
-        const why = this.localAuth.ultimateState ? 'busy' : proofRefusal({ ...this.localAuth, grounded: this.localState?.grounded }, PROWESS.full, { free: practice });
-        if (!why) return;
+        const why = this.localAuth.ultimateState ? 'busy' : proofRefusal(this.localAuth, PROWESS.full, { free: practice });
+        if (!why) { this.weapon.clench(); return; }
+        if (why === 'kept' && this.#tryLocalJab(now)) return;
         this.hud.denied?.('spell');
         this.#play(deniedRecipe(), null, 0.6);
-        const say = { ultimate: ['ONLY SUNDER ANSWERS IT', 'CHOOSE SUNDER ALL THAT RUSTS AS YOUR ULTIMATE'], prowess: ['NOT ENOUGH PROWESS', 'IT TAKES A FULL METER'], air: ['FEET ON THE GROUND', null] }[why];
+        const say = { ultimate: ['STILL IN REHEARSAL', 'ENDHANCE CANNOT RAISE THIS ULTIMATE YET'], prowess: ['NOT ENOUGH PROWESS', 'IT TAKES A FULL METER'] }[why];
         if (say) this.hud.flashText(say[0], 'gold', 1300, say[1]);
         return;
       }
@@ -846,7 +860,12 @@ export class GameRuntime {
       const me = this.localAuth;
       // (in the Practice Yard the key readies it too: only one already under way, or its recovery, says no)
       const now = this.socket.serverNow();
+      if (me?.alive && pieceOf(me)) { // (in a Disasterpiece it is the next slam)
+        if (!pieceScene(me, now) && !limbsFree(me, now)) this.#play(deniedRecipe(), null, 0.4);
+        return;
+      }
       const short = (me?.prowess ?? 0) < PROWESS.full && !this.#inPractice();
+      if (me?.alive && !short && !me.ultimateState && endhancedNext(me) && this.localState?.grounded === false) this.hud.flashText('FEET ON THE GROUND', 'gold', 900);
       if (me?.alive && (short || me.ultimateState || handsTaken(me, now))) {
         this.hud.denied?.('ultimate');
         this.#play(deniedRecipe(), null, 0.5);
@@ -1988,7 +2007,13 @@ export class GameRuntime {
         this.hud.flashText(`${String(event.element).toUpperCase()} INFUSION · ${earned}`,
           'sunder',1300);
       }
-      if(event.type==='oneHitCommitted'&&event.playerId===this.playerId){
+      if(event.type==='oneHitCommitted'&&event.piece===1&&event.playerId===this.playerId&&event.left)this.hud.flashText(`${event.left} MORE`,'gold',1500,this.touch?'ULTIMATE - SLAM   ·   ATTACK - LIMBS':this.localAuth?.ultimateState?.piece?.tiers.lightning===2?`HOLD ${this.hud.pieceKeys().ultimate} TO TELEPORT`:null);
+      if(event.type==='pieceFlare')this.oneHitEffects.elements.flare(event);
+      if(event.type==='limbStrike')this.#limbThrown(event);
+      if(event.type==='limbHit')this.#limbHit(event);
+      if(event.type==='endhanced')this.#endhanced(event);
+      if(event.type==='pieceGather')this.#play(pieceGatherRecipe(Math.random,{seconds:event.commitAt?Math.max(.12,event.commitAt-event.at):PIECE.slamSec}),event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),event.playerId===this.playerId?.8:.65);
+      if(event.type==='oneHitCommitted'&&!event.piece&&event.playerId===this.playerId){
         // Especially important for Full Lightning: the sword must come down
         // on arrival rather than playing a second startup after the teleport.
         this.weapon.brace(this.presentationNow()/1000,{
@@ -2389,7 +2414,7 @@ export class GameRuntime {
       if (event.type === 'gauntletHit') this.#gauntletHit(event);
       if (event.type === 'steelRam') this.#steelRam(event);
       if (event.type === 'stepRam') this.#stepRammed(event);
-      if (event.type === 'bladeWeathered' && event.playerId === me) this.hud.flashText('FIVE ELEMENTS ON YOUR BLADE', 'metal', 1500);
+      if (event.type === 'bladeWeathered' && event.playerId === me && !pieceOf(this.localAuth)) this.hud.flashText('FIVE ELEMENTS ON YOUR BLADE', 'metal', 1500);
       if (/^shield|^siegeChocked$/.test(event.type)) this.#shieldEvent(event);
       if (/^plunge(Began|Landed|Struck)$/.test(event.type)) this.#plungeEvent(event);
       if (/^sword(Thrown|Struck|Rang|Stood|Shaken|Lost|Earned|Taken|Away)$/.test(event.type)) this.#swordEvent(event);
@@ -2773,7 +2798,7 @@ export class GameRuntime {
           const marker = damageHitMarker(event, me);
           if (marker) this.hud.hit(marker);
           // my numbers only: the blow's weight, rising off the body
-          if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers) {
+          if (event.amount > 0 && event.victimId !== me && this.view.damageNumbers && !this.numbersAside) {
             const showNumber = () => {
               const victim = this.#bodyPosition(event.victimId);
               if (victim) {
@@ -2807,7 +2832,7 @@ export class GameRuntime {
         }
       }
       // Siege machine and structure damage numbers (including Steel gray/silver gradient when armor reduced the blow).
-      if (event.attackerId === me && this.view.damageNumbers) {
+      if (event.attackerId === me && this.view.damageNumbers && !this.numbersAside) {
         const machineDamaged =
           event.type === 'bibyeDamaged' ? { id: event.ballistaId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? 0 }
           : event.type === 'soFistDamaged' ? { id: event.machineId, amount: event.amount, point: event.point, comp: event.componentId, steel: event.steel ?? (event.componentId === 'Fist' ? 1 : 0) }
@@ -3664,7 +3689,7 @@ export class GameRuntime {
   // where my sword is, for the marker that points at it (null: in my hand, or in plain sight close by)
   #swordMarker() {
     const player = this.localAuth, sword = player?.looseSword;
-    if (!sword || !player.alive || !this.localState?.position) return null;
+    if (!sword || sword.state === 'sheathed' || !player.alive || !this.localState?.position) return null;
     const view = swordAwayView({ looseSword: sword, position: this.localState.position }, this.socket.serverNow());
     if (!sword.body) return { x: 0.5, y: 0.86, clamped: false, lost: true, word: `SWORD LOST · ${view.seconds}s` };
     if (sword.body.mode === 'flying' || sword.body.mode === 'homeward') return null;
@@ -3769,14 +3794,70 @@ export class GameRuntime {
       && canPresentLocalAction('guard', auth, this.localState, now)) this.weapon.setGuard(true);
   }
 
+  // my own Disasterpiece: before its backdrop until he comes through the glass, and then from over him as he comes down
+  /** My own Endhanced ultimate is watched between two bars, with nothing else on the glass, until I have my hands back. */
+  #cinema(dt) {
+    const mine = this.localAuth?.alive && this.playing && !this.inspectionFree && !this.inspectionSplit ? this.localAuth : null, now = this.socket.serverNow();
+    const piece = mine && pieceScene(mine, now), great = mine && !piece && greatScene(mine, now);
+    const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great && great.since < GREAT_SUNDER.freeSec);
+    // (what a blow did is told when it has landed: until then no numbers either)
+    this.numbersAside = Boolean(piece ? piece.since < piece.beats.blow : great && great.since < GREAT_SUNDER.blowSec);
+    const lit = piece && piece.since < piece.beats.cut ? pieceLights(piece.beats, piece.since) : null;
+    // (its corners of the backdrop, in the order they are lit: fire, frost, lightning, gale)
+    const corner = (i, element) => `rgb(${[16, 8, 0].map((b) => (ELEMENT_LOOKS[element].body >> b) & 255).join(' ')} / ${Math.min(1, lit[i].level * 0.8 + lit[i].flare * 0.2).toFixed(2)})`;
+    this.cinema.update(on, dt, { still: this.view.cameraMotion < 0.5, corners: lit ? [corner(0, 'fire'), corner(1, 'frost'), corner(3, 'gale'), corner(2, 'lightning')] : null });
+  }
+
+  #performPiece(act, now, wide, motion) {
+    this.oneHitEffects.elements.seen = pieceOf(this.localAuth) && !this.inspectionFree ? (this.pieceSeen ??= new THREE.Vector3()).set(this.localState.position.x, this.localState.position.y + 1.05, this.localState.position.z) : null;
+    const stage = this.pieceStage, self = this.remotePlayers.self, feet = this.localState.position, camera = this.camera, film = this.pieceFilm;
+    if (!act || this.inspectionFree || this.inspectionSplit) {
+      stage.hide();
+      if (this.localAuth.ultimate === 'one_hit_of_wonders' && this.localAuth.spell === 'endhance' && self?.visualInstance && !(this.pieceWarmAt > performance.now())) { this.pieceWarmAt = performance.now() + 2000; stage.warm(this.renderer, this.scene, camera, self.visualInstance.root); }
+      return;
+    }
+    const { since, beats, yaw } = act, shot = pieceCamera(beats, since, feet, yaw, { calm: motion < 0.5 }), share = since < beats.blow ? 1 : 1 - THREE.MathUtils.smoothstep(since, beats.blow + 0.12, beats.free);
+    film.position.copy(shot.at); film.up.set(0, 1, 0); film.lookAt(shot.look); if (shot.roll) film.rotateZ(shot.roll);
+    if (since >= beats.cut) { // (in the world there are walls)
+      const heart = [feet.x, feet.y + 1.25, feet.z], clear = Math.min(this.#reach(heart, film.position.toArray()), stage.openAt(since, beats));
+      if (clear < 1) film.position.lerpVectors(_heart.fromArray(heart), film.position, Math.max(0.12, clear - 0.05));
+    }
+    camera.position.lerp(film.position, share); camera.quaternion.slerp(film.quaternion, share); this.#setFov(THREE.MathUtils.lerp(wide, fovBetween(shot.fov, this.cinema.share), share));
+    if (since >= beats.cut || !self?.visualInstance) return void stage.hide();
+    stage.lookAhead(this.world?.group, beats, since, feet, yaw);
+    const root = self.visualInstance.root, bone = (name) => root.getObjectByName(name) ?? root.getObjectByName(name.replace('.', ''));
+    root.updateWorldMatrix(true, true);
+    const ahead = -root.position.z, boots = ['foot.L', 'foot.R'].map(bone).filter(Boolean);
+    stage.set(pieceLights(beats, since), camera, { feet: { x: feet.x - Math.sin(yaw) * ahead, y: feet.y, z: feet.z - Math.cos(yaw) * ahead }, chest: bone('chest').getWorldPosition(_heart), boots, up: self.root.userData.body?.stands ? 0 : self.root.userData.body?.y ?? 0, yaw, time: since, glow: self.pieceGlow?.light, home: feet, beats, calm: motion < 0.5 });
+  }
+
+  // Endhance: a full measure kept by (his blade is lit with it until it is used)
+  #endhanced(event) {
+    const mine = event.playerId === this.playerId;
+    this.#play(endhancedRecipe(), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.7);
+    if (mine) this.hud.flashText('ENDHANCED', 'vow', 1900, 'FILL PROWESS AGAIN, THEN USE YOUR ULTIMATE');
+  }
+
+  #pieceHeard(kind, player, { step, element, full, seconds }) {
+    const at = player.id === this.playerId ? null : this.#bodyPosition(player.id), k = at ? 0.75 : 1;
+    if (kind === 'ding') this.#play(pieceDingRecipe(Math.random, { step, element, full }), at, 0.8 * k);
+    else if (kind === 'stance') this.#play(pieceStanceRecipe(), at, 0.9 * k);
+    else if (kind === 'burst') this.#play(pieceBurstRecipe(), at, 0.95 * k);
+    else if (kind === 'step') { if (!at) this.#play(pieceStepRecipe(Math.random, { step }), null, 0.7); } // (he only runs at whoever watches him on his own backdrop)
+    else if (kind === 'shatter') { if (!at) this.#play(pieceShatterRecipe(), null, 0.9); } // (its name is only on his own glass)
+    else this.#play(greatBreathRecipe(Math.random, { seconds: seconds ?? PIECE.spinSec }), at, 0.7 * k);
+  }
+
   // my Attack in my arms at once: the sword's, or with it out of my hand a fist's
   #attackShown(now) {
+    if (pieceOf(this.localAuth)) { this.#limbLocal(now); return; }
     if (this.localAuth?.looseSword) this.#tryLocalJab(now);
     else this.weapon.setAttack(true);
   }
 
   #tryLocalJab(now) {
     const auth = this.localAuth;
+    if (pieceOf(auth)) return false; // (his limbs have their own: #limbLocal)
     if (!this.localState || (auth.staggerUntil ?? -Infinity) > now || auth.pendingSpell || handsTaken(auth, now)) return false;
     // (his shield off his arm, the hand under it fights: three blows, and beside the sword in Spells & Chivalry)
     const bare = isShield(auth.spell) || Boolean(auth.looseSword), beside = bare && combatActionPolicy(auth, now).concurrent;
@@ -3787,6 +3868,38 @@ export class GameRuntime {
     this.#sayMoment(this.playerId, ['gauntletThrow']);
     this.localJabAt = now;
     return true;
+  }
+
+  // in a Disasterpiece, my own limb the moment I ask for it (the host's word follows, and is the one that counts)
+  #limbLocal(now) {
+    const auth = this.localAuth; if (!this.localState || !limbsFree(auth, now) || (auth.staggerUntil ?? -Infinity) > now || now < (this.limbReadyAt ?? -Infinity)) return;
+    const grounded = this.localState.grounded, series = this.limbSeries, step = series && now < series.until && series.grounded === grounded ? series.step : 0;
+    const blow = limbMove(auth.ultimateState.piece, { grounded, dashing: now < (auth.dashUntil || -Infinity) + LIMBS.afterDash, step }); if (!blow) return;
+    this.limbAsked = { move: blow.id, at: now }; this.limbReadyAt = now + blow.startup + blow.recovery;
+    this.limbSeries = { step: blow.step + 1, until: this.limbReadyAt + LIMBS.again, grounded };
+    this.#limbThrown({ playerId: this.playerId, move: blow.id, at: now }, true);
+  }
+  #limbThrown(event, asked = false) {
+    const mine = event.playerId === this.playerId, rule = LIMBS.moves[event.move]; if (!rule) return;
+    if (mine && !asked) {
+      if (this.localState && rule.lunge) { const yaw = this.input.yaw; shoveBody(this.localState, { x: -Math.sin(yaw) * rule.lunge, y: 0, z: -Math.cos(yaw) * rule.lunge }); }
+      if (this.localState && rule.hang && !this.localState.grounded) this.localState.velocity.y = Math.max(this.localState.velocity.y, rule.hang);
+      const known = this.limbAsked; this.limbReadyAt = event.at + rule.startup + rule.recovery;
+      if (known && known.move === event.move && Math.abs(known.at - event.at) < 0.3) { this.limbAsked = null; return; }
+      const ids = Object.values(LIMBS.ground); this.limbSeries = { step: (this.limbSeries?.step ?? ids.indexOf(event.move)) + 1, until: this.limbReadyAt + LIMBS.again, grounded: this.localState?.grounded !== false };
+    }
+    if (mine) this.hud.limbThrown?.(rule.element);
+    this.remotePlayers.limb(event.playerId, event.at, event.move);
+    this.#play(pieceLimbRecipe(Math.random, { element: rule.element, seconds: rule.startup, round: rule.all }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.8 : 0.65);
+  }
+  #limbOut(move, point, yaw, full) { const rule = LIMBS.moves[move]; this.oneHitEffects.elements.limbOut({ point, element: rule.element, yaw, full, round: rule.all, rise: rule.lift > 3 }); }
+  #limbHit(event) {
+    const rule = LIMBS.moves[event.move]; if (!rule) return;
+    const me = this.playerId, involved = event.playerId === me || event.targetId === me, from = this.#bodyPosition(event.playerId), at = this.#bodyPosition(event.targetId) ?? event.point;
+    const x = at.x - (from?.x ?? at.x), z = at.z - (from?.z ?? at.z), far = Math.hypot(x, z) || 1;
+    this.oneHitEffects.elements.limbHit({ point: { x: at.x, y: event.point.y, z: at.z }, element: rule.element, dir: { x: x / far, z: z / far }, full: event.full, guarded: event.guarded, rise: rule.lift > 2 ? 0.7 : 0.1 });
+    this.#play(pieceLimbHitRecipe(Math.random, { element: rule.element, full: event.full, guarded: event.guarded }), involved ? null : at, involved ? 0.95 : 0.7);
+    if (involved) this.cameraKick = Math.max(this.cameraKick, rule.element === 'steel' || rule.all ? 0.07 : 0.05);
   }
 
   // another knight's gauntlet going out (mine was shown as I pressed, unless the server saw a foe I did not)
@@ -4570,15 +4683,17 @@ export class GameRuntime {
     if(event.ultimate==='one_hit_of_wonders'){
       this.#play(sunderDropRecipe(),me?null:this.#bodyPosition(event.playerId),me?1:.75);
       if(me){
-        this.weapon.brace(this.presentationNow()/1000+(event.commitAt-this.socket.serverNow()),{
+        if(!event.piece)this.weapon.brace(this.presentationNow()/1000+(event.commitAt-this.socket.serverNow()),{
           startupSec:ULTIMATES.one_hit_of_wonders.startupSec,lead:.34,oneHit:true,
         });
-        this.hud.nameUltimate('one_hit_of_wonders');
+        // (a Disasterpiece's name lights with him, and is what he comes through: it goes by his own clock)
+        const scene = event.piece ? () => { const act = this.playing && !this.inspectionFree ? pieceScene(this.localAuth, this.socket.serverNow()) : null; return act && { since: act.since, beats: act.beats, lights: pieceLights(act.beats, act.since), breaks: shatterAt(act.beats) }; } : null;
+        this.hud.nameUltimate(scene ? 'disasterpiece' : 'one_hit_of_wonders', { scene });
       }
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);
       // (Full Lightning: he stands there choosing where to arrive, which is time enough to go over the plan)
-      if ((tiers.lightning ?? 0) >= 2 && this.#sayMoment(event.playerId, ['lightningCharge'], { facts: ['lightningCharge'] })) return;
+      if ((tiers.lightning ?? 0) >= 2 && !event.piece && this.#sayMoment(event.playerId, ['lightningCharge'], { facts: ['lightningCharge'] })) return;
       if (Math.random() < 0.35 && this.#sayMoment(event.playerId, ['disasterInvocation'])) return;
       const named = this.#sayMoment(event.playerId, [total > 0 ? 'allNaturalDisasterInfused' : 'allNaturalDisasterBase']);
       if (!named && this.#committedAt(event.playerId, 2.5)) this.#sayMoment(event.playerId, ['grandCommit']);
@@ -5966,6 +6081,7 @@ export class GameRuntime {
       this.braceAskedAt = null;
       if (!this.localAuth?.ultimateState) this.weapon.braceCancel();
     }
+    this.#cinema(dt);
     if (Number.isFinite(this.wakingAt)) {
       this.eyelids.set(wakingEyes(timeSec - this.wakingAt));
       if (!(timeSec - this.wakingAt < WAKING.seconds)) this.wakingAt = null;
@@ -6001,7 +6117,7 @@ export class GameRuntime {
         oneHitGlide(this.localAuth,MOVEMENT.runSpeed);
       // (staggered, or reeling from a Sundering blow, my feet are not my own for that moment: as the host has it)
       const reeling = (this.localAuth.staggerUntil ?? -Infinity) > serverNow;
-      const performing = greatScene(this.localAuth, serverNow);
+      const act = pieceScene(this.localAuth, serverNow), performing = greatScene(this.localAuth, serverNow) ?? act;
       const moveInput = reeling || performing
         ? { ...wanted, forward: 0, right: 0, jump: false, sprint: false }
         : plunging
@@ -6250,11 +6366,11 @@ export class GameRuntime {
       // a great Sunder of my own: watched from beside me, wherever I was looking; I face where I began it
       if (performing && !this.inspectionFree) { this.input.yaw = performing.yaw; this.input.pitch = 0; }
       // (without camera motion the ordinary outside view does)
-      const filmed = performing && !this.inspectionFree && motion > 0 ? this.greatSunder.frame(this.camera, performing, this.localState.position, this.remotePlayers.swordTip(this.playerId), dt, {
+      const filmed = performing && !act && !this.inspectionFree && motion > 0 ? this.greatSunder.frame(this.camera, performing, this.localState.position, this.remotePlayers.swordTip(this.playerId), dt, {
         reach: this.#reach, floor: (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld), drawn: this.world?.group ?? null, calm: motion < 0.5 }) : 0;
-      if (filmed > 0.5) outside = true;
+      if (filmed > 0.5 || (act && !this.inspectionFree)) outside = true;
       // (nobody stands in the way of it: whoever the camera is all but inside is not drawn)
-      this.remotePlayers.standAside = filmed > 0.3 ? this.camera.position : null;
+      this.remotePlayers.standAside = filmed > 0.3 || (act ? act.since >= act.beats.cut : outside && pieceOf(this.localAuth)) ? this.camera.position : null;
       const shake = motion > 0 ? this.greatSunder.shaking(serverNow, this.localState.position, { grounded: this.localState.grounded, mine: this.playerId }) : null;
       if (shake) {
         this.camera.rotateX(shake.pitch * motion); this.camera.rotateY(shake.yaw * motion); this.camera.rotateZ(shake.roll * motion);
@@ -6275,6 +6391,7 @@ export class GameRuntime {
       // everyone else, and every outside view, sees the rider's real arm.
       if (isFpFlight) this.weapon.group.visible = true;
       this.inspectionBodyOutside=outside;
+      this.remotePlayers.staged = Boolean(act && act.since < act.beats.cut && !this.inspectionFree && !this.inspectionSplit); // (against its backdrop he comes at the glass; in the world he goes up where he stands)
       this.remotePlayers.showSelf(this.localAuth, {
         position: this.localState.position, velocity: this.localState.velocity,
           // The camera still turns freely under Blustered. The body, sword
@@ -6292,7 +6409,8 @@ export class GameRuntime {
       if (this.cockpitOf !== flown) { this.cockpitOf?.setFirstPerson?.(false); this.cockpitOf = flown; }
       flown?.setFirstPerson?.(true);
       const wide = this.view.fov + (view.fov - FP_MOTION.baseFov) * motion;
-      this.#setFov(filmed > 0 ? wide + (this.greatSunder.fov - wide) * filmed : wide);
+      this.#setFov(filmed > 0 ? wide + (fovBetween(this.greatSunder.fov, this.cinema.share) - wide) * filmed : wide);
+      this.#performPiece(act, serverNow, wide, motion);
     } else if (this.localAuth && this.localState && this.deathCam && this.localAuth.alive === false) {
       // (going to dust, my own body stays drawn from one frame to the next: the death's view has it)
       const { rusted, ascended, film } = this.deathCam.death;
@@ -6329,6 +6447,7 @@ export class GameRuntime {
     // (the sword's ribbon follows the blade; the Gale's funnel, the menu's own, stands round whoever spins in it)
     this.whirlFunnels.update(dt, this.latestSnapshot?.players, (id) => this.#bodyPosition(id), this.socket.serverNow());
     this.edgeRest.update(dt, this.socket.serverNow(), this.latestSnapshot?.players, (id, name) => this.remotePlayers.boneOf(id, name), { id: this.playerId, inHelm: !this.chase, camera: this.camera });
+    this.pieceHeard.update(this.latestSnapshot?.players, (id) => (id === this.playerId ? this.socket.serverNow() : this.remotePlayers.playbackClock), (kind, player, more) => this.#pieceHeard(kind, player, more));
     this.greatSunder.update(this.socket.serverNow(), this.latestSnapshot?.players, (id) => this.remotePlayers.swordTip(id), (kind, player) => this.#greatHeard(kind, player),
       (id) => (id === this.playerId ? null : this.remotePlayers.playbackClock));
     this.greatSunder.darken([this.sun, this.hemi], this.inspectionFree || this.inspectionSplit ? null : greatScene(this.localAuth, this.socket.serverNow())?.since ?? null);
@@ -7042,7 +7161,8 @@ export class GameRuntime {
     }
     // (from outside the helm there is the knight's own streak off his own sword: the arms' would hang across the screen)
     if (this.weapon.hung) this.weapon.hung.visible = this.weapon.group.visible;
-    camera.layers.set(0);
+    // (before his backdrop only he and it are drawn)
+    camera.layers.set(this.pieceStage.on && camera === this.camera ? STAGE_LAYER : 0);
     const ballista=this.world?.biByeLlista;
     const clear=Boolean(firstPerson&&this.localAuth?.alive&&this.localAuth?.operatingBallistaId&&(this.siegeView==='clear'||this.clearBlend>.02));
     if(ballista)ballista.renderMountedView(clear,()=>renderer.render(scene,camera),camera);
@@ -7050,6 +7170,7 @@ export class GameRuntime {
     // (what this view took in; with several cameras on one match, inspection's, every knight may be in one of them)
     this.lastView = this.socket.inspectionAvailable ? null
       : (this.lastView ?? new THREE.Frustum()).setFromProjectionMatrix(_viewed.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    camera.layers.set(0);
     if(!firstPerson)return;
     const background = scene.background;
     const shadows = renderer.shadowMap.autoUpdate;
@@ -7101,7 +7222,7 @@ export class GameRuntime {
   dispose() {
     this.disposed = true;
     this.looseShields.dispose();
-    this.looseSwords.dispose();
+    this.looseSwords.dispose(); this.pieceStage.dispose();
     this.lifeStream.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);
@@ -7125,6 +7246,7 @@ export class GameRuntime {
     this.inspectionRestorePill?.remove();
     this.inspectionGrid?.remove();
     document.body.classList.remove('inspection-ui-clean', 'inspection-ui-gameplay', 'inspection-ui-full');
+    this.cinema.clear();
     for(const key of ['inset','left','top','width','height'])this.hud.root.style[key]='';
     this.hud.root.classList.remove('inspection-flying','inspection-split');
     this.input.dispose();

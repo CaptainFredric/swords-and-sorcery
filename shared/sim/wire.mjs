@@ -572,6 +572,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // what Sunder has rusted off them for this life (rust.mjs)
       ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills, worn: p.rust.worn ?? p.rust.skills } } : {}),
       prowess: p.prowess ?? 0,
+      // (a measure of it kept by with Endhance: everybody sees it on him)
+      ...(p.endhanced ? { endhanced: true } : {}),
       // (More Prowess to You, waiting on the hands: everybody sees the blade lit with it)
       ...(handsInfused(p, nowSec) ? { prowessTheft: { calledAt: p.prowessTheft.calledAt, until: p.prowessTheft.until } } : {}),
       // (Let Life Loose: sprinting on their own health, for everybody to see)
@@ -599,6 +601,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ultimateState: p.ultimateState ? {
         id: p.ultimateState.id, phase: p.ultimateState.phase, startedAt: p.ultimateState.startedAt, commitAt: p.ultimateState.commitAt, until: p.ultimateState.until,
         ...(p.ultimateState.great ? { great: { yaw: p.ultimateState.great.yaw } } : {}),
+        ...(p.ultimateState.piece ? { piece: { ...p.ultimateState.piece, tiers: { ...p.ultimateState.piece.tiers } } } : {}),
         ...(p.ultimateState.gag ? { gag: p.ultimateState.gag } : {}),
         ...(p.ultimateState.crouched ? { crouched: true } : {}),
         ...(p.ultimateState.oneHit ? { oneHit: { ...p.ultimateState.oneHit, tiers: { ...p.ultimateState.oneHit.tiers } } } : {}),

@@ -117,6 +117,11 @@ export function stepThrownSwords(room, dt, nowSec, world) {
   for (const player of room.players.values()) {
     const sword = player.looseSword;
     if (!sword) continue;
+    // (put away for a Disasterpiece: in his hand again as soon as that is over, however it ended)
+    if (sword.state === 'sheathed') {
+      if (!player.ultimateState?.piece) { player.looseSword = null; if (player.alive) room.events.push({ type: 'swordTaken', playerId: player.id, drawn: true, at: nowSec }); }
+      continue;
+    }
     if (sword.state === 'lost') {
       if (player.alive && nowSec >= sword.backAt) takeSword(room, player, nowSec, { fresh: true });
       continue;

@@ -141,7 +141,8 @@ export const SPELLS = Object.freeze({
   let_life_loose: Object.freeze({
     id: 'let_life_loose', label: 'Let Life Loose', short: 'Loose', kind: 'bargain', cooldownSec: LIFE_LOOSE.cooldownSec, gatherSec: 0,
   }),
-  // Endhance: nobody takes it off them; a full measure of it goes into one great Sunder (shared/src/greatSunder.mjs)
+  // Endhance: nobody takes it off them; a full measure of it makes far more of the ultimate they carry: a great Sunder (shared/src/greatSunder.mjs),
+  // or a Disasterpiece (shared/src/disasterpiece.mjs)
   endhance: Object.freeze({
     id: 'endhance', label: 'Endhance', short: 'Endhance', kind: 'pledge', cooldownSec: GREAT_SUNDER.cooldownSec, gatherSec: 0,
   }),

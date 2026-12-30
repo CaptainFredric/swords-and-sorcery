@@ -30,7 +30,7 @@ test('nothing in it jumps: sword and camera go on from one moment to the next', 
     if (cam) assert.ok(Math.hypot(...c.at.map((v, i) => v - cam.at[i])) < (t > GREAT_SUNDER.blowSec ? 0.6 : 0.33), `the camera at ${t.toFixed(3)}`);
     was = p; cam = c;
   }
-  assert.equal(filmShare(0), 0); assert.equal(filmShare(1.5), 1); assert.equal(filmShare(GREAT_SUNDER.freeSec), 0);
+  assert.equal(filmShare(0), 1, 'cut to, not flown to'); assert.equal(filmShare(1.5), 1); assert.equal(filmShare(GREAT_SUNDER.freeSec), 0);
 });
 
 test('a view is shaken hard close by, less far off, not at all in the air, and it dies away', () => {
