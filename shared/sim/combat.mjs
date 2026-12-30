@@ -32,7 +32,7 @@ import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '.
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
-import { letLoosePrice, letLooseRefusal, lifeAfter, spendsLife, sprintStamina, staminaTaken, thirstShare } from '../src/lifeLoose.mjs';
+import { lifeAfter, spendsLife, sprintStamina, staminaTaken, thirstShare } from '../src/lifeLoose.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
 import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
@@ -79,7 +79,9 @@ import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './ba
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
-import { blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { GREAT_SUNDER, LAST_CUT, brokenGround, greatCommitted, greatScene, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
+import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
+import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
 import { STEEL, callSteel, steelBlunt, steelExposure, steelMitigate, steelQuality, steelStrength, steelTakes, STEEL_DAMAGE_RANGES } from '../src/steel.mjs';
 import {operatedSiegeSteelMachine,beginSiegeSteel,stepSiegeSteel} from './siegeSteel.mjs';
 import { galeBend, galeCarry, galeOnBody, galeShove, galeWindOnBody } from '../src/gale.mjs';
@@ -623,7 +625,7 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
   if (guarding && room.state !== 'PLAYING') return false;
   if (guarding && flashFrozen(player, nowSec)) return false;
   if (guarding && ((player.guardStamina <= 0 && !shieldInHand(player)) || nowSec < player.staggerUntil || nowSec < (player.guardBrokenUntil ?? -Infinity)
-    || ultimateStartup(player, nowSec) || vortexing(player, nowSec) ||
+    || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) ||
       (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active'))) return false;
   if (player.guarding === Boolean(guarding)) return true;
   // (thought better of: a throw still being drawn back is put down for the Guard, and costs nothing)
@@ -688,7 +690,7 @@ function resumeHeldActions(room, player, nowSec, dt) {
 
 // both hands are the Vortex's while it spins, and for a moment after it ends (its recovery): no spell, no fist
 function handsTaken(player, nowSec) {
-  return Boolean(player.plunge) || Boolean(vortexing(player, nowSec)) ||
+  return Boolean(player.plunge) || Boolean(vortexing(player, nowSec)) || Boolean(greatScene(player, nowSec)) ||
     (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState?.phase==='active') ||
     nowSec < (player.recoverUntil ?? -Infinity);
 }
@@ -706,7 +708,7 @@ function practising(room, player) {
 
 export function tryDash(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
-  if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) ||
+  if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) ||
     (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active')) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
   if (flashFrozen(player, nowSec) || brokenOff(player, 'dash')) return false;
@@ -791,6 +793,8 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
   if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
   if (spell.kind === 'bargain') return letLifeLoose(room, player, spell, nowSec);
+  if (spell.kind === 'pledge') return proveProwess(room, player, spell, nowSec);
+  if (spell.kind === 'cannon' && cannonRefusal(player, { free: practice })) return false;
   recordSpellUse(player, spell, nowSec, practice);
   player.castEndsAt = nowSec + spell.gatherSec;
   const policy = combatActionPolicy(player, nowSec);
@@ -866,20 +870,24 @@ function moreProwess(room, player, spell, nowSec) {
   return true;
 }
 
-// Let Life Loose, on its key: health paid, and the whole bar of stamina back at once (nothing is spent if it is refused)
+// Let Life Loose, on its key: nothing paid and nothing given; the next blow, if it is soon, takes stamina (takeStamina)
 function letLifeLoose(room, player, spell, nowSec) {
-  const capacity = rustedGuardCapacity(player, guardProfile(player.knightClass).capacity);
-  if (letLooseRefusal(player, capacity)) return false;
-  const health = letLoosePrice(player, capacity), stamina = Math.round(capacity - player.guardStamina);
-  player.health -= health;
-  player.guardStamina = capacity;
   player.lifeThirst = nowSec;
-  lifeSpent(player, nowSec);
   recordSpellUse(player, spell, nowSec, practising(room, player));
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
-  room.events.push({ type: 'lifeLoosed', playerId: player.id, health, stamina, at: nowSec, readyAt: player.spellReadyAt });
+  room.events.push({ type: 'lifeLoosed', playerId: player.id, at: nowSec, readyAt: player.spellReadyAt });
   return true;
 }
+// Endhance, on its key: a full measure of it into one great Sunder (greatSunder.mjs)
+function proveProwess(room, player, spell, nowSec) {
+  if (proofRefusal(player, PROWESS.full, { free: practising(room, player) })) return false;
+  if (!tryUltimate(room, player.id, nowSec, { great: true })) return false;
+  recordSpellUse(player, spell, nowSec, practising(room, player));
+  return true;
+}
+// ...and while it is in hand, a blow caught on the guard earns a little
+const blockPays = (room, target) => { if (target?.spell === GREAT_SUNDER.spell) gainProwess(room, target, GREAT_SUNDER.blockPays); };
+
 // (what a knight spends of their own is nobody's blow; it only puts off its mending as one does)
 const lifeSpent = (player, nowSec) => { player.coreRegenPausedUntil = Math.max(player.coreRegenPausedUntil ?? -Infinity, nowSec + HEALTH_REGEN_DELAY_SEC); };
 
@@ -898,8 +906,8 @@ function takeStamina(room, attacker, victim, taken, nowSec) {
 // More Prowess to You: spent on the first blow to take health off an enemy who has any Prowess to give
 function takeProwess(room, attacker, victim, taken, had, nowSec) {
   if (!attacker || attacker === victim || !(taken > 0) || !handsInfused(attacker, nowSec)) return;
-  // (the Practice Yard's knights have earned nothing, and are generous about it)
-  const amount = prowessTaken(taken, room.mode === GAME_MODES.PRACTICE ? Math.max(had, taken) : had);
+  // (the Practice Yard's knights have earned nothing, and are generous about it; nobody takes any off Endhance or Cannonize)
+  const amount = keepsProwess(victim) ? 0 : prowessTaken(taken, room.mode === GAME_MODES.PRACTICE ? Math.max(had, taken) : had);
   if (!amount) {
     if (!attacker.prowessTheft.refused) room.events.push({ type: 'prowessNone', playerId: attacker.id, victimId: victim.id, at: nowSec });
     attacker.prowessTheft.refused = true;
@@ -1745,6 +1753,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     const impacts = sunder ? ultimateFor('sunder').guardImpacts : element?.guardImpacts ?? 1;
     hurtShield(room, target, swordDamage({ quality: physical.quality, level: sunder ? DAMAGE_LEVELS.elevated : DAMAGE_LEVELS.normal, quick }) * (sunder ? 1.4 : element?.guardImpacts ? 1.3 : 1), {
       by: attacker.id, source: 'sword', point: onShield, nowSec, ultimate: sunder || Boolean(attacker.attackChivalry) || combatActionPolicy(attacker, nowSec).concurrent });
+    blockPays(room, target);
     room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), quality, impact: physical.impact, impacts,
       shield: true, ...(sunder ? { sunder: true } : quick ? { quick: true } : {}), point: onShield, at: nowSec });
     staggerBy(room, target, STAGGER.gain.sword * force * STAGGER.gain.blocked * impacts, nowSec, attacker.id);
@@ -1811,6 +1820,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       });
       staggerBy(room, target, STAGGER.gain.guardBreak, nowSec, attacker.id);
     } else {
+      blockPays(room, target);
       room.events.push({
         type: 'block', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), quality, impact: physical.impact, impacts,
         ...(bladeGuard?{vortexBlade:true}:{}), ...(sunder?{sunder:true}:quick?{quick:true}:{}),
@@ -1947,7 +1957,7 @@ function dischargeShockingConduct(room, attacker, spared, nowSec, facts = {}) {
  * broken balance, only brief), so that what was cut short is felt to have been; after it they may begin again.
  */
 export function interruptHitActions(room, target, attackerId, nowSec, source = 'sunder') {
-  if (!target.alive) return;
+  if (!target.alive || greatCommitted(target, nowSec)) return;
   // Steel's ordinary wind-up brace protects the committed preparation from
   // action-cancelling blows. Damage still lands and remains fully lethal.
   // Full Lightning's indefinite aiming interval is not a permanent bunker.
@@ -2035,6 +2045,8 @@ export function staggerBy(room, player, amount, nowSec, by = null) {
   player.stagger ??= freshStagger();
   // (a Steel-infused Disaster's wind-up is braced in plate: ordinary blows do not shake it loose)
   if (oneHitSteelBraced(player, nowSec)) return false;
+  // (nor is anyone shaken out of a great Sunder once the sword is in the ground)
+  if (greatCommitted(player, nowSec)) return false;
   if (!addStagger(player.stagger, amount * (bracing ? bracing.startupStagger : 1), nowSec)) return false;
   player.staggerUntil = Math.max(player.staggerUntil ?? -Infinity, nowSec + STAGGER.breakSec);
   interruptOrdinaryActions(room, player, nowSec);
@@ -2228,7 +2240,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     {ultimate,victimGains:!valkyriePenalty});
   if (!ongoing && !internalHazard) takeProwess(room, room.players.get(creditAttackerId), victim, taken, hadProwess, nowSec);
   if (!ongoing && !internalHazard) takeStamina(room, room.players.get(creditAttackerId), victim, taken, nowSec);
-  if(valkyriePenalty&&taken>0){
+  if(valkyriePenalty&&taken>0&&!keepsProwess(victim)){
     const before=victim.prowess??0;
     victim.prowess=Math.max(0,before-taken);
     if(before>victim.prowess)room.events.push({
@@ -2262,6 +2274,11 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     healthBefore, healthAfter: victim.health, steel: contactFacts?.steel ?? finalSteel, contact: source !== 'burn', at: nowSec,
   });
   recordPerryDamage(room, creditAttackerId, victimId, source, nowSec, taken, healthBefore);
+  // (hurt while standing on ground a great Sunder broke: some of it goes into their integrity, whoever's blow it was)
+  if (taken > 0 && victim.health > 0 && room.sunderFields?.length && steelStrength(victim.steel, nowSec) <= 0.005) {
+    const broken = brokenGround(room.sunderFields, victim.position, (id) => id !== victimId && !areAllies(room, id, victimId), nowSec);
+    if (broken > 0) rustKnight(room, victim, creditAttackerId, { taken: taken * GREAT_SUNDER.field.bites * broken, part: 'field' }, nowSec);
+  }
   if (victim.health <= 0) killPlayer(room, victimId, creditAttackerId, source, nowSec, killVariant, {
     excessDamage: Math.max(0, finalAmount-healthBefore),
     guardWouldSave: Boolean(guardWouldSave),
@@ -2455,6 +2472,10 @@ function spawnSpell(room, player, nowSec, world) {
     releaseGale(room, player, spell, nowSec, world);
     return;
   }
+  if (spell.kind === 'cannon') {
+    fireCannon(room, player, nowSec);
+    return;
+  }
   const { eye: spawnEye, direction: normalized } = galeAim(player, room);
   const apertureOrigin = dragOonCastOrigin(room, player);
   const id = `f${++projectileCounter}`;
@@ -2474,6 +2495,27 @@ function spawnSpell(room, player, nowSec, world) {
   player.pendingSpell = null;
   player.castEndsAt = 0;
   room.events.push({ type: 'projectileSpawned', projectile: structuredClone(projectile), at: nowSec });
+}
+
+// Cannonize lets go: all of his Prowess, down the aim, and the kick of it (cannonize.mjs)
+function fireCannon(room, player, nowSec) {
+  player.pendingSpell = null; player.castEndsAt = 0;
+  const free = practising(room, player);
+  // (what he had as he began may have been spent since)
+  if (cannonRefusal(player, { free })) return;
+  const share = free ? 1 : cannonShare(player.prowess), shot = shotFrom({ spell: 'cannonize', share }), { eye, direction } = galeAim(player, room), hold = dragOonCastOrigin(room, player), id = `f${++projectileCounter}`;
+  if (!free) player.prowess = 0;
+  const from = hold ? { ...hold, ahead: 0.45, down: 0 } : { ...eye, ahead: 0.8, down: 0.12 };
+  const projectile = {
+    id, ownerId: player.id, spell: shot.id, share, ultimate: true, bornAt: nowSec,
+    position: { x: from.x + direction.x * from.ahead, y: from.y + direction.y * from.ahead - from.down, z: from.z + direction.z * from.ahead },
+    velocity: { x: direction.x * shot.speed, y: direction.y * shot.speed, z: direction.z * shot.speed },
+  };
+  room.projectiles.set(id, projectile);
+  const kick = hold || occupiedMachineId(player) ? null : cannonKick(direction, share);
+  if (kick) launchBody(player, kick, CANNONIZE.maxUp);
+  room.events.push({ type: 'projectileSpawned', projectile: structuredClone(projectile), at: nowSec });
+  room.events.push({ type: 'cannonFired', playerId: player.id, share, point: { ...projectile.position }, direction, ...(kick ? { kick } : {}), at: nowSec });
 }
 
 /**
@@ -2723,7 +2765,7 @@ function gatherCold(room, target, by, ball, exposure, nowSec) {
 // the blast: damage by distance, a shove away from its heart, then what the spell leaves behind (a burn, a chill)
 function explodeSpell(room, projectile, point, nowSec, worldHit = false, directVictimId = null, directComponent = null, directRamComponent = null, directTargetMachine = null) {
   room.projectiles.delete(projectile.id);
-  const spell = spellFor(projectile.spell);
+  const spell = shotFrom(projectile);
   // fire throws a body back; cold only staggers it a little (and an ember is a small fire)
   const shove = spell.shove ?? (spell.chill ? 0.5 : 1);
   // (an ultimate's own fire earns its thrower no prowess)
@@ -2798,7 +2840,7 @@ function explodeSpell(room, projectile, point, nowSec, worldHit = false, directV
   blastFleet(room, { point, radius: spell.radius, damage: machineDamage }, projectile.ownerId, spell.id, nowSec, excludedMachines);
 
   room.events.push({
-    type: 'projectileImpact', projectileId: projectile.id, ownerId: projectile.ownerId, spell: spell.id, radius: spell.radius, point, worldHit, at: nowSec,
+    type: 'projectileImpact', projectileId: projectile.id, ownerId: projectile.ownerId, spell: spell.id, radius: spell.radius, point, worldHit, ...(projectile.share === undefined ? {} : { share: projectile.share }), at: nowSec,
   });
 }
 
@@ -3019,8 +3061,8 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     if(hits.length){
       const hit=hits[0],point={x:hit.point[0],y:hit.point[1],z:hit.point[2]};
       if (projectile.spell === 'coreflagration' && hit.kind === 'player' && coreflagrationParry(room, projectile, hit.player, nowSec)) { projectile.position = { ...point }; continue; }
-      if(hit.kind==='world'&&hit.box&&String(hit.box.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,hit.box.id.split('-').slice(2,4).join('-'),spellFor(projectile.spell).directDamage??30,projectile.ownerId,nowSec);
-       if(hit.kind==='world'&&hit.box)damageStructureSolid(room,hit.box,projectile.spell==='coreflagration'?spellFor(projectile.spell).core.initialDamage:spellFor(projectile.spell).directDamage,projectile.ownerId,projectile.spell,nowSec,{point});
+      if(hit.kind==='world'&&hit.box&&String(hit.box.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,hit.box.id.split('-').slice(2,4).join('-'),shotFrom(projectile).directDamage??30,projectile.ownerId,nowSec);
+       if(hit.kind==='world'&&hit.box)damageStructureSolid(room,hit.box,projectile.spell==='coreflagration'?spellFor(projectile.spell).core.initialDamage:shotFrom(projectile).directDamage,projectile.ownerId,projectile.spell,nowSec,{point});
       const isMachine = ['machine', 'ram', 'ballista', 'flight', 'dragoon', 'medescision'].includes(hit.kind);
       const machineComp = isMachine ? (hit.componentId ?? hit.box?.componentId ?? null) : null;
       if (projectile.spell === 'coreflagration') armCoreflagration(room, projectile, point, nowSec, hit.kind !== 'player');
@@ -4306,7 +4348,7 @@ export function releaseOneHitCharge(room,playerId,nowSec,{cancel=false,yaw,pitch
   return true;
 }
 
-export function tryUltimate(room, playerId, nowSec, {held=false,released=false}={}) {
+export function tryUltimate(room, playerId, nowSec, {held=false,released=false,great=false}={}) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
@@ -4345,6 +4387,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     isDisaster&&plannedTiers.lightning===1?ONE_HIT_RULES.halfLightningStartupSec:ultimate.startupSec);
   player.ultimateState = { id: ultimate.id, phase: 'startup', startedAt: nowSec, commitAt,
     until: null,
+    ...(great?{great:{yaw:player.yaw}}:{}),
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
     // (the Ballet is danced in the element of the spell in hand, or in fire by choice)
     ...(ultimate.spin?{element:balletElement(player.spell,player.ballet)}:{}),
@@ -4373,7 +4416,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   if(isDisaster){player.sprinting=false;player.sprintBlend=0;}
   stopSwordChain(player, {}, room, nowSec);
   player.attackHeld = heldAttack;
-  if (!ultimate.spin) player.attackRestartAt = Math.min(player.attackRestartAt ?? -Infinity, nowSec + ultimate.startupSec);
+  if (great) player.attackRestartAt = nowSec + GREAT_SUNDER.freeSec;
+  else if (!ultimate.spin) player.attackRestartAt = Math.min(player.attackRestartAt ?? -Infinity, nowSec + ultimate.startupSec);
   player.pendingSpell = null;
   player.castEndsAt = 0;
   player.dashUntil = Math.min(player.dashUntil ?? nowSec, nowSec);
@@ -4384,7 +4428,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     player.velocity.y = hop;
     player.grounded = false;
   }
-  room.events.push({ type: 'ultimateStart', playerId, ultimate: ultimate.id, commitAt: player.ultimateState.commitAt, ...(hop ? { hop } : {}), ...(player.ultimateState.preparedTiers ? { preparedTiers: { ...player.ultimateState.preparedTiers } } : {}), at: nowSec });
+  room.events.push({ type: 'ultimateStart', playerId, ultimate: ultimate.id, commitAt: player.ultimateState.commitAt, ...(hop ? { hop } : {}), ...(player.ultimateState.preparedTiers ? { preparedTiers: { ...player.ultimateState.preparedTiers } } : {}), at: nowSec, ...(great ? { great: true } : {}) });
   recordChallengeFact(room, { type: 'ultimateStart', playerId, ultimate: ultimate.id, at: nowSec });
   if(teleport&&released)releaseOneHitCharge(room,playerId,nowSec);
   return true;
@@ -4420,6 +4464,8 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       player.prowess = 0;
       state.phase = 'active';
       state.until = state.commitAt + ultimate.activeSec;
+      // (a great Sunder's own time begins with its first blow; the sword goes into the ground here)
+      if (state.great) { state.until = state.startedAt + GREAT_SUNDER.blowSec + ultimate.activeSec; tremble(room, player, greatPoint(player, state, 0.5), GREAT_SUNDER.tremor.plant, 'plant', nowSec); }
       // (the strike is the same one whichever way the sword reached the ground: judged from a standing body)
       player.prone = false;
       if (ultimate.id === 'one_hit_of_wonders' && Number.isFinite(state.teleportHoldAt)) state.crouched = Boolean(player.crouched || player.input?.crouch);
@@ -4434,7 +4480,7 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       }
       // (a Sunder with the button held: its first slam was already on its way up through the brace, and comes down
       // `firstSlamLead` after this; nothing of it could land before the commit)
-      if (ultimate.firstSlamLead && (player.attackHeld || player.attackQueued) && !player.attackActive && nowSec >= player.staggerUntil) {
+      if (ultimate.firstSlamLead && !state.great && (player.attackHeld || player.attackQueued) && !player.attackActive && nowSec >= player.staggerUntil) {
         startSwordChain(player, state.commitAt - ultimate.firstSlamLead);
       }
       if (combatActionPolicy(player, nowSec).concurrent) {
@@ -4442,7 +4488,7 @@ function stepUltimate(room, player, nowSec, world=room.world) {
         // Commit is the sole automatic raise. Later release and interruption stay down.
         setGuard(room, player.id, true, nowSec, { auto: true });
       }
-      room.events.push({ type: 'ultimateActive', playerId: player.id, ultimate: ultimate.id, until: state.until, at: nowSec });
+      room.events.push({ type: 'ultimateActive', playerId: player.id, ultimate: ultimate.id, until: state.until, ...(state.great ? { great: true } : {}), at: nowSec });
     }
     return;
   }
@@ -4642,6 +4688,7 @@ function landVortex(room, attacker, target, met, nowSec) {
   const onShield = shieldMet(target, target, { x: attacker.position.x, y: attacker.position.y + postureOf(attacker).eye, z: attacker.position.z }, point, nowSec, BLADE.radius);
   if (onShield) {
     hurtShield(room, target, contact.damage, { by: attacker.id, source: 'vortex', point: onShield, nowSec, ultimate: true });
+    blockPays(room, target);
     room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: 0, impacts: 1, vortex: true, shield: true, point: onShield, at: nowSec });
     return;
   }
@@ -4658,6 +4705,7 @@ function landVortex(room, attacker, target, met, nowSec) {
       room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 0, impacts: 1, vortex: true, ...(warded?{whirlBlade:true}:bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
       staggerBy(room, target, STAGGER.gain.guardBreak, nowSec, attacker.id);
     } else {
+      blockPays(room, target);
       room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: 0, impacts: 1, vortex: true, ...(warded?{whirlBlade:true}:bladeGuard?{vortexBlade:true}:{}), point, at: nowSec });
       staggerBy(room, target, contact.stagger * STAGGER.gain.blocked, nowSec, attacker.id);
     }
@@ -4723,22 +4771,131 @@ let ruptureCounter = 0;
 export function groundStrike(room, player, strikeIndex, met, nowSec, world, { through = null, rules = RUPTURE, oneHit = null, rusts = false } = {}) {
   const point = { x: met.point.x, y: met.floor.y, z: met.point.z };
   const f = forwardFromYaw(player.yaw);
+  // (every slam of a great Sunder goes further, is felt, and leaves the ground broken)
+  const great = rusts && player.ultimateState?.great && sundering(player, nowSec) ? player.ultimateState.great : null;
+  let part = null;
+  if (great) {
+    part = great.struck ? 'after' : 'first';
+    great.struck = true;
+    if (rules === RUPTURE) rules = GREAT_SUNDER[part];
+    breakGround(room, player, point, GREAT_SUNDER.field[part], nowSec);
+    tremble(room, player, point, GREAT_SUNDER.tremor[part], part, nowSec);
+  }
   const fissures = planRupture(world, point, { x: f.x, z: f.z }, rules);
-  room.events.push({ type: 'groundStrike', playerId: player.id, strikeIndex, point, ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), at: nowSec });
+  room.events.push({ type: 'groundStrike', playerId: player.id, strikeIndex, point, ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(part ? { great: part } : {}), at: nowSec });
   if (!fissures.length) return;
   // (Full Steel holds the ground open exactly as long as it holds the field it broke)
-  const running = Math.max(...fissures.map((fissure) => fissure.length)) / RUPTURE.speed;
+  const speed = great ? rules.speed : RUPTURE.speed, running = Math.max(...fissures.map((fissure) => fissure.length)) / speed;
   const lastsSec = oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
-  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
+  const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, ...(great ? { speed } : {}), bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
   (room.ruptures ??= []).push(rupture);
   room.events.push({
-    type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed: RUPTURE.speed,
+    type: 'rupture', id: rupture.id, ownerId: player.id, origin: point, speed,
     ...(lastsSec === RUPTURE.lastsSec ? {} : { lastsSec }),
     fissures: fissures.map((fissure) => ({ dir: fissure.dir, length: fissure.length, core: fissure.core })),
     ...(oneHit?.steel||oneHit?.terminalGale ?
       { radial:true,steel:oneHit.steel??0,
         ...(oneHit?.terminalGale?{terminalGale:true}:{}) } : {}), at: nowSec,
   });
+}
+
+// A great Sunder (shared/src/greatSunder.mjs), from the sword in the ground to the blow it was all for.
+const greatPoint = (player, state, ahead) => { const f = forwardFromYaw(state.great.yaw); return { x: player.position.x + f.x * ahead, y: player.position.y, z: player.position.z + f.z * ahead }; };
+const GREAT_BLADE = Object.freeze({ ...BLADE, hilt: ULTIMATES.sunder.hilt });
+function stepGreatSunder(room, player, nowSec, world) {
+  const state = player.ultimateState, great = state.great, since = nowSec - state.startedAt;
+  if (state.phase !== 'active' || great.struck || !player.alive) return;
+  const eye = { x: player.position.x, y: player.position.y + postureOf(player).eye, z: player.position.z };
+  const from = great.angle ?? 0, to = Math.min(LAST_CUT, turned(turnShare(since)));
+  if (to > from) {
+    great.angle = to;
+    const legs = Math.max(1, Math.ceil((to - from) / 0.2));
+    for (let i = 0; i < legs; i += 1) greatCut(room, player, eye, turningBlade(from + (to - from) * i / legs, great.yaw), turningBlade(from + (to - from) * (i + 1) / legs, great.yaw), GREAT_SUNDER.turn, turnDamage(from + (to - from) * i / legs), nowSec, world);
+  }
+  if (since + 1e-9 < GREAT_SUNDER.blowSec) return;
+  const f = forwardFromYaw(great.yaw), way = (y) => { const flat = Math.sqrt(1 - y * y); return { x: f.x * flat, y, z: f.z * flat }; };
+  greatCut(room, player, eye, way(0.9), way(-0.62), GREAT_SUNDER.blow, GREAT_SUNDER.blow.from, nowSec, world);
+  // (where the point goes in: short of a wall in front of him)
+  const reach = 1.5, blocked = findSwordWorldHit([eye.x, player.position.y + 0.5, eye.z], [f.x, 0, f.z], reach, world.solids ?? []), point = greatPoint(player, state, blocked ? 0.4 : reach);
+  const floor = surfaceHeightAt(point.x, point.z, player.position.y + 0.35, world) ?? player.position.y;
+  groundStrike(room, player, 2, { point: { ...point, y: floor }, floor: { y: floor } }, nowSec, world, { rusts: true });
+  great.struck = true;
+}
+function greatCut(room, player, eye, a, b, rules, damage, nowSec, world) {
+  const hits = (player.ultimateState.great.hits ??= {});
+  for (;;) {
+    const bodies = [];
+    for (const target of room.players.values()) {
+      if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || nowSec < (hits[target.id] ?? -Infinity) + rules.everySec - 1e-9 || areAllies(room, player.id, target.id)) continue;
+      bodies.push({ id: target.id, base: target.position, top: postureOf(target).crown });
+    }
+    const met = bodies.length ? sweepBlade(eye, a, b, bodies, world.solids ?? [], { world: false, blade: rustedBlade(player, GREAT_BLADE) }) : null;
+    if (met?.kind !== 'body') return;
+    hits[met.id] = nowSec;
+    landGreat(room, player, room.players.get(met.id), met, rules, damage, nowSec);
+    a = met.direction;
+  }
+}
+function landGreat(room, attacker, target, met, rules, damage, nowSec) {
+  const point = met.point, slam = rules === GREAT_SUNDER.blow, marks = { great: true, sunder: true, point, at: nowSec };
+  const onShield = shieldMet(target, target, { x: attacker.position.x, y: attacker.position.y + postureOf(attacker).eye, z: attacker.position.z }, point, nowSec, BLADE.radius);
+  if (onShield) {
+    hurtShield(room, target, damage, { by: attacker.id, source: 'sword', point: onShield, nowSec, ultimate: true });
+    blockPays(room, target);
+    room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: slam ? 1 : 0.4, impacts: 2, shield: true, ...marks, point: onShield });
+    return;
+  }
+  if (swordGuards(target, attacker, nowSec)) {
+    guardChallengeContact(room, target, attacker, nowSec);
+    const result = resolveSwordVsGuard({ guarding: true, guardAgeMs: Infinity, stamina: target.guardStamina, profile: guardProfile(target.knightClass), pressure: rules.guardPressure * guardWear(target) });
+    const paid = target.guardStamina - result.staminaAfter;
+    target.guardStamina = result.staminaAfter;
+    target.lastGuardDrainAt = nowSec;
+    rustKnight(room, target, attacker.id, { paid, part: 'caught' }, nowSec);
+    if (result.kind === 'guardBreak') {
+      breakGuard(target, GAME.guardBreakStaggerMs / 1000, nowSec);
+      room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 1, impacts: 2, ...marks });
+      staggerBy(room, target, STAGGER.gain.guardBreak, nowSec, attacker.id);
+    } else {
+      blockPays(room, target);
+      room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: slam ? 1 : 0.4, impacts: 2, ...marks });
+      staggerBy(room, target, rules.stagger * STAGGER.gain.blocked, nowSec, attacker.id);
+    }
+    return;
+  }
+  const armour = steelBlunt(target.steel, damage, nowSec), was = target.health, plated = armour.strength > 0.005;
+  target.steel = steelTakes(target.steel, nowSec);
+  const dx = target.position.x - attacker.position.x, dz = target.position.z - attacker.position.z, apart = Math.hypot(dx, dz), f = forwardFromYaw(attacker.yaw);
+  const away = apart > 1e-6 ? { x: dx / apart, z: dz / apart } : { x: f.x, z: f.z };
+  applyDamage(room, attacker.id, target.id, armour.amount, 'sword', nowSec, { x: away.x * rules.shove, y: rules.lift, z: away.z * rules.shove }, { steel: armour.strength, turned: Math.round(damage) - armour.amount, ultimate: true, rawDamage: damage, level: DAMAGE_LEVELS.elevated });
+  if (!plated) rustKnight(room, target, attacker.id, { taken: was - Math.max(0, target.health), part: slam ? 'slam' : 'trail' }, nowSec);
+  room.events.push({ type: 'greatHit', playerId: attacker.id, targetId: target.id, slam, amount: was - Math.max(0, target.health), steel: armour.strength, point, at: nowSec });
+  staggerBy(room, target, rules.stagger, nowSec, attacker.id);
+}
+
+// the ground trembles: felt by everyone near (the event), and close by whatever somebody had begun with their hands is lost
+function tremble(room, player, point, tremor, part, nowSec) {
+  const rules = GREAT_SUNDER.tremor;
+  room.events.push({ type: 'tremor', playerId: player.id, part, point: { ...point }, at: nowSec });
+  for (const target of room.players.values()) {
+    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id)) continue;
+    if (!target.grounded || Math.abs(target.position.y - point.y) > rules.height || Math.hypot(target.position.x - point.x, target.position.z - point.z) > tremor.lost) continue;
+    if (nowSec < (target.trembledAt ?? -Infinity) + rules.againSec || greatCommitted(target, nowSec) || oneHitSteelBraced(target, nowSec) || combatActionPolicy(target, nowSec).concurrent) continue;
+    const what = [];
+    if (interruptSwordTechnique(target, nowSec)) what.push('technique');
+    if (target.pendingSpell) { target.pendingSpell = null; target.castEndsAt = 0; what.push('spell'); }
+    if (target.attackActive || target.attackSweep) { stopSwordChain(target, {}, room, nowSec); room.events.push({ type: 'attackEnded', playerId: target.id, at: nowSec }); what.push('sword'); }
+    if (target.gauntlet) { target.gauntlet = null; what.push('gauntlet'); }
+    if (!what.length) continue;
+    target.trembledAt = nowSec;
+    target.attackRestartAt = Math.max(target.attackRestartAt ?? -Infinity, nowSec + rules.reelSec);
+    room.events.push({ type: 'actionInterrupted', playerId: target.id, by: player.id, what, tremor: true, reelUntil: nowSec, at: nowSec });
+  }
+}
+function breakGround(room, player, point, radius, nowSec) {
+  const lasts = GREAT_SUNDER.field.lastsSec, live = (room.sunderFields ?? []).filter((field) => nowSec < field.until);
+  room.sunderFields = [...live, { ownerId: player.id, at: { ...point }, radius, until: nowSec + lasts }].slice(-24);
+  room.events.push({ type: 'groundBroken', playerId: player.id, point: { ...point }, radius, lastsSec: lasts, at: nowSec });
 }
 
 // each rupture's fissures run on; whoever stands on the ground they split as they pass is caught, once by each rupture
@@ -4748,7 +4905,7 @@ function stepRuptures(room, nowSec) {
   if (!room.ruptures?.length) return;
   for (const rupture of [...room.ruptures]) {
     const longest = Math.max(...rupture.fissures.map((fissure) => fissure.length));
-    const reached = Math.min(longest, (nowSec - rupture.bornAt) * RUPTURE.speed);
+    const reached = Math.min(longest, (nowSec - rupture.bornAt) * (rupture.speed ?? RUPTURE.speed));
     for (const target of room.players.values()) {
       if (target.id === rupture.ownerId || !target.alive || rupture.caught.includes(target.id) || target.spawnProtectionUntil > nowSec || areAllies(room, rupture.ownerId, target.id)) continue;
       const struck = target.id === rupture.through && Math.hypot(target.position.x - rupture.origin.x, target.position.z - rupture.origin.z) <= RUPTURE.throughReach;
@@ -5076,7 +5233,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     player.shakenNow=nowSec;
     const frozen=nowSec < (player.oneHitFrozenUntil??-Infinity);
     // (his head on a pillow, he is not going anywhere: stirring is what ends it, edgeFinds.mjs)
-    const input = frozen || player.resting ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
+    const input = frozen || player.resting || greatScene(player, nowSec) ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
       : staggered
       ? { forward: 0, right: 0, jump: false, crouch: Boolean(player.input?.crouch), yaw: player.yaw, pitch: player.pitch }
       : plunging
@@ -5315,6 +5472,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     if (player.gauntlet && nowSec + 1e-9 >= player.gauntlet.landAt) landGauntlet(room, player, nowSec, world);
     // a Vortex's blade goes round, and its embers leave
     if (player.ultimateState?.angle !== undefined) stepVortex(room, player, dt, nowSec, world);
+    if (player.ultimateState?.great) stepGreatSunder(room, player, nowSec, world);
     stepOneHitActor(room,player,dt,nowSec,world);
   }
 

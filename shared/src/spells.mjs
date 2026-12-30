@@ -1,7 +1,8 @@
 // The spells a Spellblade can carry into a fight, one at a time (chosen in the Armory). Each is gathered in the palm
 // for a moment, then thrown; they differ in what they leave behind. The same slot can carry a ward instead (kind
 // 'ward': Sheathe in Steel, shared/src/steel.mjs), a trick of the hands (kind 'infusion': More Prowess to You,
-// shared/src/prowessTheft.mjs) or a bargain with oneself (kind 'bargain': Let Life Loose, shared/src/lifeLoose.mjs), called at once on the same key rather than thrown.
+// shared/src/prowessTheft.mjs) or a bargain with oneself (kind 'bargain': Let Life Loose, shared/src/lifeLoose.mjs), or a vow (kind 'pledge': Endhance,
+// shared/src/greatSunder.mjs), called at once on the same key rather than thrown.
 //
 //   Fireball: a wide blast, and whoever it catches near its heart keeps burning for a moment (in licks).
 //   Frostfire: a quicker, tighter bolt that leaves its victim heavy with cold: slowest at once, thawing back to full
@@ -20,6 +21,8 @@ import { POSTURES } from './body.mjs';
 import { STEEL } from './steel.mjs';
 import { PROWESS_THEFT } from './prowessTheft.mjs';
 import { LIFE_LOOSE } from './lifeLoose.mjs';
+import { GREAT_SUNDER } from './greatSunder.mjs';
+import { CANNONIZE, cannonball } from './cannonize.mjs';
 
 export const SPELLS = Object.freeze({
   fireball: Object.freeze({
@@ -134,9 +137,19 @@ export const SPELLS = Object.freeze({
   more_prowess: Object.freeze({
     id: 'more_prowess', label: 'More Prowess to You', short: 'Prowess', kind: 'infusion', cooldownSec: PROWESS_THEFT.cooldownSec, gatherSec: 0,
   }),
-  // Let Life Loose: sprinting goes on past the end of the stamina, on health; the key pays health for a whole bar of it
+  // Let Life Loose: sprinting goes on past the end of the stamina, on health; after the key, one blow takes stamina
   let_life_loose: Object.freeze({
     id: 'let_life_loose', label: 'Let Life Loose', short: 'Loose', kind: 'bargain', cooldownSec: LIFE_LOOSE.cooldownSec, gatherSec: 0,
+  }),
+  // Endhance: nobody takes it off them; a full measure of it goes into one great Sunder (shared/src/greatSunder.mjs)
+  endhance: Object.freeze({
+    id: 'endhance', label: 'Endhance', short: 'Endhance', kind: 'pledge', cooldownSec: GREAT_SUNDER.cooldownSec, gatherSec: 0,
+  }),
+  // Cannonize: every bit of Prowess they have, fired as one ball (shared/src/cannonize.mjs). These are a full meter's; ask
+  // shotFrom() for the one in flight
+  cannonize: Object.freeze({
+    id: 'cannonize', label: 'Cannonize', short: 'Cannon', kind: 'cannon', cooldownSec: CANNONIZE.cooldownSec, gatherSec: CANNONIZE.gatherSec, windResist: 3,
+    speed: CANNONIZE.speed[1], directDamage: CANNONIZE.direct[1], edgeDamage: CANNONIZE.edge[1], radius: CANNONIZE.radius[1], shove: CANNONIZE.shove[1], size: CANNONIZE.size[1],
   }),
   // The shields (shared/src/shield.mjs): no spell at all, but a thing carried in the spell's place. The spell's key
   // throws the one and sets down the other.
@@ -189,6 +202,9 @@ export function spellFor(id) {
   return SPELLS[id] ?? CONJURED[id] ?? SPELLS[DEFAULT_SPELL];
 }
 
+/** The spell a thing in flight is ({ spell, share }): a Cannonize's by how much Prowess went into it. */
+export const shotFrom = (shot) => { const spell = spellFor(shot?.spell); return spell.kind === 'cannon' ? cannonball(spell, shot.share ?? 1) : spell; };
+
 /** A spell's listed damage, as its Armory card states it: a direct hit's (and all of its burn), a gust's heart; what is not thrown, 0. */
 export function nominalSpellDamage(spell) {
   if (!spell || calledAtOnce(spell) || spell.kind === 'shield') return 0;
@@ -196,7 +212,7 @@ export function nominalSpellDamage(spell) {
 }
 
 /** Whether it is called on the caster at once, and nothing is thrown (Steel, More Prowess to You, Let Life Loose). */
-export const calledAtOnce = (spell) => ['ward', 'infusion', 'bargain'].includes(spell?.kind);
+export const calledAtOnce = (spell) => ['ward', 'infusion', 'bargain', 'pledge'].includes(spell?.kind);
 
 export function isSpell(id) {
   return Object.hasOwn(SPELLS, id);

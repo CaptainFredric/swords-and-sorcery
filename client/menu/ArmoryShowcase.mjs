@@ -21,7 +21,7 @@ import { createGaleOrb } from '../game/galeOrb.mjs';
 import { THIRD_PERSON_SPELL_ARM, THIRD_PERSON_SWORD_ARM, solveArm } from '../game/swordArmIK.mjs';
 import {
   blockRecipe, castRecipe, emberImpactRecipe, emberRecipe, galeGatherRecipe, galeReleaseRecipe, groundSlamRecipe, killRecipe,
-  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
+  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, swordDragRecipe, cannonFireRecipe, cannonHitRecipe, greatBlowRecipe, greatBreathRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
   shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
@@ -40,6 +40,10 @@ import { medescisionRecipe } from '../game/sound/MedescisionSound.mjs';
 import { ValkyrieKnightAuras } from '../worlds/valkyrieFireVisual.mjs';
 import { groundReach } from '../../shared/src/oneHitStatus.mjs';
 import { RUPTURE, planRupture } from '../../shared/src/rupture.mjs';
+import { GREAT_SUNDER, turnShare, turned } from '../../shared/src/greatSunder.mjs';
+import { SunderGround } from '../game/sunderGround.mjs';
+import { createGreatTrail, greatPose } from '../game/greatSunderView.mjs';
+import { dragging } from '../game/sunderCinematic.mjs';
 import { findSwordWorldHit, surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { CASTLEWARD } from '../../shared/worlds/castleward.mjs';
 
@@ -190,6 +194,7 @@ export class ArmoryShowcase {
     this.#clearStatus(again);
     this.wire = null;
     this.sunderBlade?.set(false, this.time, { immediate: true });
+    this.earth?.clear();
     this.vortexBlade?.set(0, this.time, { swinging: false });
     // (the plate's sheen and the fist only if this one used them: either is made, and its shader built, when first
     // wanted)
@@ -251,6 +256,7 @@ export class ArmoryShowcase {
       yaw: pose.turn,
     };
     this.#gestures(this.instance, pose.gestures);
+    if (pose.great !== undefined) { greatPose(plan, pose.great); this.#dragged(pose.great, t); this.greatTrail ??= createGreatTrail(this.instance, { trailParent: this.scene }); }
     if (pose.carriage?.patient && this.carriage?.ready) {
       // in the bed, not on his feet
       this.carriage.place(pose.carriage, this.holder);
@@ -355,6 +361,8 @@ export class ArmoryShowcase {
       this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, { spell: 'fireball' }, t, { dt, weather: pose.infused ? 'prowess' : pose.thirst ? 'life' : null, share: pose.infused ? 1 : pose.thirst || 1 });
     }
     this.#life(Boolean(pose.lifeLoose), dt);
+    this.earth?.update(t);
+    this.greatTrail?.set(pose.great ?? null, t, dt);
     if (this.sheet.loops) this.#suffer(pose, t, dt);
     else if (pose.disaster || pose.sparking) this.#elements(pose, dt);
     this.#palm(pose.palm, t);
@@ -482,7 +490,21 @@ export class ArmoryShowcase {
         break;
       }
       case 'slam':
-        this.#slam();
+        this.#slam(cue.great ? GREAT_SUNDER.first : RUPTURE, cue.great);
+        break;
+      case 'breath':
+        this.#play(greatBreathRecipe(), chest, 0.8);
+        break;
+      case 'planted': {
+        const at = this.#turf();
+        this.#play(sunderDongRecipe(), chest, 0.9);
+        this.#play(groundSlamRecipe(Math.random, { weight: 0.8 }), at, 0.7);
+        this.#earth().wave(at, { radius: 4.2, size: 0.5, now: this.time, floor: (x, z) => surfaceHeightAt(x, z, at.y + 0.5, this.world) });
+        effects.sparks({ x: at.x, y: at.y + 0.06, z: at.z }, 0xffc070, 14);
+        break;
+      }
+      case 'drag':
+        this.#play(swordDragRecipe(), chest, 0.85);
         break;
       case 'rust': {
         const at = this.instance.root.getWorldPosition(new THREE.Vector3());
@@ -860,6 +882,10 @@ export class ArmoryShowcase {
       id: `showcase-${cue.spell}-${cue.at}`, spell: cue.spell, from, velocity: way.normalize().multiplyScalar(speed), age: 0,
       life: distance / speed, burst: to, arms: cue.arms ?? 0,
     });
+    if (cue.spell !== 'cannonize') return;
+    this.#play(cannonFireRecipe(), from, 1);
+    this.effects().cannonSmoke(from, way, 1);
+    this.shake = SLAM_SHAKE.size * 0.4;
   }
 
   // The elements of the All-Natural Disaster and of Line of Conduct (OneHitLiveEffects), told what a match would tell
@@ -904,28 +930,38 @@ export class ArmoryShowcase {
     }), { speed: RUPTURE.speed, lastsSec: Math.min(RUPTURE.lastsSec, this.sheet.duration - this.time), width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
   }
 
-  #slam() {
-    const tip = this.#swordTip();
-    const ground = surfaceHeightAt(tip.x, tip.z, tip.y + 0.5, this.world) ?? 0;
-    const origin = { x: tip.x, y: ground, z: tip.z };
+  // (a great Sunder's: earth thrown out, and what is dragged up: greatSunderView.mjs has the same in a match)
+  #earth() { return (this.earth ??= new SunderGround(this.scene)); }
+
+  #turf() { const tip = this.#swordTip(); return { x: tip.x, y: surfaceHeightAt(tip.x, tip.z, tip.y + 0.5, this.world) ?? 0, z: tip.z }; }
+
+  #dragged(since, t) {
+    if (since < GREAT_SUNDER.turnSec || since > GREAT_SUNDER.blowSec || dragging(turned(turnShare(since))) < 0.5) return;
+    const at = this.#turf();
+    for (let n = 0; n < 2; n += 1) this.#earth().furrow(at, t);
+  }
+
+  #slam(rules = RUPTURE, great = false) {
+    const origin = this.#turf(), ground = origin.y;
     const forward = this.#facing();
-    let fissures = planRupture(this.world, origin, { x: forward.x, z: forward.z });
+    let fissures = planRupture(this.world, origin, { x: forward.x, z: forward.z }, rules);
     if (!fissures.length) {
       // (no ground there to plan on: the star as it would run on open ground)
       const heading = Math.atan2(forward.x, forward.z);
-      fissures = RUPTURE.arms.map((arm) => {
+      fissures = rules.arms.map((arm) => {
         const angle = heading - arm.angle * (Math.PI / 180);
         return { dir: { x: Math.sin(angle), z: Math.cos(angle) }, length: arm.reach, core: arm.reach * RUPTURE.core, level: ground };
       });
     }
     const effects = this.effects();
-    effects.rupture(origin, fissures, { speed: RUPTURE.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
-    effects.groundShock(origin);
-    this.#play(groundSlamRecipe(), origin, 1);
-    this.#play(sunderForceRecipe(), origin, 0.9);
+    effects.rupture(origin, fissures, { speed: rules.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
+    if (great) this.#earth().wave(origin, { radius: GREAT_SUNDER.field.first, lasts: 1.6, now: this.time, floor: (x, z) => surfaceHeightAt(x, z, origin.y + 0.5, this.world) });
+    else effects.groundShock(origin);
+    this.#play(great ? greatBlowRecipe() : groundSlamRecipe(), origin, 1);
+    if (!great) this.#play(sunderForceRecipe(), origin, 0.9);
     this.#play(ruptureRunRecipe(Math.random, {
-      seconds: Math.max(...fissures.map((f) => f.length)) / RUPTURE.speed,
-      coreSeconds: Math.max(...fissures.map((f) => f.core ?? f.length)) / RUPTURE.speed,
+      seconds: Math.max(...fissures.map((f) => f.length)) / rules.speed,
+      coreSeconds: Math.max(...fissures.map((f) => f.core ?? f.length)) / rules.speed,
     }), origin, 0.85);
     this.shake = SLAM_SHAKE.size;
   }
@@ -991,8 +1027,9 @@ export class ArmoryShowcase {
             continue;
           }
           this.effects().impact(projectile.burst, { spell: projectile.spell, radius: spell.radius ?? 1.8, ground });
-          const recipe = spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size }) : spell.chill ? frostImpactRecipe() : fireballImpactRecipe();
+          const recipe = spell.kind === 'cannon' ? cannonHitRecipe() : spell.cold ? frostImpactRecipe() : spell.conjured ? emberImpactRecipe(Math.random, { size: spell.size }) : spell.chill ? frostImpactRecipe() : fireballImpactRecipe();
           this.#play(recipe, projectile.burst, spell.conjured ? 0.6 : 0.9);
+          if (spell.kind === 'cannon') this.shake = SLAM_SHAKE.size * 0.6;
         }
         continue;
       }
@@ -1120,6 +1157,8 @@ export class ArmoryShowcase {
     this.carriage?.dispose();
     this.auras?.root.removeFromParent();
     this.sunderBlade?.dispose();
+    this.earth?.dispose();
+    this.greatTrail?.dispose();
     this.vortexBlade?.dispose();
     this.winds?.dispose();
     this.whirlBlade?.dispose();

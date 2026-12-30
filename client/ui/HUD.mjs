@@ -33,6 +33,9 @@ import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
+import { proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { cannonRefusal } from '../../shared/src/cannonize.mjs';
+import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { CrackedGlass, showRust, shatterHud } from './rustView.mjs';
@@ -661,7 +664,7 @@ export class HUD {
       this.spellIcon.innerHTML = iconSvg(cooling ? 'gauntlet' : spell.id);
       if (this.spellBadge) this.spellBadge.innerHTML = cooling && !bare ? iconSvg(spell.id) : '';
     }
-    this.#ability(this.spell, shield || bare ? 0 : prepared.visible ? currentPrepared?.remaining ?? 0 : Math.max(0, (local.spellReadyAt ?? 0) - serverNow), spell.cooldownSec, shield?.status);
+    this.#ability(this.spell, shield || bare ? 0 : prepared.visible ? currentPrepared?.remaining ?? 0 : Math.max(0, (local.spellReadyAt ?? 0) - serverNow), spell.cooldownSec, shield?.status ?? this.#proof(local, spell, serverNow, practice));
     if (shield) {
       // (no cooldown: the tile empties as the shield is worn away)
       this.spell.style.setProperty('--cooldown', String(1 - shield.share));
@@ -1350,6 +1353,14 @@ export class HUD {
   }
 
   /** A tile's readiness: its shade, and what it says (`word` in place of READY or the seconds left). */
+  // Endhance or Cannonize, ready to press but for something: the tile says what (null: nothing to say)
+  #proof(local, spell, serverNow, practice) {
+    const cooling = (local.spellReadyAt ?? 0) > serverNow && !practice;
+    const why = cooling ? null : spell.kind === 'pledge' ? proofRefusal({ ...local, grounded: true }, PROWESS.full, { free: practice }) : spell.kind === 'cannon' && cannonRefusal(local, { free: practice }) === 'prowess' ? 'prowess' : null;
+    this.spell.classList.toggle('unproven', Boolean(why));
+    return why === 'ultimate' ? 'NEEDS SUNDER' : why === 'prowess' ? 'NEEDS PROWESS' : null;
+  }
+
   #ability(element, remaining, cooldownSec = 5, word = null) {
     const ready = remaining <= 0.01;
     element.classList.toggle('ready', ready);

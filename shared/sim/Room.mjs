@@ -318,6 +318,7 @@ export class Room {
     this.oneHitFields = [];
     this.lineConductWires = [];
     this.ruptures = [];
+    this.sunderFields = [];
     this.balletStorms = [];
   }
 
@@ -377,6 +378,7 @@ export class Room {
     this.oneHitFields = [];
     this.lineConductWires = [];
     this.ruptures = [];
+    this.sunderFields = [];
     this.balletStorms = [];
     this.events = [];
     this.countdownEndsAt = null;
@@ -1344,6 +1346,7 @@ export class Room {
     }
     this.projectiles.clear();
     this.ruptures = [];
+    this.sunderFields = [];
     this.balletStorms = [];
     this.edgeOfVictory = this.mode === GAME_MODES.EDGE_OF_VICTORY ? createEdgeOfVictoryState(this.world, nowSec, null, edgeSeed(this.code, this.roundGeneration)) : null;
     if (this.edgeOfVictory) {

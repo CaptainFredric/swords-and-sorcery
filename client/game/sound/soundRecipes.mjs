@@ -857,6 +857,7 @@ export function killRecipe(rand = Math.random) {
 export function castRecipe(rand = Math.random, { spell = 'fireball', release = 0.3 } = {}) {
   // the Gale's breath drawn in (its release, the whoosh, is played as it goes: galeReleaseRecipe)
   if (spell === 'gale') return galeGatherRecipe(rand, { seconds: release });
+  if (spell === 'cannonize') return cannonLoadRecipe(rand, { release });
   if (spell === 'frostfire') {
     return {
       layers: [
@@ -1215,6 +1216,16 @@ export function sunderDongRecipe(rand = Math.random) {
   };
 }
 
+/** A great Sunder's sword dragged round through the ground (`seconds` of it): steel grinding on stone, rising as it quickens, over the earth it turns up. */
+export function swordDragRecipe(rand = Math.random, { seconds = 0.85 } = {}) {
+  const grind = (freq, sweepTo, q, gain, at = 0) => ({ type: 'noise', filter: 'bandpass', freq: freq * jitter(rand, 0.05), q, sweepTo, attack: seconds * 0.55, decay: seconds * 0.5, gain, at });
+  const layers = [grind(620, 1500, 3.5, 0.5), grind(1900, 4200, 6, 0.2, 0.05), { type: 'noise', filter: 'lowpass', freq: 260, q: 0.6, attack: seconds * 0.4, decay: seconds * 0.6, gain: 0.6 },
+    ring(rand, 540 * jitter(rand, 0.03), { decay: seconds, gain: 0.05, partials: 3, bright: 0.5 })];
+  // (what the point catches on)
+  for (let i = 0; i < 12; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 900 + rand() * 2400, q: 3, attack: 0.001, decay: 0.03 + rand() * 0.03, gain: 0.12 + rand() * 0.22, at: seconds * Math.sqrt((i + rand()) / 12) });
+  return { layers, reverb: 0.25 };
+}
+
 /** Under a Sundering blow: the low-frequency weight of it (a deep whump and the air it moves), laid under the hit. */
 export function sunderForceRecipe(rand = Math.random) {
   return {
@@ -1262,6 +1273,74 @@ const ANVIL = Object.freeze([[1, 0.24, 1.6], [2.76, 0.2, 1.3], [5.4, 0.14, 1.0],
  * A Sundering blow on a knight: iron struck like an anvil, ringing on, its bright ting riding over it (laid over the
  * blow's own sound and its weight). light: the ground's rupture catching them, a smaller, shorter ring.
  */
+export function greatBlowRecipe(rand = Math.random) {
+  // the blow a great Sunder was all for: the crack of it, the body of it (kept where a small speaker can still give it), then
+  // the ground dropping away under that, a beat later, and going on
+  const j = jitter(rand, 0.03);
+  const layers = [
+    { type: 'noise', filter: 'highpass', freq: 1800, q: 0.7, attack: 0.0003, decay: 0.06, gain: 1.5 },
+    { type: 'noise', filter: 'bandpass', freq: 620, q: 0.6, sweepTo: 320, attack: 0.001, decay: 0.42, gain: 3.4 },
+    { type: 'tone', wave: 'triangle', freq: 240 * j, slideTo: 84, attack: 0.001, decay: 0.34, gain: 1.3 },
+    { type: 'tone', wave: 'square', freq: 118 * j, slideTo: 58, attack: 0.001, decay: 0.3, gain: 0.42 },
+    { type: 'tone', wave: 'sine', freq: 78 * j, slideTo: 30, attack: 0.004, decay: 0.95, gain: 0.8, at: 0.045 },
+    { type: 'tone', wave: 'triangle', freq: 104 * j, slideTo: 52, attack: 0.004, decay: 0.75, gain: 0.75, at: 0.05 },
+    { type: 'noise', filter: 'lowpass', freq: 900, q: 0.6, sweepTo: 220, attack: 0.004, decay: 1.0, gain: 1.4, at: 0.045 },
+    // and rolling off in every direction
+    { type: 'noise', filter: 'lowpass', freq: 240, q: 0.5, attack: 0.25, decay: 1.7, gain: 0.7, at: 0.12 },
+    { type: 'noise', filter: 'bandpass', freq: 1500, q: 0.7, sweepTo: 520, attack: 0.02, decay: 1.0, gain: 1.2, at: 0.06 },
+  ];
+  for (let i = 0; i < 22; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 320 + rand() * 1500, q: 2 + rand() * 2, attack: 0.001, decay: 0.05 + rand() * 0.1, gain: 1.1 * (1 - i / 30) * (0.6 + rand() * 0.4), at: 0.14 + (i / 22) ** 1.3 * 1.1 + rand() * 0.04 });
+  return { layers, reverb: 0.6, hall: 0.5 };
+}
+/** A Cannonize gathering: iron set down in iron, and a low breath rising under it until it goes. */
+export function cannonLoadRecipe(rand = Math.random, { release = 0.55 } = {}) {
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: 420, q: 1.6, attack: 0.001, decay: 0.09, gain: 0.7 },
+    { type: 'tone', wave: 'triangle', freq: 150, slideTo: 92, attack: 0.001, decay: 0.12, gain: 0.45 },
+    { ...ring(rand, 610, { decay: 0.2, gain: 0.07, partials: 3, bright: 0.6 }), at: 0.004 },
+    { type: 'tone', wave: 'triangle', freq: 70, slideTo: 128, attack: release * 0.8, decay: 0.08, gain: 0.08, at: 0.08 },
+    { type: 'noise', filter: 'lowpass', freq: 180, q: 0.7, sweepTo: 420, attack: release * 0.8, decay: 0.08, gain: 0.14, at: 0.08 },
+  ], reverb: 0.12 };
+}
+
+/** A Cannonize let go (share 0..1: how much Prowess went into it): a muzzle-loader fired in a castle yard. The crack of
+ * it, all at once; the boom, which is most of it and drops as it goes; and its report coming back off one wall after another. */
+export function cannonFireRecipe(rand = Math.random, { share = 1 } = {}) {
+  const j = jitter(rand, 0.04), k = 0.42 + 0.24 * share, up = 1.4 - 0.4 * share, long = 0.55 + 0.45 * share;
+  const layers = [
+    // the crack: every pitch at once, and gone
+    { type: 'noise', filter: 'lowpass', freq: 7000, q: 0.4, attack: 0.0002, decay: 0.028, gain: 3.4 * k },
+    { type: 'noise', filter: 'bandpass', freq: 1300, q: 0.5, sweepTo: 420, attack: 0.0004, decay: 0.13, gain: 4.4 * k },
+    // the boom: a hard low thump with grit in it, dropping, kept where a small speaker can give it as well
+    { type: 'noise', filter: 'lowpass', freq: 620 * up, q: 0.8, sweepTo: 110, attack: 0.001, decay: 0.5 * long, gain: 3.6 * k },
+    { type: 'tone', wave: 'square', freq: 132 * up * j, slideTo: 46, attack: 0.001, decay: 0.24 * long, gain: 0.55 * k },
+    { type: 'tone', wave: 'triangle', freq: 168 * up * j, slideTo: 50, attack: 0.001, decay: 0.42 * long, gain: 1.35 * k },
+    { type: 'tone', wave: 'sine', freq: 74 * up * j, slideTo: 27, attack: 0.012, decay: 0.95 * long, gain: 0.6 * k, at: 0.02 },
+    // the air going back in after it
+    { type: 'noise', filter: 'lowpass', freq: 380, q: 0.5, sweepTo: 120, attack: 0.05, decay: 1.5 * long, gain: 1.3 * k, at: 0.06 },
+  ];
+  // and off the walls: each duller, softer and longer than the last
+  [[0.17, 0.5, 700], [0.33, 0.36, 480], [0.56, 0.25, 340], [0.86, 0.17, 250]].forEach(([at, much, freq], i) => layers.push(
+    { type: 'noise', filter: 'lowpass', freq, q: 0.6, sweepTo: freq * 0.4, attack: 0.008 + 0.012 * i, decay: 0.34 + 0.16 * i, gain: 3.2 * much * k * (0.5 + 0.5 * share), at: at + rand() * 0.02 },
+    { type: 'tone', wave: 'triangle', freq: 96 * up, slideTo: 44, attack: 0.012, decay: 0.26 + 0.1 * i, gain: 0.8 * much * k * (0.5 + 0.5 * share), at }));
+  return { layers, reverb: 0.35, hall: 0.25 + 0.3 * share };
+}
+/** ...and landing. */
+export function cannonHitRecipe(rand = Math.random, { share = 1 } = {}) {
+  const base = groundSlamRecipe(rand, { weight: 0.45 + 0.75 * share }), k = 0.6 + 0.4 * share;
+  return { ...base, layers: [...base.layers,
+    { type: 'noise', filter: 'bandpass', freq: 640, q: 0.6, sweepTo: 220, attack: 0.001, decay: 0.3, gain: 1.6 * k },
+    { type: 'tone', wave: 'triangle', freq: 170 * jitter(rand, 0.04), slideTo: 60, attack: 0.001, decay: 0.3, gain: 0.8 * k },
+    ring(rand, 392, { decay: 0.7, gain: 0.12 * k, partials: 3, bright: 0.6 }),
+  ] };
+}
+/** ...and the breath before it, drawn in over `seconds` and cut off: the quiet the blow falls into. */
+export function greatBreathRecipe(rand = Math.random, { seconds = 0.34 } = {}) {
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: 260, q: 1.1, sweepTo: 1500 * jitter(rand, 0.05), attack: seconds * 0.92, decay: seconds * 0.08, gain: 0.55 },
+    { type: 'tone', wave: 'triangle', freq: 70, slideTo: 190, attack: seconds * 0.92, decay: seconds * 0.08, gain: 0.22 },
+  ], reverb: 0.1 };
+}
 export function sunderRingRecipe(rand = Math.random, { light = false } = {}) {
   const base = (light ? 360 : 285) * jitter(rand, 0.04);
   const scale = light ? 0.55 : 1;

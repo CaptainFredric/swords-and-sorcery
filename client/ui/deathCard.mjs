@@ -10,7 +10,7 @@ const BY_SOURCE = Object.freeze({
   shield_bash: 'KNOCKED FLAT BY', shield_throw: 'KNOCKED FLAT BY', shield_slide: 'RIDDEN DOWN BY', 'wall-impact': 'PUT INTO A WALL BY',
 });
 const MARKS = Object.freeze({
-  sword: 'attack', plunge: 'attack', sword_throw: 'to_the_point', gauntlet: 'gauntlet', fireball: 'fireball', burn: 'afflictionBurning', coreflagration: 'coreflagration', frostfire: 'frostfire',
+  sword: 'attack', plunge: 'attack', sword_throw: 'to_the_point', gauntlet: 'gauntlet', fireball: 'fireball', burn: 'afflictionBurning', coreflagration: 'coreflagration', cannonize: 'cannonize', frostfire: 'frostfire',
   gale: 'gale', line_of_conduct: 'line_of_conduct', electrical_backlash: 'line_of_conduct', rupture: 'sunder', shield_bash: 'heater', shield_throw: 'heater', shield_slide: 'pavise', abyss: 'fall',
   ram: 'ram', vortex: 'vortex', ember: 'vortex', vortexFire: 'vortex', vortexBlaze: 'vortex', frostMote: 'vortex_frost', sleet: 'vortex_frost', hailstone: 'vortex_frost', ballet_wind: 'vortex_gale', ballet_tornado: 'vortex_gale',
 });

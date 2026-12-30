@@ -1621,6 +1621,8 @@ export class TouchControls {
     button.classList.toggle('steel', spell.id === 'steel');
     button.classList.toggle('prowess', spell.id === 'more_prowess');
     button.classList.toggle('life', spell.id === 'let_life_loose');
+    button.classList.toggle('proof', spell.id === 'endhance');
+    button.classList.toggle('cannon', spell.id === 'cannonize');
     button.classList.toggle('coreflagration', spell.id === 'coreflagration');
     button.classList.toggle('fist', Boolean(shield ? shield.fist : cooling));
     if (!shield) button.setAttribute('aria-label', bare ? 'GAUNTLET' : cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());

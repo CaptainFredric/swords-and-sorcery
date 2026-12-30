@@ -23,6 +23,8 @@
 .prepared-spell[data-spell="gale"], .touch-prepared-slot[data-spell="gale"] { --spell-color:#e6eee3; }
 .prepared-spell[data-spell="more_prowess"], .touch-prepared-slot[data-spell="more_prowess"] { --spell-color:#ffc766; }
 .prepared-spell[data-spell="let_life_loose"], .touch-prepared-slot[data-spell="let_life_loose"] { --spell-color:#ff6b62; }
+.prepared-spell[data-spell="endhance"], .touch-prepared-slot[data-spell="endhance"] { --spell-color:#b993ff; }
+.prepared-spell[data-spell="cannonize"], .touch-prepared-slot[data-spell="cannonize"] { --spell-color:#f2c98a; }
 .prepared-spell[data-spell="steel"], .touch-prepared-slot[data-spell="steel"] { --spell-color:#d8e1ea; }
 .prepared-spell { display:grid; grid-template-columns:20px minmax(0,1fr); gap:3px 4px; align-items:center; padding:7px 5px 5px; }
 .prepared-spell svg { width:20px; height:20px; grid-row:span 2; color:var(--spell-color); }

@@ -79,6 +79,8 @@ const SPELL_PREVIEW = Object.freeze({
   steel: { core: 0xe9f3ff, glow: 0xabc8e6, light: 1.3 },
   more_prowess: { core: 0xfff0cc, glow: 0xffa02e, light: 1.5 },
   let_life_loose: { core: 0xffc9b8, glow: 0xff3a2c, light: 1.4 },
+  endhance: { core: 0xe9dcff, glow: 0x8a4dff, light: 1.4 },
+  cannonize: { core: 0xfff3d6, glow: 0xffb648, light: 1.4 },
   line_of_conduct: { core: 0xfffbe6, glow: 0xffcf4a, light: 1.6 },
   sunder: { core: 0xffd08a, glow: 0xd79a45, light: 1.7 },
   vortex: { core: 0xffeab5, glow: 0xff5822, light: 2.6 },

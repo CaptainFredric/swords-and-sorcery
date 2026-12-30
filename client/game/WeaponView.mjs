@@ -18,7 +18,7 @@ import { castGesture, castGestureRotations } from './castGesture.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from './SpellbladeAssets.mjs';
 import { stepFirstPersonBluster } from './firstPersonBluster.mjs';
 import { SORCERY_LIFT } from './SorceryVolume.mjs';
-import { handSpellLook, spellInHand } from './handSpell.mjs';
+import { handSpellLook, spellInHand, spellSize } from './handSpell.mjs';
 import { resolveFirstPersonAnimationPlan, swordPresentationTime } from './spellbladeAnimationPlan.mjs';
 import { FIRST_PERSON_WEAPON_SCALE, resolveWeaponPose } from './weaponPose.mjs';
 import { FP_MOTION, FirstPersonMotion } from './firstPersonMotion.mjs';
@@ -190,9 +190,9 @@ function addMagicWisp(parent, material, name, position, size, rotation) {
 
 
 // what a spell looks like gathering in the palm
-const SPELL_GLOW = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0xe4ece2, more_prowess: 0xffb03a, let_life_loose: 0xff3a2c });
+const SPELL_GLOW = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0xe4ece2, more_prowess: 0xffb03a, let_life_loose: 0xff3a2c, endhance: 0x9a5cff, cannonize: 0xffc060 });
 // the light the palm throws on the arms while a spell gathers (air is pale, but lights them only a little)
-const SPELL_LIGHT = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0x7d9282, more_prowess: 0xffa02e, let_life_loose: 0xff3a2c });
+const SPELL_LIGHT = Object.freeze({ fireball: 0xff7a2a, coreflagration: 0xff7a2a, frostfire: 0x7fd6ff, gale: 0x7d9282, more_prowess: 0xffa02e, let_life_loose: 0xff3a2c, endhance: 0x9a5cff, cannonize: 0xffc060 });
 
 // a value moved toward a target by at most `step`
 function approach(value, target, step) {
@@ -1146,7 +1146,7 @@ export class WeaponView {
       // my shield (fpShield.mjs): the magic hand is on it, whatever the sword or a spell would have had it do
       const onShield = this.#shieldPose(timeSec, dt, Boolean(chain));
       this.productionInstance.showSorcery?.(!this.shieldState?.player?.shield);
-      this.productionInstance.carrySpell?.(spellInHand(this.combatPlayer, true));
+      this.productionInstance.carrySpell?.(spellInHand(this.combatPlayer, true), spellSize(this.combatPlayer));
       const swordOffhand = (1 - this.sorceryFreedom) * (1 - (onShield?.weight ?? 0));
       // or drives the gauntlet out (gauntletJab.mjs), the view nudged as it lands
       const rightJab = this.fist && this.fistHand === 'R' ? rightFist(this.fist.id, timeSec - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null;
@@ -1528,7 +1528,8 @@ export class WeaponView {
     if (!this.chargeOrb) return;
     // The electrical strands are an elongated charged bolt, not the round
     // Fireball/orb fallback that the generic spell factory would otherwise use.
-    if(this.castSpell==='line_of_conduct'){
+    // (and a Cannonize is the ball already in the hand, drawn in and shoved out: handSpell.mjs)
+    if(this.castSpell==='line_of_conduct'||this.castSpell==='cannonize'){
       this.chargeOrb.visible=false;
       return;
     }

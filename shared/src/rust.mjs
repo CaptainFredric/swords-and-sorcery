@@ -18,7 +18,7 @@ export const RUST = Object.freeze({
   health: Object.freeze({ eases: 0.35 }),
   guard: Object.freeze({ caught: 0.4, struck: 0.35, eases: 0.5 }),   // of the stamina paid; of the health taken
   balance: Object.freeze({ caught: 0.15, struck: 0.4, eases: 0.6 }),
-  skills: Object.freeze({ caught: 0.5, slam: 1, core: 0.5, trail: 0.25, most: 3, slower: 0.15 }), // cracks; slower: a crack, for the first `most`
+  skills: Object.freeze({ caught: 0.5, slam: 1, core: 0.5, trail: 0.25, field: 0.2, most: 3, slower: 0.15 }), // cracks; slower: a crack, for the first `most`
   blows: 0.35,             // of a blow's hurt that is lost, lacking 1 (lackingFor); more beyond it, by less and less
   swing: 0.1, turn: 0.13,  // how much longer a swing takes, and a turn (by the logarithm: 1.11 and 1.14 times, lacking 1)
   fullCracks: 3.5,  // cracks corresponding to one full measure of lost integrity
@@ -96,7 +96,7 @@ export function rustCracks(player) {
 
 /**
  * Rust `player` by a Sundering blow. `taken`: the health it took off them; `paid`: the stamina their guard spent on
- * it; `part`: 'slam', 'caught' (on the guard), 'core' or 'trail' (the torn ground). Returns what they lost by it, or null.
+ * it; `part`: 'slam', 'caught' (on the guard), 'core' or 'trail' (the torn ground), 'field' (hurt while standing on ground a great Sunder broke). Returns what they lost by it, or null.
  */
 export function rust(player, { taken = 0, paid = 0, part = 'slam' } = {}, { guardWhole = 100, mostHealth = 100 } = {}) {
   if (!player?.alive) return null;

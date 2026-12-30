@@ -98,7 +98,7 @@ test('Authoritative prepared infusion tier sum and wire event emission', () => {
   // Wire event in shared/sim/combat.mjs must carry preparedTiers
   assert.match(
     combat,
-    /room\.events\.push\(\{ type: 'ultimateStart', playerId, ultimate: ultimate\.id, commitAt: player\.ultimateState\.commitAt, \.\.\.\(hop \? \{ hop \} : \{\}\), \.\.\.\(player\.ultimateState\.preparedTiers \? \{ preparedTiers: \{ \.\.\.player\.ultimateState\.preparedTiers \} \} : \{\}\), at: nowSec \}\);/,
+    /room\.events\.push\(\{ type: 'ultimateStart', playerId, ultimate: ultimate\.id, commitAt: player\.ultimateState\.commitAt, \.\.\.\(hop \? \{ hop \} : \{\}\), \.\.\.\(player\.ultimateState\.preparedTiers \? \{ preparedTiers: \{ \.\.\.player\.ultimateState\.preparedTiers \} \} : \{\}\), at: nowSec\b[^;]*\}\);/,
     'combat.mjs includes authoritative preparedTiers on ultimateStart event'
   );
 

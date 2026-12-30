@@ -35,6 +35,7 @@ const fragmentShader = /* glsl */`
 
 // Compact cores with moving translucent skin. No light is created per particle.
 export function createElementalOrb(spell = 'fireball') {
+  if (spell === 'cannonize') return createCannonball();
   const profile = elementalProfile(spell);
   const group = new THREE.Group();
   const coreGeometry = new THREE.OctahedronGeometry(0.145, profile.frost ? 0 : 1);
@@ -74,6 +75,26 @@ export function createElementalOrb(spell = 'fireball') {
     geometries.forEach((geometry) => geometry.dispose());
     materials.forEach((material) => material.dispose());
   };
+  return group;
+}
+
+/** Cannonize's ball: a rough iron shot, hot at its seams, with a halo standing over it however it rolls. */
+function createCannonball() {
+  const group = new THREE.Group(), roll = new THREE.Group();
+  const shot = new THREE.IcosahedronGeometry(0.2, 1), at = shot.attributes.position;
+  const nudge = new Map();
+  for (let i = 0; i < at.count; i += 1) { const v = new THREE.Vector3().fromBufferAttribute(at, i), key = v.toArray().map((n) => n.toFixed(3)).join(), k = nudge.get(key) ?? 0.94 + 0.1 * Math.abs(Math.sin(v.x * 91 + v.y * 47 + v.z * 73)); nudge.set(key, k); v.multiplyScalar(k); at.setXYZ(i, v.x, v.y, v.z); }
+  shot.computeVertexNormals();
+  const iron = new THREE.MeshStandardMaterial({ color: 0x4a4542, metalness: 0.35, roughness: 0.5, flatShading: true, emissive: 0x5a2c08, emissiveIntensity: 0.6 });
+  const gilt = new THREE.MeshBasicMaterial({ color: 0xffdf8e });
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.196, 0.018, 5, 20), gilt); band.rotation.x = 0.5;
+  roll.add(new THREE.Mesh(shot, iron), band);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.02, 6, 26), gilt); halo.position.y = 0.33;
+  const shine = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.05, 6, 26), new THREE.MeshBasicMaterial({ color: 0xffb648, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })); shine.position.y = 0.33;
+  halo.rotation.x = shine.rotation.x = Math.PI / 2 + 0.16;
+  group.add(roll, halo, shine);
+  group.userData.update = (age) => { roll.rotation.set(age * -9, age * 1.7, 0); halo.position.y = shine.position.y = 0.33 + 0.012 * Math.sin(age * 9); };
+  group.userData.dispose = () => { for (const m of [...roll.children, halo, shine]) { m.geometry.dispose(); m.material.dispose(); } };
   return group;
 }
 

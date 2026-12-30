@@ -9,6 +9,8 @@ import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs'
 import { STEEL } from '../../shared/src/steel.mjs';
 import { PROWESS_THEFT } from '../../shared/src/prowessTheft.mjs';
 import { LIFE_LOOSE } from '../../shared/src/lifeLoose.mjs';
+import { GREAT_SUNDER } from '../../shared/src/greatSunder.mjs';
+import { CANNONIZE } from '../../shared/src/cannonize.mjs';
 import { SWORD_THROW } from '../../shared/src/thrownSword.mjs';
 import { STEEL_RAM } from '../../shared/src/steelRam.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -98,9 +100,19 @@ const SPELL_WORDS = Object.freeze({
     lore: 'It is said warmly, and meant literally.',
   },
   let_life_loose: {
-    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes. Then hit someone, fast: the first blow you land takes their stamina too, and it is yours.',
-    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · your next blow takes as much stamina as damage within ${LIFE_LOOSE.thirstSec}s, less after that, none by ${LIFE_LOOSE.slakedSec}s · ${s.cooldownSec}s cooldown`,
+    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it, then hit someone, fast: the first blow you land takes their stamina too, and it is yours.',
+    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: your next blow takes as much stamina as damage within ${LIFE_LOOSE.thirstSec}s, less after that, none by ${LIFE_LOOSE.slakedSec}s · ${s.cooldownSec}s cooldown`,
     lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
+  },
+  endhance: {
+    line: 'Carry it, and nobody can take your Prowess; every blow you block earns you more. Press it with a full meter to perform Sunder All That Rusts in full: the sword planted, dragged round you and brought down over your head. The slams after it shake whoever is near and leave the ground broken. For now, only Sunder answers it.',
+    facts: () => `needs a full Prowess meter and Sunder equipped · you can be hurt throughout, but not interrupted once the sword is planted · the swing cuts for ${GREAT_SUNDER.turn.from} to ${GREAT_SUNDER.turn.to} · slams interrupt anyone close with their feet on the ground · damage taken on broken ground costs Integrity`,
+    lore: 'The Spellblade was asked to show their working. Please stand well back.',
+  },
+  cannonize: {
+    line: 'Fire all your Prowess at once, as a cannonball. The more you have, the bigger it is, the harder it hits, the wider it bursts, and the harder it kicks you back. Fire it at the ground and it throws you up. Carry it, and nobody can take your Prowess.',
+    facts: (s) => `${CANNONIZE.direct[0]} damage at ${CANNONIZE.least} Prowess, up to ${CANNONIZE.direct[1]} at a full meter · uses all of it, hit or miss · earns none back · lost to a stagger as you gather it, the Prowess is kept · ${s.cooldownSec}s cooldown`,
+    lore: 'The Spellblade was told a reputation is not something you can throw around. This was taken as a design problem.',
   },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
   heater: {
@@ -159,7 +171,9 @@ export const ARMORY_SUMMARIES = Object.freeze({
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
   more_prowess:'Your next strike siphons that much prowess from the struck enemy.',
-  let_life_loose:'Sprint on health when winded. Press for stamina, then hit fast to take theirs.',
+  let_life_loose:'Sprint on health when winded. Press, then hit fast to take their stamina.',
+  endhance:'Your Prowess cannot be taken. With a full meter, press for Sunder in full.',
+  cannonize:'Fire all your Prowess as one cannonball. More Prowess, more cannonball.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',

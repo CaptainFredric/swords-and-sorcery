@@ -1,7 +1,7 @@
 // Written by scripts/render-chronicle-objects.mjs: do not edit. Whose picture is where on
 // client/assets/menu-commands/chronicle-objects.webp, row by row, and the picture this is the record of.
-export const PICTURE_INPUTS = '7411693c6f76cca6';
-export const PICTURE = '571e218cdf045b97';
+export const PICTURE_INPUTS = '035de82b731f33d3';
+export const PICTURE = '960bda3670e69e92';
 export const PICTURED = Object.freeze([
   'to_the_point',
   'whirl_wind',
@@ -14,6 +14,8 @@ export const PICTURED = Object.freeze([
   'line_of_conduct',
   'more_prowess',
   'let_life_loose',
+  'endhance',
+  'cannonize',
   'heater',
   'pavise',
   'vortex',

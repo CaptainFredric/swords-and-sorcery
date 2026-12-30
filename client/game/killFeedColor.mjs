@@ -20,7 +20,7 @@ export const KILLFEED_ELEMENTS=Object.freeze(['fire','frost','gale','lightning',
 // conditioning shockwave is Frost, but its ordinary bolts are siege metal.
 export const KILLFEED_SOURCE_TONES=Object.freeze({
   sword:'sword',gauntlet:'sword',ram:'siege',
-  fireball:'fire',burn:'fire',coreflagration:'fire',
+  fireball:'fire',burn:'fire',coreflagration:'fire',cannonize:'fire',
   frostfire:'frost',gale:'gale',line_of_conduct:'lightning',
   electrical_backlash:'lightning',
   abyss:'abyss',

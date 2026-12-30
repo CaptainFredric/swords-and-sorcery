@@ -8,6 +8,7 @@
 //
 // Pure: the server rules with it and the client foresees its own with it (movement.mjs carries the fall). Tuning.
 import { activeUltimate, vortexing } from './ultimates.mjs';
+import { greatScene } from './greatSunder.mjs';
 import { swordInHand } from './thrownSword.mjs';
 
 export const PLUNGE = Object.freeze({
@@ -37,7 +38,7 @@ export function mayPlunge(player, nowSec) {
   if (player.pendingSpell || player.castingSpell || player.swordTechnique || player.slide || player.prone || player.restlessCarrying || player.underMachinePin) return false;
   if (player.operatingBallistaId || player.operatingRamId || player.operatingFightFlightId || player.operatingDragOonId || player.aboardDragOonId
     || player.operatingMedescisionId || player.medescisionPatientOf || player.hellpingCapturedBy || player.hellpingCarriedBy) return false;
-  if (nowSec < (player.recoverUntil ?? -Infinity) || nowSec < (player.oneHitFrozenUntil ?? -Infinity) || vortexing(player, nowSec)) return false;
+  if (nowSec < (player.recoverUntil ?? -Infinity) || nowSec < (player.oneHitFrozenUntil ?? -Infinity) || vortexing(player, nowSec) || greatScene(player, nowSec)) return false;
   // (an Ultimate that has his sword already, or is being braced into, keeps it; Sunder and Chivalry are his to plunge with)
   const state = player.ultimateState;
   return !state || ['sunder', 'chivalry'].includes(activeUltimate(player, nowSec)?.id);

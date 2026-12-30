@@ -1,3 +1,4 @@
+import { greatScene } from '../../shared/src/greatSunder.mjs';
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { shieldInHand } from '../../shared/src/shield.mjs';
@@ -58,7 +59,7 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
 
 /** Whether a Blister Ballet has a knight's hands now: lighting it, spinning, or in the moment after it ends. */
 export function handsTaken(auth, nowSec) {
-  return auth?.ultimateState?.id === 'vortex' || (auth?.ultimateState?.id === 'chivalry' && auth.ultimateState.phase === 'startup') || (auth?.recoverUntil ?? -Infinity) > nowSec;
+  return auth?.ultimateState?.id === 'vortex' || Boolean(greatScene(auth, nowSec)) || (auth?.ultimateState?.id === 'chivalry' && auth.ultimateState.phase === 'startup') || (auth?.recoverUntil ?? -Infinity) > nowSec;
 }
 
 export function localWeaponReleaseForEvent(event, localId, auth = null, nowSec = event?.at ?? 0) {

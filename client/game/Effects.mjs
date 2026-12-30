@@ -31,6 +31,7 @@ const DAMAGE_NUMBER_BASE_SCALE = 1.22;
 const SPELL_LOOKS = Object.freeze({
   fireball: { core: 0xffe0a3, emissive: 0xff641c, shell: 0xff7a2a, heart: 0xffe6a8, light: 0xff6b24, bits: [0xffb13b, 0xff6328], flash: 0xff8a2b, burst: 0xffd18a, ring: 0xff9a3c, cloud: 0x6b5a4c },
   coreflagration: { core: 0xfff4d0, emissive: 0xff4800, shell: 0xff5a18, heart: 0xfff0b0, light: 0xff6a1e, bits: [0xff9a28, 0x483224], flash: 0xffc870, burst: 0xff8a30, ring: 0xff7820, cloud: 0x4a3c32 },
+  cannonize: { core: 0xfff4d2, emissive: 0xffa02c, shell: 0xffc25a, heart: 0xfff2cc, light: 0xffa040, bits: [0x4a4542, 0xffc25a], flash: 0xffd9a0, burst: 0xffe3b0, ring: 0xffcf80, cloud: 0xb8aea0 },
   frostfire: { core: 0xe9fcff, emissive: 0x3fb8ff, shell: 0x86dcff, heart: 0xf4fdff, light: 0x5cc8ff, bits: [0xd9f6ff, 0x7fd0ff], flash: 0x8fdcff, burst: 0xe6fbff, ring: 0x7fd6ff, cloud: 0xdff4ff },
   // wind: white air with the faintest sage in it, never an elemental green
   gale: { core: 0xf4f7f2, emissive: 0xdfe8dc, shell: 0xe8efe6, heart: 0xffffff, light: 0xe2ebe0, bits: [0xf2f5ef, 0xd8e2d4], flash: 0xe8f0e6, burst: 0xf5f8f3, ring: 0xdbe5d8, cloud: 0xe9eee6 },
@@ -320,9 +321,9 @@ export class Effects {
   }
 
   /** Provider is sampled each frame: { origin, direction }. Casts track the live palm and aim. */
-  spellGather(spell, provider, { gatherSec = SPELLS[spell]?.gatherSec ?? 0.3 } = {}) {
+  spellGather(spell, provider, { gatherSec = SPELLS[spell]?.gatherSec ?? 0.3, share = 1 } = {}) {
     if (typeof provider !== 'function' || !(gatherSec > 0)) return null;
-    const profile = elementalProfile(spell);
+    const profile = elementalProfile(spell, share);
     const orb = createElementalOrb(spell);
     const light = this.lights.hold(lookFor(spell).light, 2.4);
     const motes = [];
@@ -361,7 +362,7 @@ export class Effects {
       if (dir.lengthSq() > 1e-8) gather.orb.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
     }
     const envelope = gatherEnvelope(gather.age, gather.duration);
-    gather.orb.scale.setScalar(envelope.scale);
+    gather.orb.scale.setScalar(envelope.scale * (gather.profile.cannon ? 0.35 + 0.25 * gather.profile.size : 1));
     gather.orb.userData.update(gather.age);
     if (gather.light) {
       gather.light.light.position.copy(gather.orb.position);
@@ -1849,9 +1850,9 @@ export class Effects {
     }
   }
 
-  impact(point, { spell = 'fireball', radius = 2.6, ground = null } = {}) {
+  impact(point, { spell = 'fireball', radius = 2.6, ground = null, share = 1 } = {}) {
     const at = new THREE.Vector3(point.x, point.y, point.z);
-    const profile = elementalProfile(spell);
+    const profile = elementalProfile(spell, share);
     const materials = this.#spellMaterials(spell);
     const look = lookFor(spell);
     const presentation = impactWorldPresentation(this.camera.getWorldPosition(new THREE.Vector3()).distanceTo(at));
@@ -1881,10 +1882,11 @@ export class Effects {
     // the body of it: Fireball's flame rolling out to most of its reach, a Ballet's quick and pale, Frostfire's cold and
     // blue with ice breaking out of its heart (embers and motes are too small and too many for a blast of their own)
     if (presentation.showWorldBurst) {
-      const small = profile.size < 0.85, look = profile.frost ? 'frostfire' : spell === 'fireball' ? 'fireball' : 'vortex';
-      if (profile.size >= 0.5) this.fireBurst(look, point, { radius: radius * 0.8, power: small ? 0.1 : profile.frost ? 0.5 : 0.7 });
+      const small = profile.size < 0.85, look = profile.frost ? 'frostfire' : profile.cannon ? 'cannon' : spell === 'fireball' ? 'fireball' : 'vortex';
+      if (profile.size >= 0.5) this.fireBurst(look, point, { radius: radius * 0.8, power: small && !profile.cannon ? 0.1 : profile.cannon ? 0.6 + 0.6 * share : profile.frost ? 0.5 : 0.7 });
       if (profile.frost) this.#iceBurst(point, Math.max(0.5, radius * 0.7), 7 + 15 * profile.size, ground);
     }
+    if (profile.cannon && presentation.showWorldBurst) this.#cannonLanding(at, ground, radius, share);
     this.fires.spray(point, 6 + 24 * profile.size, { tints: profile.frost ? [0xffffff, 0x9fe0ff, 0x6fc4ff] : spell === 'fireball' ? [0xffe0a0, 0xffa03a, 0xff5a1c] : [0xfff4c8, 0xffc45a],
       speed: radius * (profile.frost ? 2.4 : 3), floor: Number.isFinite(ground) ? ground : null, half: profile.frost ? 0.016 : 0.022, life: profile.frost ? 0.55 : 0.5, gravity: profile.frost ? 5 : 9 });
     if (profile.size >= 0.5) this.#groundMark(profile.frost ? 'frost' : 'scorch', point, ground, radius * (profile.frost ? 0.72 : 0.62), profile.frost ? 1.5 : 1.7);
@@ -1907,6 +1909,39 @@ export class Effects {
       mist.scale.setScalar(radius * (profile.frost ? 0.25 : spell === 'coreflagration' ? 0.22 : 0.18));
       const smokeLife = spell === 'coreflagration' ? 0.35 : profile.frost ? 0.6 : 0.8;
       this.#addTransient(mist, { life: smokeLife, velocity: new THREE.Vector3((Math.random() - 0.5) * 0.4, profile.frost ? 0.1 : 0.7, (Math.random() - 0.5) * 0.4), expand: 1.4, fade: true, drag: 1.3 });
+    }
+  }
+
+  // a cannonball landing: the earth thrown up round it, clods and dust, and its halo let go to float off up by itself
+  #cannonLanding(at, ground, radius, share) {
+    const low = Number.isFinite(ground) && at.y - ground < radius * 0.7;
+    if (low) {
+      this.fires.gobs('cannon', { x: at.x, y: ground, z: at.z }, 5 + 7 * share, { speed: 5 + 3 * share, floor: ground, size: 0.16 + 0.14 * share });
+      const clod = this.clodGeometry ??= new THREE.DodecahedronGeometry(0.12, 0), dirt = this.clodMaterial ??= new THREE.MeshStandardMaterial({ color: 0x5b4630, roughness: 1, flatShading: true });
+      for (let i = 0, n = this.#many(10 + 16 * share); i < n; i += 1) {
+        const a = i * 2.39996, out = (0.9 + 1.5 * Math.random()) * radius * 0.9, bit = new THREE.Mesh(clod, dirt);
+        bit.position.set(at.x, ground + 0.15, at.z); bit.rotation.set(a, a * 2, 0); bit.scale.setScalar(0.5 + 1.3 * Math.random() * (0.6 + 0.6 * share));
+        this.#addTransient(bit, { life: 0.75 + 0.35 * Math.random(), velocity: new THREE.Vector3(Math.cos(a) * out, 4 + 5 * Math.random() * (0.6 + 0.6 * share), Math.sin(a) * out), gravity: 14, shrink: true });
+      }
+    }
+    for (let i = 0, n = this.#many(8 + 8 * share); i < n; i += 1) {
+      const a = i * 2.39996, puff = new THREE.Sprite(this.#elementalMist('fireball'));
+      puff.position.set(at.x + Math.cos(a) * 0.4, low ? ground + 0.3 : at.y, at.z + Math.sin(a) * 0.4); puff.scale.setScalar(radius * 0.3);
+      this.#addTransient(puff, { life: 0.9 + 0.5 * Math.random(), velocity: new THREE.Vector3(Math.cos(a) * radius * 1.6, 0.6 + 0.6 * Math.random(), Math.sin(a) * radius * 1.6), expand: 1.7, fade: true, drag: 2.4 });
+    }
+    const halo = new THREE.Mesh(this.haloGeometry ??= new THREE.TorusGeometry(0.17, 0.02, 6, 26), new THREE.MeshBasicMaterial({ color: 0xffdf8e, transparent: true }));
+    halo.position.copy(at); halo.position.y += 0.4; halo.rotation.x = Math.PI / 2 + 0.16; halo.scale.setScalar(1.2 + 1.2 * share);
+    this.#addTransient(halo, { life: 1.6, velocity: new THREE.Vector3(0, 1.7, 0), fade: true, own: true });
+  }
+
+  /** Cannonize let go at `point` along `way`: the muzzle's flare, and its smoke thrown forward and left hanging. close: from behind it, my own. */
+  cannonSmoke(point, way, share = 1, { close = false } = {}) {
+    const from = close ? 1.6 : 0.3, at = new THREE.Vector3(point.x + way.x * from, point.y + way.y * from, point.z + way.z * from), k = 0.5 + 0.5 * share;
+    this.fireLaunch(at, { x: way.x * 20, y: way.y * 20, z: way.z * 20 }, 0.7 + 0.8 * share);
+    for (let i = 0, n = this.#many(close ? 5 : 9); i < n; i += 1) {
+      const puff = new THREE.Sprite(this.#elementalMist('fireball')), side = () => (Math.random() - 0.5) * 2.4 * k;
+      puff.position.copy(at); puff.scale.setScalar(0.35 + 0.4 * k * Math.random());
+      this.#addTransient(puff, { life: 0.5 + 0.5 * Math.random(), velocity: new THREE.Vector3(way.x * (2 + 5 * Math.random()) + side(), way.y * 4 + 0.5 + side() * 0.4, way.z * (2 + 5 * Math.random()) + side()), expand: 2, fade: true, drag: 3 });
     }
   }
 
@@ -1953,8 +1988,8 @@ export class Effects {
     }
   }
 
-  #createProjectile(spell = 'fireball') {
-    const profile = elementalProfile(spell);
+  #createProjectile(spell = 'fireball', share = 1) {
+    const profile = elementalProfile(spell, share);
     const group = spell === 'coreflagration' ? createCoreflagrationOrb() : createElementalOrb(spell);
     // (its glow from the fight's few lights: none to spare, and it flies unlit)
     const light = this.lights.hold(lookFor(spell).light, 5 * profile.size);
@@ -2044,7 +2079,8 @@ export class Effects {
       seen.add(p.id);
       let effect = this.projectiles.get(p.id);
       if (!effect) {
-        effect = this.#createProjectile(p.spell);
+        effect = this.#createProjectile(p.spell, p.share);
+        if (p.spell === 'cannonize') effect.swells = effect.group.scale.x;
         // (off a blade it starts a hand's breadth from the eye, and a core that near is a wall: it swells as it goes)
         if (p.thrownAt) effect.swells = effect.group.scale.x;
         this.projectiles.set(p.id, effect);

@@ -84,6 +84,16 @@
       "file": "let_life_loose",
       "seconds": 0.88,
       "channels": 2
+    },
+    "endhance": {
+      "file": "endhance",
+      "seconds": 0.9,
+      "channels": 2
+    },
+    "cannonize": {
+      "file": "cannonize",
+      "seconds": 0.88,
+      "channels": 2
     }
   }
 }

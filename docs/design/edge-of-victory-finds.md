@@ -48,6 +48,26 @@ waits. In Spells & Chivalry it may be one of the three prepared, and with it in 
 
 An ordinary spell too (`shared/src/lifeLoose.mjs`), and mostly a habit: whoever carries it goes on sprinting with the
 stamina gone, at 6 health a second, and never below the last 1 (so nobody runs themselves to death, or cheats a foe of
-the kill). Its key buys back all the missing stamina at once, at 1 health for every 4 of it (25 from empty). None of it mends while it is being spent. The first direct blow after the key also takes stamina off
+the kill). Its key gives no stamina by itself and costs no health. None of it mends while it is being spent. The first direct blow after the key also takes stamina off
 whoever it lands on and gives it to the one who struck: as much as it did damage within 1.5 seconds, dwindling to none by 3. One blow, and it is spent. Everybody
 sees it going: red slivers off the armour (`client/game/lifeStream.mjs`). In Spells & Chivalry it goes as More Prowess does.
+
+## Endhance
+
+An ordinary spell too (`shared/src/greatSunder.mjs`): a vow. With it in hand nobody can take the knight's Prowess, and
+each blow caught on the guard earns 2.5. Its key needs a full measure (not in the Practice Yard), Sunder as the ultimate
+and feet on the ground, and performs a great Sunder: a scene of about three and a half seconds in which the knight cannot move or
+guard, and everything hurts as usual. Until the sword is in the ground a stagger breaks it off, Prowess kept; after that
+only death does. The sword going round is a real blade, 14 at the start of its drag and 30 at its quickest. Every slam
+after it runs further, is felt by everyone near (the closest lose the swing, spell or fist they had begun, unless off the
+ground) and leaves broken ground for 6 seconds: whatever hurts an enemy there costs them integrity too, more near the
+middle, more where two overlap. Other ultimates do not answer it yet. No bot uses it.
+
+## Cannonize
+
+An ordinary spell too (`shared/src/cannonize.mjs`): all of a knight's Prowess (20 at the least) gathered for 0.55
+seconds and fired as one ball. 18 damage at the least, 70 with a full meter; the burst grows from 1.6 to 4.4 metres, the
+shove with it, and so does the kick for whoever fires it, which throws them up if they aim it down. The Prowess goes as it is fired,
+hit or miss, and it earns none back; a stagger while it gathers loses the shot and keeps the Prowess. With it in hand
+nobody can take that Prowess, as with Endhance, but blocks earn nothing. In the Practice Yard it is always a full one. In
+Spells & Chivalry it goes as More Prowess does. The endings of the pair: Endhance is all of it kept close, Cannonize all of it let go.

@@ -48,7 +48,7 @@ export function createSorceryVolume(socket) {
     return mesh;
   });
   const carried = createHandSpell(root, material);
-  let held = null;
+  let held = null, big = 1;
   let level = 0;
   let lastAt = null;
   return {
@@ -65,14 +65,15 @@ export function createSorceryVolume(socket) {
       root.scale.setScalar(mix(SORCERY_RESTING.scale, SORCERY_FLARE.scale) * (1 + Math.sin(t * 3.7) * 0.05));
       material.emissiveIntensity = mix(SORCERY_RESTING.emissive, SORCERY_FLARE.emissive);
       material.opacity = mix(SORCERY_RESTING.opacity, SORCERY_FLARE.opacity);
+      if (carried.solid) { material.opacity = 1; material.emissiveIntensity = 1; }
       // the outer motes only drift free while the spell is gathered
       shards.forEach((shard, i) => {
         shard.rotation.set(t * (0.6 + i * 0.11), t * (0.8 - i * 0.07), i * 0.7);
         shard.position.z = specs[i][2] + Math.sin(t * 2.9 + i) * 0.012 * (0.3 + level);
-        shard.visible = ((i < 2 && !carried.shown) || level > 0.25) && (held?.size ?? 1) > 0.02;
+        shard.visible = ((i < 2 && !carried.shown) || (level > 0.25 && !carried.solid)) && (held?.size ?? 1) > 0.02;
         if (held) shard.scale.set(...specs[i].slice(3)).multiplyScalar(Math.max(0.001, held.size ?? 1));
       });
-      carried.update(t, held?.size ?? 1);
+      carried.update(t, (held?.size ?? 1) * big);
       const age = held?.burst ?? -1;
       pieces.forEach((piece, i) => {
         piece.visible = age >= 0 && age < 0.95;
@@ -90,8 +91,8 @@ export function createSorceryVolume(socket) {
       if (held && !next) shards.forEach((shard, i) => shard.scale.set(...specs[i].slice(3)));
       held = next ?? null;
     },
-    /** The spell shown over the palm in the crystal's place (handSpell.mjs); null: the plain crystal. */
-    carry(spell) { carried.set(spell); },
+    /** The spell shown over the palm in the crystal's place (handSpell.mjs); null: the plain crystal. size: how big (spellSize). */
+    carry(spell, size = 1) { carried.set(spell); big += (size - big) * 0.2; },
     /** on: whether this hand has a spell in it at all (one that took a shield instead has none: no shards in its fist). */
     show(on) { root.visible = on; },
     dispose() {
