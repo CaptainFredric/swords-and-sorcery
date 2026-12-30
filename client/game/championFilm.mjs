@@ -2,10 +2,11 @@
 // champion, and where it is watched from. championView.mjs puts it into the game. Pure: seconds in, a pose and a camera
 // out, both in the knight's own frame (he faces -z, his right is +x).
 //
-// The sword is drawn back past his hip, and he coils after it; then he goes once round on the spot with it held out
-// upright, so that it passes between him and everybody there is, wherever they stand: and behind it, as each of them sees
-// it go by, he is somebody else (crossing()). It is brought up before his face, and held; and the camera, which had him from
-// his right, goes round behind him, past his cape, to where the player has him.
+// He stands with the point of the sword to the ground before him and his head down, for as long as it takes to say one
+// thing. Then he draws it aside, flat across him, and lifts it: up past his knees, his heart, his face; and under it, as
+// it goes, he is somebody else (crossing()), for everybody there is and wherever they stand. It is over his head as the
+// bell sounds, and comes round and down to his side. The camera has been going slowly round before him all this while, and
+// goes on round, in one line, to where the player has him.
 import { CHAMPION } from '../../shared/src/champion.mjs';
 import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
 import { hand } from './disasterpieceFilm.mjs';
@@ -15,24 +16,25 @@ const clamp01 = (t) => Math.max(0, Math.min(1, t)), smooth = (t) => { const s = 
 const lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t)), unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 
 const { freeSec } = CHAMPION, TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU);
-/** When he goes round, and is still again: by then he has changed for everyone. */
-export const PASS = Object.freeze({ from: 0.5, to: 1.36 });
-/** How far round he has gone (radians, to his left): slow out of the coil, over in a rush, and settled into. */
-export function spinAt(since) { const t = clamp01((since - PASS.from) / (PASS.to - PASS.from)); return TAU * (t < 0.62 ? 0.7705 * (t / 0.62) ** 1.75 : 1 - 0.2295 * (1 - (t - 0.62) / 0.38) ** 3.6); }
+/** When the blade is lifted past him, from his feet up: by the end of it he has changed for everyone. (The bell is as it passes his eyes) */
+export const PASS = Object.freeze({ from: 1.36, to: 2.12 });
 
 // --- the sword -------------------------------------------------------------------------------------------------------
-// seconds, where the wrist is, which way the blade points, which way its edge leads (in his own frame, which goes round with him)
+// seconds, where the wrist is, which way the blade points, which way its edge leads (in his own frame)
 const SWORD = [
   [0, [0.36, 0.98, -0.22], [0.1, 0.35, -0.93], [0, 0.93, 0.35]],
-  [0.3, [0.52, 0.94, 0.12], [0.42, -0.06, 0.9], [0.9, 0.1, -0.4]],
-  [0.5, [0.55, 0.9, 0.26], [0.3, -0.16, 0.94], [0.94, 0, -0.3]],
-  [0.68, [0.69, 1.0, 0.02], [0.5, 0.66, 0.3], [0.3, 0, -0.95]],
-  [0.84, [0.66, 1.08, -0.26], [0.2, 0.97, 0.02], [-0.4, 0, -0.9]],
-  [1.02, [0.5, 1.12, -0.47], [0.1, 0.99, -0.04], [-0.75, 0, -0.65]],
-  [1.2, [0.24, 1.14, -0.5], [-0.06, 0.99, -0.06], [-1, 0, -0.2]],
-  [1.42, [0.06, 1.24, -0.43], [-0.05, 1, -0.05], [-1, 0, 0]],
-  [1.66, [0.08, 1.32, -0.36], [0.0, 1, -0.05], [-1, 0, 0]],
-  [freeSec, [0.1, 1.31, -0.35], [0.0, 1, -0.04], [-1, 0, 0]],
+  [0.24, [0.24, 1.16, -0.4], [0.02, -0.55, -0.83], [-0.5, 0.7, -0.45]],
+  [0.5, [0.06, 1.2, -0.44], [0, -1, -0.03], [-1, 0, 0]],
+  [1.16, [0.06, 1.19, -0.44], [0, -1, -0.03], [-1, 0, 0]],
+  [1.4, [0.24, 1.04, -0.44], [-0.62, -0.78, -0.1], [-0.78, 0.62, 0]],
+  [1.62, [0.4, 1.0, -0.42], [-0.98, -0.2, -0.05], [-0.2, 0.98, 0]],
+  [1.84, [0.48, 1.36, -0.4], [-1, 0.0, -0.05], [0, 1, 0]],
+  [2.0, [0.48, 1.7, -0.32], [-1, 0.03, -0.02], [0, 1, 0]],
+  [2.18, [0.34, 1.88, -0.16], [-0.82, 0.5, 0.28], [0.5, 0.82, 0]],
+  [2.36, [0.42, 1.8, -0.16], [0.02, 0.99, 0.12], [1, 0, -0.1]],
+  [2.56, [0.56, 1.42, -0.3], [0.72, 0.42, -0.5], [0.4, -0.9, -0.1]],
+  [2.74, [0.52, 1.04, -0.28], [0.52, -0.2, -0.83], [-0.1, -0.98, 0.18]],
+  [freeSec, [0.42, 0.98, -0.24], [0.25, 0.1, -0.96], [0, -0.99, -0.1]],
 ];
 /** Where the sword is at `t` along such a list: { wrist, aim, roll }. */
 export function swordAlong(keys, t) {
@@ -45,20 +47,22 @@ export function swordAlong(keys, t) {
   });
   return { wrist: through(1), aim: unit(through(2)), roll: unit(through(3)) };
 }
-// his other hand: open at his side, put out a little for balance as the sword goes back, and shut before his chest after
-export const REST = hand([-0.36, -0.42, -0.1], [-0.05, -1, -0.15], [0.9, 0, 0.4]), OUT = hand([-0.46, -0.3, -0.2], [-0.35, -0.8, -0.4], [0.8, -0.2, 0.4]), HEART = hand([-0.1, -0.12, -0.3], [0.85, 0.35, -0.1], [0, 0.1, 1]);
+// his other hand: at his side; upon the one that holds the sword; under the flat of the blade as it is lifted; and shut before his chest
+export const REST = hand([-0.36, -0.42, -0.1], [-0.05, -1, -0.15], [0.9, 0, 0.4]), OUT = hand([-0.46, -0.3, -0.2], [-0.35, -0.8, -0.4], [0.8, -0.2, 0.4]), HEART = hand([-0.1, -0.12, -0.3], [0.85, 0.35, -0.1], [0, 0.1, 1]), UPON = hand([-0.08, -0.12, -0.4], [0.8, -0.5, -0.2], [0, -0.2, 1]);
 const OTHER = Object.freeze({ shoulder: 'upper_arm.L', elbow: 'forearm.L', wrist: 'hand.L', grip: 'hand.L', aim: [0, 1, 0], roll: [0, 0, 1], pole: [-0.75, -0.6, 0.25], exactRoll: true });
 export const held = (a, b, t) => ({ at: mix(a.at, b.at, t), aim: unit(mix(a.aim, b.aim, t)), roll: unit(mix(a.roll, b.roll, t)) });
 
 /** What he is doing `since` it began: { weight (how much of him it has), sword, other, twist, bow, tall, fist, wide, crouch } */
 export function performanceAt(since) {
-  const back = smooth(since / 0.46) * (1 - smooth((since - 0.54) / 0.3)), round = smooth((since - PASS.from) / 0.16) * (1 - smooth((since - PASS.to + 0.24) / 0.3)), up = smooth((since - 1.24) / 0.42);
+  const still = smooth(since / 0.5) * (1 - smooth((since - 1.3) / 0.6)), lifts = smooth((since - 1.5) / 0.5) * (1 - smooth((since - 2.3) / 0.35)), down = smooth((since - 2.3) / 0.4), sword = swordAlong(SWORD, since);
+  // (it goes up with the blade, as far along it as he can reach; and is thrown out as the blade comes round)
+  const under = { ...UPON, at: [-0.3, sword.wrist[1] - 1.42, -0.42], aim: [-0.55, 0.5, -0.67], roll: [0.2, 0.85, 0.45] };
+  const other = since < 0.6 ? held(REST, UPON, smooth(since / 0.5)) : since < 2.16 ? held(UPON, under, smooth((since - 1.26) / 0.4)) : held(under, OUT, smooth((since - 2.16) / 0.4));
   return {
-    weight: smooth(since / 0.22), sword: swordAlong(SWORD, since), other: since < 1 ? held(REST, OUT, Math.max(back, round)) : held(OUT, HEART, up), fist: smooth((since - 1.3) / 0.3), turn: spinAt(since),
-    // (wound back to his right and low, his head down; then up onto one foot as he goes round, his back arched and his
-    // eyes ahead of the rest of him; and down again into it, and up to his whole height)
-    twist: -0.62 * back + 0.34 * round, ahead: 0.5 * round, bow: 0.34 * back, tall: 0.1 * round + 0.13 * up * (1 - smooth((since - freeSec + 0.3) / 0.3)), wide: 0.17 * smooth(since / 0.4) * (1 - 0.8 * round), trail: round,
-    crouch: 0.32 * back + 0.13 * Math.sin(Math.PI * clamp01((since - PASS.to + 0.16) / 0.42)),
+    weight: smooth(since / 0.22), sword, other, fist: 0.75 * still,
+    // (his head goes down and he breathes once; then up, and to his whole height, with the blade)
+    twist: 0.12 * lifts - 0.34 * smooth((since - 2.2) / 0.2) * (1 - smooth((since - 2.4) / 0.3)), ahead: 0, bow: 0.44 * still + 0.03 * still * Math.sin(since * 3), tall: 0.05 * lifts, wide: 0.13 * smooth(since / 0.4), trail: 0,
+    crouch: 0.05 * still + 0.12 * smooth((since - 1.24) / 0.3) * (1 - smooth((since - 1.6) / 0.4)) + 0.13 * Math.sin(Math.PI * clamp01((since - 2.4) / 0.6)) * down,
   };
 }
 /** That laid over whatever his body was to do (a plan for SpellbladeAnimator.apply). left: seconds until his body is his own. */
@@ -80,12 +84,25 @@ export function layOver(plan, p, w, time = 0.4) {
 
 // --- where it is watched from ----------------------------------------------------------------------------------------
 export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -3.2], fov: 62 }); // where the game's own third-person view is
-// round him: [seconds, angle (0 before him, 90 at his right hand, 180 behind), how far, how high, what it looks at: its height, and how far behind his middle, fov]
-const KEYS = [[0, 74, 3.5, 1.0, 1.2, 0.1, 44], [0.5, 80, 3.05, 1.02, 1.28, 0.08, 44], [1.05, 90, 2.95, 1.06, 1.34, 0.04, 45], [1.36, 100, 3.0, 1.14, 1.34, 0.06, 47], [1.66, 126, 3.1, 1.45, 1.25, 0.1, 52]];
-export const HOME_FROM = 1.42;
+// round him: [seconds, angle (0 before him, 90 at his right hand, 180 behind), how far, how high, what it looks at: how far to his right, its height, how far behind his middle; fov]
+const HOME = [Math.PI - Math.atan2(BEHIND.at[0], BEHIND.at[2]), Math.hypot(BEHIND.at[0], BEHIND.at[2]), BEHIND.at[1], ...BEHIND.look, BEHIND.fov], turnOf = 180 / Math.PI;
+const KEYS = [
+  [0, [-30, 3.3, 0.5, 0, 1.12, 0, 42]], [1.0, [-15, 2.75, 0.72, 0, 1.28, 0, 41]], [1.7, [-1, 2.3, 1.12, 0, 1.42, 0, 43]], [2.0, [11, 2.3, 1.3, 0, 1.6, 0, 47]],
+  [2.36, [60, 3.4, 1.15, 0.02, 1.86, -0.1, 62]], [2.7, [126, 3.75, 1.8, 0.06, 1.45, -1.5, 63]], [freeSec, [HOME[0] * turnOf, ...HOME.slice(1)]],
+];
 /** The camera at `since`: { at, look, fov } in his own frame. calm: for whoever would have the camera move less (it does not go round: it is behind him the next moment, as any cut is). */
 export function cameraAt(since, { calm = false } = {}) {
-  return goingHome(shotAlong(KEYS, since, calm ? PASS.to : Infinity), since, HOME_FROM, freeSec, calm);
+  const t = calm ? (since >= freeSec - 0.2 ? freeSec : 1.0) : Math.max(0, Math.min(freeSec, since));
+  // (one line through all of them, with no stop at any: it only ever goes faster, and then is let settle)
+  let i = 0; while (i + 2 < KEYS.length && KEYS[i + 1][0] <= t) i += 1;
+  const a = KEYS[i], b = KEYS[i + 1], d = b[0] - a[0], u = clamp01((t - a[0]) / d), u2 = u * u, u3 = u2 * u, rate = (p, q, n) => (q[1][n] - p[1][n]) / (q[0] - p[0]);
+  const v = a[1].map((from, n) => {
+    const here = rate(a, b, n), before = i > 0 ? rate(KEYS[i - 1], a, n) : here, after = i + 2 < KEYS.length ? rate(b, KEYS[i + 2], n) : 0;
+    // (never past where it is going: the gentler of the two either side, and none where it turns back)
+    const meet = (p, q) => (p * q <= 0 ? 0 : 2 * p * q / (p + q)), m0 = (i > 0 ? meet(before, here) : here * 0.6) * d, m1 = (i + 2 < KEYS.length ? meet(here, after) : 0) * d;
+    return (2 * u3 - 3 * u2 + 1) * from + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b[1][n] + (u3 - u2) * m1;
+  });
+  const r = v[0] / turnOf; return { at: [Math.sin(r) * v[1], v[2], -Math.cos(r) * v[1]], look: [v[3], v[4], v[5]], fov: v[6] };
 }
 /** Where such a list has the camera at `since`; still: it moves no more from then. */
 export function shotAlong(keys, since, still = Infinity) {
@@ -103,19 +120,18 @@ export function goingHome(shot, since, begins, free, calm = false) {
 /** Something in his frame, in the world's: he stands at `feet`, facing `yaw`. */
 export const inWorld = ([x, y, z], feet, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return [feet.x + x * c + z * s, feet.y + y, feet.z - x * s + z * c]; };
 
-const angleOf = (x, z) => Math.atan2(-x, -z), WOUND = -110 * Math.PI / 180, SIDE = 52 * Math.PI / 180;
 /**
  * How he has changed for whoever is looking from `eye`, with the blade from `foot` to `tip` and him at `feet`: 0 (it has yet
- * to pass before him), 1 (it has), or as it does the plane it has got to, through their own eye and both ends of it:
- * [nx, ny, nz, d], positive where it has been. (Each sees it go by at a moment of their own.)
+ * to be lifted past him), 1 (it has), or as it is the plane it has got to, through both ends of it: [nx, ny, nz, d],
+ * positive where it has been, which is under it. (It lies level, but for those before him, who have the blade between them:
+ * for them it is through their own eye, so that it is the blade itself that he changes behind)
  */
 export function crossing(since, eye, foot, tip, feet, yaw) {
   if (since >= PASS.to) return 1; if (since < PASS.from) return 0;
-  const mid = foot.map((v, i) => (v + tip[i]) / 2), { sword } = performanceAt(since), about = yaw + spinAt(since) + angleOf(sword.wrist[0] + sword.aim[0] * 0.6, sword.wrist[2] + sword.aim[2] * 0.6);
-  // (how far round it has come in all, and where they are on that same way round)
-  const at = about + wrap(angleOf(mid[0] - feet.x, mid[2] - feet.z) - about), first = yaw + WOUND + SIDE, seen = angleOf(eye[0] - feet.x, eye[2] - feet.z), them = seen + TAU * Math.ceil((first - seen) / TAU), past = at - them;
-  if (past <= -SIDE) return 0; if (past >= SIDE) return 1;
-  const a = foot.map((v, i) => v - eye[i]), b = tip.map((v, i) => v - eye[i]); let n = unit([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]);
-  if (n[0] * -Math.cos(at) + n[2] * Math.sin(at) > 0) n = n.map((v) => -v);
-  return [...n, -(n[0] * eye[0] + n[1] * eye[1] + n[2] * eye[2])];
+  const along = tip.map((v, i) => v - foot[i]), mid = foot.map((v, i) => (v + tip[i]) / 2), ahead = [-Math.sin(yaw), 0, -Math.cos(yaw)], away = [eye[0] - mid[0], eye[2] - mid[2]], far = Math.hypot(...away) || 1;
+  const before = smooth(((away[0] * ahead[0] + away[1] * ahead[2]) / far - 0.1) / 0.5), v = [ahead[0], Math.max(-0.8, Math.min(0.8, (eye[1] - mid[1]) / far)) * before, ahead[2]];
+  let n = unit([along[1] * v[2] - along[2] * v[1], along[2] * v[0] - along[0] * v[2], along[0] * v[1] - along[1] * v[0]]); if (n[1] > 0) n = n.map((x) => -x);
+  // (drawn aside from the ground it starts under all of him, and it is over all of him as it ends)
+  const lag = 0.5 * (1 - smooth((since - PASS.from) / 0.3)) - 0.3 * smooth((since - PASS.to + 0.12) / 0.12), at = [mid[0], mid[1] - lag, mid[2]];
+  return [...n, -(n[0] * at[0] + n[1] * at[1] + n[2] * at[2])];
 }

@@ -21,12 +21,14 @@ made out of tones; one take retuned to a tune; plucked strings; bells), being br
                 a very great room
     rise        what begins the ultimate: the same voice, held, and a great many of it, each going up into its place in the
                 chord, and higher and higher ones coming in, until the blade goes by
-    steady      what is in the game now: the first of those calls and nothing else, on one note without a waver, over and over
+    steady      what was in it next: the first of those calls and nothing else, on one note without a waver, over and over
+    counts      what is in the game now: twelve bars of that, four higher, two higher still, and then a long note and a long high one
+    bell        what is rung as the blade goes by, out of the silence (champion-bell.m4a)
     haa         what begins it now, on the stroke of the change: "haaa", high, on one chord, for three quarters of a second
     grand       to compare with steady: the same four beats as an orchestra has them, the note, up, the note, up, and no "ho"
 
-    python3 tools/audio/champion_hymn.py voice|choir|instrument|game|hall|rise|steady|haa|grand <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
-    afconvert -f m4af -d aac -b 160000 out.wav client/assets/music/champion-hymn.m4a   (steady; and haa is champion-rise.m4a)
+    python3 tools/audio/champion_hymn.py voice|choir|instrument|game|hall|rise|steady|haa|counts|bell|grand <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
+    afconvert -f m4af -d aac -b 160000 out.wav client/assets/music/champion-hymn.m4a   (counts; and haa is champion-rise.m4a)
 """
 import sys, wave
 import numpy as np
@@ -362,6 +364,60 @@ def steady(a, b):
     return finished(theatre(np.tile(call, (5, 1))[:int(STEADY_BARS * BAR * SR)], .44), low=8, high=11)
 
 
+# (bars, the note, the chord under it: twelve on the one note, four higher, two higher again; then two long notes. The user's own order)
+COUNTS = [(72, 'Am')] * 12 + [(74, 'Dm')] * 2 + [(74, 'G')] * 2 + [(76, 'C'), (76, 'Am')]
+LONG = [(79, 'G', 1.4), (84, 'C', 2.6)]  # (the note, the chord, how many bars of it)
+
+
+def counts(a, b):
+    """What is in the game: `steady`, the same to the ear for its first twelve bars; and then it goes up, and up again, and into a long note and a long high one, to the end of him."""
+    rng = np.random.default_rng(1237); b = shaped(b, 300, 9500, 6); every = [Phrase(b, *g) for g in SUNG64]; w = every[6]; bars = len(COUNTS); n = int(((bars + sum(d for *_, d in LONG)) * BAR + .4) * SR); mix, long_ = np.zeros((n, 2)), np.zeros((n, 2))
+    def lay(s, t, pan, level, into=mix):
+        i = max(0, int(t * SR)); j = min(n, i + len(s)); s = s[:j - i]
+        if s.ndim == 2: into[i:j] += s * level
+        else: into[i:j, 0] += s * level * np.cos((pan + 1) * np.pi / 4); into[i:j, 1] += s * level * np.sin((pan + 1) * np.pi / 4)
+    for k, (note, name) in enumerate(COUNTS):
+        bass, chord = NOTES[name]; t = k * BAR + .02; up = 0 if note == 72 else 1 if note == 74 else 2; lay(w.far(note - w.middle, 1.04, w, 0, rng, note), t, 0, .175)
+        for pan, x in ((-.5, every[1]), (.5, every[7]), (-.22, every[9])): lay(x.far(note - x.middle, 1.03, w, 0, rng, note + pan * .10), t + .004, pan, .048)
+        for by, many, level in ((0, 14, .021 + .003 * up), (-12, 18, .052), (4 if name == 'Am' and note == 72 else 3 if note == 76 else 0, 6, .008 + .004 * up)):
+            for i in range(many): x = every[rng.integers(len(every))]; to = note + by + rng.normal(0, .05); s = x.far(to - x.middle, 1.02 + rng.normal(0, .03), w, 0, rng, to); lay(s if by >= 0 else shaped(s, 140, 2600), t + abs(rng.normal(0, .007)), (-1) ** i * rng.uniform(.35, .95), level)
+        lay(recorder(note, w, .44, rng), t + .002, .2, .042)
+        for i in range(4):
+            for pan in (-.8, .8): lay(string(bass + 12, .085, rng, 6, 1.3), t + i * .11, pan * .5, .085); lay(string(chord[(0, 2, 0, 2)[i]], .085, rng, 6, 1.3), t + i * .11, pan, .040)
+            if up: lay(string(chord[(1, 3, 1, 3)[i]] + (12 if up > 1 else 0), .085, rng, 6, 1.3), t + i * .11, -.3, .020 * up)
+        lay(string(bass, .40, rng, 6, .8, 900), t, 0, .19); lay(string(bass + 24, .40, rng, 5, .5, 1200), t, -.4, .030)
+        if k % 2 == 0 or up: lay(boom(rng), t, 0, .48 if k % 4 == 0 else .34)
+        if up:  # (somebody holding a chord under it from here, so that the long notes come out of something)
+            for q, pan in zip(chord, (-.6, .6, -.3, .3)): lay(horn(q, BAR * .94, rng), t, pan, .014 + .006 * up)
+    t = bars * BAR + .02
+    for k, (note, name, lasts) in enumerate(LONG):
+        bass, chord = NOTES[name]; d = lasts * BAR - (.03 if k == 0 else .10); last = k == len(LONG) - 1
+        lay(singers([(note, 18, .105), (note - 12, 14, .070), *[(q, 7, .030) for q in chord], *([(note + 4, 6, .012), (note - 5, 8, .030)] if last else [])], d, rng, .035, .10 if not last else .35, .9), t, 0, 1.0, long_)
+        for pan, x in ((0, w), (-.45, every[1]), (.45, every[7])): lay(shaped(x.far(note - 12 - x.middle, 1.0, w, max(0, d - .44), rng, note - 12), 200, 5000), t, pan, .10, long_)
+        for by, pan, level in ((0, -.5, .150), (0, .5, .130), (-12, -.2, .080), (-12, .3, .070)): lay(string(note + by, d, rng, 9, .7, 3400), t, pan, level, long_)
+        for q, pan in ((note, -.1), (note - 12, 0), (chord[1], -.4), (chord[2], .4)): lay(horn(q, d, rng), t, pan, .050, long_)
+        lay(string(bass, d, rng, 7, .8, 900), t, 0, .10, long_); lay(string(bass + 12, d, rng, 7, .8, 1200), t, .1, .06, long_); lay(boom(rng), t, 0, .75 if last else .6, long_)
+        t += lasts * BAR
+    lay(swell(LONG[0][2] * BAR, rng), bars * BAR, 0, .045, long_)
+    loud = lambda x: np.sqrt(np.convolve((x ** 2).mean(1), np.ones(4410) / 4410, 'same')); i = int(bars * BAR * SR); long_ *= .80 * np.quantile(loud(mix[:i]), .85) / np.quantile(loud(long_[i + 8000:]), .6)
+    return finished(theatre(mix + long_, .44), low=8, high=11)
+
+
+def bell(*_):
+    """What is rung as the blade goes by: one stroke of a bell far bigger than any there is here, the A the hymn stands on; a minor
+    third in it, as a real one has; and the ground given way under the stroke."""
+    rng = np.random.default_rng(1240); n = int(6.2 * SR); u = np.arange(n) / SR; out = np.zeros((n, 2)); prime = 110.0
+    # how many times the prime, how loud, how long until it is a thousandth: (the hum under it; prime; tierce; quint; nominal; and what goes first)
+    for ratio, level, long in ((.5, .80, 11), (1, .85, 7.5), (1.2, .66, 6.5), (1.5, .36, 4.5), (2, 1.25, 5.0), (2.52, .45, 2.8), (3.0, .85, 3.2), (4.02, .72, 2.4), (5.34, .50, 1.6), (6.72, .36, 1.2), (8.3, .24, .8), (11.0, .15, .5), (14.2, .10, .35)):
+        for side in (-1, 1):  # (never quite round, so each note of it is two, and it beats)
+            f = prime * ratio * (1 + side * .0011 / ratio ** .5); x = np.sin(2 * np.pi * f * u + rng.uniform(0, 6)) * 10 ** (-3 * u / long) * np.clip(u / (.004 if ratio > 1 else .018), 0, 1) * level
+            out[:, 0] += x * (.62 - .25 * side); out[:, 1] += x * (.62 + .25 * side)
+    clap = shaped(rng.normal(0, 1, n), 700, 5200) * np.exp(-u / .012) * .75 + shaped(rng.normal(0, 1, n), 160, 900) * np.exp(-u / .06) * .9
+    fall = np.sin(2 * np.pi * np.cumsum(34 + 74 * np.exp(-u / .10)) / SR) * np.exp(-u / .42) * 1.7 * np.clip(u / .003, 0, 1); ground = shaped(rng.normal(0, 1, n), 45, 210) * np.exp(-u / .5) * np.clip(u / .02, 0, 1) * 1.1
+    out += (clap + fall + ground)[:, None]; out *= np.clip((u[-1] - u) / 2.2, 0, 1)[:, None] ** 1.5
+    return finished(theatre(out, .34, .2), .9, low=0, high=5)
+
+
 def grand(*_):
     """The same call as an orchestra has it, and nobody singing "ho": the note, up, the note, up, evenly, one two three four; and
     a choir on "ah" behind it, which leans into the head of every bar."""
@@ -382,5 +438,5 @@ def grand(*_):
 
 
 if __name__ == '__main__':
-    takes = read(sys.argv[2]), read(sys.argv[3]); made = {'game': game, 'hall': hall, 'rise': rise, 'steady': steady, 'grand': grand, 'haa': haa}.get(sys.argv[1]); out = made(*takes) if made else hymn(sys.argv[1], *takes); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+    takes = read(sys.argv[2]), read(sys.argv[3]); made = {'game': game, 'hall': hall, 'rise': rise, 'steady': steady, 'grand': grand, 'haa': haa, 'counts': counts, 'bell': bell}.get(sys.argv[1]); out = made(*takes) if made else hymn(sys.argv[1], *takes); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
     w.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes()); print(sys.argv[1], 'seconds', round(len(out) / SR, 2))

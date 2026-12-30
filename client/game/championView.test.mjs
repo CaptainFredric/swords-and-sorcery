@@ -3,43 +3,61 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { CHAMPION_FIRSTS, CHAMPION } from '../../shared/src/champion.mjs';
-import { BEHIND, PASS, cameraAt, inWorld, crossing, performanceAt, spinAt } from './championFilm.mjs';
-import { championShare, roundOut } from './championView.mjs';
+import { BEHIND, PASS, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
+import { ChampionLook, championShare, roundOut } from './championView.mjs';
+import { CHAMPION_SWORD, hangChampionSword } from './championBlade.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
 import { actAt, actCamera } from './championActs.mjs';
 import { preparedSpellView } from './preparedSpellSelector.mjs';
-import { ChampionHymn } from './sound/championSound.mjs';
+import { ChampionHymn, ChampionSilence, SILENCE, silenceAt, tollAt } from './sound/championSound.mjs';
 
 const at = (nowSec, more = {}) => ({ alive: true, ultimate: 'chivalry', preparedSpells: ['fireball', 'frostfire', 'gale'], spell: 'endhance', ultimateState: { id: 'chivalry', phase: 'active', startedAt: 0, commitAt: CHAMPION.passSec, until: CHAMPION.passSec + CHAMPION.activeSec, champion: { yaw: 0 } }, ...more });
 
-test('he winds back, goes once round with the blade upright, and brings it up before his face', () => {
-  const back = performanceAt(0.5).sword, over = performanceAt(CHAMPION.passSec).sword, front = performanceAt(CHAMPION.freeSec).sword;
-  assert.ok(back.aim[2] > 0.8 && over.aim[1] > 0.85 && front.aim[1] > 0.95); assert.ok(back.wrist[2] > 0.2 && front.wrist[2] < -0.3);
-  let last = performanceAt(0).sword.wrist, turned = 0; // (and never jumps)
-  for (let t = 1 / 60; t < CHAMPION.freeSec; t += 1 / 60) {
-    const w = performanceAt(t).sword.wrist, turn = spinAt(t); assert.ok(Math.hypot(...w.map((v, i) => v - last[i])) < 0.09, `at ${t.toFixed(2)}`); assert.ok(turn >= turned && turn - turned < 0.27, `turn at ${t.toFixed(2)}`); last = w; turned = turn;
+test('he stands with the point down for as long as it takes to say it, lifts the blade level past his eyes at the bell, and never jumps', () => {
+  const sword = (t) => performanceAt(t).sword; for (const t of [0.5, 0.8, 1.1]) assert.ok(sword(t).aim[1] < -0.98, `at ${t}`);
+  const bell = sword(CHAMPION.passSec); assert.ok(Math.abs(bell.aim[1]) < 0.08 && bell.aim[0] < -0.95 && bell.wrist[1] > 1.6 && bell.wrist[1] < 1.8);
+  let last = sword(0).wrist; for (let t = 1 / 60; t < CHAMPION.freeSec; t += 1 / 60) { const w = sword(t).wrist; assert.ok(Math.hypot(...w.map((v, i) => v - last[i])) < 0.09, `at ${t.toFixed(2)}`); last = w; }
+  // (up, and only up, while it changes him)
+  for (let t = PASS.from + 0.24; t < PASS.to; t += 1 / 60) assert.ok(sword(t + 1 / 60).wrist[1] >= sword(t).wrist[1] - 1e-6, `rising at ${t.toFixed(2)}`);
+});
+
+test('the camera goes round him to where the player has him in one motion: one way, never still, never in him', () => {
+  const angle = (at) => Math.atan2(at[0], -at[2]); let last = cameraAt(0).at, slowest = Infinity, had = 0;
+  for (let t = 1 / 60; t <= CHAMPION.freeSec + 0.01; t += 1 / 60) {
+    const now = cameraAt(t).at, turned = Math.atan2(Math.sin(angle(now) - angle(last)), Math.cos(angle(now) - angle(last))), moved = Math.hypot(...now.map((v, i) => v - last[i]));
+    assert.ok(moved < 0.32, `at ${t.toFixed(2)}: ${moved}`); assert.ok(turned >= -1e-9, `back on itself at ${t.toFixed(2)}`); assert.ok(Math.hypot(now[0], now[2]) > 1.9); if (t < CHAMPION.freeSec - 0.2) slowest = Math.min(slowest, turned);
+    // (and gathers and lets go of its speed: no start or stop to be felt)
+    assert.ok(Math.abs(turned - had) < 0.02, `jerk at ${t.toFixed(2)}`); had = turned; last = now;
   }
-  assert.ok(Math.abs(turned - Math.PI * 2) < 1e-9);
+  assert.ok(slowest > 0.0015); assert.ok(Math.hypot(...last.map((v, i) => v - BEHIND.at[i])) < 0.05);
+  const calm = [0, 0.7, 1.9, 2.5].map((t) => cameraAt(t, { calm: true }).at); for (const at of calm) assert.deepEqual(at, calm[0]); assert.deepEqual(cameraAt(2.9, { calm: true }).at.map((v) => +v.toFixed(3)), BEHIND.at.map((v) => +v.toFixed(3)));
 });
 
-test('the camera goes round him to where the player has him, in one line', () => {
-  let last = cameraAt(0).at; for (let t = 1 / 60; t <= CHAMPION.freeSec + 0.01; t += 1 / 60) { const now = cameraAt(t).at; assert.ok(Math.hypot(...now.map((v, i) => v - last[i])) < 0.32, `at ${t.toFixed(2)}`); assert.ok(Math.hypot(now[0], now[2]) > 1.9); last = now; }
-  assert.ok(Math.hypot(...last.map((v, i) => v - BEHIND.at[i])) < 0.05);
-});
-
-test('from wherever he is seen the blade passes before him once, and what it has passed has changed', () => {
+test('from wherever he is seen the blade is lifted past him once, and what is under it has changed', () => {
   const feet = { x: 3, y: 1, z: -2 };
   for (const yaw of [0, 1.2, -2.5]) for (let k = 0; k < 24; k += 1) for (const far of [2.4, 12]) {
-    const from = k * Math.PI / 12, eye = [feet.x + Math.sin(from) * far, 2.6, feet.z + Math.cos(from) * far]; let been = -1, planes = 0, half = null;
+    const from = k * Math.PI / 12, eye = [feet.x + Math.sin(from) * far, 2.6, feet.z + Math.cos(from) * far]; let been = -1, planes = 0, half = null, first = null, last = null;
     for (let t = 0; t < CHAMPION.freeSec; t += 1 / 120) {
-      const { sword } = performanceAt(t), turned = yaw + spinAt(t), foot = inWorld(sword.wrist, feet, turned), tip = inWorld(sword.wrist.map((v, i) => v + sword.aim[i]), feet, turned), now = crossing(t, eye, foot, tip, feet, yaw);
+      const { sword } = performanceAt(t), foot = inWorld(sword.wrist, feet, yaw), tip = inWorld(sword.wrist.map((v, i) => v + sword.aim[i]), feet, yaw), now = crossing(t, eye, foot, tip, feet, yaw);
       if (!Array.isArray(now)) { assert.ok(now >= Math.floor(been), `${k} at ${t}`); been = now; continue; }
-      const share = (at) => now[0] * at[0] + now[1] * at[1] + now[2] * at[2] + now[3], sides = [-0.35, 0.35].map((s) => share([feet.x + Math.cos(from) * s, 2.1, feet.z - Math.sin(from) * s]));
-      planes += 1; been = 0.5; if (sides[0] * sides[1] < 0) half = sides;
+      const share = (y) => now[0] * feet.x + now[1] * (feet.y + y) + now[2] * feet.z + now[3]; planes += 1; been = 0.5; first ??= [share(0.3), share(1.9)]; last = share(1.7); if (share(0.4) > 0 && share(1.8) < 0) half = true;
     }
-    // (it comes from their left as they look at him, or his right: the same way for all of them)
-    assert.equal(been, 1); assert.ok(planes > 5, `${k}: ${planes}`); assert.ok(half && half[0] > 0 && half[1] < 0, `${k} ${half}`);
+    assert.equal(been, 1); assert.ok(planes > 5 && half, `${k}`); assert.ok(first[1] < 0 && last > 0, `${k}: ${first} ${last}`);
   }
+});
+
+test('his sword is his own while he is the champion: hung where the other was, that one out of sight, and both put back', () => {
+  const root = new THREE.Group(), socket = new THREE.Bone(), bone = new THREE.Bone(); bone.name = 'sword_loose'; socket.position.set(0.3, 1, 0); root.add(socket); socket.add(bone);
+  bone.userData.sword = { aim: [0, 1, 0], wide: [1, 0, 0], reach: 1.25, book: 0.2, cover: 0.24 }; root.updateMatrixWorld(true);
+  const geometry = new THREE.BoxGeometry(0.06, 1.5, 0.03).translate(0.05, 0.5, 0), n = geometry.getAttribute('position').count, one = new Float32Array(n * 4); for (let i = 0; i < n; i += 1) one[i * 4] = 1;
+  geometry.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4), 4)); geometry.setAttribute('skinWeight', new THREE.BufferAttribute(one, 4));
+  const own = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial()); own.name = 'HeroSword'; root.add(own); own.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4()); own.layers.set(1);
+  const world = new THREE.Group(), hung = hangChampionSword(root, world), { sword } = hung; assert.ok(!sword.group.visible && own.layers.mask === 2);
+  hung.take(true); hung.set({ level: 1 }, 1 / 60); assert.ok(sword.group.visible && own.layers.mask === 0); assert.ok(Math.abs(sword.group.position.x - 0.05) < 1e-6, 'along the line the other lies on'); assert.ok(Math.abs(sword.group.position.y + CHAMPION_SWORD.pommel + 0.25) < 1e-6, 'pommel by pommel');
+  own.layers.set(1); hung.set({ level: 1 }, 1 / 60); assert.equal(own.layers.mask, 0, 'however often it is put back on show'); own.visible = false; hung.set({ level: 1 }, 1 / 60); assert.ok(!sword.group.visible, 'put away, it is put away'); own.visible = true;
+  for (let i = 0; i < 60; i += 1) hung.set({ level: 1, blaze: 1 }, 1 / 60); assert.ok(sword.live.length > 4 && sword.live.length <= 30, 'letters leave it');
+  hung.take(false); assert.ok(!sword.group.visible && own.layers.mask === 2); hung.take(true); hung.dispose(); assert.ok(own.layers.mask === 2 && !bone.children.length && !world.children.length);
+  assert.equal(hangChampionSword(new THREE.Group(), world), null);
 });
 
 test('he is all of the champion until it ends, and nobody else is any of him', () => {
@@ -83,4 +101,18 @@ test('each first of his has a pose and a camera for all of its length, with no j
     for (let t = 0; t <= free; t += 1 / 120) { const { sword } = actAt(kind, t), shot = actCamera({ kind, since: t }), now = [...sword.wrist, ...sword.aim, ...shot.at]; assert.ok(now.every(Number.isFinite), kind);
       if (was) { const moved = Math.hypot(...now.slice(6).map((v, i) => v - was[i + 6])); if (moved > 1) cuts += 1; assert.ok(Math.hypot(...now.slice(0, 3).map((v, i) => v - was[i])) < 0.12 && (moved < 0.35 || moved > 1), `${kind} at ${t.toFixed(2)}: ${moved}`); } was = now; }
     assert.equal(cuts, kind === 'spell' ? 1 : 0); }
+});
+
+test('once he is not drawn, nothing that had left him hangs in the air', () => {
+  const gone = [], look = Object.assign(Object.create(ChampionLook.prototype), { live: [1, 2], halo: { visible: true }, motes: { mesh: { visible: true } }, stones: { mesh: { visible: true } }, trail: { mesh: { visible: true }, reset: () => gone.push('trail') }, sword: { take: (on) => gone.push(on) } });
+  look.aside(); assert.equal(look.live.length, 0); assert.ok(![look.halo, look.motes.mesh, look.stones.mesh, look.trail.mesh].some((o) => o.visible)); assert.deepEqual(gone, ['trail', false]);
+});
+
+test('as he begins all else falls silent, near him, until just after the bell; and it is never left so', () => {
+  const said = [], engine = { now: 10, hushWorld: (share, seconds) => said.push([share, seconds]) }, silence = new ChampionSilence(engine);
+  assert.equal(silenceAt(0), SILENCE.left); assert.equal(silenceAt(SILENCE.far), 1); assert.ok(silenceAt(30) > SILENCE.left && silenceAt(30) < 1); assert.equal(tollAt(5), 1); assert.ok(tollAt(60) > 0.2 && tollAt(200) === 0, 'the bell carries further than the silence');
+  silence.begin('him', 5); assert.deepEqual(said, [[SILENCE.left, SILENCE.falls]]); assert.ok(silence.over('another') && !silence.over('him'));
+  engine.now = 10 + CHAMPION.passSec + SILENCE.holds - 0.05; silence.update(); assert.equal(said.length, 1); engine.now += 0.1; silence.update(); assert.deepEqual(said.at(-1), [1, SILENCE.returns]); silence.update(); assert.equal(said.length, 2);
+  silence.begin('him', 5); silence.end('another'); assert.equal(said.length, 3); silence.end('him'); assert.deepEqual(said.at(-1), [1, SILENCE.broken], 'stopped, it is broken at once');
+  silence.begin('far', 400); assert.equal(said.length, 4); assert.ok(!silence.over('x'));
 });

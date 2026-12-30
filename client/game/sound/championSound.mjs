@@ -1,22 +1,25 @@
-// What the greater Spells & Chivalry sounds like: next to nothing as the sword is passed over him; as he changes, the
-// weight of it and a high "haaa" together; and then the hymn, one call of it over and over, for as long as he is the
-// champion (tools/audio/champion_hymn.py: haa and steady; the tune, the rhythm and the voice it is led by are the user's own).
+// What the greater Spells & Chivalry sounds like: everything there is falls silent, and in the silence he says one thing;
+// the blade goes by, and a great low bell is rung with a high "haaa" on the same stroke; and then, as the world comes back,
+// the hymn, for as long as he is the champion (tools/audio/champion_hymn.py: bell, haa and counts; the tune, the rhythm and the voice it is led by are the user's own).
 import { appUrl } from '../../appUrl.mjs';
 import { CHAMPION, CHAMPION_FIRSTS } from '../../../shared/src/champion.mjs';
 import { chivalryStrikeRecipe } from './soundRecipes.mjs';
 
 const about = (rand, by) => 1 + (rand() * 2 - 1) * by;
 
-/** The sword drawn back and the blade coming over: it goes by `CHAMPION.passSec` in. All but nothing: the steel, and the air ahead of it. */
+/**
+ * It is begun: the bottom goes out of everything. One low note falling away to nothing, and the air with it, in half a
+ * second; and then there is nothing at all to be heard (ChampionSilence) but him, until the blade comes by `CHAMPION.passSec`
+ * in, with the air it pushes ahead of it.
+ */
 export function championDrawRecipe(rand = Math.random) {
   const by = CHAMPION.passSec;
   return { layers: [
-    { type: 'noise', filter: 'bandpass', freq: 2100 * about(rand, 0.05), sweepTo: 1300, q: 1.6, attack: 0.05, decay: 0.3, gain: 0.3 },
-    { type: 'ring', at: 0.04, partials: [{ freq: 587 * about(rand, 0.01), gain: 0.07, decay: 0.5 }, { freq: 1571, gain: 0.05, decay: 0.3 }] },
-    // (over it comes: the air it pushes ahead of it, and what it tears behind it)
-    { type: 'noise', filter: 'bandpass', freq: 420, sweepTo: 1150 * about(rand, 0.06), q: 0.9, attack: 0.3, decay: 0.16, gain: 0.95, at: by - 0.32 },
-    { type: 'noise', filter: 'bandpass', freq: 2600, sweepTo: 1500, q: 1.1, attack: 0.1, decay: 0.12, gain: 0.34, at: by - 0.12 },
-  ], reverb: 0.1 };
+    { type: 'tone', wave: 'sine', freq: 132 * about(rand, 0.01), slideTo: 27, attack: 0.012, decay: 0.62, gain: 0.85 },
+    { type: 'tone', wave: 'triangle', freq: 198, slideTo: 41, attack: 0.02, decay: 0.34, gain: 0.2 },
+    { type: 'noise', filter: 'lowpass', freq: 1500, sweepTo: 70, q: 0.6, attack: 0.01, decay: 0.42, gain: 0.5 },
+    { type: 'noise', filter: 'bandpass', freq: 300, sweepTo: 760 * about(rand, 0.06), q: 0.8, attack: 0.3, decay: 0.1, gain: 0.42, at: by - 0.34 },
+  ], hall: 0.1 };
 }
 // The weight of him: a great skin struck, and the floor of the hall under it, which goes on. size: 1 as he becomes him.
 const thum = (rand, size = 1) => { const D = 146.83 * about(rand, 0.002); return [
@@ -28,7 +31,7 @@ const thum = (rand, size = 1) => { const D = 146.83 * about(rand, 0.002); return
   { type: 'tone', wave: 'sine', freq: 156, slideTo: 146.8, attack: 0.003, decay: 0.6 * size, gain: 0.3 * size, at: 0.008 },
   { type: 'ring', at: 0.012, partials: [{ freq: D, gain: 0.34, decay: 0.8 }, { freq: D * 2.005, gain: 0.2, decay: 0.6 }, { freq: D * 3.01, gain: 0.15, decay: 0.45 }, { freq: D * 5.42, gain: 0.1, decay: 0.5 }, { freq: D * 8.93, gain: 0.05, decay: 0.26 }].map((p) => ({ ...p, gain: p.gain * size })) },
 ]; };
-/** ...and it has gone by: a great blade rung once, and the weight of who he is now. */
+/** ...and it has gone by: the weight of who he is now, under the bell (or in place of it, if that is not to be had). */
 export function championPassRecipe(rand = Math.random) {
   return { layers: [...thum(rand),
     { type: 'noise', filter: 'bandpass', freq: 900, sweepTo: 340, q: 0.8, attack: 0.05, decay: 0.7, gain: 0.35, at: 0.05 },
@@ -51,12 +54,12 @@ export const championArcRecipe = (rand = Math.random, { kind = 'attack' } = {}) 
   return { ...cut, layers: [...thum(rand, size), ...cut.layers.map((layer) => (layer.gain ? { ...layer, gain: layer.gain * 0.7 } : layer))], hall: 0.2 };
 };
 
-const FILES = Object.freeze({ buffer: '/client/assets/music/champion-hymn.m4a', risen: '/client/assets/music/champion-rise.m4a' });
-export const HYMN = Object.freeze({ mine: 1.0, others: 0.9, rise: 0.95, under: 0.1, lets: 2.6, cut: 0.35 }); // (how loud; the rise beside it; how much of the music is left under it; seconds let go over as it ends (the hall goes on ringing), and if he falls)
+const FILES = Object.freeze({ buffer: '/client/assets/music/champion-hymn.m4a', risen: '/client/assets/music/champion-rise.m4a', bell: '/client/assets/music/champion-bell.m4a' });
+export const HYMN = Object.freeze({ mine: 1.0, others: 0.9, rise: 0.95, bell: 1.0, under: 0.1, lets: 2.6, cut: 0.35 }); // (how loud; the rise beside it; how much of the music is left under it; seconds let go over as it ends (the hall goes on ringing), and if he falls)
 
 /** The hymn, of whoever is the champion (one at a time: the newest; my own before anyone's). */
 export class ChampionHymn {
-  constructor(engine) { this.engine = engine; this.buffer = null; this.risen = null; this.asked = null; this.now = null; }
+  constructor(engine) { this.engine = engine; this.buffer = null; this.risen = null; this.bell = null; this.asked = null; this.now = null; }
   /** Read it ahead of time: somebody here may become the champion. */
   ready() {
     const wanted = Object.keys(FILES).filter((each) => !this[each]); if (!wanted.length || this.asked || !this.engine?.ctx || typeof fetch !== 'function') return;
@@ -68,6 +71,11 @@ export class ChampionHymn {
     if (!place) this.engine.hushMusic?.(HYMN.under);
     const handle = this.engine.playBuffer(this.risen, { bus: 'stinger', offset: Math.max(0, late), attack: late > 0.05 ? 0.08 : 0, gain: HYMN.rise * (place ? HYMN.others * place.gain : HYMN.mine), pan: place?.pan ?? 0 });
     return handle && { stop: (fade) => { handle.stop?.(fade); if (!place && !this.now) this.engine.hushMusic?.(1); } };
+  }
+  /** The bell, as the blade goes by. gain, pan: how it comes to me (it is heard a good deal further off than he is). */
+  toll(place = null, late = 0) {
+    if (!this.bell || !this.engine?.running || late > 1.5) return null;
+    return this.engine.playBuffer(this.bell, { bus: 'lone', offset: Math.max(0, late), attack: late > 0.05 ? 0.05 : 0, gain: HYMN.bell * (place?.gain ?? 1), pan: (place?.pan ?? 0) * 0.5 });
   }
   /** It is to begin in `delay` seconds (less than none: it has been going so long). */
   begin(id, delay, { mine = false } = {}) {
@@ -91,4 +99,31 @@ export class ChampionHymn {
     if (!this.now || (!any && id !== null && this.now.id !== id)) return;
     this.now.handle?.stop?.(fade); this.now = null; this.engine?.hushMusic?.(1);
   }
+}
+
+// How far off all else is silenced for whoever hears him become it: all of it as near as `near`, none of it at `far`
+// (metres); how much of the world is left; how long after the bell it begins to come back, and how long it takes to.
+export const SILENCE = Object.freeze({ near: 20, far: 45, left: 0.012, falls: 0.16, holds: 0.7, returns: 1.5, broken: 0.25 });
+/** How much of the world is heard by somebody `distance` from him in that silence. */
+export const silenceAt = (distance) => { const t = Math.max(0, Math.min(1, (distance - SILENCE.near) / (SILENCE.far - SILENCE.near))); return SILENCE.left + (1 - SILENCE.left) * t * t * (3 - 2 * t); };
+/** How the bell comes to somebody `distance` from him. */
+export const tollAt = (distance) => Math.max(0, Math.min(1, 1.12 - distance / 80));
+
+/** The silence before the bell: one at a time, whoever's was the last to begin; and it is never left on. */
+export class ChampionSilence {
+  constructor(engine) { this.engine = engine; this.now = null; }
+  begin(id, distance, sinceSec = 0) {
+    const share = silenceAt(distance); if (share >= 1) return;
+    this.now = { id, share, until: (this.engine?.now ?? 0) - sinceSec + CHAMPION.passSec + SILENCE.holds }; this.engine?.hushWorld?.(share, SILENCE.falls);
+  }
+  /** Whether what `id` would say now is not to be heard: somebody else has the silence. */
+  over(id) { return Boolean(this.now && this.now.id !== id && this.now.share < 0.5); }
+  /** Each frame (and as the bell is rung, `sinceBell` seconds ago): it is let go of when it is time. */
+  update(sinceBell = null) {
+    if (!this.now) return; if (sinceBell !== null) this.now.until = this.engine.now + SILENCE.holds - sinceBell;
+    if (this.engine.now >= this.now.until) this.#lift(SILENCE.returns);
+  }
+  /** He was stopped, or is no more. */
+  end(id = null) { if (this.now && (id === null || this.now.id === id)) this.#lift(SILENCE.broken); }
+  #lift(seconds) { this.now = null; this.engine?.hushWorld?.(1, seconds); }
 }

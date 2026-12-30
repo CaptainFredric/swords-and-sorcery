@@ -132,7 +132,7 @@ export class VoiceBank {
    * voiceRules.mjs: nothing is said by one out of earshot); rate is their pitch. close: it is my own knight, heard as
    * he is (dry, full level). Returns whether anything was said.
    */
-  say(line, { speaker = 'me', pan = 0, gain = 1, rate = 1, chanceScale = 1, delay = 0, close = false, reverb = VOICE_HEARING.reverb, force = false, cry = false, earned = false, opening = false, part = null, source = null, chorus = null, gainScale = 1, rand = null, disruptedSpeaker = null, highPriority = false, span = null } = {}) {
+  say(line, { speaker = 'me', pan = 0, gain = 1, rate = 1, chanceScale = 1, delay = 0, close = false, reverb = VOICE_HEARING.reverb, force = false, cry = false, earned = false, opening = false, part = null, source = null, chorus = null, gainScale = 1, rand = null, disruptedSpeaker = null, highPriority = false, span = null, lone = false } = {}) {
     if (!this.has(line) || !this.engine.running || !(gain > 0)) return false;
     const takes = this.takes.get(line);
     // a line said in parts: its recordings are its parts, in order (the part asked for, the first if none is)
@@ -157,8 +157,9 @@ export class VoiceBank {
     const offset = verdict.screamOnly ? (takeBeats?.[2] ?? 1.21) : span ? span[0] : 0;
     const playDuration = spanSec ?? Math.max(0.1, take.duration - offset);
     const mix = {
-      bus: 'voice', pan: close ? 0 : pan, gain: gain * rule.gain * gainScale,
-      reverb: close ? VOICE_HEARING.own : reverb,
+      // (lone: heard where nothing else is, in a hall with nobody in it)
+      bus: lone ? 'loneVoice' : 'voice', ...(lone ? { hall: 0.32 } : {}), pan: close ? 0 : pan, gain: gain * rule.gain * gainScale,
+      reverb: lone ? 0 : close ? VOICE_HEARING.own : reverb,
       // (another knight: through his own helm, a little rougher than mine)
       ...(close || !this.timbre ? {} : { shape: (ctx) => this.timbre.build(ctx, speaker) }),
     };

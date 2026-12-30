@@ -299,13 +299,14 @@ export const MOUTH_BUSY_SEC = 0.8;
 // the Sunder sentence begun, the weight of the sword, the Spellblade's question. One use of an ultimate, one line of
 // them; the next use of it, the next line (ULTIMATE_VOICES), and so on round: never the same line twice running, and
 // never two lines in one use. Nothing cuts the cry, and nothing follows it.
-export const ULTIMATE_MOMENTS = Object.freeze(['sunderInvoked', 'chivalryInvoked', 'ultimateActive', 'vortexSpin', 'sunderSentence', 'sunderHeavy', 'chivalryShown', 'sunderSentenceKill']);
+export const ULTIMATE_MOMENTS = Object.freeze(['sunderInvoked', 'chivalryInvoked', 'championInvoked', 'ultimateActive', 'vortexSpin', 'sunderSentence', 'sunderHeavy', 'chivalryShown', 'sunderSentenceKill']);
 
 // Each use's line, round and round for each knight, by its id: a cry (said as the ultimate is invoked) or a line of a
 // later moment of it (said when that moment comes in that use, whatever its own odds). Every knight's first is the cry.
 export const ULTIMATE_VOICES = Object.freeze({
   sunder: Object.freeze(['sunderCall', 'heavyNow', 'victory', 'sunderLeave']),
   chivalry: Object.freeze(['masterCall', 'spellBlade']),
+  champion: Object.freeze(['championTried', 'championSpeak', 'championIntentions', 'championLastBattle', 'championFought', 'championForgotten', 'championRested', 'championArmor', 'championNoLonger', 'championBlast']),
   vortex: Object.freeze(['distanceAdvice', 'vortexUse']),
 });
 
@@ -316,8 +317,9 @@ export const ULTIMATE_VOICES = Object.freeze({
  * a second); said(speaker): it was. Pure, so it is tested.
  */
 export class UltimateLines {
-  constructor({ voices = ULTIMATE_VOICES } = {}) {
+  constructor({ voices = ULTIMATE_VOICES, rand = Math.random } = {}) {
     this.voices = voices;
+    this.rand = rand;
     this.active = new Map();   // speaker -> { voice, said }
     this.turns = new Map();    // `${speaker}:${ultimate}` -> activations so far
   }
@@ -330,12 +332,16 @@ export class UltimateLines {
       return null;
     }
     const key = `${speaker}:${ultimate}`;
-    const turn = this.turns.get(key) ?? 0;
+    // (the champion's many are begun anywhere among them, or it would be the first of them every time the game is opened)
+    const turn = this.turns.get(key) ?? (ultimate === 'champion' ? Math.floor(this.rand() * order.length) : 0);
     this.turns.set(key, turn + 1);
     const voice = order[turn % order.length];
     this.active.set(speaker, { voice, said: false });
     return voice;
   }
+
+  /** The line this use of his ultimate has. */
+  voiceOf(speaker) { return this.active.get(speaker)?.voice ?? null; }
 
   end(speaker) {
     this.active.delete(speaker);

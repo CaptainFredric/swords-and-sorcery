@@ -1304,8 +1304,8 @@ export class WeaponView {
       // the champion's gold on the arms in view
       const mayBe = this.combatPlayer?.alive !== false && this.combatPlayer?.ultimate === 'chivalry' && (this.combatPlayer.spell === 'endhance' || endhancedNext(this.combatPlayer));
       if (championOf(this.combatPlayer) || mayBe || this.championLook) {
-        if (this.championLookOf !== this.productionInstance) { this.championLook?.dispose(); this.championLook = new ChampionLook(this.productionInstance, null, { firstPerson: true }); this.championLookOf = this.productionInstance; }
-        this.championLook.set(this.combatPlayer, swordNow, dt, null, { ready: mayBe });
+        if (this.championLookOf !== this.productionInstance) { this.championLook?.dispose(); this.championLook = new ChampionLook(this.productionInstance, this.hung, { firstPerson: true }); this.championLookOf = this.productionInstance; }
+        this.championLook.set(this.combatPlayer, swordNow, dt, null, { ready: mayBe, hot: this.chivalryBlade?.steel });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false

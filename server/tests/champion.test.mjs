@@ -38,7 +38,7 @@ test('it is staggered out of until the blade has passed, both measures kept; not
 
 test('whoever is close as it passes is thrown clear, unhurt; whoever is not, is not', () => {
   for (const [away, thrown] of [[1.6, true], [7, false]]) {
-    const f = field(); tryUltimate(f.room, 'a', 10); f.run(10 + CHAMPION.passSec - 0.1);
+    const f = field(); f.b.position = { ...f.a.position, z: f.a.position.z + 7 }; tryUltimate(f.room, 'a', 10); f.run(10 + CHAMPION.passSec - 0.1);
     f.b.position = { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - away }; f.b.velocity = { x: 0, y: 0, z: 0 }; f.run(10 + CHAMPION.passSec + 0.5);
     assert.equal(f.b.health, 100); assert.equal(f.types('drivenBack').some((e) => e.targets.includes('b')), thrown);
     assert.equal(Math.abs(f.b.position.z - f.a.position.z) > away + 0.8, thrown);

@@ -8,11 +8,12 @@ import { LAID_OVER } from '../worlds/fireKit.mjs';
 import { drawnBlade } from './chivalryBlade.mjs';
 import { VORTEX_BLADES } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
+import { hangChampionSword } from './championBlade.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 export const CHAMPION_GOLD = 0xffbe3c;
 const GOLD = new THREE.Color(CHAMPION_GOLD), PALE = new THREE.Color(0xfff0be), VISOR = { color: new THREE.Color(0.1, 0.02, 0.2), emissive: new THREE.Color(0.34, 0.05, 0.62) };
-// (what hangs in the air behind the blade as he goes round: gold off the steel, and violet as it cools)
+// (what hangs in the air behind the blade as it is lifted: gold off the steel, and violet as it cools)
 export const PASS_LIGHT = Object.freeze({ tip: 0xffd873, base: 0xffa81e, wake: 0x7a22ee });
 
 /** How much the champion a knight is (0..1): all of him from the blade's passing, and out of him slowly as it ends. */
@@ -79,8 +80,26 @@ const haloMaterial = () => new THREE.ShaderMaterial({ ...LAID_OVER, uniforms: { 
   fragmentShader: `uniform float level, time; uniform vec3 gold; varying vec2 vUv; ${NOISE}
     void main(){ float r=length(vUv), a=atan(vUv.y,vUv.x), ray=.72+.28*vn(vec2(a*3.2+7.,time*.35))+.16*vn(vec2(a*9.,time*.6-r*2.)); float glow=pow(max(0.,1.-r),1.7)*ray*level; if(glow<.004) discard; gl_FragColor=vec4(gold*glow,glow*.12); }` });
 
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const EMIT = ['chest', 'pauldron.L', 'pauldron.R', 'spine', 'forearm.L', 'hand.R', 'thigh.L', 'thigh.R', 'head'].map((name) => name.replace('.', ''));
+
+// What is loose on the ground about him: it comes up off it while there is no sound, slowly, as though it weighed nothing;
+// and has its weight back with the bell.
+class Stones {
+  constructor(count = 26) {
+    this.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x8d8577, roughness: 1, flatShading: true }), count); this.mesh.name = 'ChampionStones'; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.castShadow = true;
+    this.each = Array.from({ length: count }, (_, i) => { const a = i * 2.4 + Math.random() * 0.6, far = 0.75 + 1.9 * Math.sqrt((i + 0.5) / count); return { x: Math.cos(a) * far, z: Math.sin(a) * far, size: 0.014 + 0.036 * Math.random() ** 2, late: 0.2 + 0.4 * Math.random(), rate: 0.35 + 0.75 * Math.random(), spin: Math.random() * 6 }; });
+  }
+  set(scene, feet, early) {
+    const bell = CHAMPION.passSec, since = scene?.since ?? (early ? 0 : 99); this.mesh.visible = Boolean(feet) && (early || (since > 0.2 && since < bell + 0.55)); if (!this.mesh.visible) return;
+    this.each.forEach((s, i) => {
+      const t = Math.max(0, Math.min(since, bell) - s.late), up = s.rate * t * t / (0.7 + t), fell = Math.max(0, since - bell), y = up - 4.9 * fell * fell, turn = s.spin + (y > 0 ? t * 0.9 : 0);
+      _q.setFromEuler(_e.set(turn, turn * 0.7, 0)); this.mesh.setMatrixAt(i, _m.compose(_a.set(feet.x + s.x, feet.y + Math.max(0.004, y), feet.z + s.z), _q, _b.setScalar(t > 0 ? s.size * Math.min(1, t * 6) * (1 - smooth((fell - 0.35) / 0.2)) : 0)));
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.mesh.dispose(); }
+}
 
 /** The champion's look on one drawn knight. parent: where what leaves him lives (the world). firstPerson: only the arms in view. */
 export class ChampionLook {
@@ -98,13 +117,15 @@ export class ChampionLook {
       this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMaterial()); this.halo.name = 'ChampionHalo'; this.halo.frustumCulled = false; this.halo.renderOrder = 3; this.halo.visible = false; parent.add(this.halo);
       this.motes = new Motes(70); this.motes.mesh.visible = false; parent.add(this.motes.mesh);
       const blade = VORTEX_BLADES.thirdPerson; this.line = drawnBlade(instance, instance.sockets?.sword ?? null, blade);
-      this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.24, strength: 1.5, line: { foot: this.line.foot.clone().lerp(this.line.tip, -1.15), tip: this.line.foot.clone().lerp(this.line.tip, 1.12) }, pinch: 0.05 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail';
+      this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.24, strength: 1.5, line: { foot: this.line.foot.clone().lerp(this.line.tip, 0.08), tip: this.line.foot.clone().lerp(this.line.tip, 1.14) }, pinch: 0.05 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail';
       const visor = instance.materials?.VisorGlow ?? []; this.visor = visor.map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() ?? null }));
     }
+    this.sword = hangChampionSword(instance.root, parent, firstPerson ? { behind: 0.02, shed: 0.4, wide: 0.7, bright: 0.55 } : {});
+    if (!firstPerson) { this.stones = new Stones(); parent.add(this.stones.mesh); }
     this.wipe = new THREE.Vector4(0, 0, 0, 1);
   }
   /** Each frame he is drawn. pb: the knight; feet: where he stands; ready: he may become him (all of it is drawn once, unseen, beforehand). */
-  set(pb, nowSec, dt, feet = null, { ready = false, eye = null } = {}) {
+  set(pb, nowSec, dt, feet = null, { ready = false, eye = null, hot = null } = {}) {
     const scene = championScene(pb, nowSec), want = championShare(pb, nowSec), turning = scene && scene.since >= PASS.from && scene.since < PASS.to;
     let been = scene && scene.since < PASS.from ? 0 : 1;
     if (turning && !this.firstPerson && feet) {
@@ -114,7 +135,7 @@ export class ChampionLook {
     const passing = Array.isArray(been);
     // (taken up at once, behind the blade; let go of slowly)
     const on = passing ? 1 : been === 0 ? 0 : turning ? 1 : want; this.level = on > this.level ? on : Math.max(on, this.level - dt / 0.6);
-    this.time += dt; const flare = scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 3.2) * smooth((scene.since - 0.74) / 0.3) : 0;
+    this.time += dt; const flare = scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 3.2) * smooth((scene.since - CHAMPION.passSec + 0.22) / 0.22) : 0;
     // (nothing of it has been drawn before the first of these: a few frames of it, too faint to see, while there is time)
     const early = ready && this.level <= 0 && this.drawn < 4; if (early) this.drawn += 1;
     const seen = this.level > 0.002 || early, level = early ? 0.0001 : this.level;
@@ -122,8 +143,16 @@ export class ChampionLook {
     if (passing) this.wipe.fromArray(been); else this.wipe.set(0, 0, 0, 1);
     const beat = 0.9 + 0.1 * Math.sin(this.time * 2.2);
     for (const [material, much] of [[this.plate, this.firstPerson ? 0.75 : 0.9], [this.steel, this.firstPerson ? 0.6 : 0.8], [this.aura, this.firstPerson ? 0.6 : 0.8]]) { const u = material.uniforms; u.level.value = level * much * beat; u.flare.value = flare * (material === this.steel ? 1 : 0.6); u.time.value = this.time; u.wipe.value.copy(this.wipe); }
-    if (scene && scene.since < PASS.from) this.steel.uniforms.level.value = 0;
-    for (const mesh of this.meshes) mesh.visible = seen;
+    // (the sword he had takes light as he stands with it, and is the other one from when the bell sounds; and that goes
+    // white, as it ends, and is the first again)
+    const changed = this.level > 0.35 && (!scene || scene.since >= CHAMPION.passSec), kindled = scene && !changed ? smooth((scene.since - 0.5) / 1.4) : 0;
+    if (scene && !changed) { this.steel.uniforms.level.value = kindled; this.steel.uniforms.flare.value = kindled * 1.2; this.steel.uniforms.wipe.value.set(0, 0, 0, 1); }
+    this.sword?.warm(early); this.sword?.take(changed);
+    if (changed) { const cut = nowSec - (pb.attackStartedAt ?? -9), struck = cut >= 0 && cut < 0.6 ? Math.sin(Math.PI * Math.min(1, cut / 0.6)) : 0;
+      // (what heats the steel for his strikes heats this, and is not laid over it in the other's shape: hotBlade.mjs)
+      const burns = hot?.visible && this.sword ? hot.material.uniforms.heat.value : 0, drawn = burns ? Math.max(0, hot.scale.y / (hot.userData.long || hot.scale.y) - 1) : 0; if (burns) hot.visible = false;
+      this.sword?.set({ drawn, level: 1, blaze: Math.max(0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
+    for (const mesh of this.meshes) mesh.visible = mesh.material === this.steel ? (seen || kindled > 0) && !(changed && this.sword) : seen;
     this.instance.setChampion?.(level, this.wipe);
     if (this.firstPerson) return;
     // (his visor when the blade is past his face)
@@ -131,8 +160,14 @@ export class ChampionLook {
     for (const v of this.visor) { v.material.color.lerpColors(v.color, VISOR.color, level * past); if (v.emissive) v.material.emissive.lerpColors(v.emissive, VISOR.emissive, level * past); }
     const heart = (this.bones.chest ?? this.instance.root).getWorldPosition(_c), arrived = scene ? smooth((scene.since - CHAMPION.passSec) / 0.35) : 1;
     this.halo.visible = seen; this.halo.position.copy(heart); this.halo.scale.setScalar(1.5 + 0.35 * flare); this.halo.material.uniforms.level.value = level * arrived * (0.34 * beat + 0.3 * flare); this.halo.material.uniforms.time.value = this.time;
-    this.trail.set(Boolean(scene && scene.since >= PASS.from + 0.1 && scene.since < PASS.to - 0.06), nowSec, { dt });
+    this.trail.set(Boolean(scene && scene.since >= PASS.from + 0.1 && scene.since < 2.72), nowSec, { dt });
+    this.stones.set(scene, feet, early);
     this.#motes(dt, this.level * arrived, flare); this.motes.mesh.visible = seen;
+  }
+  /** He is not drawn for a while (my own body, once I have my own eyes back): nothing that had left him is either. */
+  aside() {
+    this.live.length = 0; for (const thing of [this.halo, this.motes?.mesh, this.stones?.mesh, this.trail?.mesh]) if (thing) thing.visible = false;
+    this.trail?.reset?.(); this.sword?.take(false);
   }
   // gold going up off him, slowly
   #motes(dt, level, flare) {
@@ -148,6 +183,7 @@ export class ChampionLook {
   dispose() {
     for (const mesh of this.meshes) mesh.removeFromParent(); this.plate.dispose(); this.steel.dispose(); this.aura.dispose(); this.instance.setChampion?.(0, null);
     for (const v of this.visor ?? []) { v.material.color.copy(v.color); if (v.emissive) v.material.emissive.copy(v.emissive); }
+    this.sword?.dispose(); this.stones?.dispose();
     if (this.halo) { this.halo.removeFromParent(); this.halo.geometry.dispose(); this.halo.material.dispose(); } this.motes?.dispose(); this.trail?.dispose();
   }
 }

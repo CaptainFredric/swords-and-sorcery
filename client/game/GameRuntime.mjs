@@ -191,7 +191,7 @@ import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../sha
 import { CHAMPION, CHAMPION_FIRSTS, boltsNow, championAct, championOf, championRooted, championScene, firstLeft } from '../../shared/src/champion.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { actCamera } from './championActs.mjs';
-import { ChampionHymn, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe } from './sound/championSound.mjs';
+import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, tollAt } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
@@ -343,7 +343,7 @@ export class GameRuntime {
     this.edgeRest = new EdgeRestView(this.scene);
     this.findLabels = new FindLabels(this.hud.root);
     this.eyelids = new Eyelids(this.hud.root);
-    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map();
+    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map(); this.championSilence = new ChampionSilence(sound); this.championWords = new Map(); this.championActs = new Set();
     this.hud.onWatch = (what) => (what === 'enough' ? this.watchedEnough() : this.watchNext(what === 'before' ? -1 : 1));
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
@@ -2526,7 +2526,7 @@ export class GameRuntime {
         this.#ultimateStart(event);
       }
       if (event.type === 'ultimateEnded') this.encounters.ultimateOver(event.playerId, event.at);
-      if (event.type === 'ultimateInterrupted' && this.championDrawn.has(event.playerId)) { this.championDrawn.get(event.playerId)?.stop?.(0.12); this.championDrawn.delete(event.playerId); if (event.playerId === me && !this.hymn.now) this.sound.hushMusic?.(1); }
+      if (event.type === 'ultimateInterrupted' && this.championDrawn.has(event.playerId)) { this.championDrawn.get(event.playerId)?.stop?.(0.12); this.championDrawn.delete(event.playerId); this.championSilence.end(event.playerId); this.voice?.cut?.(event.playerId, 0.12); this.ultimateLines.end(event.playerId); if (event.playerId === me && !this.hymn.now) this.sound.hushMusic?.(1); }
       if (event.type === 'ultimateInterrupted') this.encounters.ultimateBroken(event.playerId);
       // ...and as it takes hold, the bell
       if (event.type === 'ultimateActive' && event.ultimate === 'vortex') {
@@ -2537,8 +2537,12 @@ export class GameRuntime {
         if (body) this.effects.vortexIgnite({ x: body.x, y: body.y + 1.2, z: body.z }, { mine: event.playerId === me, element: this.#danced(event.playerId) });
         this.#sayUltimate(event.playerId, ['vortexSpin']);
       } else if (event.type === 'ultimateActive' && event.champion) {
-        // (the blade has gone by him: the weight of it, and the choir on the same stroke; the hymn as he has himself back. Nobody says anything over it)
-        const from = event.playerId === me ? null : this.#bodyPosition(event.playerId); this.#play(championPassRecipe(), from, from ? 0.85 : 1);
+        // (the blade has gone by him: the bell and the weight of it, and the choir on the same stroke; the world let back in after it; the hymn as he has himself back)
+        const from = event.playerId === me ? null : this.#bodyPosition(event.playerId), late = this.socket.serverNow() - event.at, away = this.#howFar(from);
+        const toll = this.hymn.toll(from && { gain: tollAt(away), pan: spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from).pan }, late); this.#play(championPassRecipe(), from, (from ? 0.85 : 1) * (toll ? 0.55 : 1), 0, 'lone');
+        this.championSilence.update(late); this.championWords.set(event.playerId, { at: event.at }); this.championActs.delete(event.playerId);
+        // (and what he began to say before it, he ends after it)
+        if (this.ultimateLines.voiceOf(event.playerId) === 'championFought') this.#say('championFought', event.playerId, { force: true, part: 1, delay: Math.max(0, 0.6 - late), lone: true });
         if (from || event.playerId === me) this.hymn.rise(from ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from) : null, this.socket.serverNow() - event.at);
         this.hymn.begin(event.playerId, event.at + CHAMPION.hymnAfter - this.socket.serverNow(), { mine: event.playerId === me });
         this.championDrawn.delete(event.playerId);
@@ -2585,7 +2589,7 @@ export class GameRuntime {
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
       if (event.type === 'airWake') this.#airWake(event);
-      if (event.type === 'championAct') { const mine = event.playerId === me; this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8); }
+      if (event.type === 'championAct') { const mine = event.playerId === me; if (event.kind !== 'dash' && !this.championActs.has(event.playerId)) { this.championActs.add(event.playerId); this.#sayMoment(event.playerId, ['championAct']); } this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8); }
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
@@ -3246,15 +3250,15 @@ export class GameRuntime {
   // a Spellblade speaks: mine from inside my own helm, others from where they stand, each with their own pitch.
   // Returns whether anything was said.
   // (ultimate: a line said of an ultimate he is using: only the first said in each activation is said at all)
-  #say(line, playerId, { chanceScale = 1, delay = 0, force = false, cry = false, earned = false, opening = false, part = null, ultimate = false, rand = null, disruptedSpeaker = null, highPriority = false } = {}) {
-    if (!this.voice || !playerId) return false;
+  #say(line, playerId, { chanceScale = 1, delay = 0, force = false, cry = false, earned = false, opening = false, part = null, ultimate = false, rand = null, disruptedSpeaker = null, highPriority = false, lone = false } = {}) {
+    if (!this.voice || !playerId || (!lone && this.championSilence.over(playerId))) return false;
     // (his ultimate's one line for this activation, in turn: none other of it; that one, whatever its odds)
     if (ultimate) {
       const verdict = this.ultimateLines.verdict(playerId, line);
       if (verdict === 'no') return false;
       if (verdict === 'force') force = true;
     }
-    const said = this.#speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
+    const said = this.#speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority, lone });
     if (said && ultimate) this.ultimateLines.said(playerId);
     return said;
   }
@@ -3303,10 +3307,10 @@ export class GameRuntime {
     return place ? { ...place, gain: place.gain * 0.9 } : { pan: 0, gain: 0 };
   }
 
-  #speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority }) {
+  #speak(line, playerId, { chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority, lone = false }) {
     let said = false;
     if (playerId === this.playerId) {
-      said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), gain: 0.8, chanceScale, delay, close: true, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
+      said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), gain: 0.8, chanceScale, delay, close: true, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority, lone });
     } else {
       const body = this.#bodyPosition(playerId);
       // (the yard's dummies are Spellblades too, and speak as one: mayVoice)
@@ -3317,12 +3321,14 @@ export class GameRuntime {
         : (this.localState?.position ?? this.localAuth?.position);
       const listenerYaw = isDeathCam ? this.camera.rotation.y : this.input.yaw;
       let hearing = hearingFor(line);
+      // (said in that silence, it carries)
+      if (lone) hearing = { ...hearing, far: Math.max(hearing.far, 45), rolloff: 0.5 };
       if (isDeathCam && this.deathCam?.killerId === playerId) {
         hearing = { ...hearing, far: Math.max(hearing.far, 50), rolloff: 0.4 };
       }
       const place = voicePlacement(listener, listenerYaw, body, hearing);
       if (!place) return false;
-      said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), pan: place.pan, gain: place.gain * 0.9, reverb: place.reverb, rate: voiceRate(playerId), chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority });
+      said = this.voice.say(line, { speaker: playerId, source: this.#bodyPosition(playerId), pan: place.pan, gain: place.gain * 0.9, reverb: place.reverb, rate: voiceRate(playerId), chanceScale, delay, force, cry, earned, opening, part, rand, disruptedSpeaker, highPriority, lone });
     }
     if (said && line === 'constitution') this.moments?.constitutionSpoken?.(playerId);
     return said;
@@ -3894,9 +3900,19 @@ export class GameRuntime {
     if (mine) this.hud.flashText('ENDHANCED', 'vow', 1900, 'FILL PROWESS AGAIN, THEN USE YOUR ULTIMATE');
   }
 
+  // nobody near enough to fight, a while after he has himself back: he may say what he thinks of himself (once)
+  #championWords() {
+    const now = this.socket.serverNow();
+    for (const [id, words] of this.championWords) {
+      if (now < words.at + CHAMPION.hymnAfter + 1.4) continue; this.championWords.delete(id); const near = this.#foesAbout(id)[0];
+      if (!words.said && this.#bodyPosition(id) && !(near?.distance < 9)) this.#sayMoment(id, ['championAlone']);
+    }
+  }
+
   // the champion's hymn goes with him, and no further than he does
   #hymnHeard() {
-    const players = this.latestSnapshot?.players ?? []; if (!(this.hymn.buffer && this.hymn.risen) && players.some((p) => p.ultimate === 'chivalry' && (p.endhanced || p.spell === 'endhance'))) this.hymn.ready();
+    this.championSilence.update(); this.#championWords();
+    const players = this.latestSnapshot?.players ?? []; if (!(this.hymn.buffer && this.hymn.risen && this.hymn.bell) && players.some((p) => p.ultimate === 'chivalry' && (p.endhanced || p.spell === 'endhance'))) this.hymn.ready();
     const id = this.hymn.now?.id; if (!id) return;
     const he = id === this.playerId ? this.localAuth : players.find((p) => p.id === id);
     if (!this.playing || !he || he.alive === false) { this.hymn.end(id, HYMN.cut); return; }
@@ -4308,7 +4324,8 @@ export class GameRuntime {
       victimWasSpeaking,
       lectureCut,
       fallenTags: between.fallen,
-      killTags: between.kill,
+      // (and felled by the champion)
+      killTags: championOf(players.find((p) => p.id === killerId) ?? null) ? [...(between.kill ?? []), 'championKill'] : between.kill,
       fallenFacts: between.facts,
     };
     this.chivalrous.delete(victimId);
@@ -4735,12 +4752,15 @@ export class GameRuntime {
     return this.latestSnapshot?.mode === 'PRACTICE' && !this.latestSnapshot.tutorial;
   }
 
-  #play(recipe, source = null, gain = 1, delay = 0) {
+  #play(recipe, source = null, gain = 1, delay = 0, bus = 'sfx') {
     if (!this.sound) return;
     const listener = this.localState?.position ?? this.localAuth?.position;
     const place = source ? spatialize(listener, this.input.yaw, source) : { pan: 0, gain: 1 };
-    return this.sound.play(recipe, { pan: place.pan, gain: place.gain * gain, delay });
+    return this.sound.play(recipe, { pan: place.pan, gain: place.gain * gain, delay, bus });
   }
+
+  // how far off somewhere is from where I am (0: it is where I am)
+  #howFar(at) { const here = this.localState?.position ?? this.localAuth?.position; return at && here ? Math.hypot(at.x - here.x, (at.y ?? 0) - (here.y ?? 0), at.z - here.z) : 0; }
 
   // a knight braces into Sunder: the harness drawn tight, and the cry; mine names it
   #ultimateStart(event) {
@@ -4764,11 +4784,13 @@ export class GameRuntime {
       if (!named && this.#committedAt(event.playerId, 2.5)) this.#sayMoment(event.playerId, ['grandCommit']);
       return;
     }
-    // (a champion says nothing of who he is: the sword is passed over, and it is sung)
+    // (a champion: everything falls silent, and he says his one thing in it, before the bell)
     if (event.champion) {
-      const from = me ? null : this.#bodyPosition(event.playerId), drawn = this.#play(championDrawRecipe(), from, me ? 0.95 : 0.75);
+      const from = me ? null : this.#bodyPosition(event.playerId), drawn = this.#play(championDrawRecipe(), from, me ? 0.95 : 0.75, 0, 'lone'), since = this.socket.serverNow() - event.at;
       this.championDrawn.set(event.playerId, { stop: (fade) => drawn?.stop?.(fade) }); this.hymn.ready(); if (me) this.sound.hushMusic?.(HYMN.under);
-      this.voice?.cut?.(event.playerId, 0.3); if (me) this.hud.nameUltimate('champion');
+      this.voice?.cut?.(event.playerId, 0.08); if (me) this.hud.nameUltimate('champion');
+      this.championSilence.begin(event.playerId, this.#howFar(from), since);
+      const line = this.ultimateLines.begin(event.playerId, 'champion'); if (line && since < 0.6) this.#say(line, event.playerId, { cry: true, force: true, delay: VOICE_TAGS.championInvoked.delay, ultimate: true, lone: true, ...(line === 'championFought' ? { part: 0 } : {}) });
       return;
     }
     // (a fresh use: its one line, whichever of his ultimate's lines has the turn)
@@ -7337,7 +7359,7 @@ export class GameRuntime {
   dispose() {
     this.disposed = true;
     this.looseShields.dispose();
-    this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1);
+    this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end();
     this.lifeStream.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);

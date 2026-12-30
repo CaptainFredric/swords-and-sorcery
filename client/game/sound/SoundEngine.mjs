@@ -10,7 +10,9 @@
 
 // each bus's own level, before the player's volume for it
 // (stinger: the music's own level, for a phrase written to sound with a spoken line: it does not give way to it)
-export const BUS_LEVELS = Object.freeze({ sfx: 1, ui: 0.5, ambience: 0.55, music: 1, voice: 0.9, stinger: 1 });
+// (lone, loneVoice: what is still heard when the whole world is hushed round it: hushWorld())
+export const BUS_LEVELS = Object.freeze({ sfx: 1, ui: 0.5, ambience: 0.55, music: 1, voice: 0.9, stinger: 1, lone: 1, loneVoice: 0.9 });
+const IN_THE_WORLD = Object.freeze(['sfx', 'ambience', 'music', 'voice']);
 // under a spoken line the music and the wind give way (to these shares of their level, for a line said right beside
 // you; less for one further off), so every word is heard; they come back as it ends
 export const VOICE_DUCK = Object.freeze({ music: 0.5, ambience: 0.65, attack: 0.08, release: 0.5 });
@@ -98,6 +100,8 @@ export class SoundEngine {
     set(this.buses.voice.gain, BUS_LEVELS.voice * levels.voice);
     set(this.buses.music.gain, levels.musicMuted ? 0 : BUS_LEVELS.music * levels.music);
     set(this.buses.stinger.gain, levels.musicMuted ? 0 : BUS_LEVELS.stinger * levels.music);
+    set(this.buses.lone.gain, BUS_LEVELS.lone * levels.effects);
+    set(this.buses.loneVoice.gain, BUS_LEVELS.loneVoice * levels.voice);
   }
 
   /**
@@ -126,6 +130,28 @@ export class SoundEngine {
     if (!this.musicHush || this.hushedTo === share) return;
     this.hushedTo = share;
     this.musicHush.gain.setTargetAtTime(share, this.ctx.currentTime, share < 1 ? 0.18 : 0.6);
+  }
+
+  /**
+   * How much is heard (0..1) of everything there is in the world, its echoes with it: the blows, the wind, the music, what
+   * anybody says. What is played on `lone` and `loneVoice` is heard all the same, in a hall with nobody else in it.
+   * seconds: about how long it takes to get there.
+   */
+  hushWorld(share = 1, seconds = 0.1) {
+    if (!this.world || this.worldAt === share) return;
+    this.worldAt = share;
+    const now = this.ctx.currentTime, gain = this.world.gain;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(share, now, Math.max(0.005, seconds / 3));
+  }
+
+  // the hall as it is for whatever is heard alone: made the first time there is such a thing
+  #loneHall() {
+    if (!this.lonely) {
+      this.lonely = this.ctx.createConvolver(); this.lonely.buffer = this.hall.buffer;
+      const back = this.ctx.createGain(); back.gain.value = 0.5; this.lonely.connect(back); back.connect(this.master);
+    }
+    return this.lonely;
   }
 
   /** Render into a given context instead of the speakers (an OfflineAudioContext, for checking the mix). */
@@ -178,20 +204,25 @@ export class SoundEngine {
     this.compressor.connect(ctx.destination);
     this.master = ctx.createGain();
     this.master.connect(this.compressor);
+    this.world = ctx.createGain();
+    this.world.connect(this.master);
+    this.worldAt = 1;
+    this.lonely = null;
     this.ducks = {};
     for (const [name, level] of Object.entries(BUS_LEVELS)) {
       const bus = ctx.createGain();
       bus.gain.value = level;
+      const to = IN_THE_WORLD.includes(name) ? this.world : this.master;
       // (the music and the wind pass through a duck of their own, for the voice: duck())
       if (VOICE_DUCK[name] !== undefined) {
         const duck = ctx.createGain();
         // (and the music through one more, for a hymn that is sung in place of it: hushMusic())
         const hush = name === 'music' ? this.musicHush = ctx.createGain() : null;
-        if (hush) bus.connect(duck).connect(hush).connect(this.master);
-        else bus.connect(duck).connect(this.master);
+        if (hush) bus.connect(duck).connect(hush).connect(to);
+        else bus.connect(duck).connect(to);
         this.ducks[name] = duck;
       } else {
-        bus.connect(this.master);
+        bus.connect(to);
       }
       this.buses[name] = bus;
     }
@@ -203,7 +234,7 @@ export class SoundEngine {
     this.reverbReturn = ctx.createGain();
     this.reverbReturn.gain.value = 0.55;
     this.reverb.connect(this.reverbReturn);
-    this.reverbReturn.connect(this.master);
+    this.reverbReturn.connect(this.world);
 
     // the hall: long and dark, for the music and the distant bell
     this.hall = ctx.createConvolver();
@@ -211,7 +242,7 @@ export class SoundEngine {
     this.hallReturn = ctx.createGain();
     this.hallReturn.gain.value = 0.5;
     this.hall.connect(this.hallReturn);
-    this.hallReturn.connect(this.master);
+    this.hallReturn.connect(this.world);
 
     // the voice echoes off the castle walls: repeats that darken as they fade
     this.echoes = {
@@ -335,7 +366,7 @@ export class SoundEngine {
     const { out, panner } = this.#route(bus, pan);
     out.gain.value = gain;
     this.#send(out, this.reverb, recipe.reverb);
-    this.#send(out, this.hall, recipe.hall);
+    if (recipe.hall > 0) this.#send(out, bus.startsWith('lone') ? this.#loneHall() : this.hall, recipe.hall);
     let end = start;
     const sources = [], nodes = [];
     for (const layer of recipe.layers) end = Math.max(end, this.#layer(layer, out, start + (layer.at ?? 0), sources, nodes));
@@ -385,7 +416,7 @@ export class SoundEngine {
       source.connect(amp).connect(out);
     }
     this.#send(out, this.reverb, reverb);
-    this.#send(out, this.hall, hall);
+    if (hall > 0) this.#send(out, bus.startsWith('lone') ? this.#loneHall() : this.hall, hall);
     if (echo && this.echoes[echo]) this.#send(out, this.echoes[echo], echoLevel);
     const startOffset = offset > 0 ? Math.min(Math.max(0, buffer.duration - 0.05), offset) : 0;
     const natural = Math.max(0, buffer.duration - startOffset) / rate;

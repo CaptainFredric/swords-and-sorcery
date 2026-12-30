@@ -206,7 +206,7 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
   // the blade itself, white-hot: laid on the steel (heated, and drawn out a little by the slash and the spin), and drawn
   // out of it by the stab all the way to where that ends
   const steelHot = new THREE.Mesh(shape.geometry, hotMetal()), lanceBody = new THREE.Mesh(shape.geometry.clone(), hotMetal());
-  steelHot.name = 'ChivalrySteel'; steelHot.position.copy(shape.foot); steelHot.quaternion.copy(shape.turn); steelHot.visible = false; socket?.add?.(steelHot);
+  steelHot.name = 'ChivalrySteel'; steelHot.userData.long = shape.long; steelHot.position.copy(shape.foot); steelHot.quaternion.copy(shape.turn); steelHot.visible = false; socket?.add?.(steelHot);
   const lanceHeart = new THREE.Mesh(shaft(0.62), light(PROWESS_LIGHT.base, 'shaft'));
   // a glint where the stab ends: from behind the sword, looking down its length, the lance itself is hardly seen
   const glint = new THREE.Sprite(new THREE.SpriteMaterial({ color: PROWESS_LIGHT.tip, map: typeof document === 'undefined' ? null : starTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
