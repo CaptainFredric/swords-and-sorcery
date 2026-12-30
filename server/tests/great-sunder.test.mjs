@@ -5,7 +5,7 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { applyDamage, interruptHitActions, setGuard, staggerBy, stepRoom, tryCastSpell } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { GREAT_SUNDER, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
+import { CREST, GREAT_SUNDER, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
 
 const AHEAD = { x: 0, y: 0, z: -1 }, BLOW = 10 + GREAT_SUNDER.blowSec; // (every one of them begins it at 10)
 function field(more = {}, foe = {}) {
@@ -30,10 +30,11 @@ test('its key wants a full measure, Sunder to put it into, and feet on the groun
   assert.ok(!tryCastSpell(room, 'a', AHEAD, 10)); assert.equal(a.prowess, 60); assert.equal(a.ultimateState ?? null, null);
 });
 
-test('the blade starts slowly, only ever goes on, and is quickest at the end', () => {
+test('the blade starts slowly, only ever goes on, is quickest at its crest and gives up only a little of that on the climb', () => {
   const at = Array.from({ length: 21 }, (_, i) => turned(i / 20)), steps = at.slice(1).map((v, i) => v - at[i]);
   assert.equal(at[0], 0); assert.ok(Math.abs(at[20] - OVERHEAD) < 1e-9);
-  for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i] > steps[i - 1]);
+  const crest = Math.floor((CREST / GREAT_SUNDER.turningSec) * 20), most = Math.max(...steps);
+  for (let i = 1; i < steps.length; i += 1) assert.ok(i < crest ? steps[i] > steps[i - 1] : steps[i] > most * 0.7);
   assert.ok(turningBlade(0, 0).y < -0.4 && Math.abs(turningBlade(3 * Math.PI, 0).y) < 1e-9);
   assert.ok(turningBlade(Math.PI / 2, 0).x > 0.8, 'over his right hand first');
 });

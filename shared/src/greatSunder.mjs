@@ -20,7 +20,7 @@ import { RUPTURE } from './rupture.mjs';
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 // how long each part of it takes (seconds): lift, lower, plant, wind, spin, raise, hang, strike, hold, recover
-export const GREAT_BEATS = Object.freeze([0.2, 0.4, 0.34, 0.25, 1.3, 0.7, 0, 0.2, 0.5, 0.4]);
+export const GREAT_BEATS = Object.freeze([0.2, 0.4, 0.34, 0.25, 1.3, 0.81, 0, 0.2, 0.5, 0.4]);
 const upTo = (n) => GREAT_BEATS.slice(0, n).reduce((a, b) => a + b, 0);
 const arm = (angle, reach) => Object.freeze({ angle, reach });
 
@@ -69,9 +69,12 @@ export function greatScene(player, nowSec, rules = GREAT_SUNDER) {
 export const greatCommitted = (player, nowSec) => player?.ultimateState?.phase === 'active' && Boolean(greatScene(player, nowSec));
 
 // The turning: how far round the blade has gone (radians; 0 before him, on over his right hand) by the share of the time
-// given to it. Slow at first, dragged; quickest as it comes over his head, most of the way through its second round.
+// given to it. Slow at first, dragged, and quicker and quicker until it is well into its second round (CREST seconds in);
+// then it climbs, and gives a little of that up on the way to the top.
 export const OVERHEAD = 3.5 * Math.PI;
-export const turned = (v) => OVERHEAD * (0.3 * clamp01(v) + 0.7 * clamp01(v) ** 2);
+export const CREST = 1.58;
+const gone = (s) => OVERHEAD * (0.15 * s + 0.175 * s * s), pace = OVERHEAD * (0.15 + 0.35 * CREST), climb = GREAT_BEATS[4] + GREAT_BEATS[5] - CREST, eased = (OVERHEAD - gone(CREST) - pace * climb) / (climb * climb);
+export const turned = (v) => { const s = clamp01(v) * (CREST + climb), up = s - CREST; return up < 0 ? gone(s) : gone(CREST) + pace * up + eased * up * up; };
 export const turnShare = (since, rules = GREAT_SUNDER) => clamp01((since - rules.turnSec) / rules.turningSec);
 export const LAST_CUT = 3 * Math.PI; // (behind him the second time it goes up, over everyone)
 
