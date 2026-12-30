@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createHandSpell } from './handSpell.mjs';
 
 export const SORCERY_RESTING = Object.freeze({ scale: 0.42, emissive: 0.75, opacity: 0.62 });
 export const SORCERY_FLARE = Object.freeze({ scale: 1.3, emissive: 2.8, opacity: 0.92 });
@@ -8,7 +9,7 @@ export const SORCERY_LIFT = Object.freeze(new THREE.Vector3(0, 0.075, 0.012));
 
 // Palm-local shards are presentation only. They never enter the character GLB.
 export function createSorceryVolume(socket) {
-  if (!socket) return { update() {}, show() {}, pose() {}, level: () => 0, dispose() {} };
+  if (!socket) return { update() {}, show() {}, pose() {}, carry() {}, level: () => 0, dispose() {} };
   const root = new THREE.Group();
   root.name = 'SpellbladePalmSorcery';
   root.position.copy(SORCERY_LIFT);
@@ -46,6 +47,7 @@ export function createSorceryVolume(socket) {
     root.add(mesh);
     return mesh;
   });
+  const carried = createHandSpell(root, material);
   let held = null;
   let level = 0;
   let lastAt = null;
@@ -67,9 +69,10 @@ export function createSorceryVolume(socket) {
       shards.forEach((shard, i) => {
         shard.rotation.set(t * (0.6 + i * 0.11), t * (0.8 - i * 0.07), i * 0.7);
         shard.position.z = specs[i][2] + Math.sin(t * 2.9 + i) * 0.012 * (0.3 + level);
-        shard.visible = (i < 2 || level > 0.25) && (held?.size ?? 1) > 0.02;
+        shard.visible = ((i < 2 && !carried.shown) || level > 0.25) && (held?.size ?? 1) > 0.02;
         if (held) shard.scale.set(...specs[i].slice(3)).multiplyScalar(Math.max(0.001, held.size ?? 1));
       });
+      carried.update(t, held?.size ?? 1);
       const age = held?.burst ?? -1;
       pieces.forEach((piece, i) => {
         piece.visible = age >= 0 && age < 0.95;
@@ -87,6 +90,8 @@ export function createSorceryVolume(socket) {
       if (held && !next) shards.forEach((shard, i) => shard.scale.set(...specs[i].slice(3)));
       held = next ?? null;
     },
+    /** The spell shown over the palm in the crystal's place (handSpell.mjs); null: the plain crystal. */
+    carry(spell) { carried.set(spell); },
     /** on: whether this hand has a spell in it at all (one that took a shield instead has none: no shards in its fist). */
     show(on) { root.visible = on; },
     dispose() {
@@ -94,6 +99,7 @@ export function createSorceryVolume(socket) {
       geometry.dispose();
       moteGeometry.dispose();
       material.dispose();
+      carried.dispose();
     },
   };
 }

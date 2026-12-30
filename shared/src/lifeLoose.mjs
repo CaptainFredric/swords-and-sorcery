@@ -2,9 +2,9 @@
 // and their health pays for it instead: more slowly than the stamina went, and never the last of it (nobody runs
 // themselves to death, or cheats a foe of the kill). Its key buys back at once whatever stamina is missing,
 // and what it costs is by how much that is: a little to top it up, the most from empty. While life is being spent, none comes back.
-// And for a moment after the key, what they strike pays: every direct blow takes stamina off the one it lands on, as much
-// as the health it took, and gives it to the one who struck. That share stays whole for a breath and then goes quickly; after it, it is as
-// though the key had never been pressed. Current tuning (provisional).
+// And for a moment after the key, what they strike pays, once: the first direct blow takes stamina off the one it lands
+// on, as much as the health it took, and gives it to the one who struck. Wait, and it would take quickly less; after that
+// blow or that moment, it is as though the key had never been pressed. Current tuning (provisional).
 import { SPRINT } from './movement.mjs';
 
 export const LIFE_LOOSE = Object.freeze({
@@ -13,7 +13,7 @@ export const LIFE_LOOSE = Object.freeze({
   staminaPerHealth: 4, // what each point of health buys on the key (so a whole empty bar costs 25)
   keeps: 1,          // the health it will not touch
   windedBelow: 5,    // the key is refused while this little of the bar is missing
-  thirstSec: 1.5,    // after the key: how long a blow takes all of its damage in stamina
+  thirstSec: 1.5,    // after the key: how long the blow has to take all of its damage in stamina
   slakedSec: 3,      // ...and when it has dwindled to taking none
 });
 

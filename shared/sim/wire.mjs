@@ -536,6 +536,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       parries: p.parries,
       abyssKills: p.abyssKills,
       spell: p.spell,
+      ...(p.spellSeen ? { spellSeen: p.spellSeen } : {}),
       technique: p.technique === null ? null : p.technique ?? 'rigid_riposte',
       ballet: p.ballet ?? 'spell',
       swordTechnique: techniqueView(p,nowSec),

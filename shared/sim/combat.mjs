@@ -291,6 +291,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.steel = null;
   player.prowessTheft = null;
   player.lifeThirst = null;
+  player.spellSeen = null;
   // a new life, a new shield, and his sword again
   player.looseSword = null;
   player.weatheredBlade = null;
@@ -747,6 +748,7 @@ function recordSpellUse(player, spell, nowSec, practice) {
   recordUse(player, 'spell', nowSec, spell.cooldownSec, practice, { readyAt: nowSec + (spell.gatherSec ?? 0) });
   player.spellReadyById ??= {};
   player.spellReadyById[spell.id] = player.spellReadyAt;
+  player.spellSeen = spell.id; // (from here on, for this life, his hand shows it to everyone)
   const policy = combatActionPolicy(player, nowSec);
   if (policy.projectileGateSec && !spell.kind) player.chivalryProjectileReadyAt = nowSec + policy.projectileGateSec;
 }
@@ -885,6 +887,7 @@ const lifeSpent = (player, nowSec) => { player.coreRegenPausedUntil = Math.max(p
 function takeStamina(room, attacker, victim, taken, nowSec) {
   const share = attacker && attacker !== victim && attacker.alive && taken > 0 ? thirstShare(attacker, nowSec) : 0, amount = share && staminaTaken(taken, victim.guardStamina, share);
   if (!amount) return;
+  attacker.lifeThirst = null; // (one blow, and it is spent)
   victim.guardStamina -= amount;
   victim.lastGuardDrainAt = nowSec;
   if (victim.guardStamina <= 0 && victim.guarding) breakGuard(victim, 0.4, nowSec);

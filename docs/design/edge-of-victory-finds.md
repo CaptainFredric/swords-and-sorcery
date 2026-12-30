@@ -48,6 +48,6 @@ waits. In Spells & Chivalry it may be one of the three prepared, and with it in 
 
 An ordinary spell too (`shared/src/lifeLoose.mjs`), and mostly a habit: whoever carries it goes on sprinting with the
 stamina gone, at 6 health a second, and never below the last 1 (so nobody runs themselves to death, or cheats a foe of
-the kill). Its key buys back all the missing stamina at once, at 1 health for every 4 of it (25 from empty). None of it mends while it is being spent. For 1.5 seconds after the key, a direct blow also takes as much stamina off
-whoever it lands on as it did damage, and gives it to the one who struck; that share is gone by 3 seconds, and it is as though the key had never been pressed. Everybody
+the kill). Its key buys back all the missing stamina at once, at 1 health for every 4 of it (25 from empty). None of it mends while it is being spent. The first direct blow after the key also takes stamina off
+whoever it lands on and gives it to the one who struck: as much as it did damage within 1.5 seconds, dwindling to none by 3. One blow, and it is spent. Everybody
 sees it going: red slivers off the armour (`client/game/lifeStream.mjs`). In Spells & Chivalry it goes as More Prowess does.

@@ -1,9 +1,11 @@
 /* An ultimate's name as I take it up (ultimateNames.mjs draws it): with a mouse and keyboard in the middle, over the
-   subtitles; on a phone in the lower left, clear of the sightline. */
+   subtitles, but the Spells & Chivalry banner over the health bar; on a phone in the lower left, clear of the sightline. */
 .ultimate-name {
   --name-width: 400px; position: absolute; left: 50%; bottom: var(--status-caption-bottom, 152px);
   width: var(--name-width); margin-left: calc(var(--name-width) / -2); pointer-events: none;
 }
+body:not(.touch-ui) .ultimate-name[data-name="chivalry"] { --name-width: 336px; left: 30px; bottom: 122px; margin-left: 0; }
+body:not(.touch-ui) .ultimate-name[data-name="chivalry"] small { margin-left: 0; transform: none; text-align: left; }
 .ultimate-name[hidden] { display: none; }
 .ultimate-name[data-name="vortex"] { --name-width: 300px; }
 .ultimate-name canvas { display: block; }

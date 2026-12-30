@@ -98,8 +98,8 @@ const SPELL_WORDS = Object.freeze({
     lore: 'It is said warmly, and meant literally.',
   },
   let_life_loose: {
-    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes. Then hit someone, fast: for a moment every blow you land takes their stamina too, and it is yours.',
-    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · for ${LIFE_LOOSE.thirstSec}s after, a blow takes as much stamina as damage; by ${LIFE_LOOSE.slakedSec}s, none · ${s.cooldownSec}s cooldown`,
+    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes. Then hit someone, fast: the first blow you land takes their stamina too, and it is yours.',
+    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · your next blow takes as much stamina as damage within ${LIFE_LOOSE.thirstSec}s, less after that, none by ${LIFE_LOOSE.slakedSec}s · ${s.cooldownSec}s cooldown`,
     lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
   },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)

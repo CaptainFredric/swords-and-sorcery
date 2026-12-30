@@ -40,6 +40,7 @@ import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
+import { spellInHand } from './handSpell.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -1544,6 +1545,8 @@ export class RemotePlayers {
     shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }));
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
+    // (his own spell to himself; to others the plain crystal, until he has cast it in this life)
+    shell.visualInstance?.carrySpell?.(spellInHand(pb, shell === this.self));
     // his sword out of his hand (thrownSwordView.mjs): the throw itself, then two fists, and forearms for a Guard
     const animator = shell.visualInstance?.animator, gone = Boolean(pb.looseSword);
     if (gone !== Boolean(d.swordGone)) { d.swordGone = gone; d.swordGoneMs = gone && pb.swordTechnique?.id === 'to_the_point' ? nowMs : -Infinity; }

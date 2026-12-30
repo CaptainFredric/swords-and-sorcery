@@ -18,6 +18,7 @@ import { castGesture, castGestureRotations } from './castGesture.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from './SpellbladeAssets.mjs';
 import { stepFirstPersonBluster } from './firstPersonBluster.mjs';
 import { SORCERY_LIFT } from './SorceryVolume.mjs';
+import { handSpellLook, spellInHand } from './handSpell.mjs';
 import { resolveFirstPersonAnimationPlan, swordPresentationTime } from './spellbladeAnimationPlan.mjs';
 import { FIRST_PERSON_WEAPON_SCALE, resolveWeaponPose } from './weaponPose.mjs';
 import { FP_MOTION, FirstPersonMotion } from './firstPersonMotion.mjs';
@@ -1145,6 +1146,7 @@ export class WeaponView {
       // my shield (fpShield.mjs): the magic hand is on it, whatever the sword or a spell would have had it do
       const onShield = this.#shieldPose(timeSec, dt, Boolean(chain));
       this.productionInstance.showSorcery?.(!this.shieldState?.player?.shield);
+      this.productionInstance.carrySpell?.(spellInHand(this.combatPlayer, true));
       const swordOffhand = (1 - this.sorceryFreedom) * (1 - (onShield?.weight ?? 0));
       // or drives the gauntlet out (gauntletJab.mjs), the view nudged as it lands
       const rightJab = this.fist && this.fistHand === 'R' ? rightFist(this.fist.id, timeSec - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null;
@@ -1522,7 +1524,7 @@ export class WeaponView {
   // the spell in the palm grows as it gathers and is gone when thrown; the palm light takes on its colour
   #chargeGlow(gesture, timeSec) {
     const color = SPELL_GLOW[this.castSpell] ?? SPELL_GLOW.fireball;
-    this.magicLight.color.setHex(gesture.draw > 0.01 ? SPELL_LIGHT[this.castSpell] ?? color : SPELLBLADE_PALETTE.magic);
+    this.magicLight.color.setHex(gesture.draw > 0.01 ? SPELL_LIGHT[this.castSpell] ?? color : handSpellLook(this.combatPlayer?.spell)?.color ?? SPELLBLADE_PALETTE.magic);
     if (!this.chargeOrb) return;
     // The electrical strands are an elongated charged bolt, not the round
     // Fireball/orb fallback that the generic spell factory would otherwise use.

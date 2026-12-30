@@ -79,7 +79,7 @@ test('what the key costs is by how much stamina it wins back', () => {
   assert.deepEqual([said('lifeLoosed')[0].health, said('lifeLoosed')[0].stamina], [10, 40]);
 });
 
-test('for a moment after the key a blow takes their stamina with their health, then quickly less, then none', () => {
+test('for a moment after the key one blow takes their stamina with their health, less the later it comes', () => {
   const struck = (after, more = {}) => {
     const { room, a, b, said } = runner({ guardStamina: 40, sprinting: false });
     Object.assign(b, { guardStamina: 100, prowess: 0 }, more);
@@ -96,6 +96,16 @@ test('for a moment after the key a blow takes their stamina with their health, t
   }
   const spent = struck(0.4, { guardStamina: 9 });
   assert.ok(spent.b.guardStamina === 0 && spent.a.guardStamina === 39, 'nobody loses more than they have');
-  const wire = (at) => serializeSnapshot(spent.room, at).players.find((p) => p.id === 'a').lifeThirst;
-  assert.equal(wire(10.5), 10); assert.equal(wire(13.1), undefined);
+  const wire = (room, at) => serializeSnapshot(room, at).players.find((p) => p.id === 'a').lifeThirst;
+  assert.equal(wire(spent.room, 10.5), undefined, 'one blow, and it is spent');
+  const left = spent.a.guardStamina; spent.b.guardStamina = 80; applyDamage(spent.room, 'a', 'b', 24, 'sword', 10.8);
+  assert.deepEqual([spent.a.guardStamina, spent.b.guardStamina], [left, 80], 'the next is a blow like any other');
+  const { room } = runner({ guardStamina: 40, sprinting: false }); tryCastSpell(room, 'a', AHEAD, 10);
+  assert.equal(wire(room, 10.5), 10); assert.equal(wire(room, 13.1), undefined);
+});
+
+test('what others see in his hand: nothing told until he casts it, then that spell for the rest of his life', () => {
+  const { room, a } = runner({ guardStamina: 40, sprinting: false }), seen = () => serializeSnapshot(room, 10).players.find((p) => p.id === 'a').spellSeen;
+  assert.equal(seen(), undefined);
+  tryCastSpell(room, 'a', AHEAD, 10); assert.equal(seen(), 'let_life_loose');
 });
