@@ -1,4 +1,5 @@
 import { BoltTrails } from './championBolt.mjs';
+import { ChampionArcs } from './championArc.mjs';
 import { CHAMPION_LIGHT, CHIVALRY_GOLD, ELEMENT_LIGHT, PROWESS_LIGHT, chivalryGlow, chivalryRing, cutMark, warmChivalryLights } from './chivalryBlade.mjs';
 import { NUMBERS, damageNumberPalette, numberScale, placeNumber, popScale, withCarry } from './damageNumbers.mjs';
 import { WebbedGround, Trenches } from './brokenGround.mjs';
@@ -209,7 +210,7 @@ export class Effects {
     this.chilledBodies = new Map();
     this.transients = [];
     this.heals = new HealShimmers(scene);
-    this.boltTrails = new BoltTrails(scene);
+    this.boltTrails = new BoltTrails(scene); this.championArcs = new ChampionArcs(scene);
     this.fires = new SpellFires(scene); // the flames, wisps and sparks of thrown spells
     this.marks = []; // what blasts leave on the ground, going (#groundMark)
     this.bursts = []; // blasts of the fire kit under way (fireBurst)
@@ -522,6 +523,8 @@ export class Effects {
   dash() { this.#dashStreaks(); }
   /** A champion's Dash: the way he went, lit (championBolt.mjs). place: () => his feet in the world. */
   bolt(place, { mine = false } = {}) { this.boltTrails.begin(place); const at = place?.(); if (at) this.#flashLight(new THREE.Vector3(at.x, at.y + 1, at.z), CHAMPION_LIGHT.base, mine ? 3 : 6, 0.3, 7); if (mine) this.#boltRush(); }
+  /** The cut of a champion's first of a thing, gone from him (championArc.mjs). */
+  championArc(event, late = 0) { this.championArcs.begin(event, late); this.#flashLight(new THREE.Vector3(event.point.x + event.way.x, event.point.y, event.point.z + event.way.z), CHAMPION_LIGHT.tip, 9, 0.3, 11); }
   // ...and what goes by me as I go: long streaks of it, gold and violet, at the edges of the view and never over the aim
   #boltRush() {
     for (let i = 0, n = this.#many(18); i < n; i += 1) {
@@ -1412,7 +1415,7 @@ export class Effects {
     group.add(this.warmVortex);
     this.warmChivalry ??= warmChivalryLights();
     group.add(this.warmChivalry);
-    this.warmBolt ??= this.boltTrails.warm(); group.add(this.warmBolt);
+    this.warmBolt ??= this.boltTrails.warm(); group.add(this.warmBolt); this.warmArc ??= this.championArcs.warm(); group.add(this.warmArc);
     this.warmShards ??= warmBladeShards(); group.add(this.warmShards);
     this.warmAbyss ??= warmAbyss(); group.add(this.warmAbyss);
     group.add(new THREE.Sprite(this.windPuffMaterial));
@@ -2193,7 +2196,7 @@ export class Effects {
   }
 
   update(dt) {
-    this.boltTrails.update(dt, this.camera);
+    this.boltTrails.update(dt, this.camera); this.championArcs.update(dt);
     const nowSec = performance.now() / 1000;
     for (let i = this.gustBodies.length - 1; i >= 0; i -= 1) {
       if (nowSec < this.gustBodies[i].until) continue;

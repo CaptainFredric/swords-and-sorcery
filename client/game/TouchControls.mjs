@@ -45,6 +45,7 @@ import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
 import { cracksOn, rustTile, shatterThumbs } from '../ui/rustView.mjs';
 import { mayPlunge } from '../../shared/src/plunge.mjs';
 import { brokenOff } from '../../shared/src/rust.mjs';
+import { endhanceSaid } from '../../shared/src/champion.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
 // keyboard, so the server, prediction and animation see no difference between the two.
@@ -795,7 +796,7 @@ export class TouchControls {
     } else {
       this.buttons.spell.hidden = false;
       this.buttons.spell.classList.remove('steel-ward-active');
-      this.#showSpell(spellFor(local.spell), local.spell === null || !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local), local.spell === null);
+      this.#showSpell(spellFor(local.spell), local.spell === null || !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local), local.spell === null, local);
     }
     if (this.preparedTouch) this.#showPreparedTouch();
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
@@ -1606,7 +1607,7 @@ export class TouchControls {
   }
 
   // the spell button wears the carried spell, or, while that cools, the gauntlet
-  #showSpell(spell, cooling, shield = null, bare = false) {
+  #showSpell(spell, cooling, shield = null, bare = false, local = null) {
     const button = this.buttons.spell;
     if (!button) return;
     button.hidden = false;
@@ -1616,7 +1617,8 @@ export class TouchControls {
       button.style?.setProperty?.('--cooldown', String(1 - shield.share));
       button.setAttribute('aria-label', shield.words.toUpperCase());
     }
-    const face = shield ? `${spell.id}:${shield.label}` : bare ? 'none' : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
+    const called = spell.kind === 'pledge' ? endhanceSaid(local) : (spell.short ?? spell.label).toUpperCase();
+    const face = shield ? `${spell.id}:${shield.label}` : bare ? 'none' : `${spell.id}:${cooling ? 'fist' : called}`;
     if (button.dataset.face === face) return;
     button.dataset.face = face;
     button.dataset.spell = spell.id;
@@ -1631,7 +1633,7 @@ export class TouchControls {
     button.classList.toggle('fist', Boolean(shield ? shield.fist : cooling));
     if (!shield) button.setAttribute('aria-label', bare ? 'GAUNTLET' : cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());
     button.setAttribute('aria-disabled', 'false');
-    button.querySelector('span').textContent = shield ? shield.short : cooling ? 'FIST' : (spell.short ?? spell.label).toUpperCase();
+    button.querySelector('span').textContent = shield ? shield.short : cooling ? 'FIST' : called;
     button.querySelector('svg').innerHTML = ICONS[shield ? shield.icon : cooling ? 'gauntlet' : spell.id] ?? ICONS.fireball;
     let badge = button.querySelector('.touch-badge');
     if (!badge) {
@@ -2421,8 +2423,8 @@ export class TouchControls {
     this.preparedFan.style.top = `${gesture.y}px`;
     this.preparedFan.innerHTML = gesture.selector.slots.slice(1).map((slot) => {
       const entry = this.prepared.spells.find((spell) => spell.id === slot.id);
-      const state = entry.available ? 'READY' : this.prepared.phase === 'startup' ? 'PRESELECT' : entry.remaining > 0.01 ? `${entry.remaining.toFixed(1)}s` : 'GATHER';
-      return `<div data-spell="${slot.id}" class="touch-prepared-slot ${slot.id === gesture.selector.highlight ? 'highlighted' : ''} ${entry.available ? '' : 'cooling'}" style="left:${slot.x}px;top:${slot.y}px">${iconSvg(slot.id)}<span>${entry.spell.short ?? entry.spell.label}</span><b>${state}</b></div>`;
+      const state = entry.available ? (entry.kept ? '' : 'READY') : this.prepared.phase === 'startup' ? 'PRESELECT' : entry.remaining > 0.01 ? `${entry.remaining.toFixed(1)}s` : 'GATHER';
+      return `<div data-spell="${slot.id}" class="touch-prepared-slot ${slot.id === gesture.selector.highlight ? 'highlighted' : ''} ${entry.available ? '' : 'cooling'}" style="left:${slot.x}px;top:${slot.y}px">${iconSvg(slot.id)}<span>${entry.called}</span><b>${state}</b></div>`;
     }).join('');
     this.buttons.spell.classList.toggle('prepared-highlighted', gesture.selector.highlight === this.prepared.current);
   }

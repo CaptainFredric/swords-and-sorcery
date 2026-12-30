@@ -1,5 +1,6 @@
 import { greatScene } from '../../shared/src/greatSunder.mjs';
 import { pieceScene } from '../../shared/src/disasterpiece.mjs';
+import { championRooted, firstLeft } from '../../shared/src/champion.mjs';
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { shieldInHand } from '../../shared/src/shield.mjs';
@@ -46,6 +47,8 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
   if (action === 'dash') return Boolean(localState) && recastReady({ dashReadyAt: localState.dashReadyAt ?? Infinity, practiceGate: gates('dash') }, 'dash', nowSec, practice);
   // (a Technique under way has the sword: the host keeps the press for after it, or takes none)
   if (action === 'technique' && (auth.operatingFightFlightId || brokenOff(auth, 'technique'))) return false;
+  // (a champion's first strike is a scene of its own, and the host's to begin)
+  if (action === 'attack' && firstLeft(auth, 'attack', nowSec)) return false;
   if (action === 'attack' || action === 'technique') return !auth.swordTechnique || auth.swordTechnique.phase === 'interrupted';
   // the spell answers the moment it is ready again (the server keeps the true cooldown)
   if (action === 'cast' && combatActionPolicy(auth, nowSec).concurrent) {
@@ -60,7 +63,7 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
 
 /** Whether a Blister Ballet has a knight's hands now: lighting it, spinning, or in the moment after it ends. */
 export function handsTaken(auth, nowSec) {
-  return auth?.ultimateState?.id === 'vortex' || Boolean(greatScene(auth, nowSec) ?? pieceScene(auth, nowSec)) || (auth?.ultimateState?.id === 'chivalry' && auth.ultimateState.phase === 'startup') || (auth?.recoverUntil ?? -Infinity) > nowSec;
+  return auth?.ultimateState?.id === 'vortex' || Boolean(greatScene(auth, nowSec) ?? pieceScene(auth, nowSec)) || championRooted(auth, nowSec) || (auth?.ultimateState?.id === 'chivalry' && auth.ultimateState.phase === 'startup') || (auth?.recoverUntil ?? -Infinity) > nowSec;
 }
 
 export function localWeaponReleaseForEvent(event, localId, auth = null, nowSec = event?.at ?? 0) {

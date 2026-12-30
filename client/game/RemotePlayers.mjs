@@ -42,8 +42,9 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
-import { championOf, championScene } from '../../shared/src/champion.mjs';
-import { championPose } from './championFilm.mjs';
+import { championAct, championOf, championScene } from '../../shared/src/champion.mjs';
+import { championPose, spinAt } from './championFilm.mjs';
+import { actPose } from './championActs.mjs';
 import { ChampionLook } from './championView.mjs';
 import { spellInHand, spellSize } from './handSpell.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
@@ -977,6 +978,7 @@ export class RemotePlayers {
   }
 
   update(nowMs, dt = 0, view = null) {
+    this.seenFrom = view?.from ?? this.seenFrom ?? null; // (the camera's own place: what it is now, whenever it is asked)
     const frameDt = dt > 0 ? dt : this.lastPlaybackFrameAt === null ? 0 : (nowMs - this.lastPlaybackFrameAt) / 1000;
     this.lastPlaybackFrameAt = nowMs;
     this.playbackClock = advanceRemotePlaybackClock(this.playbackClock, this.latestSnapshot?.serverTime, frameDt);
@@ -1520,8 +1522,11 @@ export class RemotePlayers {
     d.great = great;
     // becoming the champion: the sword passed over, facing where he began it
     const crowned = inHand || state === 'dead' || state === 'stagger' ? null : championScene(pb, serverNow);
-    if (crowned) { championPose(plan, crowned.since); shell.root.rotation.y = crowned.yaw; }
+    if (crowned) { championPose(plan, crowned.since); shell.root.rotation.y = crowned.yaw + spinAt(crowned.since); }
     d.crowned = crowned;
+    // ...and the first of each thing he does then (championActs.mjs)
+    const acting = inHand || state === 'dead' ? null : championAct(pb, serverNow);
+    if (acting) actPose(plan, acting);
     // a Disasterpiece: all of him in the scene of it, and his arms and back in each blow after
     if (piece && !inHand && state !== 'stagger') { piecePose(plan, piece); if (piece.scene) shell.root.rotation.y = piece.yaw + piece.turn; else if (piece.spin) shell.root.rotation.y += piece.spin; }
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
@@ -1741,7 +1746,7 @@ export class RemotePlayers {
         shell.whirlBlade.set(whirlActive, nowMs / 1000, { dt, interrupted: whirlInterrupted });
       }
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
-      const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
+      const chivalryAt = plan.chivalryChain && plan.layers?.sword && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
       // (and a Disaster of all five leaves the next of them on it: weatheredBlade.mjs)
       const thirst = thirstShare(pb, serverNow);
       const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) ?? (handsInfused(pb, serverNow) ? 'prowess' : thirst > 0 ? 'life' : endhancedNext(pb) ? 'endhanced' : null) : null;
@@ -1758,7 +1763,7 @@ export class RemotePlayers {
       const mayBe = pb.alive && pb.ultimate === 'chivalry' && (pb.spell === 'endhance' || endhancedNext(pb));
       if (championOf(pb) || mayBe || shell.championLook) {
         if (shell.championLookOf !== shell.visualInstance) { shell.championLook?.dispose(); shell.championLook = new ChampionLook(shell.visualInstance, this.scene); shell.championLookOf = shell.visualInstance; }
-        shell.championLook.set(pb, serverNow, dt, pb.position, { ready: mayBe });
+        shell.championLook.set(pb, serverNow, dt, pb.position, { ready: mayBe, eye: (shell === this.self ? this.filmedFrom : null) ?? this.seenFrom ?? null });
       }
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')

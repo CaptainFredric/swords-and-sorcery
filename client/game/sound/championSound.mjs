@@ -1,34 +1,55 @@
-// What the greater Spells & Chivalry sounds like: a choir going up as the sword is drawn back and passed over, the ring of
-// it as he changes, and then the hymn, one call of it over and over, for as long as he is the champion
-// (tools/audio/champion_hymn.py: rise and hall; the tune, the rhythm and the voice it is led by are the user's own).
+// What the greater Spells & Chivalry sounds like: next to nothing as the sword is passed over him; as he changes, the
+// weight of it and a high "haaa" together; and then the hymn, one call of it over and over, for as long as he is the
+// champion (tools/audio/champion_hymn.py: haa and steady; the tune, the rhythm and the voice it is led by are the user's own).
 import { appUrl } from '../../appUrl.mjs';
-import { CHAMPION } from '../../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS } from '../../../shared/src/champion.mjs';
+import { chivalryStrikeRecipe } from './soundRecipes.mjs';
 
 const about = (rand, by) => 1 + (rand() * 2 - 1) * by;
 
-/** The sword drawn back and the blade coming over: it goes by `CHAMPION.passSec` in. (Under the choir's rise, and so little but the steel and the air.) */
+/** The sword drawn back and the blade coming over: it goes by `CHAMPION.passSec` in. All but nothing: the steel, and the air ahead of it. */
 export function championDrawRecipe(rand = Math.random) {
   const by = CHAMPION.passSec;
   return { layers: [
     { type: 'noise', filter: 'bandpass', freq: 2100 * about(rand, 0.05), sweepTo: 1300, q: 1.6, attack: 0.05, decay: 0.3, gain: 0.3 },
     { type: 'ring', at: 0.04, partials: [{ freq: 587 * about(rand, 0.01), gain: 0.07, decay: 0.5 }, { freq: 1571, gain: 0.05, decay: 0.3 }] },
-    { type: 'noise', filter: 'lowpass', freq: 190, sweepTo: 420, q: 0.8, attack: 0.72, decay: 0.14, gain: 0.32 },
     // (over it comes: the air it pushes ahead of it, and what it tears behind it)
-    { type: 'noise', filter: 'bandpass', freq: 420, sweepTo: 1150 * about(rand, 0.06), q: 0.9, attack: 0.26, decay: 0.16, gain: 1, at: by - 0.28 },
+    { type: 'noise', filter: 'bandpass', freq: 420, sweepTo: 1150 * about(rand, 0.06), q: 0.9, attack: 0.3, decay: 0.16, gain: 0.95, at: by - 0.32 },
     { type: 'noise', filter: 'bandpass', freq: 2600, sweepTo: 1500, q: 1.1, attack: 0.1, decay: 0.12, gain: 0.34, at: by - 0.12 },
   ], reverb: 0.1 };
 }
-/** ...and it has gone by: a great blade rung once, on the hymn's own note, and the weight of who he is now. */
+// The weight of him: a great skin struck, and the floor of the hall under it, which goes on. size: 1 as he becomes him.
+const thum = (rand, size = 1) => { const D = 146.83 * about(rand, 0.002); return [
+  { type: 'noise', filter: 'highpass', freq: 2400, q: 0.6, attack: 0.0004, decay: 0.035, gain: 0.7 * size },
+  { type: 'noise', filter: 'lowpass', freq: 1500, sweepTo: 160, q: 0.7, attack: 0.003, decay: 0.42 * size, gain: 0.95, at: 0.006 },
+  { type: 'tone', wave: 'sine', freq: 104, slideTo: 36.7, attack: 0.002, decay: 0.3 + 0.4 * size, gain: 1, at: 0.006 },
+  // (the note of it, for a speaker that has nothing so low: the skin's own, and the one above)
+  { type: 'tone', wave: 'triangle', freq: 82, slideTo: 73.4, attack: 0.004, decay: 1.3 * size, gain: 0.5 * size, at: 0.01 },
+  { type: 'tone', wave: 'sine', freq: 156, slideTo: 146.8, attack: 0.003, decay: 0.6 * size, gain: 0.3 * size, at: 0.008 },
+  { type: 'ring', at: 0.012, partials: [{ freq: D, gain: 0.34, decay: 0.8 }, { freq: D * 2.005, gain: 0.2, decay: 0.6 }, { freq: D * 3.01, gain: 0.15, decay: 0.45 }, { freq: D * 5.42, gain: 0.1, decay: 0.5 }, { freq: D * 8.93, gain: 0.05, decay: 0.26 }].map((p) => ({ ...p, gain: p.gain * size })) },
+]; };
+/** ...and it has gone by: a great blade rung once, and the weight of who he is now. */
 export function championPassRecipe(rand = Math.random) {
-  const D = 146.83 * about(rand, 0.002);
-  return { layers: [
-    { type: 'noise', filter: 'highpass', freq: 2400, q: 0.6, attack: 0.0004, decay: 0.035, gain: 0.7 },
-    { type: 'noise', filter: 'lowpass', freq: 1500, sweepTo: 160, q: 0.7, attack: 0.003, decay: 0.42, gain: 0.95, at: 0.006 },
-    { type: 'tone', wave: 'sine', freq: 104, slideTo: 36.7, attack: 0.002, decay: 0.55, gain: 1, at: 0.006 },
-    { type: 'ring', at: 0.012, partials: [{ freq: D, gain: 0.34, decay: 0.8 }, { freq: D * 2.005, gain: 0.2, decay: 0.6 }, { freq: D * 3.01, gain: 0.15, decay: 0.45 }, { freq: D * 5.42, gain: 0.1, decay: 0.5 }, { freq: D * 8.93, gain: 0.05, decay: 0.26 }] },
+  return { layers: [...thum(rand),
     { type: 'noise', filter: 'bandpass', freq: 900, sweepTo: 340, q: 0.8, attack: 0.05, decay: 0.7, gain: 0.35, at: 0.05 },
-  ], reverb: 0.12, hall: 0.08 };
+    // (and the hall giving it back, once, from the far end)
+    { type: 'noise', filter: 'lowpass', freq: 260, sweepTo: 90, q: 0.7, attack: 0.06, decay: 0.9, gain: 0.5, at: 0.2 },
+  ], reverb: 0.12, hall: 0.24 };
 }
+/** The first of each thing he does (shared/src/champion.mjs CHAMPION_FIRSTS): his getting ready to. A Dash has none: it is gone. */
+export function championActRecipe(rand = Math.random, { kind = 'attack' } = {}) {
+  if (kind === 'dash') return { layers: thum(rand, 0.6), reverb: 0.14, hall: 0.12 };
+  const at = CHAMPION_FIRSTS[kind].blow, turns = kind === 'technique' ? [0.09, 0.24] : [0];
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: 1900 * about(rand, 0.06), sweepTo: 1200, q: 1.5, attack: 0.03, decay: 0.16, gain: 0.3 },
+    ...turns.map((from) => ({ type: 'noise', filter: 'bandpass', freq: 480, sweepTo: 1500 * about(rand, 0.08), q: 0.9, attack: kind === 'technique' ? 0.09 : Math.max(0.05, at - 0.1), decay: 0.1, gain: 0.8, at: from })),
+  ], reverb: 0.1 };
+}
+/** ...and what he lets go. */
+export const championArcRecipe = (rand = Math.random, { kind = 'attack' } = {}) => {
+  const size = kind === 'attack' ? 0.85 : 0.65, cut = chivalryStrikeRecipe(rand, { strike: kind === 'technique' ? 'spin' : 'slash', element: 'steel', champion: true });
+  return { ...cut, layers: [...thum(rand, size), ...cut.layers.map((layer) => (layer.gain ? { ...layer, gain: layer.gain * 0.7 } : layer))], hall: 0.2 };
+};
 
 const FILES = Object.freeze({ buffer: '/client/assets/music/champion-hymn.m4a', risen: '/client/assets/music/champion-rise.m4a' });
 export const HYMN = Object.freeze({ mine: 1.0, others: 0.9, rise: 0.95, under: 0.1, lets: 2.6, cut: 0.35 }); // (how loud; the rise beside it; how much of the music is left under it; seconds let go over as it ends (the hall goes on ringing), and if he falls)
@@ -41,9 +62,9 @@ export class ChampionHymn {
     const wanted = Object.keys(FILES).filter((each) => !this[each]); if (!wanted.length || this.asked || !this.engine?.ctx || typeof fetch !== 'function') return;
     this.asked = Promise.all(wanted.map((each) => fetch(appUrl(FILES[each])).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((data) => this.engine.ctx.decodeAudioData(data)).then((buffer) => { this[each] = buffer; }).catch(() => {}))).finally(() => { this.asked = null; });
   }
-  /** What begins it: the choir going up to where the blade passes. place: where he is from me (null: he is me); late: seconds since he began. Returns { stop }, or null. */
+  /** What begins it: the choir, high, as the blade has passed. place: where he is from me (null: he is me); late: seconds since. Returns { stop }, or null. */
   rise(place = null, late = 0) {
-    if (!this.risen || !this.engine?.running || late > CHAMPION.passSec) return null;
+    if (!this.risen || !this.engine?.running || late > CHAMPION.hymnAfter) return null;
     if (!place) this.engine.hushMusic?.(HYMN.under);
     const handle = this.engine.playBuffer(this.risen, { bus: 'stinger', offset: Math.max(0, late), attack: late > 0.05 ? 0.08 : 0, gain: HYMN.rise * (place ? HYMN.others * place.gain : HYMN.mine), pan: place?.pan ?? 0 });
     return handle && { stop: (fade) => { handle.stop?.(fade); if (!place && !this.now) this.engine.hushMusic?.(1); } };

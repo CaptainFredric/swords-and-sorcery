@@ -21,6 +21,7 @@ function champion({ endhanced = true } = {}) {
   assert.ok(tryUltimate(room, 'a', T)); let now = T; const events = [];
   const step = () => { now += DT; stepRoom(room, DT, now); events.push(...room.events.splice(0)); return now; };
   while (now < FREE - 1e-9) step();
+  if (a.ultimateState.champion) a.ultimateState.champion.spent = { attack: true, dash: true, spell: true, technique: true }; // (the first of each is a scene: champion-firsts.test.mjs)
   return { room, a, b, step, events, now: () => now };
 }
 function play(presses, seconds, more = {}) {

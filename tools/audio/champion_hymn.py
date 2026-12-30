@@ -16,14 +16,17 @@ made out of tones; one take retuned to a tune; plucked strings; bells), being br
     game        what is in the game: that voice a good deal higher, going up at the end of every four as they said it should
                 ("sing, sing, sing, and up"), a recorder with it, chords moving under it, a bass and drums; and a last held note
 
-    hall        what is in the game now: the first call of that ("sing, sing, sing, and up") exactly as it was, over and over for
+    hall        what was in the game after that: the first call of that ("sing, sing, sing, and up") exactly as it was, over and over for
                 as long as he is the champion; with more of the same singers and strings out to the sides of it, all of them in
                 a very great room
     rise        what begins the ultimate: the same voice, held, and a great many of it, each going up into its place in the
                 chord, and higher and higher ones coming in, until the blade goes by
+    steady      what is in the game now: the first of those calls and nothing else, on one note without a waver, over and over
+    haa         what begins it now, on the stroke of the change: "haaa", high, on one chord, for three quarters of a second
+    grand       to compare with steady: the same four beats as an orchestra has them, the note, up, the note, up, and no "ho"
 
-    python3 tools/audio/champion_hymn.py voice|choir|instrument|game|hall|rise <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
-    afconvert -f m4af -d aac -b 160000 out.wav client/assets/music/champion-hymn.m4a   (hall; and rise is champion-rise.m4a)
+    python3 tools/audio/champion_hymn.py voice|choir|instrument|game|hall|rise|steady|haa|grand <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
+    afconvert -f m4af -d aac -b 160000 out.wav client/assets/music/champion-hymn.m4a   (steady; and haa is champion-rise.m4a)
 """
 import sys, wave
 import numpy as np
@@ -67,8 +70,8 @@ class Phrase:
         """At `to`, which is a semitone or so off: the recording itself, run a shade faster or slower."""
         r = 2 ** ((to - self.middle) / 12); n = len(self.x); at = np.arange(0, n - 1, r); return np.interp(at, np.arange(n), self.x)
 
-    def far(self, by, size, lead, held=0.0, rng=None):
-        """Moved without being hurried: a turn of the voice at a time, every waver of it kept; and its "hoo"s where the leader's are, or it is a hum. held: the last of them drawn out by so many seconds."""
+    def far(self, by, size, lead, held=0.0, rng=None, still=None):
+        """Moved without being hurried: a turn of the voice at a time, every waver of it kept; and its "hoo"s where the leader's are, or it is a hum. held: the last of them drawn out by so many seconds. still: on this one note from end to end, whatever way it wandered."""
         n = len(self.x); here = np.array([0, *self.dips, self.sec]) * SR; there = np.array([0, *lead.dips, self.sec + held]) * SR; full = n + int(held * SR); out = np.zeros(full + 800); sway = (rng.uniform(4.6, 5.6), rng.uniform(0, 6)) if held else (0, 0)
         if held:  # (up to the top of it, there for a while going a little to and fro, and let go as it was let go of)
             top = self.dips[2] + .055; here = np.array([0, *self.dips, top, top + .02, top - .012, top + .018, top - .008, self.sec]) * SR; there = np.concatenate([[0], lead.dips, lead.dips[2] + .055 + held * np.linspace(0, 1, 5), [lead.dips[2] + .055 + held + self.sec - top]]) * SR
@@ -77,7 +80,7 @@ class Phrase:
             m = int(self.marks[np.argmin(np.abs(self.marks - np.interp(t, there, here)))]); p = self.period(m); half = int(p); a, b = max(0, m - half), min(n, m + half + 1); g = self.x[a:b] * np.hanning(2 * half + 1)[a - (m - half):2 * half + 1 - ((m + half + 1) - b)]
             k = max(8, int(len(g) / size)); g = np.interp(np.linspace(0, len(g) - 1, k), np.arange(len(g)), g); j = int(t + 200 - (m - a) / size)
             if j >= 0 and j + k < len(out): out[j:j + k] += g
-            t += p / r / (2 ** (.14 / 12 * np.sin(6.2832 * sway[0] * t / SR + sway[1])) if held and t > there[4] else 1)
+            t += (p / r) ** (.12 if still else 1) * (SR / hz(still) if still else 1) ** (.88 if still else 0) / (2 ** (.14 / 12 * np.sin(6.2832 * sway[0] * t / SR + sway[1])) if held and t > there[4] else 1)
         s = out[200:200 + full]; return s / np.sqrt((s ** 2).mean())
 
     def clay(self, rng):
@@ -315,6 +318,69 @@ def rise(a, b, to=1.05):
     return finished(theatre(mix, .95, 2.8), .8, high=6)
 
 
+def singers(notes, lasts, rng, to=.10, off=.16, open_=1.0):
+    """Many singers on "ah", each on one note and staying on it: soft, with breath at the front of it ("haa"), and the two
+    places an open mouth rings at. notes: (midi, how many, how loud). lasts: seconds."""
+    n = int((lasts + off) * SR); u = np.arange(n) / SR; mix = np.zeros((n, 2))
+    for m, many, level in notes:
+        for i in range(many):
+            late = abs(rng.normal(0, .012)); f = hz(m + rng.normal(0, .055) + .05 * np.sin(2 * np.pi * rng.uniform(4.8, 5.8) * u + rng.uniform(0, 6)) * np.clip((u - .3) / .3, 0, 1) - .35 * np.exp(-u / .030)); f0 = hz(m); size = rng.uniform(.95, 1.08); ph = 2 * np.pi * np.cumsum(f) / SR + rng.uniform(0, 6)
+            ring = lambda q: 1 / (1 + (q / 700) ** 1.7) + open_ * (.55 * np.exp(-((q - 900 * size) / 260) ** 2) + .42 * np.exp(-((q - 1300 * size) / 260) ** 2) + .16 * np.exp(-((q - 2900 * size) / 420) ** 2))
+            tone = sum(np.sin(ph * h + rng.uniform(0, 6)) * ring(f0 * h) for h in range(1, min(12, int(9000 / f0)))); tone *= 1 / ring(f0); slow = np.interp(u, np.linspace(0, lasts + off, 9), rng.normal(0, .08, 9))
+            e = np.clip((u - late) / to, 0, 1) ** .8 * np.clip((lasts + off - u) / off, 0, 1) ** 1.4; breath = shaped(rng.normal(0, 1, n), 1500, 7500) * (.10 + .55 * np.exp(-((u - .035) / .035) ** 2)); x = (tone * (1 + slow) * e + breath * np.clip(u / .02, 0, 1) * np.maximum(e, .5 * np.exp(-u / .07))) * level
+            pan = (-1) ** i * rng.uniform(.08, .95); mix[:, 0] += x * np.cos((pan + 1) * np.pi / 4); mix[:, 1] += x * np.sin((pan + 1) * np.pi / 4)
+    return mix
+
+
+def haa(*_):
+    """What he is sung in with, as the blade goes by: "haaa", high, on one chord and not moving from it, for three quarters of a second; and the room."""
+    rng = np.random.default_rng(1236); mix = singers(((69, 7, .040), (72, 7, .042), (76, 8, .046), (81, 9, .050), (84, 8, .036), (88, 5, .014)), .62, rng, .028, .15); low = singers(((57, 6, .05), (64, 6, .04)), .62, rng, .035, .15, .5)
+    return finished(theatre(mix + low, .52, 2.4), .82, low=2, high=3)
+
+
+STEADY_BARS = 19  # (from when his hands are his own to the end of him)
+
+
+def steady(a, b):
+    """The first call of the hymn and nothing else: one time it was sung, on one note without a waver, over and over; more of
+    the same singers round it, on the same note and the one an octave down; and the strings that go with them."""
+    rng = np.random.default_rng(1237); a, b = shaped(a, 300, 9500, 6), shaped(b, 300, 9500, 6); every = [Phrase(b, *g) for g in SUNG64]; w = every[6]; note, (bass, chord) = TUNE[0], NOTES['Am']; mix = np.zeros((int((CALL + 1) * SR), 2))
+    def lay(s, t, pan, level):
+        i = max(0, int(t * SR)); j = min(len(mix), i + len(s)); mix[i:j, 0] += s[:j - i] * level * np.cos((pan + 1) * np.pi / 4); mix[i:j, 1] += s[:j - i] * level * np.sin((pan + 1) * np.pi / 4)
+    lead = w.far(note - w.middle, 1.04, w, 0, rng, note)
+    for k in range(4):
+        t = k * BAR + .02; lay(lead, t, 0, .175)
+        for pan, x in ((-.5, every[1]), (.5, every[7]), (-.22, every[9])): lay(x.far(note - x.middle, 1.03, w, 0, rng, note + pan * .10), t + .004, pan, .048)
+        for by, many, level in ((0, 14, .021), (-12, 18, .052), (4, 6, .008)):
+            for i in range(many): x = every[rng.integers(len(every))]; to = note + by + rng.normal(0, .05); s = x.far(to - x.middle, 1.02 + rng.normal(0, .03), w, 0, rng, to); lay(s if by >= 0 else shaped(s, 140, 2600), t + abs(rng.normal(0, .007)), (-1) ** i * rng.uniform(.35, .95), level)
+        lay(recorder(note, w, .44, rng), t + .002, .2, .042)
+        for i in range(4):
+            for pan in (-.8, .8): lay(string(bass + 12, .085, rng, 6, 1.3), t + i * .11, pan * .5, .085); lay(string(chord[(0, 2, 0, 2)[i]], .085, rng, 6, 1.3), t + i * .11, pan, .040)
+        lay(string(bass, .40, rng, 6, .8, 900), t, 0, .19); lay(string(bass + 24, .40, rng, 5, .5, 1200), t, -.4, .030)
+        if k % 2 == 0: lay(boom(rng), t, 0, .34 if k else .48)
+    n = int(CALL * SR); call = mix[:n] * np.clip((n - np.arange(n)) / (.004 * SR), 0, 1)[:, None]
+    return finished(theatre(np.tile(call, (5, 1))[:int(STEADY_BARS * BAR * SR)], .44), low=8, high=11)
+
+
+def grand(*_):
+    """The same call as an orchestra has it, and nobody singing "ho": the note, up, the note, up, evenly, one two three four; and
+    a choir on "ah" behind it, which leans into the head of every bar."""
+    rng = np.random.default_rng(1238); step = BAR / 4; mix = np.zeros((int((CALL + 1.2) * SR), 2)); bass, chord = NOTES['Am']; low, up = 72, 76
+    def lay(s, t, pan, level):
+        i = max(0, int(t * SR)); j = min(len(mix), i + len(s)); mix[i:j, 0] += s[:j - i] * level * np.cos((pan + 1) * np.pi / 4); mix[i:j, 1] += s[:j - i] * level * np.sin((pan + 1) * np.pi / 4)
+    for k in range(4):
+        t = k * BAR + .02
+        for i in range(4):
+            m, hard = (low, up)[i % 2], (1.0, .72, .86, .72)[i]
+            for by, pan, level in ((0, -.55, .060), (0, .25, .045), (-12, .55, .060), (12, -.15, .012)): lay(string(m + by, step * .80, rng, 9, 1.5 * hard, 3400), t + i * step, pan, level * hard)
+            lay(horn(m - 12, step * .72, rng), t + i * step, .35, .030 * hard); lay(string(bass + 12, step * .7, rng, 6, 1.6, 1500), t + i * step, 0, .085 * hard)
+        for q, pan in ((45, -.3), (52, .3), (57, -.45), (60, .45)): lay(horn(q, BAR * .84, rng), t, pan, .030)
+        lay(string(bass, BAR * .86, rng, 8, .9, 900), t, 0, .13); lay(boom(rng), t, 0, .34 if k % 4 == 0 else .20); lay(drum(rng, 74, 1), t + 2 * step, .15, .10); lay(drum(rng, 88, 1), t + 3 * step, -.15, .05)
+        ah = singers(((60, 6, .022), (64, 6, .020), (69, 7, .024), (72, 7, .022), (76, 6, .016)), BAR * .80, rng, .07, BAR * .24, .8); i = int(t * SR); mix[i:i + len(ah)] += ah * 1.15
+    n = int(CALL * SR); call = mix[:n].copy(); call[:len(mix) - n] += mix[n:] * .9  # (what is left ringing at the end of it goes on into the next)
+    return finished(theatre(np.tile(call, (5, 1))[:int(STEADY_BARS * BAR * SR)], .40), low=4, high=5)
+
+
 if __name__ == '__main__':
-    takes = read(sys.argv[2]), read(sys.argv[3]); made = {'game': game, 'hall': hall, 'rise': rise}.get(sys.argv[1]); out = made(*takes) if made else hymn(sys.argv[1], *takes); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+    takes = read(sys.argv[2]), read(sys.argv[3]); made = {'game': game, 'hall': hall, 'rise': rise, 'steady': steady, 'grand': grand, 'haa': haa}.get(sys.argv[1]); out = made(*takes) if made else hymn(sys.argv[1], *takes); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
     w.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes()); print(sys.argv[1], 'seconds', round(len(out) / SR, 2))

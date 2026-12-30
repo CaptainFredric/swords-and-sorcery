@@ -2,7 +2,7 @@
 // and on the arms in view. How he comes to be him is championFilm.mjs.
 import * as THREE from 'three';
 import { CHAMPION, championOf, championScene } from '../../shared/src/champion.mjs';
-import { PASS, cameraAt, inWorld, wipePlane } from './championFilm.mjs';
+import { PASS, crossing } from './championFilm.mjs';
 import { Motes } from './elementKit.mjs';
 import { LAID_OVER } from '../worlds/fireKit.mjs';
 import { drawnBlade } from './chivalryBlade.mjs';
@@ -12,7 +12,8 @@ import { createWhirlBlade } from './whirlBlade.mjs';
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 export const CHAMPION_GOLD = 0xffbe3c;
 const GOLD = new THREE.Color(CHAMPION_GOLD), PALE = new THREE.Color(0xfff0be), VISOR = { color: new THREE.Color(0.1, 0.02, 0.2), emissive: new THREE.Color(0.34, 0.05, 0.62) };
-export const PASS_LIGHT = Object.freeze({ tip: 0xfff2c4, base: 0xffb52e, wake: 0xd98a1c });
+// (what hangs in the air behind the blade as he goes round: gold off the steel, and violet as it cools)
+export const PASS_LIGHT = Object.freeze({ tip: 0xffd873, base: 0xffa81e, wake: 0x7a22ee });
 
 /** How much the champion a knight is (0..1): all of him from the blade's passing, and out of him slowly as it ends. */
 export function championShare(player, nowSec) {
@@ -97,30 +98,31 @@ export class ChampionLook {
       this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMaterial()); this.halo.name = 'ChampionHalo'; this.halo.frustumCulled = false; this.halo.renderOrder = 3; this.halo.visible = false; parent.add(this.halo);
       this.motes = new Motes(70); this.motes.mesh.visible = false; parent.add(this.motes.mesh);
       const blade = VORTEX_BLADES.thirdPerson; this.line = drawnBlade(instance, instance.sockets?.sword ?? null, blade);
-      this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.24, strength: 1.15, line: { foot: this.line.foot.clone().lerp(this.line.tip, 0.45), tip: this.line.tip }, pinch: 0.06 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail';
+      this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.24, strength: 1.5, line: { foot: this.line.foot.clone().lerp(this.line.tip, -1.15), tip: this.line.foot.clone().lerp(this.line.tip, 1.12) }, pinch: 0.05 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail';
       const visor = instance.materials?.VisorGlow ?? []; this.visor = visor.map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() ?? null }));
     }
     this.wipe = new THREE.Vector4(0, 0, 0, 1);
   }
   /** Each frame he is drawn. pb: the knight; feet: where he stands; ready: he may become him (all of it is drawn once, unseen, beforehand). */
-  set(pb, nowSec, dt, feet = null, { ready = false } = {}) {
-    const scene = championScene(pb, nowSec), want = championShare(pb, nowSec), passing = scene && scene.since >= PASS.from && scene.since < PASS.to;
+  set(pb, nowSec, dt, feet = null, { ready = false, eye = null } = {}) {
+    const scene = championScene(pb, nowSec), want = championShare(pb, nowSec), turning = scene && scene.since >= PASS.from && scene.since < PASS.to;
+    let been = scene && scene.since < PASS.from ? 0 : 1;
+    if (turning && !this.firstPerson && feet) {
+      const grip = this.instance.sockets.sword; grip.updateWorldMatrix(true, false); const foot = grip.localToWorld(_a.copy(this.line.foot)).toArray(), tip = grip.localToWorld(_b.copy(this.line.tip)).toArray();
+      been = crossing(scene.since, eye ? [eye.x, eye.y, eye.z] : [feet.x, feet.y + 1.4, feet.z - 4], foot, tip, feet, scene.yaw);
+    } else if (turning) been = scene.since < CHAMPION.passSec ? 0 : 1;
+    const passing = Array.isArray(been);
     // (taken up at once, behind the blade; let go of slowly)
-    const on = passing ? 1 : scene && scene.since < PASS.from ? 0 : want; this.level = on > this.level ? on : Math.max(on, this.level - dt / 0.6);
-    this.time += dt; const flare = scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 3.2) * smooth((scene.since - PASS.from) / 0.3) : 0;
+    const on = passing ? 1 : been === 0 ? 0 : turning ? 1 : want; this.level = on > this.level ? on : Math.max(on, this.level - dt / 0.6);
+    this.time += dt; const flare = scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 3.2) * smooth((scene.since - 0.74) / 0.3) : 0;
     // (nothing of it has been drawn before the first of these: a few frames of it, too faint to see, while there is time)
     const early = ready && this.level <= 0 && this.drawn < 4; if (early) this.drawn += 1;
     const seen = this.level > 0.002 || early, level = early ? 0.0001 : this.level;
     if (!seen && !scene && !this.shown) return; this.shown = seen;
-    if (passing && !this.firstPerson && feet) {
-      const grip = this.instance.sockets.sword; grip.updateWorldMatrix(true, false); const foot = grip.localToWorld(_a.copy(this.line.foot)).toArray(), tip = grip.localToWorld(_b.copy(this.line.tip)).toArray();
-      this.wipe.fromArray(wipePlane(inWorld(cameraAt(scene.since).at, feet, scene.yaw), foot, tip, scene.yaw));
-      // (once it is past the middle of him the change runs on ahead of it, over whatever the blade does not reach)
-      this.wipe.w += 1.6 * smooth((scene.since - CHAMPION.passSec) / (PASS.to - CHAMPION.passSec)) ** 2;
-    } else this.wipe.set(0, 0, 0, 1);
+    if (passing) this.wipe.fromArray(been); else this.wipe.set(0, 0, 0, 1);
     const beat = 0.9 + 0.1 * Math.sin(this.time * 2.2);
     for (const [material, much] of [[this.plate, this.firstPerson ? 0.75 : 0.9], [this.steel, this.firstPerson ? 0.6 : 0.8], [this.aura, this.firstPerson ? 0.6 : 0.8]]) { const u = material.uniforms; u.level.value = level * much * beat; u.flare.value = flare * (material === this.steel ? 1 : 0.6); u.time.value = this.time; u.wipe.value.copy(this.wipe); }
-    if (scene && !passing && scene.since < PASS.from) this.steel.uniforms.level.value = 0;
+    if (scene && scene.since < PASS.from) this.steel.uniforms.level.value = 0;
     for (const mesh of this.meshes) mesh.visible = seen;
     this.instance.setChampion?.(level, this.wipe);
     if (this.firstPerson) return;
@@ -129,7 +131,7 @@ export class ChampionLook {
     for (const v of this.visor) { v.material.color.lerpColors(v.color, VISOR.color, level * past); if (v.emissive) v.material.emissive.lerpColors(v.emissive, VISOR.emissive, level * past); }
     const heart = (this.bones.chest ?? this.instance.root).getWorldPosition(_c), arrived = scene ? smooth((scene.since - CHAMPION.passSec) / 0.35) : 1;
     this.halo.visible = seen; this.halo.position.copy(heart); this.halo.scale.setScalar(1.5 + 0.35 * flare); this.halo.material.uniforms.level.value = level * arrived * (0.34 * beat + 0.3 * flare); this.halo.material.uniforms.time.value = this.time;
-    this.trail.set(Boolean(passing || (scene && scene.since >= PASS.to && scene.since < PASS.to + 0.12)), nowSec, { dt });
+    this.trail.set(Boolean(scene && scene.since >= PASS.from + 0.1 && scene.since < PASS.to - 0.06), nowSec, { dt });
     this.#motes(dt, this.level * arrived, flare); this.motes.mesh.visible = seen;
   }
   // gold going up off him, slowly

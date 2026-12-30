@@ -1,5 +1,5 @@
 import { guardProfile } from './combat.mjs';
-import { CHAMPION_BOLT, boltsNow } from './champion.mjs';
+import { CHAMPION_BOLT, CHAMPION_FIRSTS, boltsNow, firstLeft } from './champion.mjs';
 import { combatActionPolicy } from './combatActionPolicy.mjs';
 import { shieldDash, shieldInHand } from './shield.mjs';
 import { guardCapacity } from './rust.mjs';
@@ -21,7 +21,7 @@ function dashFresh(player, nowSec, stamina = player?.guardStamina) {
 
 /** How a dash begun now goes: { flip, carry, bash }. A champion's is a bolt (champion.mjs). With a shield on the arm it is a bash if thrown ahead (shield.mjs). */
 export function dashPlan(player, direction, yaw, nowSec, { crouched = player?.crouched } = {}) {
-  if (boltsNow(player, nowSec)) return { flip: false, carry: CHAMPION_BOLT.carry, bash: false, bolt: true, cooldown: CHAMPION_BOLT.cooldown };
+  if (boltsNow(player, nowSec)) return { flip: false, carry: firstLeft(player, 'dash', nowSec) ? CHAMPION_FIRSTS.dash.carry : CHAMPION_BOLT.carry, bash: false, bolt: true, cooldown: CHAMPION_BOLT.cooldown };
   const shield = shieldDash(player, direction, yaw, dashFresh(player, nowSec));
   if (shield) return { flip: false, ...shield };
   return { flip: dashFlips(player, nowSec, { crouched }), carry: 1, bash: false };
