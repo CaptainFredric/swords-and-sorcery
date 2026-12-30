@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PIECE, pieceLit } from '../../shared/src/disasterpiece.mjs';
+import { pieceEnds, PIECE, pieceLit } from '../../shared/src/disasterpiece.mjs';
 import { windbladeSpeed, windbladeTrailSpan, windbladeSurfacePoint } from './disasterWavePresentation.mjs';
 import { oneHitBacklashRemaining, shakenSprintFactor } from '../../shared/src/oneHitInfusions.mjs';
 import { blusterSeverity, fieldStrength, groundFootprintRadius, groundFootprintWarp,
@@ -689,6 +689,35 @@ export class DisasterElementEffects {
       this.glow.spawn({ x: point.x + Math.cos(a) * 0.45, y: point.y + rand(0.2, 1.5), z: point.z + Math.sin(a) * 0.45, vx: Math.cos(a) * out, vy: rand(-0.4, 1.4), vz: Math.sin(a) * out,
         sx: rand(0.02, 0.045), sy: rand(0.12, 0.3), ttl: rand(0.25, 0.45), color: i % 3 ? look.body : look.light, drag: 3, align: true });
     }
+  }
+
+  /** ...and as it goes home, met or not: fire thrown on from a fist, cold up from the other, wind and lightning round with a boot. */
+  limbOut({ point, element, yaw, full = true, round = false, rise = false }) {
+    const look = ELEMENT_LOOKS[element], f = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, n = this.#n(Math.round((full ? 34 : 20) * (rise ? 0.6 : 1)));
+    for (let i = 0; i < n; i += 1) {
+      const a = round ? (i / n - 0.5) * 2.6 : rand(-0.3, 0.3), c = Math.cos(a), s = Math.sin(a), dir = { x: f.x * c - f.z * s, z: f.z * c + f.x * s }, out = round ? rand(4, 7.5) : rise ? rand(0.6, 2) : rand(5, 10.5), up = rise ? rand(4, 8) : rand(-0.5, 0.9);
+      this.glow.spawn({ x: point.x + rand(-0.1, 0.1), y: point.y + rand(-0.1, 0.1), z: point.z + rand(-0.1, 0.1), vx: dir.x * out, vy: up, vz: dir.z * out, sx: rand(0.022, 0.055), sy: rand(0.12, 0.34), ttl: rand(0.16, 0.34), color: rise ? (i % 4 ? look.deep : look.body) : i % 3 ? look.body : i % 2 ? look.light : look.deep, drag: 4.5, align: true });
+    }
+    for (let i = 0, m = this.#n(full ? 6 : 4); i < m; i += 1) {
+      const v = { x: f.x * rand(1.5, 4) + rand(-0.6, 0.6), y: rise ? rand(1.4, 3) : rand(0.1, 0.8), z: f.z * rand(1.5, 4) + rand(-0.6, 0.6) };
+      if (element === 'frost' || element === 'gale') this.#fog({ x: point.x, y: point.y, z: point.z }, v, rand(0.2, 0.38), rand(0.3, 0.55), 0.24);
+      else if (element === 'fire') this.#mote('fire', { x: point.x, y: point.y, z: point.z }, v, { size: rand(0.09, 0.17), ttl: rand(0.2, 0.36), gravity: -2, stretch: 1.6, drag: 3 });
+    }
+    if (element === 'lightning') for (let i = 0; i < 2; i += 1) this.#bolt(new THREE.Vector3(point.x, point.y, point.z), new THREE.Vector3(point.x + f.x * rand(0.6, 1.3) + rand(-0.5, 0.5), point.y + rand(-0.5, 0.4), point.z + f.z * rand(0.6, 1.3) + rand(-0.5, 0.5)), { width: 0.02, ttl: 0.12, forks: 1 });
+  }
+
+  /** A limb of a Disasterpiece landing on somebody (or on their guard): what is in it comes off them, the way it went. */
+  limbHit({ point, element, dir, full = true, guarded = false, rise = 0 }) {
+    const look = ELEMENT_LOOKS[element], k = (full ? 1 : 0.65) * (guarded ? 0.6 : 1);
+    for (let i = 0, n = this.#n(Math.round(30 * k)); i < n; i += 1) {
+      const wide = element === 'gale' ? 1.3 : 0.75, out = rand(3, 8.5) * (element === 'frost' ? 0.7 : 1);
+      const v = { x: dir.x + rand(-wide, wide), y: rise + rand(-0.35, 0.6), z: dir.z + rand(-wide, wide) };
+      this.glow.spawn({ x: point.x - dir.x * 0.25 + rand(-0.12, 0.12), y: point.y + rand(-0.15, 0.2), z: point.z - dir.z * 0.25 + rand(-0.12, 0.12), vx: v.x * out, vy: v.y * out, vz: v.z * out,
+        sx: rand(0.018, 0.042), sy: rand(0.1, 0.26), ttl: rand(0.18, 0.4), color: i % 3 ? look.body : look.light, drag: 3.6, align: true });
+    }
+    if (element === 'lightning') for (let i = 0; i < (full ? 3 : 2); i += 1) { const a = rand(TAU), r = rand(0.5, 1); this.#bolt(new THREE.Vector3(point.x, point.y, point.z), new THREE.Vector3(point.x + Math.cos(a) * r, point.y + rand(-0.6, 0.6), point.z + Math.sin(a) * r), { width: 0.022, ttl: 0.14, forks: 1 }); }
+    if (element === 'frost' || element === 'gale') for (let i = 0; i < 5; i += 1) this.#fog({ x: point.x, y: point.y, z: point.z }, { x: dir.x * rand(1, 3) + rand(-0.8, 0.8), y: rise + rand(0, 0.6), z: dir.z * rand(1, 3) + rand(-0.8, 0.8) }, rand(0.2, 0.36), rand(0.35, 0.6), 0.22);
+    if (element === 'steel') for (let i = 0, n = this.#n(7); i < n; i += 1) { const a = rand(TAU); this.#dust({ x: point.x, y: point.y - 1, z: point.z }, { x: Math.cos(a) * 2.6, y: 0.3, z: Math.sin(a) * 2.6 }, rand(0.14, 0.24), rand(0.4, 0.6)); }
   }
 
   impact(event) {
@@ -1583,7 +1612,7 @@ export class DisasterElementEffects {
       const state = player.ultimateState;
       if (state?.id !== 'one_hit_of_wonders' || !player.alive) continue;
       const tiers = state.piece ? (state.piece.used ? state.piece.tiers : pieceLit(state.piece.tiers, now - state.piece.bornAt)) : state.oneHit?.tiers ?? state.preparedTiers ?? player.oneHitInfusions ?? {};
-      if (state.phase === 'startup' || (state.piece?.used && state.oneHit?.form !== 'aerial' && now < state.piece.auraAt + PIECE.auraSec && state.piece.used < state.piece.slams)) { active.add(player.id); this.#gather(player, tiers, frame, now); }
+      if (state.phase === 'startup' || (state.piece?.used && state.oneHit?.form !== 'aerial' && now < pieceEnds(state.piece) && state.piece.used < state.piece.slams)) { active.add(player.id); this.#gather(player, tiers, frame, now); }
       else if (state.oneHit?.form === 'aerial' && !state.oneHit.hit) { active.add(player.id); this.#vortex(player, tiers, frame); }
     }
     for (const id of this.gather.keys()) if (!active.has(id)) { this.#letGo(this.gather.get(id)); this.gather.delete(id); }

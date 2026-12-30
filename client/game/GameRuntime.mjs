@@ -178,14 +178,15 @@ import { aimVector, chaseAim, chaseCamera, chaseLimit, chaseWanted, reticleDista
 import { disasterCameraWanted, disasterHolding, disasterTeleportAiming, stepDisasterReveal } from './oneHitCamera.mjs';
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { ONE_HIT_RULES } from '../../shared/src/oneHitOfWondersRules.mjs';
-import { caughtHint, vortexHint } from '../ui/ultimateView.mjs';
+import { buttonWord, caughtHint, vortexHint } from '../ui/ultimateView.mjs';
 import { BalletWinds } from './balletWinds.mjs';
 import { GreatSunderView } from './greatSunderView.mjs';
 import { PIECE, pieceOf, pieceScene } from '../../shared/src/disasterpiece.mjs';
 import { shatterAt } from './disasterpieceFilm.mjs';
 import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera } from './disasterpieceView.mjs';
-import { pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
-import { GREAT_SUNDER, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
+import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
+import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
@@ -277,6 +278,7 @@ export class GameRuntime {
     this.container = container;
     this.socket = socket;
     this.hud = hud;
+    hud.pieceKeys = () => ({ attack: buttonWord('attack', 'ATTACK', { touch: this.touch, bindings: this.input?.bindings }), ultimate: buttonWord('ultimate', 'ULTIMATE', { touch: this.touch, bindings: this.input?.bindings }) });
     this.sound = sound;
     // A single bounded event/snapshot audio director, using the same SFX bus,
     // spatializer and user volume preferences as every other combat sound.
@@ -381,6 +383,7 @@ export class GameRuntime {
     this.worldId = null;
     this.worldError = null;
     this.remotePlayers = new RemotePlayers(this.scene, socket.playerId, { now: () => this.presentationNow() });
+    this.remotePlayers.onLimbOut = (...blow) => this.#limbOut(...blow);
     // (a crouched knight's steps are soft and light)
     this.remotePlayers.onFootstep = (id, position, heavy, crouched) => this.#footstep(id, position, crouched ? 0 : heavy, FOOTSTEPS.other * (crouched ? 0.55 : 1));
     // another knight coming down hard: the ground answers round his feet
@@ -771,13 +774,15 @@ export class GameRuntime {
       }
       const spell = spellFor(intendedSpell);
       if (spell.kind === 'shield') { this.#useShieldLocal(now); return; }
-      // Endhance: the scene is the host's to begin (ultimateStart); what stops it is said at once
+      // Endhance: a full measure kept by is the host's to say (endhanced); what stops it is said at once. (One kept by
+      // already, the key is the gauntlet's)
       if (spell.kind === 'pledge') {
-        const why = this.localAuth.ultimateState ? 'busy' : proofRefusal({ ...this.localAuth, grounded: this.localState?.grounded }, PROWESS.full, { free: practice });
-        if (!why) return;
+        const why = this.localAuth.ultimateState ? 'busy' : proofRefusal(this.localAuth, PROWESS.full, { free: practice });
+        if (!why) { this.weapon.clench(); return; }
+        if (why === 'kept' && this.#tryLocalJab(now)) return;
         this.hud.denied?.('spell');
         this.#play(deniedRecipe(), null, 0.6);
-        const say = { ultimate: ['STILL IN REHEARSAL', 'ENDHANCE CANNOT RAISE THIS ULTIMATE YET'], prowess: ['NOT ENOUGH PROWESS', 'IT TAKES A FULL METER'], air: ['FEET ON THE GROUND', null] }[why];
+        const say = { ultimate: ['STILL IN REHEARSAL', 'ENDHANCE CANNOT RAISE THIS ULTIMATE YET'], prowess: ['NOT ENOUGH PROWESS', 'IT TAKES A FULL METER'] }[why];
         if (say) this.hud.flashText(say[0], 'gold', 1300, say[1]);
         return;
       }
@@ -855,7 +860,12 @@ export class GameRuntime {
       const me = this.localAuth;
       // (in the Practice Yard the key readies it too: only one already under way, or its recovery, says no)
       const now = this.socket.serverNow();
+      if (me?.alive && pieceOf(me)) { // (in a Disasterpiece it is the next slam)
+        if (!pieceScene(me, now) && !limbsFree(me, now)) this.#play(deniedRecipe(), null, 0.4);
+        return;
+      }
       const short = (me?.prowess ?? 0) < PROWESS.full && !this.#inPractice();
+      if (me?.alive && !short && !me.ultimateState && endhancedNext(me) && this.localState?.grounded === false) this.hud.flashText('FEET ON THE GROUND', 'gold', 900);
       if (me?.alive && (short || me.ultimateState || handsTaken(me, now))) {
         this.hud.denied?.('ultimate');
         this.#play(deniedRecipe(), null, 0.5);
@@ -1997,8 +2007,11 @@ export class GameRuntime {
         this.hud.flashText(`${String(event.element).toUpperCase()} INFUSION · ${earned}`,
           'sunder',1300);
       }
-      if(event.type==='oneHitCommitted'&&event.piece===1&&event.playerId===this.playerId&&event.left)this.hud.flashText(`${event.left} MORE`,'gold',1500,this.localAuth?.ultimateState?.piece?.tiers.lightning===2?'ATTACK FOR EACH. HOLD IT TO TELEPORT.':'ATTACK FOR EACH');
+      if(event.type==='oneHitCommitted'&&event.piece===1&&event.playerId===this.playerId&&event.left)this.hud.flashText(`${event.left} MORE`,'gold',1500,this.touch?'ULTIMATE - SLAM   ·   ATTACK - LIMBS':this.localAuth?.ultimateState?.piece?.tiers.lightning===2?`HOLD ${this.hud.pieceKeys().ultimate} TO TELEPORT`:null);
       if(event.type==='pieceFlare')this.oneHitEffects.elements.flare(event);
+      if(event.type==='limbStrike')this.#limbThrown(event);
+      if(event.type==='limbHit')this.#limbHit(event);
+      if(event.type==='endhanced')this.#endhanced(event);
       if(event.type==='pieceGather')this.#play(pieceGatherRecipe(Math.random,{seconds:event.commitAt?Math.max(.12,event.commitAt-event.at):PIECE.slamSec}),event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),event.playerId===this.playerId?.8:.65);
       if(event.type==='oneHitCommitted'&&!event.piece&&event.playerId===this.playerId){
         // Especially important for Full Lightning: the sword must come down
@@ -3818,6 +3831,13 @@ export class GameRuntime {
     stage.set(pieceLights(beats, since), camera, { feet: { x: feet.x - Math.sin(yaw) * ahead, y: feet.y, z: feet.z - Math.cos(yaw) * ahead }, chest: bone('chest').getWorldPosition(_heart), boots, up: self.root.userData.body?.stands ? 0 : self.root.userData.body?.y ?? 0, yaw, time: since, glow: self.pieceGlow?.light, home: feet, beats, calm: motion < 0.5 });
   }
 
+  // Endhance: a full measure kept by (his blade is lit with it until it is used)
+  #endhanced(event) {
+    const mine = event.playerId === this.playerId;
+    this.#play(endhancedRecipe(), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.7);
+    if (mine) this.hud.flashText('ENDHANCED', 'vow', 1900, 'FILL PROWESS AGAIN, THEN USE YOUR ULTIMATE');
+  }
+
   #pieceHeard(kind, player, { step, element, full, seconds }) {
     const at = player.id === this.playerId ? null : this.#bodyPosition(player.id), k = at ? 0.75 : 1;
     if (kind === 'ding') this.#play(pieceDingRecipe(Math.random, { step, element, full }), at, 0.8 * k);
@@ -3830,13 +3850,14 @@ export class GameRuntime {
 
   // my Attack in my arms at once: the sword's, or with it out of my hand a fist's
   #attackShown(now) {
+    if (pieceOf(this.localAuth)) { this.#limbLocal(now); return; }
     if (this.localAuth?.looseSword) this.#tryLocalJab(now);
     else this.weapon.setAttack(true);
   }
 
   #tryLocalJab(now) {
     const auth = this.localAuth;
-    if (pieceOf(auth)) return false; // (his fists are for the next Disaster)
+    if (pieceOf(auth)) return false; // (his limbs have their own: #limbLocal)
     if (!this.localState || (auth.staggerUntil ?? -Infinity) > now || auth.pendingSpell || handsTaken(auth, now)) return false;
     // (his shield off his arm, the hand under it fights: three blows, and beside the sword in Spells & Chivalry)
     const bare = isShield(auth.spell) || Boolean(auth.looseSword), beside = bare && combatActionPolicy(auth, now).concurrent;
@@ -3847,6 +3868,38 @@ export class GameRuntime {
     this.#sayMoment(this.playerId, ['gauntletThrow']);
     this.localJabAt = now;
     return true;
+  }
+
+  // in a Disasterpiece, my own limb the moment I ask for it (the host's word follows, and is the one that counts)
+  #limbLocal(now) {
+    const auth = this.localAuth; if (!this.localState || !limbsFree(auth, now) || (auth.staggerUntil ?? -Infinity) > now || now < (this.limbReadyAt ?? -Infinity)) return;
+    const grounded = this.localState.grounded, series = this.limbSeries, step = series && now < series.until && series.grounded === grounded ? series.step : 0;
+    const blow = limbMove(auth.ultimateState.piece, { grounded, dashing: now < (auth.dashUntil || -Infinity) + LIMBS.afterDash, step }); if (!blow) return;
+    this.limbAsked = { move: blow.id, at: now }; this.limbReadyAt = now + blow.startup + blow.recovery;
+    this.limbSeries = { step: blow.step + 1, until: this.limbReadyAt + LIMBS.again, grounded };
+    this.#limbThrown({ playerId: this.playerId, move: blow.id, at: now }, true);
+  }
+  #limbThrown(event, asked = false) {
+    const mine = event.playerId === this.playerId, rule = LIMBS.moves[event.move]; if (!rule) return;
+    if (mine && !asked) {
+      if (this.localState && rule.lunge) { const yaw = this.input.yaw; shoveBody(this.localState, { x: -Math.sin(yaw) * rule.lunge, y: 0, z: -Math.cos(yaw) * rule.lunge }); }
+      if (this.localState && rule.hang && !this.localState.grounded) this.localState.velocity.y = Math.max(this.localState.velocity.y, rule.hang);
+      const known = this.limbAsked; this.limbReadyAt = event.at + rule.startup + rule.recovery;
+      if (known && known.move === event.move && Math.abs(known.at - event.at) < 0.3) { this.limbAsked = null; return; }
+      const ids = Object.values(LIMBS.ground); this.limbSeries = { step: (this.limbSeries?.step ?? ids.indexOf(event.move)) + 1, until: this.limbReadyAt + LIMBS.again, grounded: this.localState?.grounded !== false };
+    }
+    if (mine) this.hud.limbThrown?.(rule.element);
+    this.remotePlayers.limb(event.playerId, event.at, event.move);
+    this.#play(pieceLimbRecipe(Math.random, { element: rule.element, seconds: rule.startup, round: rule.all }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.8 : 0.65);
+  }
+  #limbOut(move, point, yaw, full) { const rule = LIMBS.moves[move]; this.oneHitEffects.elements.limbOut({ point, element: rule.element, yaw, full, round: rule.all, rise: rule.lift > 3 }); }
+  #limbHit(event) {
+    const rule = LIMBS.moves[event.move]; if (!rule) return;
+    const me = this.playerId, involved = event.playerId === me || event.targetId === me, from = this.#bodyPosition(event.playerId), at = this.#bodyPosition(event.targetId) ?? event.point;
+    const x = at.x - (from?.x ?? at.x), z = at.z - (from?.z ?? at.z), far = Math.hypot(x, z) || 1;
+    this.oneHitEffects.elements.limbHit({ point: { x: at.x, y: event.point.y, z: at.z }, element: rule.element, dir: { x: x / far, z: z / far }, full: event.full, guarded: event.guarded, rise: rule.lift > 2 ? 0.7 : 0.1 });
+    this.#play(pieceLimbHitRecipe(Math.random, { element: rule.element, full: event.full, guarded: event.guarded }), involved ? null : at, involved ? 0.95 : 0.7);
+    if (involved) this.cameraKick = Math.max(this.cameraKick, rule.element === 'steel' || rule.all ? 0.07 : 0.05);
   }
 
   // another knight's gauntlet going out (mine was shown as I pressed, unless the server saw a foe I did not)

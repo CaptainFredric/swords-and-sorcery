@@ -1,0 +1,61 @@
+/* A Disasterpiece, while it lasts (piecePanel.mjs): its name in its five colours cut into black iron, what is round him
+   burning away along a seam under it, and his limbs in a row. */
+.piece-panel { --fire: #ff8a3a; --frost: #84d3ff; --lightning: #ffd53e; --gale: #9fe08e; --steel: #dbe4ee; --bare: #8d7f6e; pointer-events: none; color: #fff1d2; text-align: center; font: 800 11px/1 var(--font-script); }
+.piece-panel[hidden] { display: none !important; }
+.piece-panel .fire { --of: var(--fire); } .piece-panel .frost { --of: var(--frost); } .piece-panel .lightning { --of: var(--lightning); } .piece-panel .gale { --of: var(--gale); } .piece-panel .steel { --of: var(--steel); } .piece-panel .bare { --of: var(--bare); }
+.piece-panel > em { display: block; margin: 0 0 7px; font: 800 10px/1.25 var(--font-script); letter-spacing: .06em; white-space: pre-wrap; color: #ffe2ad; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+.piece-panel.quiet > em { display: none; }
+.piece-panel > small {
+  position: relative; display: block; padding: 9px 12px 8px; margin: 0 -4px;
+  background: linear-gradient(180deg, #ffffff14, #0000 22%, #0006), repeating-linear-gradient(97deg, #0000 0 21px, #0003 22px 25px), linear-gradient(100deg, #17120f, #3a302a 45%, #1a1411);
+  clip-path: polygon(0 12%, 12% 0, 27% 9%, 49% 0, 71% 8%, 88% 0, 100% 14%, 97.5% 48%, 100% 86%, 86% 100%, 68% 93%, 50% 100%, 31% 92%, 13% 100%, 0 88%, 2.5% 52%);
+}
+.piece-panel > small > i { display: block; margin-bottom: 3px; font: 700 10px/1 var(--font-inscription); letter-spacing: .34em; text-indent: .34em; color: #e5d3a6; text-shadow: 0 1px 1px #000; }
+.piece-panel > small > span { display: inline-block; font: 700 clamp(18px, 1.8cqw, 25px)/1 var(--font-inscription); letter-spacing: .05em; white-space: nowrap; transform: skewX(-9deg); }
+.piece-panel > small b { font: inherit; color: color-mix(in srgb, var(--of) 72%, #fff); text-shadow: 0 2px 0 #0b0706, 0 0 12px color-mix(in srgb, var(--of) 65%, transparent); }
+/* what is round him: a seam of all five, drawn in from both ends as it runs down */
+.piece-aura { position: relative; height: 6px; margin: 5px 6px 8px; background: #0d0907e0; border: 1px solid #000; box-shadow: 0 1px 0 #ffffff1f; }
+.piece-aura > i { position: absolute; inset: 0; transform: scaleX(var(--aura, 1)); background: linear-gradient(90deg, var(--fire), var(--frost) 27%, var(--lightning) 50%, var(--gale) 73%, var(--steel)); box-shadow: 0 0 8px #ffd98a80; }
+.piece-limbs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: stretch; gap: 5px; padding: 0 5px; }
+.piece-limb { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; height: 52px; transform: skewX(-9deg); isolation: isolate; }
+.piece-limb > * { transform: skewX(9deg); }
+.piece-limb::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 1px solid #0d0907; border-bottom: 3px solid color-mix(in srgb, var(--of) 75%, #fff);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--of) 62%, #1a0f0a), color-mix(in srgb, var(--of) 22%, #1d140f) 58%, #1b130f); box-shadow: inset 0 1px 0 #ffffff33, 0 0 13px color-mix(in srgb, var(--of) 45%, transparent), 0 4px 10px #0009; }
+/* (half of an element is half way up its plate) */
+.piece-limb[data-tier="1"]::before { background: linear-gradient(0deg, color-mix(in srgb, var(--of) 48%, #1a0f0a), color-mix(in srgb, var(--of) 20%, #1d140f) 42%, #221a16 46%, #1b1411); box-shadow: inset 0 1px 0 #ffffff26, 0 4px 10px #0009; }
+.piece-limb svg { width: 25px; height: 25px; overflow: visible; filter: drop-shadow(0 1px 1px #000) drop-shadow(0 0 5px color-mix(in srgb, var(--of) 65%, transparent)); }
+.piece-limb svg .lit { fill: color-mix(in srgb, var(--of) 55%, #fff); } .piece-limb svg .deep { fill: var(--of); }
+.piece-limb svg .line { fill: none; stroke: color-mix(in srgb, var(--of) 55%, #fff); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; } .piece-limb svg .deep.line { stroke: #5a6470; }
+.piece-limb span { padding: 0 5px; font: 800 9.5px/1 var(--font-script); letter-spacing: .01em; white-space: nowrap; color: #fff6e2; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+/* the next a slam takes: a fuse along its top */
+.piece-limb.next::after { content: ""; position: absolute; left: -1px; right: -1px; top: -4px; height: 4px; background: linear-gradient(90deg, #fff6d8, #ff9a3a 40%, #8a2410); box-shadow: 0 0 8px #ff8a3a; transform-origin: 0 50%; animation: piece-fuse 1.6s ease-in-out infinite alternate; }
+@keyframes piece-fuse { from { opacity: .72; } to { opacity: 1; } }
+/* spent: black, cracked, and nothing in it */
+.piece-limb.burnt::before { background: linear-gradient(115deg, #0000 46%, #000 47% 49%, #0000 50%), linear-gradient(62deg, #0000 60%, #000 61% 63%, #0000 64%), linear-gradient(180deg, #2a2522, #14100e); border-bottom-color: #3a302a; box-shadow: inset 0 1px 0 #ffffff14; }
+.piece-limb.burnt :is(svg, span) { opacity: .42; filter: grayscale(1); }
+.piece-limb.burnt { animation: piece-spent .45s ease-out; }
+@keyframes piece-spent { from { filter: brightness(2.1); transform: skewX(-9deg) translateY(-5px); } to { filter: none; transform: skewX(-9deg); } }
+.piece-limb.thrown { animation: piece-thrown .26s ease-out; }
+@keyframes piece-thrown { 0% { transform: skewX(-9deg); } 35% { transform: skewX(-9deg) translateY(-8px) scale(1.07); } 100% { transform: skewX(-9deg); } }
+
+.piece-panel.docked { position: absolute; left: 0; right: 0; bottom: calc(100% + 12px); animation: prepared-slam .2s cubic-bezier(.2, 1.5, .5, 1); }
+
+/* on a phone: the name, the seam, and the marks alone */
+.touch-ui .hud-status-stack > .piece-panel { width: min(230px, 100%); }
+.touch-ui .piece-panel > em, .touch-ui .piece-limb span { display: none; }
+.touch-ui .piece-panel > small { padding: 5px 9px 5px; margin: 0; }
+.touch-ui .piece-panel > small > i { margin-bottom: 2px; font-size: 7px; }
+.touch-ui .piece-panel > small > span { font-size: 16px; }
+.touch-ui .piece-aura { height: 4px; margin: 3px 4px 5px; }
+.touch-ui .piece-limbs { gap: 4px; padding: 0 4px; }
+.touch-ui .piece-limb { height: 25px; } .touch-ui .piece-limb svg { width: 17px; height: 17px; }
+
+/* the R tile meanwhile: his next slam, and how long what is round him has; and an ultimate with a measure kept for it */
+body .abilities .ability.ultimate.in-piece { --ring: #ffd98a; border-color: #ffd98a; }
+body .abilities .ability.ultimate.endhanced:is(.ready, .cooling) { --ring: #a879ff; border-color: #a879ff; box-shadow: 0 0 16px #7a35f0a6, inset 0 0 12px #a879ff55; }
+body:not(.touch-ui) .abilities .ability.ultimate.endhanced:is(.ready, .cooling, .practice, .practice-meter) em { background: linear-gradient(180deg, #8a4bf2, #3d1590); color: #f6efff; text-shadow: 0 1px 1px #000; }
+body .abilities .ability.kept { border-color: #a879ff; box-shadow: 0 0 14px #7a35f099; }
+.touch-ui .touch-ultimate.endhanced { border-color: #a879ff; box-shadow: 0 0 14px #7a35f0b3; }
+.touch-ui .touch-ultimate.endhanced span { color: #f0e4ff; }
+.status-flash.vow { color: #d9c4ff; letter-spacing: .12em; text-shadow: 0 0 16px rgba(122, 53, 240, .75), 0 2px 3px rgba(0, 0, 0, .85); }
+@media (prefers-reduced-motion: reduce) { .piece-panel.docked, .piece-limb, .piece-limb.next::after { animation: none; } }

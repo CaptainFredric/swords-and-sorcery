@@ -33,11 +33,12 @@ import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
-import { proofRefusal } from '../../shared/src/greatSunder.mjs';
+import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
-import { pieceAura, pieceLeft, pieceOf } from '../../shared/src/disasterpiece.mjs';
+import { createPiecePanel, pieceView } from './piecePanel.mjs';
+import { pieceAura, pieceOf } from '../../shared/src/disasterpiece.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { CrackedGlass, showRust, shatterHud } from './rustView.mjs';
 
@@ -381,6 +382,7 @@ export class HUD {
     this.pointerHint = document.querySelector('#pointer-hint');
     this.displayedTrail = 100;
     this.feedTimers = [];
+    this.piecePanel = createPiecePanel();
     this.preparedPanel = document.createElement('div');
     this.preparedPanel.className = 'prepared-spells';
     this.preparedPanel.hidden = true;
@@ -406,7 +408,7 @@ export class HUD {
     `;
     this.statusStack = document.createElement('div');
     this.statusStack.className = 'hud-status-stack';
-    this.statusStack.append(this.matchInfo, this.duelScore, this.breakthroughHud, this.siegeBladesHud, this.preparedPanel);
+    this.statusStack.append(this.matchInfo, this.duelScore, this.breakthroughHud, this.siegeBladesHud, this.preparedPanel, this.piecePanel.root);
     this.siegeMachinePicker = new SiegeMachinePicker(this.root, machine => this.onSiegeMachineChosen?.(machine), {
       selections: () => this.siegeSkillSelections?.() ?? {}, onSkill: (slot, skill) => this.onSiegeSkillPicked?.(slot, skill) });
     this.ballistaPanel = document.createElement('div');
@@ -648,6 +650,7 @@ export class HUD {
     const currentPrepared = prepared.spells.find((entry) => entry.current);
     const cooling = bare || !prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice;
     this.#preparedSpells(prepared);
+    this.#pieceShown(local, serverNow);
     const shield = shieldTileView(local);
     const face = shield ? `${spell.id}:${shield.label}` : bare ? 'none' : `${spell.id}:${cooling ? 'fist' : 'spell'}`;
     if (shield && this.spell.dataset.face !== face) {
@@ -1068,6 +1071,15 @@ export class HUD {
     if (this.preparedView) this.#preparedSpells(this.preparedView);
   }
 
+  // a Disasterpiece, while it lasts: his limbs and what is left round him, where a Spells & Chivalry would be
+  #pieceShown(local, serverNow) {
+    const view = local.alive ? pieceView(local, serverNow) : null, docked = this.preparedInputMode !== 'touch' && Boolean(this.abilityRow);
+    if (view && docked !== this.pieceDocked) { this.pieceDocked = docked; (docked ? this.abilityRow : this.statusStack).append(this.piecePanel.root); }
+    this.piecePanel.show(view, { docked, keys: this.pieceKeys?.() });
+  }
+  /** A limb of mine has been thrown. */
+  limbThrown(element) { this.piecePanel.thrown(element); }
+
   #preparedSpells(view) {
     this.preparedView = view;
     this.preparedPanel.hidden = !view.visible;
@@ -1280,8 +1292,8 @@ export class HUD {
       tile.querySelector('.ability-icon').innerHTML = mark === 'one_hit_of_wonders' ? disasterArt() : mark === 'sunder' ? sunderArt() : iconSvg(mark, 'sunder');
     }
     // (its name cut ready before it is wanted, for the spell in hand: a Ballet is danced in it)
-    const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}` : null;
-    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id === 'one_hit_of_wonders' && local.spell === 'endhance' ? 'disasterpiece' : view.ultimate.id, balletElement(local.spell, local.ballet)); }
+    const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}:${endhancedNext(local)}` : null;
+    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id === 'one_hit_of_wonders' && endhancedNext(local) ? 'disasterpiece' : view.ultimate.id, balletElement(local.spell, local.ballet)); }
     // (a Disaster's is a puzzle: each element gathered is a pane set into it)
     dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
     // (a Sunder's cracks and rusts with every slam; a Ballet's turns as the knight does)
@@ -1319,9 +1331,11 @@ export class HUD {
     }
     this.lastProwess = prowess;
     // (in a Disasterpiece: how many are left in him, and the ring is what is round him running down)
-    const piece = pieceOf(local), left = piece ? pieceLeft(local) : 0;
+    const piece = pieceOf(local);
     if (piece) tile.style.setProperty('--left', pieceAura(piece, serverNow).toFixed(3));
-    tileSays(tile, piece?.used ? (left ? `${left} LEFT` : 'DONE') : view.label);
+    tile.classList.toggle('in-piece', Boolean(view.piece));
+    tile.classList.toggle('endhanced', Boolean(view.endhanced));
+    tileSays(tile, view.label);
     const ready = view.state === 'ready';
     if (ready && !this.ultimateReady) this.onUltimateReady?.();
     this.ultimateReady = ready;
@@ -1329,7 +1343,7 @@ export class HUD {
 
   // the elements gathered for a Disaster, quietly, by the health: brighter for a moment as one comes
   #gathered(local) {
-    const tiers = local?.alive && local.ultimate === 'one_hit_of_wonders' ? gatheredElements(local) : null, words = tiers ? gatheredWords(tiers) : '';
+    const tiers = local?.alive && local.ultimate === 'one_hit_of_wonders' && !pieceOf(local) ? gatheredElements(local) : null, words = tiers ? gatheredWords(tiers) : '';
     if (words === (this.gatheredShown ?? '')) return;
     const sum = tiers ? Object.values(tiers).reduce((a, b) => a + b, 0) : 0, more = sum > (this.gatheredSum ?? 0);
     this.gatheredShown = words; this.gatheredSum = sum;
@@ -1360,9 +1374,10 @@ export class HUD {
   // Endhance or Cannonize, ready to press but for something: the tile says what (null: nothing to say)
   #proof(local, spell, serverNow, practice) {
     const cooling = (local.spellReadyAt ?? 0) > serverNow && !practice;
-    const why = cooling ? null : spell.kind === 'pledge' ? proofRefusal({ ...local, grounded: true }, PROWESS.full, { free: practice }) : spell.kind === 'cannon' && cannonRefusal(local, { free: practice }) === 'prowess' ? 'prowess' : null;
-    this.spell.classList.toggle('unproven', Boolean(why));
-    return why === 'ultimate' ? 'NOT YET' : why === 'prowess' ? 'NEEDS PROWESS' : null;
+    const why = cooling ? null : spell.kind === 'pledge' ? proofRefusal(local, PROWESS.full, { free: practice }) : spell.kind === 'cannon' && cannonRefusal(local, { free: practice }) === 'prowess' ? 'prowess' : null;
+    this.spell.classList.toggle('unproven', Boolean(why) && why !== 'kept');
+    this.spell.classList.toggle('kept', why === 'kept');
+    return why === 'ultimate' ? 'NOT YET' : why === 'kept' ? 'STORED' : why === 'prowess' ? 'NEEDS PROWESS' : null;
   }
 
   #ability(element, remaining, cooldownSec = 5, word = null) {

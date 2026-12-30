@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { PIECE, pieceAura, pieceLeft, pieceOf, pieceScene } from '../../shared/src/disasterpiece.mjs';
 import { DING, blowAt, cameraAt, footfalls, performanceAt, posed, shatterAt } from './disasterpieceFilm.mjs';
+import { limbShown } from './pieceLimbView.mjs';
+import { LIMBS } from '../../shared/src/pieceLimbs.mjs';
 import { ELEMENT_LOOKS, Motes } from './elementKit.mjs';
 import { LAID_OVER } from '../worlds/fireKit.mjs';
 
@@ -22,20 +24,21 @@ export function lights(beats, since) {
 }
 
 // --- his body ---------------------------------------------------------------------------------------------------------
-/** What a knight in the middle of one is doing: { ...performanceAt's, yaw, stage } or null when his body is his own. stage: whether it is watched on the backdrop. */
-export function pieceShown(pb, nowSec, { stage = false } = {}) {
+/** What a knight in the middle of one is doing: { ...performanceAt's, yaw, stage } or null when his body is his own. stage: whether it is watched on the backdrop. limb: the last blow of a limb he is known to have begun ({ move, at, was }). */
+export function pieceShown(pb, nowSec, { stage = false, limb = null } = {}) {
   const piece = pieceOf(pb); if (!piece) return null;
   const scene = pieceScene(pb, nowSec);
   if (scene) return { ...performanceAt(scene.beats, scene.since, { stage: stage && scene.since < scene.beats.cut }), yaw: scene.yaw, scene };
   const state = pb.ultimateState, air = pb.grounded === false && piece.tiers.gale === 2;
   if (state.phase === 'startup') return blowAt({ since: nowSec - state.startedAt, sec: air ? PIECE.clapSec : PIECE.slamSec, air, held: Number.isFinite(state.teleportHoldAt) && !state.teleportReleased });
+  const thrown = limb && limb.at >= (piece.auraAt ?? -Infinity) ? limbShown(limb.move, nowSec - limb.at, limb.was) : null; if (thrown) return thrown;
   if (state.oneHit?.form === 'plunge') return { body: blowAt({ since: 0.4, sec: 1 }).body, only: 1, up: 0 };
   return state.oneHit && piece.used > 1 ? blowAt({ since: 0, sec: 1, after: nowSec - piece.auraAt, air: state.oneHit.form === 'aerial' }) : null;
 }
 /** ...laid over whatever his body was to do (a plan for SpellbladeAnimator.apply). */
 export function piecePose(plan, shown) {
   const only = shown.only ?? 1, pose = posed(shown.body, only, shown.fist ?? 1);
-  if (shown.clip && (shown.scene.since < shown.scene.beats.blow + 0.2)) Object.assign(plan, { clip: shown.clip, time: shown.time, loop: false, layers: null, concurrent: null, planted: false, turn: 0 });
+  if (shown.clip && (shown.scene ? shown.scene.since < shown.scene.beats.blow + 0.2 : only > 0.35)) Object.assign(plan, { clip: shown.clip, time: shown.time, loop: false, layers: null, concurrent: null, planted: false, turn: 0 });
   Object.assign(plan.motion, { crouch: Math.max(pose.crouch, (plan.motion.crouch ?? 0) * (1 - only)), airFlex: (plan.motion.airFlex ?? 0) * (1 - only),
     extra: [...(shown.scene ? [] : plan.motion.extra ?? []), ...pose.turns], solve: only > 0.01 ? pose.solve : plan.motion.solve ?? null });
 }
@@ -129,12 +132,15 @@ export class PieceGlow {
   dispose() { for (const mesh of this.meshes) mesh.removeFromParent(); this.material.dispose(); this.motes.dispose(); }
 }
 /** What is alight on a knight now: in the scene as it comes up; and after it, one out for each blow he has given, and all of it as far as what is round him has run down. */
-export function alight(pb, nowSec) {
+export function alight(pb, nowSec, limb = null) {
   const piece = pieceOf(pb); if (!piece) return null;
   const scene = pieceScene(pb, nowSec); if (scene && scene.since < scene.beats.blow) return lights(scene.beats, scene.since);
   const aura = pieceAura(piece, nowSec), have = ORDER.filter((element) => piece.tiers[element] > 0), out = have.length - pieceLeft(pb), fresh = Math.exp(-Math.max(0, nowSec - piece.auraAt) * 3.5);
-  return ORDER.map((element) => { const n = have.indexOf(element); return n < 0 || n < out ? { level: 0, flare: 0 } : { level: (piece.tiers[element] >= 2 ? 1 : 0.5) * (0.25 + 0.75 * aura), flare: 0.7 * fresh }; });
+  return ORDER.map((element) => { const n = have.indexOf(element); return n < 0 || n < out ? { level: 0, flare: 0 } : { level: (piece.tiers[element] >= 2 ? 1 : 0.5) * (0.25 + 0.75 * aura), flare: Math.max(0.7 * fresh, struck(limb, element, nowSec)) }; });
 }
+
+// (the limb he is throwing, brighter as it lands)
+const struck = (limb, element, nowSec) => { const rule = limb && LIMBS.moves[limb.move]; if (rule?.element !== element) return 0; const age = nowSec - limb.at; return age < 0 ? 0 : 0.6 * clamp01(age / rule.startup) * Math.exp(-Math.max(0, age - rule.startup) * 6); };
 
 // --- the backdrop -----------------------------------------------------------------------------------------------------
 /** Only this is drawn while he is before it: himself, his backdrop and what lights him. */

@@ -11,19 +11,19 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 /** Up quickly, over a little, and settled: a muscle taken up. */
-const snap = (t) => (t <= 0 ? 0 : 1 + Math.exp(-7 * t) * (-Math.cos(9.5 * t)) );
+export const snap = (t) => (t <= 0 ? 0 : 1 + Math.exp(-7 * t) * (-Math.cos(9.5 * t)) );
 
 // --- poses -----------------------------------------------------------------------------------------------------------
 // hand: { at (from the chest), aim (the way the fist goes on from the forearm), roll (its palm) }; the left is given and
 // the right is it mirrored, or its own. lean: bent forward; tilt: over to his right; twist: to his left; nod: the head
 // down; look: the head to his left; wide: his feet apart; knee: [left, right] lifted; legs: thigh, shin and foot of the
 // left and of the right, each turned forward (radians); crouch: how far he has sunk
-const flip = (h) => ({ at: [-h.at[0], h.at[1], h.at[2]], aim: [-h.aim[0], h.aim[1], h.aim[2]], roll: [-h.roll[0], h.roll[1], h.roll[2]] });
-const hand = (at, aim, roll) => ({ at, aim: unit(aim), roll: unit(roll) });
+export const flip = (h) => ({ at: [-h.at[0], h.at[1], h.at[2]], aim: [-h.aim[0], h.aim[1], h.aim[2]], roll: [-h.roll[0], h.roll[1], h.roll[2]] });
+export const hand = (at, aim, roll) => ({ at, aim: unit(aim), roll: unit(roll) });
 const STILL = Object.freeze([0, 0, 0, 0, 0, 0]);
-const pose = (L, R, more = {}) => ({ L, R: R ?? flip(L), lean: 0, tilt: 0, twist: 0, nod: 0, look: 0, wide: 0, knee: [0, 0], legs: STILL, crouch: 0, ...more });
+export const pose = (L, R, more = {}) => ({ L, R: R ?? flip(L), lean: 0, tilt: 0, twist: 0, nod: 0, look: 0, wide: 0, knee: [0, 0], legs: STILL, crouch: 0, ...more });
 const NUMBERS = ['lean', 'tilt', 'twist', 'nod', 'look', 'wide', 'crouch'];
-const between = (a, b, t) => {
+export const between = (a, b, t) => {
   if (t <= 0) return a; if (t === 1) return b;
   const h = (p, q) => ({ at: mix(p.at, q.at, t), aim: unit(mix(p.aim, q.aim, t)), roll: unit(mix(p.roll, q.roll, t)) }), out = { L: h(a.L, b.L), R: h(a.R, b.R), knee: mix(a.knee, b.knee, t), legs: mix(a.legs, b.legs, t) };
   for (const k of NUMBERS) out[k] = lerp(a[k], b[k], t);

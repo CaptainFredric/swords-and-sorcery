@@ -572,6 +572,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       // what Sunder has rusted off them for this life (rust.mjs)
       ...(p.rust ? { rust: { health: p.rust.health, guard: p.rust.guard, balance: p.rust.balance, skills: p.rust.skills, worn: p.rust.worn ?? p.rust.skills } } : {}),
       prowess: p.prowess ?? 0,
+      // (a measure of it kept by with Endhance: everybody sees it on him)
+      ...(p.endhanced ? { endhanced: true } : {}),
       // (More Prowess to You, waiting on the hands: everybody sees the blade lit with it)
       ...(handsInfused(p, nowSec) ? { prowessTheft: { calledAt: p.prowessTheft.calledAt, until: p.prowessTheft.until } } : {}),
       // (Let Life Loose: sprinting on their own health, for everybody to see)

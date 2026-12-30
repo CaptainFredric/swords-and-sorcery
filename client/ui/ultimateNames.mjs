@@ -278,8 +278,12 @@ const PIECES = ['fire', 'frost', 'lightning', 'gale', 'steel'], SPARKS = { fire:
 function disasterpiece(width, make, dpr) {
   const { letters, height } = layBlocks([{ text: 'DISASTERPIECE' }], width), r = scatter(53), middle = width / 2;
   const all = letters.map((l) => { const n = Math.min(4, l.i >> 1); return { ...l, n, bare: hew(make, l, 'bare', dpr), lit: hew(make, l, PIECES[n] === 'lightning' ? 'amber' : PIECES[n], dpr), pieces: breakUp(l, 5).map((p) => ({ ...p, near: r(), up: r(), turn: (r() - 0.5) * 11 })) }; });
+  // with all five in him it is the All-Natural one: a slab of it, which comes down on top of the name at the flash
+  const crown = layBlocks([{ text: 'ALL-NATURAL' }], width * 0.6), sill = width * 0.012;
+  const slab = crown.letters.map((l) => ({ ...l, x: l.x + width * 0.2, y: l.y - crown.height - sill, n: 0, crown: true, art: hew(make, l, 'earth', dpr), pieces: breakUp(l, 4).map((p) => ({ ...p, near: r(), up: r(), turn: (r() - 0.5) * 11 })) }));
   const bits = Array.from({ length: 70 }, () => ({ x: r(), y: r(), v: 0.4 + r(), up: r(), s: 1 + r() * 2, late: r() * 0.05, i: Math.floor(r() * 13), c: r() < 0.5 ? 0 : 1 }));
   const face = (ctx, l, level) => { // (bare stone, and its element up it from the foot as far as he has it)
+    if (l.crown) { drawHewn(ctx, l.art, dpr); return; }
     if (level < 1) drawHewn(ctx, l.bare, dpr);
     if (!(level > 0)) return;
     ctx.save(); if (level < 1) { const top = l.h * (1 - level); ctx.beginPath(); ctx.moveTo(-9, l.h + 12); ctx.lineTo(-9, top); for (let x = 0; x <= 6; x += 1) ctx.lineTo(mix(0, l.w, x / 6), top + Math.sin(x * 2.1 + l.i * 1.7) * l.h * 0.05); ctx.lineTo(l.w + 12, top); ctx.lineTo(l.w + 12, l.h + 12); ctx.clip(); }
@@ -290,21 +294,33 @@ function disasterpiece(width, make, dpr) {
     // (it comes nearer as he does)
     const grown = still ? 1 : 1 + 0.12 * split * split, strain = split > 0 && s < 0 ? Math.sin(t * 95) * 1.1 * split : 0;
     ctx.save(); ctx.translate(middle, height); ctx.scale(grown, grown); ctx.translate(-middle, -height);
+    const fell = beats.all ? t - beats.burst - 0.12 : -1, knock = !still && fell > 0 && fell < 0.2 ? 5 * Math.sin(fell * 46) * (1 - fell / 0.2) : 0;
     if (still || s < 0) {
       for (const l of all) {
         const drop = still ? 1 : clamp((t - 0.04 - l.i * 0.016) / 0.15); if (drop <= 0) continue;
         const { level, flare } = lights[l.n], since = t - 0.19 - l.i * 0.016, jolt = !still && since > 0 && since < 0.14 ? Math.sin(since * 70) * 2.4 * (1 - since / 0.14) : 0;
-        ctx.save(); ctx.globalAlpha = clamp(drop * 3) * (still ? over : 1); ctx.translate(l.x + strain, l.y - (1 - drop * drop) * 60 + jolt);
+        ctx.save(); ctx.globalAlpha = clamp(drop * 3) * (still ? over : 1); ctx.translate(l.x + strain, l.y - (1 - drop * drop) * 60 + jolt + knock);
         if (!still && flare > 0.01) { const k = 1 + 0.16 * flare; ctx.translate(l.w / 2, l.h); ctx.scale(k, k); ctx.translate(-l.w / 2, -l.h); }
         face(ctx, l, level);
         if (split > 0) { trace(ctx, l.c, l.k); ctx.clip('evenodd'); ctx.lineJoin = 'round'; for (const p of l.pieces) { const [a, b, c] = p.ray, first = clamp(split * 2.2), then = clamp(split * 1.8 - 0.5); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(mix(a[0], b[0], first), mix(a[1], b[1], first)); if (then) ctx.lineTo(mix(b[0], c[0], then), mix(b[1], c[1], then)); ctx.strokeStyle = '#120b07'; ctx.lineWidth = 0.6 + 0.2 * l.k * split; ctx.stroke(); } }
         ctx.restore();
       }
+      if (fell > -0.12) { // (all of it at once, and it lands: one flash off it, going out)
+        const inn = still ? 1 : clamp((fell + 0.12) / 0.12), hot = still ? 0 : clamp(1 - fell / 0.4) * (fell > 0 ? 1 : 0);
+        for (const l of slab) {
+          ctx.save(); ctx.globalAlpha = clamp(inn * 4) * (still ? over : 1); ctx.translate(l.x + strain, l.y - (1 - inn * inn) * width * 0.24 + knock * 0.5);
+          face(ctx, l, 1); if (hot > 0) { ctx.save(); trace(ctx, l.c, l.k); ctx.globalAlpha = 0.85 * hot * hot; ctx.fillStyle = '#fff6d8'; ctx.fill('evenodd'); ctx.restore(); }
+          if (split > 0) { trace(ctx, l.c, l.k); ctx.clip('evenodd'); ctx.lineJoin = 'round'; for (const p of l.pieces) { const [a, b, c] = p.ray, first = clamp(split * 2.2), then = clamp(split * 1.8 - 0.5); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(mix(a[0], b[0], first), mix(a[1], b[1], first)); if (then) ctx.lineTo(mix(b[0], c[0], then), mix(b[1], c[1], then)); ctx.strokeStyle = '#120b07'; ctx.lineWidth = 0.6 + 0.2 * l.k * split; ctx.stroke(); } }
+          ctx.restore();
+        }
+        // (and grit out from under it)
+        if (fell > 0 && fell < 0.45 && !still) for (const b of bits) { const f = fell / 0.45, x = middle + (b.x - 0.5) * width * (0.62 + 0.5 * f * b.v), y = -sill + (b.y - 0.6) * 26 * f + 70 * f * f; ctx.globalAlpha = 1 - f; bit(ctx, 'frost', x, y, b.up * 6, b.s, SPARKS.bare[b.c]); }
+      }
       ctx.restore(); ctx.globalAlpha = 1; return;
     }
     // he is through it: it goes out from where he struck it and up at us, and what is left of it comes down
     const drag = (v) => (1 - Math.exp(-5 * v)) / 2.3, far = drag(s);
-    const flown = []; for (const l of all) for (const p of l.pieces) flown.push({ l, p }); flown.sort((a, b) => a.p.near - b.p.near);
+    const flown = []; for (const l of beats.all ? [...all, ...slab] : all) for (const p of l.pieces) flown.push({ l, p }); flown.sort((a, b) => a.p.near - b.p.near);
     for (const { l, p } of flown) {
       const x = l.x + p.pivot[0], y = l.y + p.pivot[1], out = (x - middle) / middle, near = 1 + far * (0.7 + 5 * p.near ** 3), fall = 620 * s * s * (0.7 + 0.6 * p.near);
       ctx.save(); ctx.globalAlpha = over * (1 - 0.5 * clamp((near - 1.5) / 1.2));
@@ -318,7 +334,7 @@ function disasterpiece(width, make, dpr) {
     }
     ctx.restore(); ctx.globalAlpha = 1;
   };
-  return { height, scene: at, art: all.length };
+  return { height, scene: at, art: all.length + slab.length };
 }
 
 // ------------------------------------------------------------------------------------------------------------- a banner

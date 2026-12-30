@@ -1,5 +1,7 @@
 // Endhance: a spell that is a vow. Whoever carries it keeps their Prowess: no enemy can take it off them, and
-// every blow caught on their guard earns them a little. Its key puts a full measure of it into one great Sunder.
+// every blow caught on their guard earns them a little. Its key takes a full measure of it and keeps that by; and with a
+// second one earned, the ultimate's own key sets both off at once, as something greater. What is kept by stays through a
+// death, as Prowess does, and is not spent until the ultimate has really begun.
 //
 // A great Sunder is a Sunder with a longer beginning. The sword is lifted, lowered and driven into the ground (until
 // that moment he can be staggered out of it, as out of any ultimate, and keeps his Prowess); then it is dragged round
@@ -27,7 +29,7 @@ const arm = (angle, reach) => Object.freeze({ angle, reach });
 export const GREAT_SUNDER = Object.freeze({
   spell: 'endhance',
   cooldownSec: 12,
-  blockPays: 2.5,          // Prowess for each blow caught on the guard, with the spell in hand
+  blockPays: 2,            // Prowess for each blow caught on the guard, with the spell in hand
   plantSec: upTo(2),       // the sword is in the ground: from here he cannot be staggered out of it
   turnSec: upTo(4),        // it begins to go round
   turningSec: GREAT_BEATS[4] + GREAT_BEATS[5],
@@ -55,12 +57,14 @@ export const keepsProwess = (player) => player?.spell === GREAT_SUNDER.spell || 
 /** The ultimates Endhance raises: a great Sunder, and a Disasterpiece (disasterpiece.mjs). The rest are to come. */
 export const ENDHANCED = Object.freeze(['sunder', 'one_hit_of_wonders']);
 
-/** Why the key would do nothing now: 'ultimate' (his has no greater form yet), 'prowess' (not a full measure), 'air'; null: it would. */
+/** Why Endhance's key would keep nothing by now: 'ultimate' (his has no greater form yet), 'kept' (there is one already), 'prowess' (not a full measure); null: it would. */
 export function proofRefusal(player, full = 100, { free = false } = {}) {
   if (!ENDHANCED.includes(player?.ultimate)) return 'ultimate';
-  if (!free && (player.prowess ?? 0) < full) return 'prowess';
-  return player.grounded === false ? 'air' : null;
+  if (player.endhanced) return 'kept';
+  return !free && (player.prowess ?? 0) < full ? 'prowess' : null;
 }
+/** Whether his ultimate, begun now, would be the greater one: a measure kept by, and Endhance still in hand. */
+export const endhancedNext = (player) => Boolean(player?.endhanced) && player.spell === GREAT_SUNDER.spell && ENDHANCED.includes(player.ultimate);
 
 /** The great Sunder a knight is in the middle of performing (not the Sunder it leaves him with): { since, yaw }, or null. */
 export function greatScene(player, nowSec, rules = GREAT_SUNDER) {

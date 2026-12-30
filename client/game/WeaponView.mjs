@@ -58,6 +58,7 @@ import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
+import { endhancedNext } from '../../shared/src/greatSunder.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
@@ -1286,7 +1287,7 @@ export class WeaponView {
       const chivalryAt = this.chivalryArms.swing && !this.chivalryArms.swing.quick && this.combatPlayer?.alive !== false ? this.chivalryArms.elapsed(timeSec) : null;
       const swordNow = this.combatServerNow + (this.now() - this.combatLocalNow);
       const thirst = thirstShare(this.combatPlayer, swordNow);
-      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, swordNow) ?? (handsInfused(this.combatPlayer, swordNow) ? 'prowess' : thirst > 0 ? 'life' : null) : null;
+      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, swordNow) ?? (handsInfused(this.combatPlayer, swordNow) ? 'prowess' : thirst > 0 ? 'life' : endhancedNext(this.combatPlayer) ? 'endhanced' : null) : null;
       if (chivalryAt !== null || weather || this.chivalryBlade) {
         if (this.chivalryBladeOf !== this.productionInstance) {
           this.chivalryBlade?.dispose();

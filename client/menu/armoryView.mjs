@@ -105,8 +105,8 @@ const SPELL_WORDS = Object.freeze({
     lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
   },
   endhance: {
-    line: 'Carry it, and nobody can take your Prowess; every blow you block earns you more. Press it with a full meter, and your ultimate becomes something far greater. Sunder All That Rusts: the sword is planted, dragged round you and brought down over your head, and every slam after it breaks the ground. All-Natural Disaster: every element you carry is shown in turn, then you bring down one Disaster for each, and one more.',
-    facts: () => `needs a full Prowess meter · greater forms of Blister Ballet and Spells & Chivalry are still to come · you can be hurt throughout, but not interrupted once it is under way · Sunder: the swing cuts for ${GREAT_SUNDER.turn.from} to ${GREAT_SUNDER.turn.to} · slams interrupt anyone close with their feet on the ground · damage taken on broken ground costs Integrity`,
+    line: 'Carry it, and nobody can take your Prowess; every blow you block earns you more. Press it with a full meter to store it; fill it again, and your ultimate becomes something far greater. Sunder All That Rusts: the sword is planted, dragged round you and brought down over your head, and every slam after it breaks the ground. All-Natural Disaster: every element you carry is shown in turn, then you bring down one Disaster for each, and one more. In between, every limb fights with its own element, until a Disaster burns it out.',
+    facts: () => `takes two full meters: one stored, one to spend · greater forms of Blister Ballet and Spells & Chivalry are still to come · you can be hurt throughout, but not interrupted once it is under way · Sunder: the swing cuts for ${GREAT_SUNDER.turn.from} to ${GREAT_SUNDER.turn.to} · slams interrupt anyone close with their feet on the ground · damage taken on broken ground costs Integrity`,
     lore: 'The Spellblade was asked to show their work. Please stand well back.',
   },
   cannonize: {
@@ -172,7 +172,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
   more_prowess:'Your next strike siphons that much prowess from the struck enemy.',
   let_life_loose:'Sprint on health when winded. Press, then hit fast to take their stamina.',
-  endhance:'Your Prowess cannot be taken. With a full meter, press for a greater ultimate.',
+  endhance:'Your Prowess cannot be taken. Store one full meter: the next is far greater.',
   cannonize:'Fire all your Prowess as one cannonball. More Prowess, more cannonball.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',

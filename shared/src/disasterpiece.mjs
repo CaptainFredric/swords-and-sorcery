@@ -1,5 +1,5 @@
-// A Disasterpiece: what Endhance (greatSunder.mjs) makes of All-Natural Disaster. With a full measure of Prowess its key
-// puts everything into one Disaster after another.
+// A Disasterpiece: what Endhance (greatSunder.mjs) makes of All-Natural Disaster: everything he has, put into one
+// Disaster after another.
 //
 // First he shows what he has. The sword is put away; he takes his stance; and every element he carries comes up in its own
 // part of him, always the same part, which he tenses and which burns with it from then on. Half of one lights half of it.
@@ -7,12 +7,14 @@
 // it and keeps his Prowess.) With all five he goes round once, which sets the lot of it off together (and throws off whoever
 // is close once more), and comes in boots first.
 //
-// Then he is his own again, with two fists: he moves, dashes, jumps and guards. Every press of Attack is another
-// Disaster, whole, with all that he carries in it: one for each element, over and above the first. What each element does
+// Then he is his own again, with two fists and two boots: he moves, dashes, jumps and guards, and Attack is whichever of
+// his limbs is alight (pieceLimbs.mjs). Every press of the ultimate's key is another Disaster, whole, with all that he
+// carries in it: one for each element, over and above the first; and each burns a limb of him out. What each element does
 // in the ordinary Disaster it does here every time: Full Lightning, held, is a teleport and a slam where it ends; Full Gale
 // is a clap in the air, and its wave; the trails and the fields are laid each time.
 //
-// What gathers round him is his clock: it runs down, every blow brings it all back, and when it is gone he is done.
+// What gathers round him is his clock: it runs down, every slam brings it all back, and when it is gone he is done. Steel,
+// if he carries it, is over all of him the whole time.
 //
 // Current tuning (provisional).
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -27,12 +29,15 @@ export const PIECE = Object.freeze({
   // and every blow after it, from the press: two fists on the ground, or a clap in the air; and the next no sooner
   slamSec: 0.3, clapSec: 0.22, waveSec: 0.06, againSec: 0.24,
   aimSec: 0.22,           // (come out of a teleport into the air, the clap is this long after)
-  tapSec: 0.16,           // Attack let go sooner than this is a blow where he stands; held longer, Full Lightning takes him
+  tapSec: 0.16,           // the key let go sooner than this is a blow where he stands; held longer, Full Lightning takes him
   // taking his stance, and as each element lights, whoever is crowding him is thrown off: a shove and nothing else. (He can
   // be hurt in it, and from further off he can be stopped; he is not to be stopped by standing on his toes)
   flare: Object.freeze({ at: 0.3, reach: 2.7, height: 1.6, half: 6, full: 8, lift: 2.2 }),
-  auraSec: 5,             // what is round him lasts this long from each blow
+  auraSec: 5,             // what is round him lasts this long from each slam
+  limbBackSec: 0.45,      // and a limb that lands (not on a guard) brings this much of it back: it still runs down, but slower while he is hitting
   endSec: 1.1,            // the last one's own time
+  // Sheathed in Steel: Full, all through it, and gone this soon after; Half, this long from each slam, and then going
+  armour: Object.freeze({ fadeSec: 1.5, halfSec: 1.6, halfFadeSec: 2.4 }),
 });
 
 /** The elements he has any of, in the order they come up. */
@@ -77,5 +82,7 @@ export const pieceLeft = (player) => { const piece = pieceOf(player); return pie
 export function pieceAura(piece, nowSec) {
   if (!piece) return 0;
   if (!Number.isFinite(piece.auraAt)) return 1;
-  return clamp01(1 - (nowSec - piece.auraAt) / PIECE.auraSec);
+  return clamp01((pieceEnds(piece) - nowSec) / PIECE.auraSec);
 }
+/** When it will be gone, if he does nothing more. */
+export const pieceEnds = (piece) => piece.auraAt + PIECE.auraSec + (piece.auraBack ?? 0);

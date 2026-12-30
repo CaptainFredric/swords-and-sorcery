@@ -1,6 +1,8 @@
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { ultimateFor, vortexTune } from '../../shared/src/ultimates.mjs';
 import { BALLET, balletElement } from '../../shared/src/ballet.mjs';
+import { endhancedNext } from '../../shared/src/greatSunder.mjs';
+import { pieceLeft, pieceOf } from '../../shared/src/disasterpiece.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 
 // What the ultimate's tile and button show, from a knight's snapshot: its state, how full the meter is (0..1), and the
@@ -20,6 +22,10 @@ const EMPHASIS_WORDS = Object.freeze({
 /** (a Ballet not yet begun already shows the element it would be danced in: the spell in hand's, or fire by choice) */
 export function ultimateView(local, serverNow, options = {}) {
   const view = viewOf(local, serverNow, options);
+  // (Endhance has a full measure kept for it: what comes will be the greater one)
+  if (!local?.ultimateState && !view.action && endhancedNext(local)) return { ...view, endhanced: true, word: 'ENDHANCED' };
+  // (in a Disasterpiece it is the next slam, unless a teleport is being aimed)
+  if (view.state === 'active' && !view.word && pieceOf(local)) return { ...view, piece: true, word: 'SLAM', label: pieceOf(local).used ? pieceLeft(local) ? `${pieceLeft(local)} LEFT` : 'DONE' : view.label };
   if (view.ultimate.id !== 'vortex') return view;
   const element = view.element ?? (local?.ultimateState?.id === 'vortex' ? local.ultimateState.element : null) ?? balletElement(local?.spell, local?.ballet);
   return { ...view, element, icon: element === 'fire' ? 'vortex' : `vortex_${element}` };
@@ -73,9 +79,15 @@ function viewOf(local, serverNow, { practice = false } = {}) {
 // how a held button reads in the hint: the mouse's buttons as a player says them, any other key as its key chip does
 const HELD_WORDS = Object.freeze({ Mouse0: 'LEFT CLICK', Mouse2: 'RIGHT CLICK', Mouse1: 'MIDDLE CLICK' });
 
+/** The button for an action as this player has it: their own binding, or on a touch screen (`fallback`) the button's name. */
+export function buttonWord(action, fallback, { touch = false, bindings = {} } = {}) {
+  const code = touch ? null : bindings?.[action]?.[0];
+  return code ? HELD_WORDS[code] ?? keyLabel(code).toUpperCase() : fallback;
+}
+
 /** What a knight caught in a tornado can do about it. */
 export function caughtHint({ touch = false, bindings = {} } = {}) {
-  const word = (action, fallback) => { const code = touch ? null : bindings[action]?.[0]; return code ? HELD_WORDS[code] ?? keyLabel(code).toUpperCase() : fallback; };
+  const word = (action, fallback) => buttonWord(action, fallback, { touch, bindings });
   return `HOLD ${word('jump', 'JUMP')} - GET OUT SOONER   ·   HOLD ${word('guard', 'GUARD')} - HURT LESS   ·   BOTH SPEND STAMINA`;
 }
 
@@ -84,10 +96,7 @@ export function caughtHint({ touch = false, bindings = {} } = {}) {
  * blade: said by the buttons the player has (their own bindings; on a touch screen, the buttons' names).
  */
 export function vortexHint({ touch = false, bindings = {}, element = 'fire' } = {}) {
-  const word = (action, fallback) => {
-    const code = touch ? null : bindings[action]?.[0];
-    return code ? HELD_WORDS[code] ?? keyLabel(code).toUpperCase() : fallback;
-  };
+  const word = (action, fallback) => buttonWord(action, fallback, { touch, bindings });
   if (element === 'gale') return `LET IT GATHER, THEN ${word('attack', 'ATTACK')} - TORNADO   ·   ${word('guard', 'GUARD')} - WIND UP, LET GO TO BURST   ·   + ${word('jump', 'JUMP')} - RISE`;
   return `${word('attack', 'ATTACK')} - ${element === 'frost' ? 'ICE' : 'FIRE'}   ·   ${word('guard', 'GUARD')} - BLADE`;
 }

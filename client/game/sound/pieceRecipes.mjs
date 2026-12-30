@@ -61,3 +61,35 @@ export function pieceShatterRecipe(rand = Math.random) {
     ...Array.from({ length: 9 }, (_, i) => ({ type: 'noise', filter: 'bandpass', freq: 900 + rand() * 2600, q: 3.5, attack: 0.0005, decay: 0.03 + rand() * 0.05, gain: 0.42 * (1 - i / 12), at: 0.05 + i * 0.055 + rand() * 0.03 })),
   ], reverb: 0.25 };
 }
+
+// (what each limb is as it goes through the air, and as it lands)
+const SWUNG = { fire: [420, 1900, 0.8], frost: [2600, 5200, 1.6], lightning: [900, 3600, 1.4], gale: [260, 1250, 1.1], steel: [180, 620, 0.9] };
+const LANDED = { fire: { filter: 'lowpass', freq: 1500, sweepTo: 320, q: 0.7, attack: 0.002, decay: 0.3, gain: 0.75 }, frost: { filter: 'bandpass', freq: 5200, sweepTo: 2200, q: 2.6, attack: 0.0005, decay: 0.2, gain: 0.6 },
+  lightning: { filter: 'bandpass', freq: 3200, sweepTo: 600, q: 1, attack: 0.0005, decay: 0.14, gain: 0.85 }, gale: { filter: 'bandpass', freq: 900, sweepTo: 240, q: 0.9, attack: 0.012, decay: 0.38, gain: 0.95 }, steel: { filter: 'bandpass', freq: 1500, q: 1.6, attack: 0.0005, decay: 0.12, gain: 0.5 } };
+/** A limb of it thrown, over `seconds`. */
+export function pieceLimbRecipe(rand = Math.random, { element = 'fire', seconds = 0.16, round = false } = {}) {
+  const [from, to, q] = SWUNG[element] ?? SWUNG.fire, up = seconds * 0.75;
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: from * about(rand, 0.06), sweepTo: to, q, attack: up, decay: round ? 0.2 : 0.1, gain: 0.7 },
+    { type: 'noise', filter: 'lowpass', freq: 340, q: 0.7, attack: up, decay: 0.08, gain: 0.45 },
+  ], reverb: 0.1 };
+}
+/** ...and landing: a gauntlet or a boot into plate, and what is in it. */
+export function pieceLimbHitRecipe(rand = Math.random, { element = 'fire', full = true, guarded = false } = {}) {
+  const k = (full ? 1 : 0.75) * (guarded ? 0.7 : 1), layers = [
+    { type: 'tone', wave: 'triangle', freq: 128 * about(rand, 0.06), slideTo: 46, attack: 0.001, decay: 0.16, gain: 0.95 * k },
+    { type: 'noise', filter: 'lowpass', freq: 1100, sweepTo: 260, q: 0.8, attack: 0.0005, decay: 0.09, gain: 0.95 * k },
+    { type: 'noise', ...LANDED[element], gain: LANDED[element].gain * k },
+  ];
+  if (guarded || element === 'steel') layers.push({ type: 'ring', partials: [{ freq: 410 * about(rand, 0.04), gain: 0.26, decay: 0.5 }, { freq: 1130, gain: 0.13, decay: 0.3 }, { freq: 2210, gain: 0.07, decay: 0.16 }] });
+  return { layers, reverb: 0.2 };
+}
+/** Endhance: a full measure of Prowess drawn in and shut away, and the note it keeps. */
+export function endhancedRecipe(rand = Math.random) {
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: 2400, sweepTo: 420, q: 1.3, attack: 0.3, decay: 0.12, gain: 0.55 },
+    { type: 'tone', wave: 'triangle', freq: 220, slideTo: 110, attack: 0.3, decay: 0.14, gain: 0.3 },
+    { type: 'noise', filter: 'lowpass', freq: 420, q: 0.8, attack: 0.001, decay: 0.16, gain: 1, at: 0.36 },
+    { type: 'ring', at: 0.36, partials: [{ freq: 293.66 * about(rand, 0.003), gain: 0.34, decay: 1.7 }, { freq: 440, gain: 0.22, decay: 1.4 }, { freq: 880.6, gain: 0.1, decay: 0.8 }] },
+  ], reverb: 0.4, hall: 0.2 };
+}

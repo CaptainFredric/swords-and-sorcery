@@ -55,8 +55,8 @@ sees it going: red slivers off the armour (`client/game/lifeStream.mjs`). In Spe
 ## Endhance
 
 An ordinary spell too (`shared/src/greatSunder.mjs`): a vow. With it in hand nobody can take the knight's Prowess, and
-each blow caught on the guard earns 2.5. Its key needs a full measure (not in the Practice Yard) and feet on the ground,
-and makes far more of the ultimate they carry. Two have a greater form so far; Blister Ballet and Spells & Chivalry are to
+each blow caught on the guard earns 2. It takes two full measures. Its key, with a full one, stores it (violet on the blade,
+for everyone to see); filled again, the ultimate's own key sets off a far greater form of it, feet on the ground. Two have a greater form so far; Blister Ballet and Spells & Chivalry are to
 come. No bot uses it.
 
 **Sunder All That Rusts** becomes a great Sunder: a scene of about three and a half seconds in which the knight cannot move or
@@ -71,13 +71,21 @@ middle, more where two overlap.
 distinct element carried and one more (0 elements: 1; all five: 6). The knight stands before a bare grey backdrop and tenses
 one part of the body for each element, and that part and its place on the backdrop light up: Fire the right arm, Frost the
 left, Lightning the left leg, Gale the right leg, Steel the chest, always last. A Half element lights half its corner and
-gives its blow; a Full one lights all of it and gives what it gives an ordinary Disaster as well (Lightning: hold Attack and
+gives its blow; a Full one lights all of it and gives what it gives an ordinary Disaster as well (Lightning: hold the ultimate's key and
 it is brought down where the knight looks; Gale: in the air it is a clap, and its wave goes the way they look). Then a spring
 back, four steps of a sprint at the glass, and a leap through it. With all five
 there is first a turn on the spot, the whole backdrop turning with it, and all five go off together: one flash, a wave of
 light over the floor, and the grey is gone, the floor laid in the same quarters as the wall with steel between them. The leap is
 then a somersault, boots first. (With fewer, the floor takes the colours they have, more quietly.) It is always brought down where they stand.
 As he takes his stance, as each element lights, and when all five go off, whoever is within a couple of steps is thrown off him: a shove, no hurt.
+
+After the first, each slam is a press of the ultimate's key, and burns out a limb, in the order they lit. Until then Attack
+fights with the limbs (`shared/src/pieceLimbs.mjs`): on the ground a burning punch, a freezing uppercut, a gale roundhouse that
+throws everyone round him and a steel shoulder that goes through a guard, one after another; in the air a lightning kick and
+the roundhouse; out of a dash, a flying lightning kick. They hurt less than the sword (13 to 18) and earn no Prowess. What is
+round him lasts five seconds from each slam, and a limb that lands brings a little back; run out, the rest is lost. With Steel
+gathered he is sheathed in it: Full, all through; Half, for a while after each slam. With all five the name is topped with
+ALL-NATURAL. The display over the tiles is `client/ui/piecePanel.mjs`.
 Everyone else sees the same tensing and the same lit limbs in the world, not the backdrop. He can be hurt throughout, and a
 stagger before the run at the glass ends it, Prowess and elements kept.
 

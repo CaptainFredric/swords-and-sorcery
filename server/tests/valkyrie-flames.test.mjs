@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Room} from '../../shared/sim/Room.mjs';
 import {serializeSnapshot} from '../../shared/sim/wire.mjs';
+import {PROWESS} from '../../shared/src/prowess.mjs';
 import {applyDamage} from '../../shared/sim/combat.mjs';
 import {stepFlightBurnZones} from '../../shared/sim/fightFlightTerminal.mjs';
 
@@ -31,7 +32,7 @@ test('an ally in Valkyrie flames survives an otherwise lethal hit at exactly 1 H
   assert.equal(applyDamage(room,enemy.id,ally.id,200,'sword',12),true);
   assert.equal(ally.health,1);
   assert.equal(ally.alive,true);
-  assert.equal(ally.prowess,23+34*.14,
+  assert.equal(ally.prowess,23+34*PROWESS.taken,
     'ally takes its actual damage and retains ordinary prowess accounting');
   assert.equal(room.events.filter(e=>e.type==='death'&&e.victimId===ally.id).length,0);
   assert.equal(applyDamage(room,enemy.id,ally.id,50,'sword',12.3),true);
@@ -67,7 +68,7 @@ test('all HP damage to an enemy inside Valkyrie fire drains exactly that much Pr
   assert.equal(enemy.health,82);
   assert.equal(enemy.prowess,57,
     'no damage-received Prowess is awarded and then partially deducted');
-  assert.equal(ally.prowess,2+18*.28,
+  assert.equal(ally.prowess,2+18*PROWESS.dealt,
     'an attacker retains normal Prowess for damage they dealt');
   const before={health:enemy.health,prowess:enemy.prowess};
   stepFlightBurnZones(room,12.2);
@@ -177,9 +178,9 @@ test('Practice tracks earned and lost Prowess without automatic refill',()=>{
  room.mode='PRACTICE';room.policy={...room.policy,prowess:false};room.flightBurnZones=[];
  enemy.prowess=40;pilot.prowess=0;
  applyDamage(room,pilot.id,enemy.id,10,'sword',12);
- assert.ok(Math.abs(pilot.prowess-2.8)<1e-8);assert.ok(Math.abs(enemy.prowess-41.4)<1e-8);
+ assert.ok(Math.abs(pilot.prowess-10*PROWESS.dealt)<1e-8);assert.ok(Math.abs(enemy.prowess-40-10*PROWESS.taken)<1e-8);
  applyDamage(room,pilot.id,enemy.id,20,'fight-flight-terminal',13,null,{ultimate:true});
- assert.ok(Math.abs(enemy.prowess-21.4)<1e-8);
+ assert.ok(Math.abs(enemy.prowess-20-10*PROWESS.taken)<1e-8);
 });
 
 test('Practice: Squire Lowe Lee is his knight\'s ally in the fire (no burn, In Denial); a hostile Valkyrie\'s still burns him',async()=>{
