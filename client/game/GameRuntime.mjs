@@ -3876,7 +3876,7 @@ export class GameRuntime {
 
   // the champion's hymn goes with him, and no further than he does
   #hymnHeard() {
-    const players = this.latestSnapshot?.players ?? []; if (!this.hymn.buffer && players.some((p) => p.ultimate === 'chivalry' && (p.endhanced || p.spell === 'endhance'))) this.hymn.ready();
+    const players = this.latestSnapshot?.players ?? []; if (!(this.hymn.buffer && this.hymn.risen) && players.some((p) => p.ultimate === 'chivalry' && (p.endhanced || p.spell === 'endhance'))) this.hymn.ready();
     const id = this.hymn.now?.id; if (!id) return;
     const he = id === this.playerId ? this.localAuth : players.find((p) => p.id === id);
     if (!this.playing || !he || he.alive === false) { this.hymn.end(id, HYMN.cut); return; }
@@ -4746,7 +4746,9 @@ export class GameRuntime {
     }
     // (a champion says nothing of who he is: the sword is passed over, and it is sung)
     if (event.champion) {
-      this.championDrawn.set(event.playerId, this.#play(championDrawRecipe(), me ? null : this.#bodyPosition(event.playerId), me ? 0.95 : 0.75)); this.hymn.ready();
+      const from = me ? null : this.#bodyPosition(event.playerId), drawn = this.#play(championDrawRecipe(), from, me ? 0.95 : 0.75);
+      const rise = me || from ? this.hymn.rise(from ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from) : null, this.socket.serverNow() - event.at) : null;
+      this.championDrawn.set(event.playerId, { stop: (fade) => { drawn?.stop?.(fade); rise?.stop(fade); } }); this.hymn.ready();
       this.voice?.cut?.(event.playerId, 0.3); if (me) this.hud.nameUltimate('champion');
       return;
     }

@@ -55,5 +55,9 @@ test('the hymn begins on time or part of the way in, goes with him, hushes the m
   hymn.begin('a', 0.5, { mine: true }); hymn.update({ gain: 1, pan: 0 }); assert.equal(played.length, 0);
   engine.now = 5.45; hymn.update({ gain: 1, pan: 0 }); assert.ok(Math.abs(played[0].delay - 0.05) < 1e-9 && played[0].offset === 0); assert.ok(hushed.at(-1) < 0.2);
   hymn.begin('b', 0); assert.equal(hymn.now.id, 'a', 'mine before anyone else\'s'); hymn.end('b'); assert.ok(hymn.now); hymn.end('a'); assert.equal(hymn.now, null); assert.equal(hushed.at(-1), 1); assert.ok(played.at(-1).stop > 0);
+  // (the choir's rise: over by the time the blade has passed, and a rise broken off gives the music back)
+  assert.equal(hymn.rise(), null, 'not read yet'); hymn.risen = { duration: 4.5 }; assert.equal(hymn.rise(null, CHAMPION.passSec + 0.1), null);
+  assert.ok(existsSync(new URL('../assets/music/champion-rise.m4a', import.meta.url))); const up = hymn.rise(null, 0.3); assert.ok(played.at(-1).offset === 0.3 && hushed.at(-1) < 0.2); up.stop(0.1); assert.equal(hushed.at(-1), 1);
+  const his = hymn.rise({ gain: 0.5, pan: 0.4 }); assert.ok(his && played.at(-1).gain < 0.5 && played.at(-1).pan === 0.4 && hushed.at(-1) === 1);
   hymn.begin('b', -4); hymn.update({ gain: 0.5, pan: 0.2 }); const late = played.at(-2); assert.ok(Math.abs(late.offset - 4) < 1e-9 && late.gain < 0.6);
 });

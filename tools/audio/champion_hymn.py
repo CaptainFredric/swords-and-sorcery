@@ -16,8 +16,14 @@ made out of tones; one take retuned to a tune; plucked strings; bells), being br
     game        what is in the game: that voice a good deal higher, going up at the end of every four as they said it should
                 ("sing, sing, sing, and up"), a recorder with it, chords moving under it, a bass and drums; and a last held note
 
-    python3 tools/audio/champion_hymn.py voice|choir|instrument|game <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
-    afconvert -f m4af -d aac -b 160000 out.wav client/assets/music/champion-hymn.m4a
+    hall        what is in the game now: the first call of that ("sing, sing, sing, and up") exactly as it was, over and over for
+                as long as he is the champion; with more of the same singers and strings out to the sides of it, all of them in
+                a very great room
+    rise        what begins the ultimate: the same voice, held, and a great many of it, each going up into its place in the
+                chord, and higher and higher ones coming in, until the blade goes by
+
+    python3 tools/audio/champion_hymn.py voice|choir|instrument|game|hall|rise <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
+    afconvert -f m4af -d aac -b 160000 out.wav client/assets/music/champion-hymn.m4a   (hall; and rise is champion-rise.m4a)
 """
 import sys, wave
 import numpy as np
@@ -241,6 +247,74 @@ def flute(m, d, rng):
     s = np.sin(ph) + .08 * np.sin(2 * ph + .3) + .16 * np.sin(3 * ph + 1) + .03 * np.sin(5 * ph + 2); e = np.clip(u / .035, 0, 1) * np.clip((d + .05 - u) / .09, 0, 1); return (s + shaped(rng.normal(0, 1, n), 1500, 7000) * (.13 + .30 * np.exp(-u / .03))) * e
 
 
+# (the calls that fill his time: shared/src/champion.mjs CHAMPION, activeSec less hymnAfter; and the room's last of it)
+CALL, CALLS, LAST = 4 * BAR, 5, 3.2
+
+
+def theatre(x, wet, last=LAST):
+    """A very great room: walls a long way off to either side, the back one answering a moment later, and it takes four seconds to be quiet. The lows are longest in it and the highs go first. (One room, the same for all of it: what begins the ultimate runs on into the hymn)"""
+    rng = np.random.default_rng(1235); n = int(4.6 * SR); u = np.arange(n) / SR; m = len(x) + int(last * SR); L = 1 << int(np.ceil(np.log2(m + n))); out = np.zeros((m, 2)); mid = x.mean(1)
+    for ear in range(2):
+        ir = np.zeros(n)
+        for lo, hi, long, level in ((150, 340, 4.4, .95), (340, 640, 3.8, .68), (640, 1900, 3.8, .95), (1900, 5200, 2.5, .85), (5200, 12000, 1.3, .5)): ir += shaped(rng.normal(0, 1, n), lo, hi) * 10 ** (-3 * u / long) * level
+        ir *= np.clip((u - .070) / .06, 0, 1); ir /= np.sqrt((ir ** 2).sum())
+        for at, level in ((.019, .30), (.031, .26), (.047, .24), (.068, .20), (.089, .16)): ir[int((at + .004 * ear * (1 if int(at * 1000) % 2 else -1)) * SR)] += level * .55
+        src = np.concatenate([.6 * x[:, ear] + .4 * mid, np.zeros(m - len(x))]); got = np.fft.irfft(np.fft.rfft(src, L) * np.fft.rfft(ir, L), L)[:m]
+        # (the back wall: on the beat of it, so that it answers and does not trip it up)
+        for k, (late, level) in enumerate(((BAR / 3, .20), (2 * BAR / 3, .11), (BAR, .06))):
+            i = int(late * SR); side = x[:, ear if k % 2 == 0 else 1 - ear]; got[i:i + len(side)] += (shaped(side, 260, 3000) * level / wet)[:m - i]
+        out[:, ear] = np.concatenate([x[:, ear], np.zeros(m - len(x))]) + wet * got
+    return out
+
+
+def finished(out, top=.86, low=0.0, high=0.0):
+    F = np.fft.rfft(out, axis=0); q = np.maximum(np.fft.rfftfreq(len(out), 1 / SR), 1); F *= (10 ** ((low / (1 + np.exp(np.log2(q / 230) / .22)) + high / (1 + np.exp(-np.log2(q / 2400) / .25))) / 20))[:, None]; out = np.fft.irfft(F, len(out), axis=0)
+    out = out * top / np.quantile(np.abs(out), .9995); return np.where(np.abs(out) > .7, np.sign(out) * (.7 + .27 * np.tanh((np.abs(out) - .7) / .27)), out)
+
+
+def around(a, b):
+    """The same call by more of the same people: the singers and the strings of its first four bars, out to the sides."""
+    rng = np.random.default_rng(1232); a, b = shaped(a, 300, 9500, 6), shaped(b, 300, 9500, 6); every = [Phrase(a, *g) for g in SUNG65] + [Phrase(b, *g) for g in SUNG64]; order = every[7:]; mix = np.zeros((int((CALL + 1) * SR), 2))
+    def lay(s, t, pan, level):
+        i = max(0, int(t * SR)); j = min(len(mix), i + len(s)); mix[i:j, 0] += s[:j - i] * level * np.cos((pan + 1) * np.pi / 4); mix[i:j, 1] += s[:j - i] * level * np.sin((pan + 1) * np.pi / 4)
+    for k in range(4):
+        t = k * BAR + .02; w = order[k]; bass, chord = NOTES[CHORDS[k]]
+        for by, many, level in ((0, 14, .030), (-12, 16, .050)):
+            for i in range(many): x = every[rng.integers(len(every))]; s = x.far(TUNE[k] + by - x.middle + rng.normal(0, .08), 1.02 + rng.normal(0, .03), w, 0, rng); lay(s if not by else shaped(s, 140, 2600), t + abs(rng.normal(0, .010)), (-1) ** i * rng.uniform(.35, .95), level)
+        for i in range(3):
+            for pan in (-.8, .8): lay(string(bass + 12, .085, rng, 6, 1.2), t + i * .11, pan * .5, .052); lay(string(chord[(0, 2, 1)[i]], .085, rng, 6, 1.1), t + i * .11, pan, .024)
+        lay(string(bass, .40, rng, 6, .8, 900), t, 0, .120)
+    F = np.fft.rfft(mix, axis=0); q = np.maximum(np.fft.rfftfreq(len(mix), 1 / SR), 1); F *= (10 ** (-3.5 / 20 * np.exp(-(np.log2(q / 320) / .8) ** 2)))[:, None]; mix = np.fft.irfft(F, len(mix), axis=0)  # (out of the leader's way)
+    lay(boom(rng), .02, 0, .30); return mix
+
+
+def hall(a, b):
+    n = int(CALL * SR); one = game(a, b)[:n]; more = around(a, b)[:n]; more *= .95 * np.sqrt((one ** 2).mean() / (more ** 2).mean()); edge = np.clip((n - np.arange(n)) / (.004 * SR), 0, 1)[:, None]
+    call = (one + more) * edge
+    for k in range(4):  # (the four of them as loud as one another)
+        i, j = int(k * BAR * SR), int((k + 1) * BAR * SR); call[i:j] *= .16 / np.sqrt((call[i:j] ** 2).mean())
+    return finished(theatre(np.tile(call, (CALLS, 1)), .44), low=6, high=7)
+
+
+def rise(a, b, to=1.05):
+    """to: when the blade goes by, which is the top of it."""
+    rng = np.random.default_rng(1234); a, b = shaped(a, 300, 9500, 7), shaped(b, 300, 9500, 7); every = [Phrase(a, *g) for g in SUNG65] + [Phrase(b, *g) for g in SUNG64]; full = to + .35; mix = np.zeros((int((full + .3) * SR), 2))
+    # F, and everything over it that is not a weight on it; the top of it is the note the hymn begins on, an octave up
+    for m, at, many, level in ((53, 0, 6, .046), (60, 0, 6, .050), (65, 0, 7, .058), (69, .14, 7, .060), (72, .28, 8, .062), (77, .42, 8, .056), (81, .56, 8, .050), (84, .70, 8, .046)):
+        for i in range(many):
+            begins = at + abs(rng.normal(0, .035)); d = full - begins; x = every[rng.integers(len(every))]; held = d * 1.25; s = x.far(m - x.middle + rng.normal(0, .09), 1.03 + max(0, m - 72) * .008 + rng.normal(0, .02), x, held, rng)
+            s = s[int((x.dips[2] + .06) * SR):][:int(held * SR)]; n = int(d * SR); u = np.arange(n) / SR
+            way = 2 ** (-.8 * (1 - np.clip(u / .16, 0, 1) ** .7) / 12); s = np.interp(np.cumsum(way), np.arange(len(s)), s)  # (up into its place)
+            e = np.clip(u / .09, 0, 1) * (.42 + .58 * np.clip((begins + u) / to, 0, 1) ** 1.6) * np.clip((d - u) / .30, 0, 1) ** 1.3; breath = shaped(rng.normal(0, 1, n), 2200, 9000) * .16
+            # what they sang, held, is a little hard and nasal: most of it is singers as soft as the user's own "hoo" is, nearly
+            # a pure tone with breath in it, opening toward "ah" as it comes to the top; no two of them alike
+            slow = lambda many, deep: np.interp(u, np.linspace(0, d, many), rng.normal(0, deep, many)); f = hz(m + rng.normal(0, .07) + slow(9, .05) + rng.uniform(.10, .22) * np.sin(2 * np.pi * rng.uniform(4.6, 5.9) * u + rng.uniform(0, 6)) * np.clip((u - .15) / .4, 0, 1) - .8 * np.exp(-u / .07))
+            ph = 2 * np.pi * np.cumsum(f) / SR + rng.uniform(0, 6); wide = np.clip((begins + u) / to, 0, 1) ** 2; soft_ = np.sin(ph) + (.12 + .20 * wide) * np.sin(2 * ph + rng.uniform(0, 6)) + (.04 + .09 * wide) * np.sin(3 * ph + rng.uniform(0, 6)) + .03 * wide * np.sin(4 * ph + rng.uniform(0, 6))
+            less = 1 - .32 * wide if m > 74 else 1  # (the high ones let the rest up past them at the top, or it glares)
+            s = (.22 * s + 1.25 * soft_ * (1 + slow(14, .14)) + breath * 1.5) * e * level * less; pan = (-1) ** i * rng.uniform(.1, .95); j = int(begins * SR); mix[j:j + n, 0] += s * np.cos((pan + 1) * np.pi / 4); mix[j:j + n, 1] += s * np.sin((pan + 1) * np.pi / 4)
+    return finished(theatre(mix, .95, 2.8), .8, high=6)
+
+
 if __name__ == '__main__':
-    takes = read(sys.argv[2]), read(sys.argv[3]); out = game(*takes) if sys.argv[1] == 'game' else hymn(sys.argv[1], *takes); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+    takes = read(sys.argv[2]), read(sys.argv[3]); made = {'game': game, 'hall': hall, 'rise': rise}.get(sys.argv[1]); out = made(*takes) if made else hymn(sys.argv[1], *takes); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
     w.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes()); print(sys.argv[1], 'seconds', round(len(out) / SR, 2))
