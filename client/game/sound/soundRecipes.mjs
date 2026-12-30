@@ -857,7 +857,7 @@ export function killRecipe(rand = Math.random) {
 export function castRecipe(rand = Math.random, { spell = 'fireball', release = 0.3 } = {}) {
   // the Gale's breath drawn in (its release, the whoosh, is played as it goes: galeReleaseRecipe)
   if (spell === 'gale') return galeGatherRecipe(rand, { seconds: release });
-  if (spell === 'cannonize') return cannonFuseRecipe(rand, { release });
+  if (spell === 'cannonize') return cannonLoadRecipe(rand, { release });
   if (spell === 'frostfire') {
     return {
       layers: [
@@ -1292,16 +1292,15 @@ export function greatBlowRecipe(rand = Math.random) {
   for (let i = 0; i < 22; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 320 + rand() * 1500, q: 2 + rand() * 2, attack: 0.001, decay: 0.05 + rand() * 0.1, gain: 1.1 * (1 - i / 30) * (0.6 + rand() * 0.4), at: 0.14 + (i / 22) ** 1.3 * 1.1 + rand() * 0.04 });
   return { layers, reverb: 0.6, hall: 0.5 };
 }
-/** A Cannonize gathering: iron set down in iron, and a fuse lit, spitting, burning quicker as it runs out. */
-export function cannonFuseRecipe(rand = Math.random, { release = 0.55 } = {}) {
-  const layers = [
+/** A Cannonize gathering: iron set down in iron, and a low breath rising under it until it goes. */
+export function cannonLoadRecipe(rand = Math.random, { release = 0.55 } = {}) {
+  return { layers: [
     { type: 'noise', filter: 'bandpass', freq: 420, q: 1.6, attack: 0.001, decay: 0.09, gain: 0.7 },
     { type: 'tone', wave: 'triangle', freq: 150, slideTo: 92, attack: 0.001, decay: 0.12, gain: 0.45 },
     { ...ring(rand, 610, { decay: 0.2, gain: 0.07, partials: 3, bright: 0.6 }), at: 0.004 },
-    { type: 'noise', filter: 'highpass', freq: 3600, q: 0.6, attack: 0.06, decay: release, gain: 0.2, at: 0.05 },
-  ];
-  for (let i = 0; i < 16; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 3200 + rand() * 3800, q: 2.4, attack: 0.0006, decay: 0.01 + rand() * 0.014, gain: 0.3 + 0.3 * rand(), at: 0.07 + (release - 0.1) * (i / 16) ** 0.75 + rand() * 0.01 });
-  return { layers, reverb: 0.12 };
+    { type: 'tone', wave: 'triangle', freq: 70, slideTo: 128, attack: release * 0.8, decay: 0.08, gain: 0.08, at: 0.08 },
+    { type: 'noise', filter: 'lowpass', freq: 180, q: 0.7, sweepTo: 420, attack: release * 0.8, decay: 0.08, gain: 0.14, at: 0.08 },
+  ], reverb: 0.12 };
 }
 
 /** A Cannonize let go (share 0..1: how much Prowess went into it): a muzzle-loader fired in a castle yard. The crack of

@@ -55,6 +55,8 @@ export function shudder(age, felt) {
   return { pitch: k * 0.075 * Math.sin(age * 58), yaw: k * 0.035 * Math.sin(age * 47 + 1), roll: k * 0.06 * Math.sin(age * 39 + 2), x: k * 0.05 * Math.sin(age * 53), y: k * 0.09 * Math.sin(age * 61 + 0.6) };
 }
 
+const LOOKS = 7, LOOK_FROM = 0.14, LOOK_TO = 0.62; // how often it looks where the camera is to be thrown, and at which moments of that
+const SMALL = 12000; // (corners in a mesh: the great ones are the ground and the castle, slow to look through, and their walls are solid already)
 export class GreatSunderView {
   constructor(scene, { floor = null } = {}) {
     Object.assign(this, { ground: new SunderGround(scene), floor, tremors: [], fields: [], heard: new Map(), dim: null, soft: new THREE.Vector3(), look: new THREE.Vector3(), own: new THREE.Quaternion(), film: new THREE.PerspectiveCamera(), at: new THREE.Vector3() });
@@ -88,8 +90,31 @@ export class GreatSunderView {
     this.ground.update(clock);
   }
 
-  /** The film's camera over the game's own, for the knight doing it. feet: where he is; tip: his sword's point; reach(from, to): how much of the way is clear. */
-  frame(camera, scene, feet, tip, dt, { reach = null, floor = null, calm = false } = {}) {
+  // Where the blow will throw the camera, and how much of the way there is open (0..1) at each moment of it. What is only
+  // drawn counts as well (a tent's sign is nothing to walk into, and all there is to see from behind it). One look a few
+  // frames apart, during the turn, so that the blow itself waits for nothing.
+  #lookAhead(scene, placed, heart, drawn, calm) {
+    if (this.ahead?.of !== scene.yaw + heart[0] * 7 + heart[2] * 13 || scene.since < this.ahead.last) this.ahead = { of: scene.yaw + heart[0] * 7 + heart[2] * 13, open: [], frames: 0 };
+    const ahead = this.ahead; ahead.last = scene.since;
+    if (!drawn || scene.since < GREAT_SUNDER.turnSec || ahead.open.length >= LOOKS) return;
+    if (scene.since < GREAT_SUNDER.blowSec && ahead.frames++ % 4) return;
+    const from = new THREE.Vector3(...heart), way = placed(cameraAt('swift', GREAT_SUNDER.blowSec + LOOK_FROM + (ahead.open.length / (LOOKS - 1)) * (LOOK_TO - LOOK_FROM), { calm }).at, new THREE.Vector3()).sub(from), far = way.length();
+    this.ray ??= new THREE.Raycaster(); this.ray.set(from, way.normalize()); this.ray.far = far + 0.3;
+    const meshes = []; drawn.traverseVisible((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !o.material?.transparent && (o.geometry.index ?? o.geometry.attributes.position).count < SMALL) meshes.push(o); });
+    const hit = this.ray.intersectObjects(meshes, false)[0];
+    ahead.open.push(hit ? Math.min(1, Math.max(0, hit.distance - 0.3) / far) : 1);
+  }
+
+  #openAt(since) {
+    const open = this.ahead?.open; if (!open?.length) return 1;
+    const at = ((since - GREAT_SUNDER.blowSec - LOOK_FROM) / (LOOK_TO - LOOK_FROM)) * (LOOKS - 1); if (at < -1) return 1;
+    // (the least of what is near, so that it is out of the way before it gets there)
+    const least = (i) => (i < 0 ? 1 : Math.min(...[i - 1, i, i + 1].map((n) => open[Math.max(0, Math.min(open.length - 1, n))]))), i = Math.floor(at);
+    return THREE.MathUtils.lerp(least(i), least(i + 1), at - i);
+  }
+
+  /** The film's camera over the game's own, for the knight doing it. feet: where he is; tip: his sword's point; reach(from, to): how much of the way is clear; drawn: the world as it is drawn. */
+  frame(camera, scene, feet, tip, dt, { reach = null, floor = null, drawn = null, calm = false } = {}) {
     const share = scene ? filmShare(scene.since) : 0;
     if (share <= 0) { this.soft.set(0, 0, 0); return 0; }
     const shot = cameraAt('swift', scene.since, { calm }), c = Math.cos(scene.yaw), s = Math.sin(scene.yaw);
@@ -98,8 +123,10 @@ export class GreatSunderView {
     if (tip) { if (!this.soft.lengthSq()) this.soft.copy(tip); this.soft.lerp(tip, 1 - Math.exp(-dt * 18)); this.look.lerp(this.soft, shot.follow); }
     placed(shot.at, this.at);
     // (never through a wall, nor into rising ground)
-    const heart = [feet.x, feet.y + 1.25, feet.z], clear = reach ? reach(heart, this.at.toArray()) : 1;
-    if (clear < 1) { const k = Math.max(0.12, clear - 0.08); this.at.set(heart[0] + (this.at.x - heart[0]) * k, heart[1] + (this.at.y - heart[1]) * k, heart[2] + (this.at.z - heart[2]) * k); }
+    const heart = [feet.x, feet.y + 1.25, feet.z];
+    this.#lookAhead(scene, placed, heart, drawn, calm);
+    const clear = Math.min(reach ? reach(heart, this.at.toArray()) : 1, this.#openAt(scene.since));
+    if (clear < 1) { const k = Math.max(0.12, clear - 0.08 * Math.min(1, (1 - clear) * 12)); this.at.set(heart[0] + (this.at.x - heart[0]) * k, heart[1] + (this.at.y - heart[1]) * k, heart[2] + (this.at.z - heart[2]) * k); }
     const under = floor?.(this.at.x, this.at.z, this.at.y + 1);
     if (Number.isFinite(under)) this.at.y = Math.max(this.at.y, under + 0.28);
     this.film.position.copy(this.at); this.film.up.set(0, 1, 0); this.film.lookAt(this.look); if (shot.roll) this.film.rotateZ(shot.roll);

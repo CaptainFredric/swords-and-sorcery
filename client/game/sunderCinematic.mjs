@@ -94,51 +94,28 @@ const round = (deg, far, high) => { const a = deg * Math.PI / 180; return [Math.
 export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -3.2], fov: 62 }); // where the game's own third-person view is
 
 // keys: [beat, share of it, angle, distance, height, look height, how much the sword's point is followed, fov, how far ahead of him it looks]
-const WATCHED = 62;
-const OPENING = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0], ['lower', 1, 30, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 40, 2.3, 0.7, 1.05, 0.15, 48, 0], ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0]];
-const HAUL = [...OPENING, ['spin', 0.5, WATCHED, 3.0, 0.75, 1.05, 0.3, 52, 0],
-  // from here it is dragged round by the sword (hauled): close, low and wide, and rising with it
-  ['spin', 1, WATCHED, 2.8, 1.7, 1.15, 0.3, 62, 0], ['raise', 0.5, WATCHED, 2.65, 2.2, 1.3, 0.35, 68, 0]];
-const KEYS = {
-  // and it is let go of as the sword goes over: on past his left side by its own weight, low, to see the blow land
-  thrown: [...HAUL, ['raise', 0.75, WATCHED + 34, 2.7, 1.9, 1.45, 0.35, 68, 0.2], ['strike', 0, WATCHED + 82, 2.8, 1.45, 1.35, 0.3, 66, 0.5], ['strike', 0.7, WATCHED + 114, 2.9, 1.1, 1.0, 0.25, 62, 1.0], ['strike', 1, WATCHED + 118, 2.95, 1.0, 0.75, 0.2, 60, 1.1]],
-  calm: [...HAUL, ['strike', 0, WATCHED, 2.5, 1.9, 1.55, 0.35, 68, 0.6], ['strike', 1, WATCHED, 2.1, 1.6, 0.9, 0.15, 60, 1.4]],
-};
+// It never goes round him. He turns, and it watches from ahead of him on his right, with its eye on the sword; as the sword
+// comes up it draws off, outward and forward, low, until it is abreast of where the blow will land, and waits for it there.
+const KEYS = [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42, 0], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42, 0], ['lower', 1, 34, 1.95, 0.62, 0.9, 0.35, 46, 0], ['plant', 1, 46, 2.3, 0.7, 1.05, 0.15, 48, 0],
+  ['wind', 1, 56, 2.7, 0.8, 1.05, 0.2, 50, 0], ['spin', 0.5, 60, 2.9, 0.75, 1.05, 0.3, 52, 0], ['spin', 1, 61, 3.1, 0.8, 1.15, 0.35, 56, 0.1],
+  ['raise', 0.5, 62, 3.3, 0.8, 1.3, 0.4, 57, 0.3], ['strike', 0, 63, 3.55, 0.72, 1.3, 0.35, 57, 0.6], ['strike', 1, 63, 3.6, 0.66, 0.8, 0.2, 51, 0.8]];
+const THROWN = [0.7, 2.6, 3.4]; // how much further than third person the blow throws it: across, up, back
 
-// The sword pulls the camera round after it, as on a rope: nothing until the slack is out of it, then a heave, always a
-// good way behind the blade, leaning with the turn; and it is behind him as the sword goes over. (Worked out once.)
-const SLACK = 64, BEHIND_HIM = 540, STEPS = 240, hauls = new Map();
-function hauled(cut, t) {
-  const { starts } = beatAt(cut, 0), from = starts.spin, secs = starts.hold - from;
-  if (!hauls.has(cut)) {
-    const turning = CUTS[cut].beats[4] + CUTS[cut].beats[5], angles = [WATCHED], speeds = [0], dt = secs / STEPS; let at = WATCHED, speed = 0;
-    for (let i = 1; i <= STEPS; i += 1) {
-      const blade = turned((i * dt) / turning) * 180 / Math.PI, rope = Math.max(WATCHED, Math.min(BEHIND_HIM, blade - SLACK)), pull = 260 * (rope - at) - 26 * speed;
-      speed += pull * dt; at += speed * dt; angles.push(at); speeds.push(speed);
-    }
-    // (what is left to go is shared over the turn, so that it ends just behind him)
-    const short = BEHIND_HIM - at; hauls.set(cut, { angles: angles.map((v, i) => v + short * smooth((i / STEPS - 0.45) / 0.55)), speeds });
-  }
-  const { angles, speeds } = hauls.get(cut), k = clamp01((t - from) / secs) * STEPS, i = Math.min(STEPS - 1, Math.floor(k));
-  return { angle: lerp(angles[i], angles[i + 1], k - i), speed: lerp(speeds[i], speeds[i + 1], k - i) };
-}
-
-/** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point), roll }. calm: for whoever would have the camera move less, the short way round and no lean. */
+/** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point), roll }. calm: for whoever would have the camera move less, no further back than it is going, and no lean. */
 export function cameraAt(cut, t, { calm = false } = {}) {
   const { beat, u, starts } = beatAt(cut, t), lengths = CUTS[cut].beats, when = ([b, s]) => starts[b] + s * lengths[BEATS.indexOf(b)];
-  const keys = KEYS[calm ? 'calm' : 'thrown'];
+  const keys = KEYS;
   let i = 0; while (i + 1 < keys.length && when(keys[i + 1]) <= t) i += 1;
   const point = (n) => keys[Math.max(0, Math.min(keys.length - 1, n))], a = point(i), b = point(i + 1), t0 = when(a), t1 = when(b), s = t1 > t0 ? clamp01((t - t0) / (t1 - t0)) : 1;
   // (a smooth line through the keys, in time: no stop at each one)
   const through = (k) => { const v = (n) => point(n)[k], T = (n) => when(point(n)), slope = (n) => (T(n + 1) - T(n - 1) > 1e-6 && n > i - 1 + (i === 0 ? 1 : 0) ? (v(n + 1) - v(n - 1)) / (T(n + 1) - T(n - 1)) : 0);
     const d = t1 - t0, m0 = i === 0 ? 0 : slope(i) * d, m1 = i + 1 >= keys.length - 1 ? 0 : slope(i + 1) * d, s2 = s * s, s3 = s2 * s;
     return (2 * s3 - 3 * s2 + 1) * v(i) + (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * v(i + 1) + (s3 - s2) * m1; };
-  const haul = calm ? { angle: WATCHED + (180 - WATCHED) * smooth((t - starts.raise) / (starts.hold - starts.raise)), speed: 0 } : hauled(cut, t);
-  let shot = { at: round(through(2) + haul.angle - WATCHED, through(3), Math.max(0.3, through(4))), look: [0, through(5), -through(8)], follow: clamp01(through(6)), fov: through(7), roll: 0.2 * clamp01(haul.speed / 420) * (1 - smooth((t - starts.strike) / lengths[7])) };
+  let shot = { at: round(through(2), through(3), Math.max(0.3, through(4))), look: [0, through(5), -through(8)], follow: clamp01(through(6)), fov: through(7), roll: 0 };
   if (beat === 'hold' || beat === 'recover') {
-    // the blow throws the camera off him (a breath after it: it is seen to land): back and up, further than it means to go, and it settles where the player has him again
-    const since = Math.max(0, t - starts.hold - 0.05), flung = 1 - Math.exp(-since * 11), over = Math.sin(Math.PI * clamp01(since / 0.62)) * Math.exp(-since * 2.2), beyond = [0.6, 3.0, 4.6];
-    shot = { at: mix(shot.at, BEHIND.at, flung).map((v, k) => v + (beyond[k] - BEHIND.at[k]) * over * 1.5), look: mix(shot.look, BEHIND.look, smooth(since / 0.5)), follow: shot.follow * (1 - flung), fov: lerp(shot.fov, BEHIND.fov, flung) + 9 * over, roll: calm ? 0 : -0.07 * over };
+    // the blow throws it (a breath after: it is seen to land) up and back, further than third person, looking at the broken ground all the way; and it comes down to where the player has him again
+    const since = Math.max(0, t - starts.hold - 0.08), back = 1 - Math.exp(-since * 8.5), over = calm ? 0 : Math.sin(Math.PI * clamp01(since / 0.7)) * Math.exp(-since * 1.6);
+    shot = { at: mix(shot.at, BEHIND.at, back).map((v, k) => v + THROWN[k] * over), look: mix(shot.look, BEHIND.look, smooth(since / 0.65)), follow: shot.follow * (1 - back), fov: lerp(shot.fov, BEHIND.fov, back) + 10 * over, roll: -0.1 * over };
   }
   return shot;
 }

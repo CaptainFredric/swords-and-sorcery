@@ -6251,7 +6251,7 @@ export class GameRuntime {
       if (performing && !this.inspectionFree) { this.input.yaw = performing.yaw; this.input.pitch = 0; }
       // (without camera motion the ordinary outside view does)
       const filmed = performing && !this.inspectionFree && motion > 0 ? this.greatSunder.frame(this.camera, performing, this.localState.position, this.remotePlayers.swordTip(this.playerId), dt, {
-        reach: this.#reach, floor: (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld), calm: motion < 0.5 }) : 0;
+        reach: this.#reach, floor: (x, z, y) => surfaceHeightAt(x, z, y, this.activeWorld), drawn: this.world?.group ?? null, calm: motion < 0.5 }) : 0;
       if (filmed > 0.5) outside = true;
       // (nobody stands in the way of it: whoever the camera is all but inside is not drawn)
       this.remotePlayers.standAside = filmed > 0.3 ? this.camera.position : null;
