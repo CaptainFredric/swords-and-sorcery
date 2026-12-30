@@ -52,16 +52,19 @@ const facet = (from, to, near, far) => `M${p(at(from, near))}L${p(at(from, far))
 const facets = (mid) => `<path class="shade" d="${facet(mid + 35, mid + 9, 6, 90)}"/><path class="shine" d="${facet(mid - 35, mid - 14, 6, 90)}"/>`;
 const spots = (n, of) => Array.from({ length: n }, (_, i) => of(i)).join('');
 
-/** The picture itself, for the face of the tile or button. */
-export function disasterArt() {
+// who comes through it when it is a Disasterpiece: his helm, the visor alight
+const HELM = '<path class="edge" d="M50 16l5 9 17 8 3 21-6 20-19 11-19-11-6-20 3-21 17-8z"/><path class="helm" d="M50 24 71 33.500l3 20.500-6 19L50 84 32 73l-6-19 3-20.500z"/><path class="helm dark" d="M50 24 71 33.500l3 20.500-6 19L50 84z"/><path class="crest" d="M50 14l5.500 11-2.500 21h-6l-2.500-21z"/>'
+  + '<path class="slot" d="M30 48.500 45 52v5L33 55.500zM70 48.500 55 52v5l12-1.500zM47.500 55h5L51.500 76h-3z"/>';
+/** The picture itself, for the face of the tile or button. great: as Endhance makes it. */
+export function disasterArt({ great = false } = {}) {
   const panes = ONE_HIT_ELEMENTS.map((e) => {
     const [x, y] = at(MIDDLE[e], 33), [ox, oy] = at(MIDDLE[e], 46, 0, 0);
     return `<g class="pane ${e}" style="--ox:${ox.toFixed(1)}px;--oy:${oy.toFixed(1)}px"><g class="alive"><path class="glass" d="${pane(MIDDLE[e])}"/>${facets(MIDDLE[e])}${GROUNDS[e]}<g class="mark" transform="translate(${p([x, y])}) scale(.95)"><g>${GLYPHS[e]}</g></g></g></g>`;
   }).join('');
-  return `<svg class="disaster-art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${panes}`
+  return `<svg class="disaster-art${great ? ' greater' : ''}" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${panes}`
     + `<path class="lead" d="${seams}"/><path class="lead gilt" d="${seams}"/><rect class="unearned" width="100" height="100"/><path class="earned" d="M0 0H100"/>`
     + `<g class="hub"><path class="rays" d="${spots(10, (i) => `M50 48L${p(at(i * 36 + 14, 74, 50, 48))}L${p(at(i * 36 + 22, 74, 50, 48))}z`)}"/>`
-    + '<path class="edge" d="M50 27a3.800 3.800 0 0 1 2 7v5.500h9.500v4.500H54v26L50 77l-4-7V44h-7.500v-4.500H48V34a3.800 3.800 0 0 1 2-7z"/><path class="sword" d="M50 27a3.800 3.800 0 0 1 2 7v5.500h9.500v4.500H54v26L50 77l-4-7V44h-7.500v-4.500H48V34a3.800 3.800 0 0 1 2-7z"/><path class="fuller" d="M50 45v24"/></g></svg>';
+    + (great ? HELM : '<path class="edge" d="M50 27a3.800 3.800 0 0 1 2 7v5.500h9.500v4.500H54v26L50 77l-4-7V44h-7.500v-4.500H48V34a3.800 3.800 0 0 1 2-7z"/><path class="sword" d="M50 27a3.800 3.800 0 0 1 2 7v5.500h9.500v4.500H54v26L50 77l-4-7V44h-7.500v-4.500H48V34a3.800 3.800 0 0 1 2-7z"/><path class="fuller" d="M50 45v24"/>') + '</g></svg>';
 }
 
 // a point on the frame (or `away` beyond it) in the direction `deg` from its middle: a tile 100 by 122, or a round button

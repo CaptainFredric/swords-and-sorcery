@@ -1213,7 +1213,10 @@ export class SpellbladeAnimator {
       pose.legFlex = Math.max(pose.legFlex, recovering.legFlex);
     }
     // extra: caller-supplied rotations (first person uses them for the neutral spread and the sprint arm pump)
-    if (Array.isArray(motion.extra)) pose.rotations.push(...motion.extra);
+    // aboutHips: what is asked for is about his own hips, for a clip that turns him round where he stands (or, faced the
+    // other way, he would be bent over backward and crouch upward)
+    const side = motion.aboutHips ? this.#hipsAcross() : [1, 0, 0];
+    if (Array.isArray(motion.extra)) pose.rotations.push(...(motion.aboutHips ? motion.extra.map((r) => (r.space === 'local' ? r : { ...r, axis: [side[0] * r.axis[0] - side[2] * r.axis[2], r.axis[1], side[2] * r.axis[0] + side[0] * r.axis[2]] })) : motion.extra));
     // a landing's flex, plus any crouch asked for (a flourish gathering itself): the feet stay planted either way
     const landFlex = pose.legFlex + (Number.isFinite(motion.crouch) ? Math.max(0, motion.crouch) : 0);
     const airFlex = Number.isFinite(motion.airFlex) ? Math.max(0, motion.airFlex) : 0;
@@ -1238,9 +1241,9 @@ export class SpellbladeAnimator {
       const before = LEG_CHAINS.map(([, , foot]) => height(foot));
       for (const [thigh, shin, foot] of LEG_CHAINS) {
         // hips flex (knee forward), the knee bends twice as far back, the foot stays flat
-        this.#rotateInRootSpace(this.bone(thigh), [1, 0, 0], flex);
-        this.#rotateInRootSpace(this.bone(shin), [1, 0, 0], -2 * flex);
-        this.#rotateInRootSpace(this.bone(foot), [1, 0, 0], flex);
+        this.#rotateInRootSpace(this.bone(thigh), side, flex);
+        this.#rotateInRootSpace(this.bone(shin), side, -2 * flex);
+        this.#rotateInRootSpace(this.bone(foot), side, flex);
       }
       const after = LEG_CHAINS.map(([, , foot]) => height(foot));
       const offset = soleCrouch ? soleContactOffset(before, after)
@@ -1259,6 +1262,14 @@ export class SpellbladeAnimator {
     if (motion.death || motion.recovery) this.#keepGroundedBodyClear();
     // last, a solver that places bones by where they should end up (reads the pose everything above has made)
     solve?.(this.boneApi);
+  }
+
+  // his right, level, in the root's own space, as his hips are turned this moment
+  #hipsAcross() {
+    this.root.updateMatrixWorld(true); _rootInv.copy(this.root.matrixWorld).invert();
+    const at = (name) => new THREE.Vector3().setFromMatrixPosition(this.bone(name).matrixWorld).applyMatrix4(_rootInv);
+    const across = at('thigh.R').sub(at('thigh.L')), wide = Math.hypot(across.x, across.z);
+    return wide > 1e-4 ? [across.x / wide, 0, across.z / wide] : [1, 0, 0];
   }
 
   // the rest of a death's fall (spellbladeMotion.deathRest): the knees give and the body comes down onto the ground

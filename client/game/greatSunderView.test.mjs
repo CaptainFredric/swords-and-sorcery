@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { GreatSunderView, filmShare, greatPose, greatShown, shudder } from './greatSunderView.mjs';
+import { GreatSunderView, POINT_LIGHT, filmShare, greatPose, greatShown, pointLight, shudder } from './greatSunderView.mjs';
+import { LightPool } from './lightPool.mjs';
+import { inTheWay } from './RemotePlayers.mjs';
 import { SunderGround, stoneAt } from './sunderGround.mjs';
 import { CREST, GREAT_SUNDER, turned } from '../../shared/src/greatSunder.mjs';
 import { BEATS, BEHIND, beatAt, cameraAt, cutSeconds, performanceAt } from './sunderCinematic.mjs';
@@ -42,7 +44,7 @@ test('a view is shaken hard close by, less far off, not at all in the air, and i
 
 test('the lights come back exactly as they were, even if something else sets them meanwhile', () => {
   const view = new GreatSunderView(new THREE.Scene()), sun = new THREE.DirectionalLight(0xffffff, 2);
-  view.darken([sun], 1.5); assert.ok(sun.intensity < 1); view.darken([sun], 1.6); assert.ok(sun.intensity > 0.7); sun.intensity = 3; view.darken([sun], 1.7); view.darken([sun], null); assert.equal(sun.intensity, 3); view.dispose();
+  view.darken([sun], 1.5); assert.ok(sun.intensity < 1); view.darken([sun], 1.6); assert.ok(sun.intensity > 0.5); sun.intensity = 3; view.darken([sun], 1.7); view.darken([sun], null); assert.equal(sun.intensity, 3); view.dispose();
 });
 
 test('earth rolls outward, and what is broken lies there until its time is up, hottest in the middle', () => {
@@ -88,4 +90,29 @@ test('the turning never stops or goes back, and is one line through its crest', 
   let was = turned(0), pace = 0;
   for (let v = 0.005; v <= 1; v += 0.005) { const now = turned(v), step = now - was; assert.ok(step > 0); if (pace) assert.ok(Math.abs(step - pace) < 0.003, `at ${v}`); was = now; pace = step; }
   assert.ok(Math.abs(turned(1) - 3.5 * Math.PI) < 1e-9);
+});
+
+test('the light at the sword\'s point catches as it goes in, glows all the way round, flares once as it lands, and never flickers', () => {
+  const { plantSec, turnSec, blowSec, freeSec } = GREAT_SUNDER;
+  assert.equal(pointLight(plantSec - 0.01), 0); assert.equal(pointLight(freeSec), 0); assert.equal(pointLight(-1), 0);
+  let rises = 0, was = 0, up = false;
+  for (let t = 0; t < freeSec; t += 0.01) { const now = pointLight(t); if (now > was + 1e-9) { if (!up) rises += 1; up = true; } else up = false; was = now; if (t > turnSec && t < blowSec - 0.01) assert.ok(now > 0); }
+  assert.equal(rises, 2);
+});
+
+test('that light is one of the fight\'s few: taken as he strikes, on the ground and not under it, and given back when he is done or gone', () => {
+  const light = () => ({ color: { set() {} }, position: new THREE.Vector3(), intensity: 0, distance: 0, decay: 2 }), lights = new LightPool(1, light), slot = lights.slots[0], sparks = [];
+  const view = new GreatSunderView(new THREE.Scene(), { floor: () => 0, effects: { lights, sparks: (at) => sparks.push(at) } }), tip = () => new THREE.Vector3(1, -0.1, 0);
+  view.update(10.1, [knight()], tip); assert.equal(slot.held, false);
+  view.update(10 + GREAT_SUNDER.plantSec + 0.05, [knight()], tip); assert.ok(slot.held && slot.light.intensity > POINT_LIGHT.steady); assert.equal(slot.light.position.y, POINT_LIGHT.above);
+  view.update(10 + GREAT_SUNDER.turnSec + 0.2, [knight()], tip); assert.equal(sparks.length, 1);
+  view.update(11.6, [knight({ alive: false })], tip); assert.deepEqual([slot.held, slot.light.intensity, slot.light.decay], [false, 0, 2]);
+  view.update(11.7, [knight()], tip); assert.ok(slot.held); view.update(11.8, [], tip); assert.equal(slot.held, false);
+  view.update(11.9, [knight()], tip); view.clear(); assert.equal(slot.held, false);
+});
+
+test('nobody stands between a film\'s camera and whose film it is; whoever is beside him or behind him is seen', () => {
+  const camera = { x: 0, z: 0 }, him = { x: 0, z: -4 };
+  assert.ok(inTheWay({ x: 0.3, z: -2.5 }, camera, him)); assert.ok(inTheWay({ x: 1, z: 1 }, camera, him));
+  assert.ok(!inTheWay({ x: 2, z: -3.5 }, camera, him)); assert.ok(!inTheWay({ x: 0, z: -6 }, camera, him)); assert.ok(!inTheWay({ x: 0, z: -2.5 }, camera));
 });

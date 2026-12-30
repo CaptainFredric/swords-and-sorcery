@@ -18,8 +18,9 @@ import { screenTurn } from '../ui/screenTurn.mjs';
 import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
-import { disasterArt, dressDisaster } from '../ui/disasterTile.mjs';
-import { balletTurns, dressSunder, spinMark, sunderArt } from '../ui/ultimateTiles.mjs';
+import { ultimatePicture } from '../ui/greatMarks.mjs';
+import { dressDisaster } from '../ui/disasterTile.mjs';
+import { balletTurns, dressSunder, spinMark } from '../ui/ultimateTiles.mjs';
 import { siegeSkillControlLabel } from '../ui/siegeSkillView.mjs';
 // how far a thumb travels sideways across the Skill button to swap the machine's Skill (px)
 const SKILL_SWIPE_PX = 34;
@@ -1525,12 +1526,13 @@ export class TouchControls {
     // (the button is the ultimate carried: its own mark and name)
     const mark = view.icon ?? view.ultimate.id;
     if ((button.dataset.danced ?? '') !== (view.element ?? '')) button.dataset.danced = view.element ?? '';
-    if (button.dataset.icon !== mark || button.dataset.ultimate !== view.ultimate.id) {
+    const shown = view.great ? `${mark}:great` : mark;
+    if (button.dataset.icon !== shown || button.dataset.ultimate !== view.ultimate.id) {
       button.dataset.ultimate = view.ultimate.id;
-      button.dataset.icon = mark;
+      button.dataset.icon = shown;
       const name = (view.ultimate.short ?? view.ultimate.label).toUpperCase();
       button.setAttribute('aria-label', name);
-      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(mark === 'one_hit_of_wonders' ? disasterArt() : mark === 'sunder' ? sunderArt() : iconSvg(mark, 'sunder')));
+      button.querySelector('svg')?.replaceWith(document.createRange().createContextualFragment(ultimatePicture(mark, view.great)));
     }
     dressDisaster(button, local, { carried: mark === 'one_hit_of_wonders', round: true });
     dressSunder(button, { carried: mark === 'sunder', active: view.state === 'active' });
@@ -1562,6 +1564,7 @@ export class TouchControls {
     if ((button.dataset.emphasis ?? '') !== emphasis) button.dataset.emphasis = emphasis;
     button.style.setProperty('--left', view.state === 'active' ? view.charge.toFixed(3) : '0');
     button.classList.toggle('endhanced', Boolean(view.endhanced));
+    button.classList.toggle('great', Boolean(view.great));
     button.classList.toggle('charging', view.state === 'charging' || view.state === 'locked');
     button.classList.toggle('ready', view.state === 'ready');
     button.classList.toggle('practice',practice&&view.state==='ready');

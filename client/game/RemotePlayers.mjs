@@ -510,6 +510,15 @@ export function turnOver(root, body, leaning = null, sway = null, tip = null) {
   root.position.z -= body.ahead ?? 0;
 }
 
+/** Whether somebody at `at` stands in a film's way: all but against the camera, or (of: whose film it is) between it and him. */
+export function inTheWay(at, camera, of = null) {
+  const x = at.x - camera.x, z = at.z - camera.z;
+  if (Math.hypot(x, z) < (of ? 2 : 1.35)) return true;
+  if (!of) return false;
+  const wx = of.x - camera.x, wz = of.z - camera.z, far = Math.hypot(wx, wz) || 1, along = (x * wx + z * wz) / far;
+  return along > 0 && along < far - 0.5 && Math.abs(x * wz - z * wx) / far < 0.6;
+}
+
 const DARK = Array.from({ length: 5 }, () => ({ level: 0, flare: 0 })); // (none of a Disasterpiece's elements alight)
 const _tipTurn = new THREE.Quaternion(), _tipAt = new THREE.Vector3();
 export class RemotePlayers {
@@ -994,7 +1003,7 @@ export class RemotePlayers {
       if (ready.length) d.riposteBraceCues = d.riposteBraceCues.filter(cue => cue.at > renderTime);
       this.#pose(id, shell, pb, renderTime, nowMs, dt, ready[0]);
       // (all but against the camera of a film of my own: greatSunderView.mjs)
-      if (this.standAside && Math.hypot(shell.root.position.x - this.standAside.x, shell.root.position.z - this.standAside.z) < 1.35) shell.root.visible = false;
+      if (this.standAside && inTheWay(shell.root.position, this.standAside, this.standAsideOf)) shell.root.visible = false;
       for (const cue of ready) cue.show();
     }
     if (this.meetings?.length) {

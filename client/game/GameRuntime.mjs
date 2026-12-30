@@ -273,6 +273,9 @@ const strikeMaterialIsMasonry = (material) => !['iron', 'brass', 'metal', 'steel
 const ON_THE_BED = Object.freeze({ height: 0.95, wide: 1.7 });
 const INFUSION_SPARK = Object.freeze({ fire: 0xff8a3d, frost: 0x9fdcff, gale: 0xd8f2e4, steel: 0xd6dde6, spark: 0xb9a4ff });
 
+// A great Sunder's film keeps him large between its bars: only this much of what they cover is made up for by standing back.
+const SUNDER_DRAWN_IN = 0.35;
+
 export class GameRuntime {
   constructor(container, socket, hud, { sound = null, voice = null, music = null } = {}) {
     this.container = container;
@@ -482,7 +485,7 @@ export class GameRuntime {
         ? { ...p, position: this.localState.position, yaw: this.input.yaw ?? p.yaw } : p));
       this.#sayWatched(this.watch.begin({ playerId: me, strikeIndex: strike, at: this.socket.serverNow() }, knights));
     };
-    this.effects = new Effects(this.scene, this.camera);
+    this.effects = new Effects(this.scene, this.camera); this.greatSunder.effects = this.effects;
     // (where a core lies armed, the ground cracks under it: that ground's height)
     this.effects.groundBelow = (at) => (this.activeWorld ? surfaceHeightAt(at.x, at.z, at.y + 0.2, this.activeWorld) : null);
     // the shields thrown, lying, set down and broken (the ones on an arm are their knight's: RemotePlayers, WeaponView)
@@ -6371,6 +6374,7 @@ export class GameRuntime {
       if (filmed > 0.5 || (act && !this.inspectionFree)) outside = true;
       // (nobody stands in the way of it: whoever the camera is all but inside is not drawn)
       this.remotePlayers.standAside = filmed > 0.3 || (act ? act.since >= act.beats.cut : outside && pieceOf(this.localAuth)) ? this.camera.position : null;
+      this.remotePlayers.standAsideOf = filmed > 0.3 ? this.localState.position : null;
       const shake = motion > 0 ? this.greatSunder.shaking(serverNow, this.localState.position, { grounded: this.localState.grounded, mine: this.playerId }) : null;
       if (shake) {
         this.camera.rotateX(shake.pitch * motion); this.camera.rotateY(shake.yaw * motion); this.camera.rotateZ(shake.roll * motion);
@@ -6409,7 +6413,7 @@ export class GameRuntime {
       if (this.cockpitOf !== flown) { this.cockpitOf?.setFirstPerson?.(false); this.cockpitOf = flown; }
       flown?.setFirstPerson?.(true);
       const wide = this.view.fov + (view.fov - FP_MOTION.baseFov) * motion;
-      this.#setFov(filmed > 0 ? wide + (fovBetween(this.greatSunder.fov, this.cinema.share) - wide) * filmed : wide);
+      this.#setFov(filmed > 0 ? wide + (fovBetween(this.greatSunder.fov, this.cinema.share * SUNDER_DRAWN_IN) - wide) * filmed : wide);
       this.#performPiece(act, serverNow, wide, motion);
     } else if (this.localAuth && this.localState && this.deathCam && this.localAuth.alive === false) {
       // (going to dust, my own body stays drawn from one frame to the next: the death's view has it)

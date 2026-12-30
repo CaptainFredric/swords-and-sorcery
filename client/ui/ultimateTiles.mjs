@@ -29,8 +29,12 @@ const cracks = CRACKS.map((c, i) => {
   return `<g class="crack" style="--i:${i}"><path class="gap" d="${d}"/><path class="hot" d="M${run.slice(0, 4).map(p).join('L')}"/></g>`;
 }).join('');
 
-/** The slab and the sword, for the face of the tile or button. */
-export const sunderArt = () => `<svg class="disaster-art sunder-art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect class="under" width="100" height="100"/><g class="slabs">${pieces}${cracks}</g>`
+// the greater one: the furrow the point is dragged round in, alight, and the light it strikes up out of the ground
+const ray = (deg, wide, far) => `M${p(at(deg - wide, 4))}L${p(at(deg - wide, far))}L${p(at(deg + wide, far))}L${p(at(deg + wide, 4))}z`;
+const LIGHT = `<path class="rays" d="${[8, 41, 74, 106, 139, 172, 205, 335].map((d, i) => ray(d, i % 2 ? 4 : 6.500, 120)).join('')}"/>`
+  + '<ellipse class="glow" cx="50" cy="73" rx="41" ry="15"/><ellipse class="furrow" cx="50" cy="73" rx="41" ry="15"/><path class="furrow hot" d="M9.500 70C13 61.500 30 57.600 52 58"/>';
+/** The slab and the sword, for the face of the tile or button. great: as Endhance makes it. */
+export const sunderArt = ({ great = false } = {}) => `<svg class="disaster-art sunder-art${great ? ' greater' : ''}" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect class="under" width="100" height="100"/><g class="slabs">${pieces}${cracks}</g>${great ? LIGHT : ''}`
   + '<rect class="unearned" width="100" height="100"/><path class="earned" d="M0 0H100"/>'
   + '<g class="great"><path class="edge" d="M46.500 8h7v17H70v7H58.500l-1.500 32L50 76l-7-12-1.500-32H30v-7h16.500z"/><path class="blade" d="M41.500 32h17L57 64 50 76 43 64z"/><path class="facet" d="M50 32h8.500L57 64 50 76z"/><path class="fuller" d="M50 34v31"/>'
   + '<path class="guard" d="M30 25h40v7H30z"/><path class="grip" d="M47 13h6v12h-6z"/><path class="guard" d="M45.500 7h9v6h-9z"/><path class="notch" d="m57.900 44-3.400 2.200 3.200 2.300zM43 58l3 1.500-2.700 2.200z"/></g></svg>';
