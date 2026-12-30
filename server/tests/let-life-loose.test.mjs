@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { stepRoom, tryCastSpell } from '../../shared/sim/combat.mjs';
+import { applyDamage, stepRoom, tryCastSpell } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { SPRINT, resolveSprint } from '../../shared/src/movement.mjs';
 import { LIFE_LOOSE, letLoosePrice, letLooseRefusal, sprintStamina } from '../../shared/src/lifeLoose.mjs';
@@ -77,4 +77,35 @@ test('what the key costs is by how much stamina it wins back', () => {
   assert.ok(tryCastSpell(room, 'a', AHEAD, 10), 'a little can be afforded where the whole could not');
   assert.deepEqual([a.health, a.guardStamina], [2, 100]);
   assert.deepEqual([said('lifeLoosed')[0].health, said('lifeLoosed')[0].stamina], [10, 40]);
+});
+
+test('for a moment after the key one blow takes their stamina with their health, less the later it comes', () => {
+  const struck = (after, more = {}) => {
+    const { room, a, b, said } = runner({ guardStamina: 40, sprinting: false });
+    Object.assign(b, { guardStamina: 100, prowess: 0 }, more);
+    assert.ok(tryCastSpell(room, 'a', AHEAD, 10));
+    a.guardStamina = 30; // (spent on the way to them)
+    const health = b.health; applyDamage(room, 'a', 'b', 24, 'sword', 10 + after);
+    return { a, b, dealt: health - b.health, event: said('staminaTaken')[0], room };
+  };
+  for (const [after, share] of [[0.4, 1], [1.5, 1], [2.25, 0.5], [3, 0], [6, 0]]) {
+    const { a, b, dealt, event } = struck(after);
+    assert.ok(dealt > 0);
+    assert.ok(Math.abs(100 - b.guardStamina - dealt * share) < 1e-6 && Math.abs(a.guardStamina - 30 - dealt * share) < 1e-6, `${after}: ${b.guardStamina}`);
+    assert.equal(Boolean(event), share > 0);
+  }
+  const spent = struck(0.4, { guardStamina: 9 });
+  assert.ok(spent.b.guardStamina === 0 && spent.a.guardStamina === 39, 'nobody loses more than they have');
+  const wire = (room, at) => serializeSnapshot(room, at).players.find((p) => p.id === 'a').lifeThirst;
+  assert.equal(wire(spent.room, 10.5), undefined, 'one blow, and it is spent');
+  const left = spent.a.guardStamina; spent.b.guardStamina = 80; applyDamage(spent.room, 'a', 'b', 24, 'sword', 10.8);
+  assert.deepEqual([spent.a.guardStamina, spent.b.guardStamina], [left, 80], 'the next is a blow like any other');
+  const { room } = runner({ guardStamina: 40, sprinting: false }); tryCastSpell(room, 'a', AHEAD, 10);
+  assert.equal(wire(room, 10.5), 10); assert.equal(wire(room, 13.1), undefined);
+});
+
+test('what others see in his hand: nothing told until he casts it, then that spell for the rest of his life', () => {
+  const { room, a } = runner({ guardStamina: 40, sprinting: false }), seen = () => serializeSnapshot(room, 10).players.find((p) => p.id === 'a').spellSeen;
+  assert.equal(seen(), undefined);
+  tryCastSpell(room, 'a', AHEAD, 10); assert.equal(seen(), 'let_life_loose');
 });

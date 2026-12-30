@@ -105,7 +105,8 @@ test('the heavy cut comes down through the aim, not across it, and the sword is 
 
 test('the shipped clips through the real sim: ten held chains show every contact and never snap', () => {
   const result = run('ten held chains', SCENARIOS['ten held chains']);
-  assert.equal(result.contacts.length, 30 + 1);
+  // (let go 0.1 s before an eleventh chain: it is not swung, as the player's own arms have it. The server once swung it)
+  assert.equal(result.contacts.length, 30);
   assert.deepEqual(result.contacts.filter((c) => c.offContactDeg > 20), []);
   assert.deepEqual(result.snaps, []);
 });

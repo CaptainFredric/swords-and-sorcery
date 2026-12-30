@@ -96,6 +96,8 @@ function freshCombatState(spawn, nowSec = 0) {
     chill: null,
     steel: null,
     prowessTheft: null,
+    lifeThirst: null,
+    spellSeen: null, // the last spell cast in this life: what others see in his hand (client/game/handSpell.mjs)
     shield: null,
     slide: null,
     shieldSteelReadyAt: 0,

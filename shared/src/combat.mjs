@@ -142,10 +142,26 @@ export function closingImpact(closingSpeed, contact = MELEE_CONTACT) {
   return Math.max(0, Math.min(1, (Number(closingSpeed) || 0) / contact.closingFull));
 }
 
+// A cut's tempo. Every press begins a full cut; let go of at once (a tap), it is snapped into a quick one there and
+// then: sooner to land and sooner followed, lighter on whoever it meets. Held, it goes on as the full one. Decided a
+// strike at a time, by the press that asked for it, the same way by the server and by the arms ahead of it. Sundering
+// slams and Spells & Chivalry's own strikes have only the one tempo. Current tuning (provisional).
+export const SWORD_TEMPO = Object.freeze({
+  tapSec: 0.18,    // a press let go within this is a tap
+  quickPace: 0.72, // a quick cut's share of the time a full one takes
+  damage: 24,      // the most a quick cut does (GAME.swordDamage is a full one's; the least is the same)
+  weight: 0.5,     // of a full cut's cost to a guard, shove and stagger
+});
+
+/** A chain's clock ({ startedAt, pace }) changed to another pace at `at`, so that it is exactly as far on there as it was. */
+export function retimeChain({ startedAt, pace = 1 }, at, to) {
+  return { startedAt: at - (at - startedAt) / pace * to, pace: to };
+}
+
 /** The damage a sword hit of this quality does: a glancing one the least, the cleanest the most. */
-export function swordDamageFor(quality) {
+export function swordDamageFor(quality, quick = false) {
   const q = Math.max(0, Math.min(1, Number.isFinite(quality) ? quality : 1));
-  return Math.round(GAME.swordGlance + (GAME.swordDamage - GAME.swordGlance) * q);
+  return Math.round(GAME.swordGlance + ((quick ? SWORD_TEMPO.damage : GAME.swordDamage) - GAME.swordGlance) * q);
 }
 
 // The level a blow is struck at, apart from how cleanly it was caught: `normal` follows the contact-quality curve
@@ -154,8 +170,8 @@ export function swordDamageFor(quality) {
 export const DAMAGE_LEVELS = Object.freeze({ normal: 'normal', elevated: 'elevated' });
 
 /** A sword blow's damage: by its contact quality at the normal level; the elevated level's own. */
-export function swordDamage({ quality, level = DAMAGE_LEVELS.normal }) {
-  return level === DAMAGE_LEVELS.elevated ? GAME.swordElevated : swordDamageFor(quality);
+export function swordDamage({ quality, level = DAMAGE_LEVELS.normal, quick = false }) {
+  return level === DAMAGE_LEVELS.elevated ? GAME.swordElevated : swordDamageFor(quality, quick);
 }
 
 // A blow's physical force, apart from its damage: how cleanly it caught (quality, 0..1) and how hard the two were

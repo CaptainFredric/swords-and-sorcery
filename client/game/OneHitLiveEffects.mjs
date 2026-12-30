@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createConductDischarge, updateConductAppearance, ConductHandEffects } from './ConductVisuals.mjs';
+import { spellInHand } from './handSpell.mjs';
 import { DisasterElementEffects } from './DisasterElementEffects.mjs';
 import { windbladePosition, windbladeSurfacePoint, windbladeLevelBasis } from './disasterWavePresentation.mjs';
 import { fieldStrength } from '../../shared/src/oneHitStatus.mjs';
@@ -456,7 +457,8 @@ export class OneHitLiveEffects {
       if(!player.alive||player.operatingBallistaId||player.operatingRamId||player.operatingFightFlightId)continue;
       const casting=player.castingSpell==='line_of_conduct' &&
         (snapshot.serverTime??0)<(player.castEndsAt??0);
-      if(player.spell!=='line_of_conduct'&&!casting)continue;
+      // (in another's hand, only once he has cast it: handSpell.mjs)
+      if(spellInHand(player,player.id===this.remotePlayers?.localId)!=='line_of_conduct'&&!casting)continue;
       const shell=player.id===this.remotePlayers?.localId
         ?this.remotePlayers.self:this.remotePlayers?.rigs?.get(player.id);
       const socket=shell?.visualInstance?.sockets?.sorcery;

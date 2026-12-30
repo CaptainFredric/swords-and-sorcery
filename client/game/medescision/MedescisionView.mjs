@@ -4,7 +4,7 @@
 // time a snapshot carries a carriage. The lab (?medescision) adds its panel on top of this.
 import * as THREE from 'three';
 import { MedescisionRenderer } from './MedescisionRenderer.mjs';
-import { PATIENT_RECLINE } from '../DragOonOccupantPose.mjs';
+import { layInBed } from './patientBed.mjs';
 import { medescisionPredictShot } from '../../../shared/sim/medescision.mjs';
 import { infusionCard, infusionDelivered } from '../../ui/infusionCard.mjs';
 import { segmentAabbHit } from '../../../shared/src/collision.mjs';
@@ -13,8 +13,7 @@ const PELVIS = 1.0568; // the Spellblade's bind pelvis height (its root is at th
 const CHAIR_BACK = 0.26; // the operator's chair back, in front of its slats (0.29 to 0.34 m) behind the seat locator
 const _seatForward = new THREE.Vector3(), _seatBack = new THREE.Vector3(), _seatTurn = new THREE.Quaternion(), _seatEdge = new THREE.Vector3();
 const _grip = new THREE.Vector3(), _gripBox = new THREE.Box3();
-const _body = new THREE.Quaternion(), _bodyUp = new THREE.Vector3(), _hips = new THREE.Vector3(), _recline = new THREE.Quaternion();
-const _xAxis = new THREE.Vector3(1, 0, 0);
+const _body = new THREE.Quaternion(), _bodyUp = new THREE.Vector3();
 // tipped further than this (its up more than ~45° from the sky), the cape is left to hang: the seat's rest is a level
 // floor and an upright back, which a carriage on its side no longer has
 const CAPE_REST_MIN_UP = 0.7;
@@ -124,26 +123,13 @@ export class MedescisionView {
     if (s.patient) {
       const rig = this.#rig(s.patient.id)?.root, bed = r.locator('seat_patient_cradle');
       if (rig && bed) {
-        // lying in it (DragOonOccupantPose's lying patient), laid back along the cradle about the hips: head toward
-        // the operator, feet toward the harpoon
-        const q = _recline.copy(body).multiply(_seatTurn.setFromAxisAngle(_xAxis, PATIENT_RECLINE));
-        const hips = _hips.set(0, PELVIS, 0).applyQuaternion(q);
-        // (his hips 8 cm toward the foot of the bed from its locator, 12 cm up off it, both in the carriage's frame: his
-        // head then clears the bulkhead at its head)
+        // lying in it (DragOonOccupantPose's lying patient; patientBed): against its raised back, head toward the operator
         const along = _seatForward.set(0, 0, 1).applyQuaternion(r.model.getWorldQuaternion(_seatTurn)).normalize();
-        rig.position.copy(bed).sub(hips).addScaledVector(up, 0.12).addScaledVector(along, 0.08);
-        rig.quaternion.copy(q);
-        rig.userData.seatedAt = { machineId: s.id, position: rig.position.toArray(), quaternion: rig.quaternion.toArray() };
-        // he lies on his cape: from his shoulders down onto the mattress (6 cm under the cradle's locator) and along
-        // it under his back toward his feet (a seat whose 'back' is the bed's head end, facing along the bed). Left to
-        // hang, it hung straight down through the bed; left to settle on the mattress, it slid off its head end.
         const animator = this.#rig(s.patient.id)?.visualInstance?.animator;
-        if (animator && !capeRests) animator.seatRest = null;
-        if (animator && capeRests) {
-          const head = _seatBack.copy(bed).addScaledVector(along, -0.75);
-          animator.seatRest = { y: bed.y - 0.06 + 0.02, back: { point: head.toArray(), normal: along.toArray() } };
-          animator.seatHands = null;
-        }
+        const laid = layInBed({ animator, bed, up, along, body, cape: capeRests });
+        rig.position.copy(laid.position);
+        rig.quaternion.copy(laid.quaternion);
+        rig.userData.seatedAt = { machineId: s.id, position: rig.position.toArray(), quaternion: rig.quaternion.toArray() };
         // the straps close over him: once he has settled in it (two seconds), the cradle's straps are laid over his body
         // as it lies there (MedescisionRenderer fitStraps; once, about a tenth of a second's work), put back when he leaves
         const key = `${s.patient.id}:${r.loaded}`;

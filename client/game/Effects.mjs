@@ -1160,14 +1160,14 @@ export class Effects {
 
   /**
    * More Prowess to You: what was theirs, drawn out of them in sparks and gone, one after another, into the one who
-   * struck (`into`: () => a point, followed as they move). Gold, as the meter is.
+   * struck (`into`: () => a point, followed as they move). Gold, as the meter is (colors: stamina is its own bar's blue).
    */
-  prowessTaken(from, into, { amount = 20 } = {}) {
+  prowessTaken(from, into, { amount = 20, colors = [0xffb03a, 0xffe3a0] } = {}) {
     const start = new THREE.Vector3(from.x, from.y, from.z), count = this.#many(Math.round(8 + Math.min(40, amount) * 0.5));
-    this.#groundRing(start, 0xffb03a, 0.7, true);
-    this.#flashLight(start, 0xffb03a, 4, 0.18, 4.5);
+    this.#groundRing(start, colors[0], 0.7, true);
+    this.#flashLight(start, colors[0], 4, 0.18, 4.5);
     for (let i = 0; i < count; i += 1) {
-      const mote = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(i % 3 ? 0xffb03a : 0xffe3a0));
+      const mote = new THREE.Mesh(this.impactFlashGeometry, this.#basicMaterial(colors[i % 3 ? 0 : 1]));
       const a = i / count * Math.PI * 2, out = new THREE.Vector3(Math.cos(a) * 0.7, 0.35 + (i % 4) * 0.22, Math.sin(a) * 0.7), size = 0.05 + (i % 3) * 0.018;
       const goal = new THREE.Vector3(), wait = i / count * 0.22, over = 0.42, at = start.clone();
       mote.position.copy(start); mote.scale.setScalar(size);

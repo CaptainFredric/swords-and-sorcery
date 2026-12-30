@@ -127,6 +127,7 @@ function resetActorAtSpawn(player, spawn, nowSec) {
   player.chill = null;
   player.steel = null;
   player.prowessTheft = null;
+  player.lifeThirst = null;
   player.speedScale = 1;
   player.stagger = freshStagger();
   player.ultimateState = null;

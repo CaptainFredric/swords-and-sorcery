@@ -1,3 +1,4 @@
+import { thirstShare } from '../src/lifeLoose.mjs';
 import { swapSiegeSkill } from './siegeSkillSwap.mjs';
 import { GALE_MODES } from '../src/galeModes.mjs';
 import {valkyrieFlameAllied,valkyrieFlameContains} from './valkyrieFlames.mjs';
@@ -15,7 +16,7 @@ function valkyrieVisualExposure(room,p,now){
   return alliedUntil||hostileUntil?{alliedUntil,hostileUntil}:null;
 }
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
-import { CHIVALRY_CHAIN } from '../src/combat.mjs';
+import { CHIVALRY_CHAIN, SWORD_TEMPO } from '../src/combat.mjs';
 import {mountFightFlight,fightFlightMountProblem,dismountFightFlight,FIGHT_FLIGHT} from './fightFlight.mjs';
 import {requestFightFlightFire} from './fightFlightWeapons.mjs';
 import {requestFightFlightSkill} from './fightFlightSkill.mjs';
@@ -487,8 +488,10 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(p.presentationRecovery ? { presentationRecovery: {...p.presentationRecovery} } : {}),
       attackActive: p.attackActive,
       attackStartedAt: p.attackStartedAt,
-      // (a knight lacking integrity swings more slowly: how many times as long this chain takes)
-      ...((p.attackPace ?? 1) > 1 ? { attackPace: p.attackPace } : {}),
+      // (a knight lacking integrity swings more slowly, and a quick cut is quicker: how many times as long this chain takes)
+      ...((p.attackPace ?? 1) !== 1 ? { attackPace: p.attackPace } : {}),
+      // (its clock changes with a quick cut in it: when it truly began, to know it by)
+      ...(Number.isFinite(p.attackKey) && p.attackKey !== p.attackStartedAt ? { attackKey: p.attackKey } : {}),
       // (the chain's form: SWORD_CHAINS in shared/src/combat.mjs; kept after it ends, for its last swing played out)
       attackVariant: p.attackVariant ?? 0,
       attackNextStrike: p.attackNextStrike,
@@ -533,6 +536,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       parries: p.parries,
       abyssKills: p.abyssKills,
       spell: p.spell,
+      ...(p.spellSeen ? { spellSeen: p.spellSeen } : {}),
       technique: p.technique === null ? null : p.technique ?? 'rigid_riposte',
       ballet: p.ballet ?? 'spell',
       swordTechnique: techniqueView(p,nowSec),
@@ -572,6 +576,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(handsInfused(p, nowSec) ? { prowessTheft: { calledAt: p.prowessTheft.calledAt, until: p.prowessTheft.until } } : {}),
       // (Let Life Loose: sprinting on their own health, for everybody to see)
       ...(p.lifeLoose && p.alive ? { lifeLoose: true } : {}),
+      // (...and what it still takes of whoever they strike: the blade is lit with it, and dims as it goes)
+      ...(p.alive && thirstShare(p, nowSec) > 0 ? { lifeThirst: p.lifeThirst } : {}),
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
       shaken: p.shaken ? { ...p.shaken } : null,
@@ -854,7 +860,7 @@ export function applyRoomCommand(room, player, message, time) {
       const inputTime = compensatedInputTime(message.clientTime, time);
       pressButton(room, player.id, 'attack', message.down, inputTime);
       if (message.down) beginAttack(room, player.id, inputTime);
-      else endAttack(room, player.id, time, inputTime);
+      else endAttack(room, player.id, time, inputTime, { tap: inputTime - (player.attackPressedAt ?? -Infinity) < SWORD_TEMPO.tapSec });
       return {};
     }
     case 'ramFlick': {

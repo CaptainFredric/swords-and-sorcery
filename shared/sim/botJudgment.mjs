@@ -60,8 +60,8 @@ export function observe(actor, foe, distance, ai, nowSec) {
   }
   if (pace < -1 && distance < 6) read.approachAt = nowSec;
   if (foe.attackActive && distance < 4.6 && nowSec - read.approachAt < 1.2
-      && read.lastProbe !== foe.attackStartedAt) {
-    read.lastProbe = foe.attackStartedAt;
+      && read.lastProbe !== (foe.attackKey ?? foe.attackStartedAt)) {
+    read.lastProbe = foe.attackKey ?? foe.attackStartedAt;
     read.probe = { at: nowSec, retreat: 0 };
   }
   if (read.probe) {

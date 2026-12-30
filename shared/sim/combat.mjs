@@ -26,13 +26,13 @@ import {
   CHIVALRY_CHAIN, CHIVALRY_STRIKES, DAMAGE_LEVELS, ELEMENTAL_SLASH, GAME, HEALTH_REGEN, MAX_FORCE, MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, closingImpact, guardProfile, nextChainStep,
   nextChainVariant, strikeKind,
   SPIN, STAB, strikeSpan,
-  resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce,
+  resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce, SWORD_TEMPO, retimeChain,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
-import { letLoosePrice, letLooseRefusal, lifeAfter, spendsLife, sprintStamina } from '../src/lifeLoose.mjs';
+import { letLoosePrice, letLooseRefusal, lifeAfter, spendsLife, sprintStamina, staminaTaken, thirstShare } from '../src/lifeLoose.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
 import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
@@ -290,6 +290,8 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.tailwind = null;
   player.steel = null;
   player.prowessTheft = null;
+  player.lifeThirst = null;
+  player.spellSeen = null;
   // a new life, a new shield, and his sword again
   player.looseSword = null;
   player.weatheredBlade = null;
@@ -357,10 +359,16 @@ function startSwordChain(player, nowSec) {
   player.attackChainId = `${player.id}:${player.attackChainSerial}`;
   player.attackStartedAt = nowSec;
   // (lacking integrity, the whole of it is that much slower: settled as it begins, so nothing in it moves under way)
-  player.attackPace = rustedSwing(player);
   // a chain begun Sundering is swung as slams to its end (the ground splits under them only while Sundering)
   player.attackSlam = sundering(player, nowSec);
   player.attackChivalry = combatActionPolicy(player, nowSec).concurrent;
+  // (its tempo is settled a strike at a time: SWORD_TEMPO. Known throughout by when it truly began)
+  player.attackKey = nowSec;
+  player.attackBeganAt = nowSec; // (when the strike last committed began)
+  player.attackBasePace = rustedSwing(player);
+  player.attackQuick = tapWaiting(player);
+  player.attackAskedAt = player.attackPressedAt;
+  player.attackPace = swingPace(player);
   // its form: the other one from the chain before (a Sundering chain is slams, and Chivalry's guarded cuts keep the
   // falling one's)
   // (Spells & Chivalry has a chain of its own: the long stab, the elemental slash, the spin. In a machine's seat there is
@@ -369,6 +377,8 @@ function startSwordChain(player, nowSec) {
     : nextChainVariant(player.attackRun, nowSec);
   // (for the body that shows it: a Chivalry chain straight on from the last, its button never let go)
   player.attackFollows = player.attackVariant === CHIVALRY_CHAIN && player.attackRun?.variant === CHIVALRY_CHAIN && nowSec - player.attackRun.restartAt < 0.05;
+  // (begun only because the button is held: endAttack may yet hear it was let go before)
+  player.attackHeldOver = player.attackHeld && !player.attackQueued && nowSec > (player.attackPressedAt ?? Infinity) ? { run: player.attackRun } : null;
   player.attackRun = null;
   player.attackNextStrike = 0;
   player.attackCommitted = 1;
@@ -380,6 +390,41 @@ function startSwordChain(player, nowSec) {
   // (for the body that shows it: how many of this chain's strikes have landed, and how it ended; kept after it ends)
   player.attackLanded = 0;
   player.attackEnd = null;
+}
+
+// whether the strike about to begin was asked for by a tap, already let go of
+const tapWaiting = (player) => Boolean(player.attackTap && !player.attackHeld && !player.attackSlam && !player.attackChivalry);
+const swingPace = (player) => (player.attackBasePace ?? 1) * (player.attackQuick ? SWORD_TEMPO.quickPace : 1);
+
+// the strike beginning (or begun) at `at` is a quick cut, or a full one: the chain's clock goes on from there at its pace
+function setTempo(player, quick, at) {
+  player.attackQuick = quick;
+  const { startedAt, pace } = retimeChain({ startedAt: player.attackStartedAt, pace: player.attackPace ?? 1 }, at, swingPace(player));
+  player.attackStartedAt = startedAt;
+  player.attackPace = pace;
+}
+
+// the chain's next strike is asked for, `at` (on its own clock): a quick cut or a full one, by the press that asked
+function commitStrike(player, at) {
+  player.attackCommitted = (player.attackCommitted ?? 1) + 1;
+  // (a fresh press asked for it outright; a hold may yet turn out to have been let go just before)
+  player.attackCommitBy = player.attackQueued ? 'queued' : 'held';
+  if (player.attackQueued) player.attackAskedAt = player.attackPressedAt;
+  player.attackQueued = false;
+  player.attackBeganAt = player.attackStartedAt + (player.attackPace ?? 1) * at;
+  if (tapWaiting(player) !== Boolean(player.attackQuick)) setTempo(player, tapWaiting(player), player.attackBeganAt);
+}
+
+// what was already asked for by `nowSec`, a press come between two ticks: it asks for what is after that
+function settleWaiting(player, nowSec) {
+  if (!player.attackHeld && !player.attackQueued) return;
+  if (!player.attackActive) {
+    const due = player.attackRestartAt ?? -Infinity;
+    if (Number.isFinite(due) && nowSec >= due && nowSec - due < 0.1) startSwordChain(player, due);
+    return;
+  }
+  const step = nextChainStep({ committed: player.attackCommitted ?? 1, landed: player.attackNextStrike }, (nowSec - player.attackStartedAt) / (player.attackPace ?? 1));
+  if (step?.kind === 'commit') commitStrike(player, step.at);
 }
 
 // when the chain under way would begin its next strike: every strike that has gone live counts (a swing broken off
@@ -435,6 +480,9 @@ function resumeSwordChain(player, last) {
   player.attackLastChain = null;
   player.attackLanded = last.landed;
   player.attackEnd = null;
+  player.attackAskedAt = player.attackPressedAt;
+  player.attackBeganAt = last.endedAt;
+  if (player.attackQuick) setTempo(player, false, last.endedAt); // (quick or not is this press's to say)
 }
 
 // Flash Freeze (Full Frost's direct hit): the knight is held, not interrupted. They cannot move, turn, or begin a
@@ -448,6 +496,10 @@ function flashFrozen(player, nowSec) {
 // loosed is the world's, and flies on.
 function holdFlashFrozen(player, dt, nowSec) {
   if (player.attackActive) player.attackStartedAt = (player.attackStartedAt ?? nowSec) + dt;
+  if (player.attackActive) {
+    player.attackKey = (player.attackKey ?? nowSec) + dt;
+    player.attackBeganAt = (player.attackBeganAt ?? nowSec) + dt;
+  }
   if (Number.isFinite(player.attackRestartAt) && player.attackRestartAt > nowSec - dt) player.attackRestartAt += dt;
   if (player.attackSweep && Number.isFinite(player.attackSweep.sampledTo)) player.attackSweep.sampledTo += dt;
   if (player.attackLastChain) player.attackLastChain = { ...player.attackLastChain, startedAt: player.attackLastChain.startedAt + dt, endedAt: player.attackLastChain.endedAt + dt };
@@ -485,13 +537,20 @@ export function beginAttack(room, playerId, nowSec) {
   }
   // with his sword out of his hand he fights with what is left: his fists, one blow after another while it is held
   if (!swordInHand(player)) return tryGauntletStrike(room, playerId, nowSec, nowSec, { bare: true });
+  settleWaiting(player, nowSec);
   player.attackHeld = true;
+  player.attackTap = false;
+  player.attackPressedAt = nowSec;
   // a fresh press: a chain begins, or (mid-chain, or still recovering from one) its next strike is asked for; one
   // made before a let-go chain ended carries that chain on
   const last = player.attackLastChain;
   if (!player.attackActive && last && nowSec < last.endedAt - 1e-9) resumeSwordChain(player, last);
   else if (!player.attackActive && nowSec >= (player.attackRestartAt ?? -Infinity)) startSwordChain(player, nowSec);
-  else player.attackQueued = true;
+  else if (player.attackActive && nowSec < (player.attackBeganAt ?? -Infinity) - 1e-9) {
+    // (word of a press made before the strike under way began, come after it: it asked for that one, no other)
+    player.attackAskedAt = player.attackPressedAt;
+    if (player.attackQuick && (player.attackOpened ?? -1) < player.attackCommitted - 1) setTempo(player, false, player.attackBeganAt);
+  } else player.attackQueued = true;
   if (!combatActionPolicy(player, nowSec).concurrent) {
     player.guarding = false;
     player.pendingSpell = null;
@@ -506,11 +565,13 @@ export function beginAttack(room, playerId, nowSec) {
  * The attack button let go: the swing under way still lands, but no further strike begins (outside play: all stops).
  * releasedAt: when it was let go (the word takes a moment to arrive). A swing that began after that, only because the
  * button still seemed held, never really began: it is taken back (the player's own view ended the chain there).
+ * tap: the press was let go of at once (SWORD_TEMPO), so the cut it asked for is a quick one.
  */
-export function endAttack(room, playerId, nowSec, releasedAt = nowSec) {
+export function endAttack(room, playerId, nowSec, releasedAt = nowSec, { tap = false } = {}) {
   const player = room.players.get(playerId);
   if (!player) return;
   player.attackHeld = false;
+  player.attackTap = tap;
   if (room.state !== 'PLAYING' || !player.alive) {
     const was = player.attackActive;
     stopSwordChain(player, {}, room, nowSec);
@@ -518,7 +579,7 @@ export function endAttack(room, playerId, nowSec, releasedAt = nowSec) {
     return;
   }
   const committed = player.attackCommitted ?? 0;
-  const began = player.attackStartedAt + (player.attackPace ?? 1) * (SWORD_CHAIN.starts[committed - 1] ?? Infinity);
+  const began = player.attackBeganAt ?? Infinity;
   if (player.attackActive && committed > 1 && player.attackCommitBy === 'held' && player.attackNextStrike < committed && releasedAt < began - 1e-9) {
     player.attackCommitted = committed - 1;
     // the swing before it has landed, so the chain is over (where the next would have begun)
@@ -526,6 +587,16 @@ export function endAttack(room, playerId, nowSec, releasedAt = nowSec) {
       stopSwordChain(player, { letGo: true }, room, nowSec);
       room.events.push({ type: 'attackEnded', playerId, at: nowSec });
     }
+  } else if (player.attackActive && committed === 1 && player.attackHeldOver && player.attackNextStrike === 0 && (player.attackOpened ?? -1) < 0 && releasedAt < player.attackKey - 1e-9) {
+    // (a whole new chain begun the same way)
+    const { run } = player.attackHeldOver;
+    stopSwordChain(player, {}, room, nowSec);
+    player.attackRun = run;
+    room.events.push({ type: 'attackEnded', playerId, at: nowSec });
+  } else if (tap && player.attackActive && !player.attackQuick && !player.attackSlam && !player.attackChivalry && player.attackAskedAt === player.attackPressedAt
+    && player.attackNextStrike < committed && (player.attackOpened ?? -1) < committed - 1) {
+    // (the cut that press asked for, still on its way up: snapped from where it is, or from where it begins if that is later)
+    setTempo(player, true, Math.max(releasedAt, began));
   }
 }
 
@@ -677,6 +748,7 @@ function recordSpellUse(player, spell, nowSec, practice) {
   recordUse(player, 'spell', nowSec, spell.cooldownSec, practice, { readyAt: nowSec + (spell.gatherSec ?? 0) });
   player.spellReadyById ??= {};
   player.spellReadyById[spell.id] = player.spellReadyAt;
+  player.spellSeen = spell.id; // (from here on, for this life, his hand shows it to everyone)
   const policy = combatActionPolicy(player, nowSec);
   if (policy.projectileGateSec && !spell.kind) player.chivalryProjectileReadyAt = nowSec + policy.projectileGateSec;
 }
@@ -801,6 +873,7 @@ function letLifeLoose(room, player, spell, nowSec) {
   const health = letLoosePrice(player, capacity), stamina = Math.round(capacity - player.guardStamina);
   player.health -= health;
   player.guardStamina = capacity;
+  player.lifeThirst = nowSec;
   lifeSpent(player, nowSec);
   recordSpellUse(player, spell, nowSec, practising(room, player));
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
@@ -810,7 +883,19 @@ function letLifeLoose(room, player, spell, nowSec) {
 // (what a knight spends of their own is nobody's blow; it only puts off its mending as one does)
 const lifeSpent = (player, nowSec) => { player.coreRegenPausedUntil = Math.max(player.coreRegenPausedUntil ?? -Infinity, nowSec + HEALTH_REGEN_DELAY_SEC); };
 
-// ...and spent on the first blow to take health off an enemy who has any Prowess to give
+// ...and for a moment after it, a blow takes stamina with the health, and whoever struck it has it
+function takeStamina(room, attacker, victim, taken, nowSec) {
+  const share = attacker && attacker !== victim && attacker.alive && taken > 0 ? thirstShare(attacker, nowSec) : 0, amount = share && staminaTaken(taken, victim.guardStamina, share);
+  if (!amount) return;
+  attacker.lifeThirst = null; // (one blow, and it is spent)
+  victim.guardStamina -= amount;
+  victim.lastGuardDrainAt = nowSec;
+  if (victim.guardStamina <= 0 && victim.guarding) breakGuard(victim, 0.4, nowSec);
+  attacker.guardStamina = Math.min(rustedGuardCapacity(attacker, guardProfile(attacker.knightClass).capacity), attacker.guardStamina + amount);
+  room.events.push({ type: 'staminaTaken', playerId: attacker.id, victimId: victim.id, amount: Math.round(amount), share: Math.round(share * 100) / 100, at: nowSec });
+}
+
+// More Prowess to You: spent on the first blow to take health off an enemy who has any Prowess to give
 function takeProwess(room, attacker, victim, taken, had, nowSec) {
   if (!attacker || attacker === victim || !(taken > 0) || !handsInfused(attacker, nowSec)) return;
   // (the Practice Yard's knights have earned nothing, and are generous about it)
@@ -1257,7 +1342,7 @@ function openStrike(room, player, strike, nowSec) {
   const slam = Boolean(player.attackSlam);
   // (which cut it is: the blade swept, the contact judged and the swing heard by the cut, not its place in the chain)
   const kind = slam ? SLAM_STRIKE : strikeKind(player.attackVariant ?? 0, strike);
-  player.attackSweep = { strike, kind, sampledTo: window.from, direction: null, slam, ruptures: slam && sundering(player, nowSec), struck: null };
+  player.attackSweep = { strike, kind, sampledTo: window.from, direction: null, slam, ruptures: slam && sundering(player, nowSec), struck: null, quick: Boolean(player.attackQuick) && !slam };
   // (an elemental slash casts the spell in hand as it crosses the aim: castFromBlade)
   if (kind === ELEMENTAL_SLASH) {
     player.attackSweep.spared = [];
@@ -1265,7 +1350,7 @@ function openStrike(room, player, strike, nowSec) {
     player.bladeCast = spell ? { spell, at: window.contact, spared: player.attackSweep.spared } : null;
   }
   const refreshed = refreshChivalrySpell(player, nowSec);
-  room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
+  room.events.push({ type: 'swordSwing', playerId: player.id, strikeIndex: strike, kind, ...(slam ? { slam: true } : player.attackQuick ? { quick: true } : {}), ...(refreshed ? { refreshed } : {}), at: nowSec });
   // (for Seize Thy Slayer: whether a damaging spell was there to be thrown as this strike began, and what it would do)
   const spell = spellFor(player.spell);
   const castable = player.spell !== null && !calledAtOnce(spell) && !player.pendingSpell && spellReady(player, spell, nowSec, practising(room, player));
@@ -1640,7 +1725,8 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   const empowered = sunder && !hardened;
   const physical = empowered ? MAX_FORCE : { quality, impact };
   const level = empowered ? DAMAGE_LEVELS.elevated : DAMAGE_LEVELS.normal;
-  const force = swordForce(physical);
+  const quick = Boolean(attacker.attackSweep?.quick) && !sunder, weight = quick ? SWORD_TEMPO.weight : 1;
+  const force = swordForce(physical) * weight;
 
   // (the spell an elemental slash carries: the one in hand as it lands)
   // (or what a Disaster of all five has left on the blade, one of them to a cut)
@@ -1657,10 +1743,10 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   const onShield = automaticParry ? null : shieldMet(target, targetTransform, eye, met?.point ?? middleOf(targetTransform), atSec, BLADE.radius);
   if (onShield) {
     const impacts = sunder ? ultimateFor('sunder').guardImpacts : element?.guardImpacts ?? 1;
-    hurtShield(room, target, swordDamage({ quality: physical.quality, level: sunder ? DAMAGE_LEVELS.elevated : DAMAGE_LEVELS.normal }) * (sunder ? 1.4 : element?.guardImpacts ? 1.3 : 1), {
+    hurtShield(room, target, swordDamage({ quality: physical.quality, level: sunder ? DAMAGE_LEVELS.elevated : DAMAGE_LEVELS.normal, quick }) * (sunder ? 1.4 : element?.guardImpacts ? 1.3 : 1), {
       by: attacker.id, source: 'sword', point: onShield, nowSec, ultimate: sunder || Boolean(attacker.attackChivalry) || combatActionPolicy(attacker, nowSec).concurrent });
     room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), quality, impact: physical.impact, impacts,
-      shield: true, ...(sunder ? { sunder: true } : {}), point: onShield, at: nowSec });
+      shield: true, ...(sunder ? { sunder: true } : quick ? { quick: true } : {}), point: onShield, at: nowSec });
     staggerBy(room, target, STAGGER.gain.sword * force * STAGGER.gain.blocked * impacts, nowSec, attacker.id);
     return 'block';
   }
@@ -1673,7 +1759,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
     // Ordinary contact (quality >= 0.35) applies full baseline pressure (22 stamina, 5 blocks to break),
     // while marginal/glancing contact scales smoothly down to 0.6 pressure (13 stamina).
     const guardQuality = Math.min(1, physical.quality / 0.35);
-    const pressure = (0.6 + 0.4 * guardQuality) * (1 + MELEE_CONTACT.impactGuard * physical.impact) * guardWear(target);
+    const pressure = (0.6 + 0.4 * guardQuality) * (1 + MELEE_CONTACT.impactGuard * physical.impact) * weight * guardWear(target);
       const guardResult = resolveSwordVsGuard({
         guarding: true,
         // Sunder simply cannot be perfect-parried, even with Chivalry's
@@ -1704,7 +1790,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       }
       gainProwess(room, target, PROWESS.parry);
       room.events.push({
-        type: 'parry', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), suppressParryReel,
+        type: 'parry', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(quick ? { quick: true } : {}), ...(heat ? { heat } : {}), suppressParryReel,
         ...(automaticParry?{automatic:true}:{}), ...(overShoulder?{behind:true}:{}),
         ...(met?.point ? { point: { x: met.point.x, y: met.point.y, z: met.point.z } } : {}), at: nowSec,
       });
@@ -1714,20 +1800,20 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
       return 'parry';
     }
     target.lastGuardDrainAt = nowSec;
-    if (!bladeGuard) bruiseThroughBracers(room, attacker.id, target, swordDamage({ quality: physical.quality, level }), 'sword', nowSec, { ultimate: sunder || Boolean(attacker.attackChivalry) });
+    if (!bladeGuard) bruiseThroughBracers(room, attacker.id, target, swordDamage({ quality: physical.quality, level, quick }), 'sword', nowSec, { ultimate: sunder || Boolean(attacker.attackChivalry) });
     if (guardResult.kind === 'guardBreak') {
       breakGuard(target, (GAME.guardBreakStaggerMs / 1000) * (1 + MELEE_CONTACT.impactBreakStagger * physical.impact), nowSec);
       if (!combatActionPolicy(attacker, nowSec).concurrent && !attacker.attackChivalry) gainProwess(room, attacker, PROWESS.guardBreak);
       room.events.push({
         type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), impact: physical.impact, impacts,
-        ...(bladeGuard?{vortexBlade:true}:{}), ...(sunder?{sunder:true}:{}),
+        ...(bladeGuard?{vortexBlade:true}:{}), ...(sunder?{sunder:true}:quick?{quick:true}:{}),
         ...(met?.point ? { point: { x: met.point.x, y: met.point.y, z: met.point.z } } : {}), at: nowSec,
       });
       staggerBy(room, target, STAGGER.gain.guardBreak, nowSec, attacker.id);
     } else {
       room.events.push({
         type: 'block', attackerId: attacker.id, defenderId: target.id, kind, strikeIndex, ...(heat ? { heat } : {}), quality, impact: physical.impact, impacts,
-        ...(bladeGuard?{vortexBlade:true}:{}), ...(sunder?{sunder:true}:{}),
+        ...(bladeGuard?{vortexBlade:true}:{}), ...(sunder?{sunder:true}:quick?{quick:true}:{}),
         ...(met?.point ? { point: { x: met.point.x, y: met.point.y, z: met.point.z } } : {}), at: nowSec,
       });
       staggerBy(room, target, STAGGER.gain.sword * force * STAGGER.gain.blocked * impacts, nowSec, attacker.id);
@@ -1739,27 +1825,27 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   // blow is not one), is stopped before it does any harm and what is left of the potential goes into them instead.
   // It is the ATTACKER's status that is read here, never the defender's.
   if (dischargeShockingConduct(room, attacker, target, nowSec, { strikeIndex, kind })) return 'backlash';
-  const shove = 1.7 * (1 + MELEE_CONTACT.impactKnockback * physical.impact);
+  const shove = 1.7 * weight * (1 + MELEE_CONTACT.impactKnockback * physical.impact);
   const blownAlready = Boolean(attacker.gust?.caught.includes(target.id)) && nowSec - attacker.gust.bornAt < 0.2;
   // (the chop, and every Sundering slam, comes down heavily enough to lift)
   // (the spin throws them outward; Gale in an elemental slash throws them back)
   const thrown = shove + (kind === SPIN ? CHIVALRY_STRIKES[SPIN].shove : blownAlready ? 0 : element?.shove ?? 0);
   // (but not twice: the Gale off the blade may have reached them a moment before the blade did)
-  const push = { x: g.direction.x * thrown, y: element?.lift ?? (kind === 2 || sunder ? 0.8 : 0.2), z: g.direction.z * thrown };
+  const push = { x: g.direction.x * thrown, y: element?.lift ?? (kind === 2 && !quick || sunder ? 0.8 : 0.2), z: g.direction.z * thrown };
   // hardened plate turns an ordinary blow toward a glancing one (never the shove); a cancelled Sunder is left alone
   const armour = cancelled ? { quality, strength: 0 } : steelQuality(target.steel, quality, nowSec);
   if (!cancelled) target.steel = steelTakes(target.steel, nowSec);
-  const damage = swordDamage({ quality: armour.quality, level });
+  const damage = swordDamage({ quality: armour.quality, level, quick });
   const lethalCounter = damage >= target.health && lethalIncomingCounter(room, attacker, target, atSec);
   const healthWas = target.health;
   applyDamage(room, attacker.id, target.id, damage, 'sword', nowSec, push, {
     steel: armour.strength,
-    turned: level === DAMAGE_LEVELS.normal ? swordDamageFor(quality) - damage : 0,
+    turned: level === DAMAGE_LEVELS.normal ? swordDamageFor(quality, quick) - damage : 0,
     clean: armour.quality >= CLEAN_CONTACT.sword,
     level,
     skipSteel: cancelled || armour.strength > 0,
     ultimate: sunder || Boolean(attacker.attackChivalry) || combatActionPolicy(attacker, nowSec).concurrent,
-    rawDamage: sunder ? GAME.swordElevated : GAME.swordGlance + (GAME.swordDamage - GAME.swordGlance) * quality,
+    rawDamage: sunder ? GAME.swordElevated : GAME.swordGlance + ((quick ? SWORD_TEMPO.damage : GAME.swordDamage) - GAME.swordGlance) * quality,
     // The counterfactual uses the very guard cone and block mechanics this contact
     // already passed. No stamina, broken guard, stun or wrong facing = no claim.
     guardWouldSave: !target.guarding && target.guardStamina>0 &&
@@ -1781,7 +1867,7 @@ function landStrike(room, attacker, strikeIndex, target, atSec, nowSec, met = nu
   if (empowered) rustKnight(room, target, attacker.id, { taken: healthWas - target.health, part: 'slam' }, nowSec);
   room.events.push({
     type: 'swordHit', playerId: attacker.id, targetId: target.id, strikeIndex, kind, ...(heat ? { heat, judged: quality } : {}), quality: armour.quality, impact: physical.impact, steel: armour.strength,
-    ...(level !== DAMAGE_LEVELS.normal ? { level } : {}), ...(cancelled ? { sunderMet: true } : {}),
+    ...(level !== DAMAGE_LEVELS.normal ? { level } : {}), ...(quick ? { quick: true } : {}), ...(cancelled ? { sunderMet: true } : {}),
     ...(met?.point ? { point: { x: met.point.x, y: met.point.y, z: met.point.z } } : {}), at: nowSec,
   });
   return 'hit';
@@ -2141,6 +2227,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   if (!ongoing && !internalHazard) prowessForDamage(room,room.players.get(creditAttackerId),victim,taken,
     {ultimate,victimGains:!valkyriePenalty});
   if (!ongoing && !internalHazard) takeProwess(room, room.players.get(creditAttackerId), victim, taken, hadProwess, nowSec);
+  if (!ongoing && !internalHazard) takeStamina(room, room.players.get(creditAttackerId), victim, taken, nowSec);
   if(valkyriePenalty&&taken>0){
     const before=victim.prowess??0;
     victim.prowess=Math.max(0,before-taken);
@@ -2189,6 +2276,7 @@ export function ceaseActions(room, victim, nowSec) {
   victim.guarding = false;
   victim.steel = null;
   victim.prowessTheft = null;
+  victim.lifeThirst = null;
   stopSustainedGale(room,victim,nowSec);
   victim.gust = null;
   victim.pendingSpell = null;
@@ -5180,7 +5268,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     if (player.attackActive && nowSec >= player.staggerUntil) {
       // the chain in time order: committed strikes land; as each next swing would begin, it is committed if the
       // button is still held (or was pressed again), or the chain ends there, the swing before it having landed
-      const elapsed = (nowSec - player.attackStartedAt) / (player.attackPace ?? 1);
+      let elapsed = (nowSec - player.attackStartedAt) / (player.attackPace ?? 1);
       // the next committed strike goes live a moment before its contact
       const next = player.attackNextStrike;
       if (next < (player.attackCommitted ?? 0) && (player.attackOpened ?? -1) < next
@@ -5196,10 +5284,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
           player.attackNextStrike += 1;
           player.attackLanded = player.attackNextStrike;
         } else if (player.attackHeld || player.attackQueued) {
-          player.attackCommitted = (player.attackCommitted ?? 1) + 1;
-          // (a fresh press asked for it outright; a hold may yet turn out to have been let go just before)
-          player.attackCommitBy = player.attackQueued ? 'queued' : 'held';
-          player.attackQueued = false;
+          commitStrike(player, step.at);
+          elapsed = (nowSec - player.attackStartedAt) / (player.attackPace ?? 1);
         } else {
           stopSwordChain(player, { letGo: true }, room, nowSec);
           room.events.push({ type: 'attackEnded', playerId: player.id, at: nowSec });
@@ -5207,7 +5293,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       }
       if (player.attackActive && player.attackNextStrike >= SWORD_STRIKE_TIMES.length) {
         // the whole chain is done: a held (or pressed again) button starts the next one a beat later
-        const again = player.attackHeld || player.attackQueued;
+        // (still held as it begins, that is: let go in between, nothing more is swung, as the player's own arms have it)
+        const again = player.attackQueued;
         const held = player.attackHeld;
         // (its restart is the chain's own: SWORD_CHAIN.restart after the third contact, not after this tick)
         stopSwordChain(player, { keepSweep: true, done: true }, room, nowSec);

@@ -259,7 +259,7 @@ const loose = Object.freeze({
     const u = between(t, LOOSE.run, LOOSE.there), running = u > 0 && t < cut;
     return hero({
       plan: running ? { clip: 'Sprint', time: t - LOOSE.run, loop: true } : t >= cut && t < cut + 1.05 ? { clip: 'Slash_1', time: t - cut, loop: false } : idle(t),
-      gesture: called, empty: t >= LOOSE.struck, lifeLoose: u > 0 && u < 1,
+      gesture: called, empty: t >= LOOSE.struck, lifeLoose: u > 0 && u < 1, thirst: t < LOOSE.struck ? 0 : Math.max(0, Math.min(1, (LOOSE.back - t) / 1)),
       turn: keyed([[0, 0], [0.75, 0], [1.05, RANGE_TURN]], t), ...stood(LOOSE_OUT * (0.35 * u * u + 0.65 * u)),
     });
   },
@@ -270,7 +270,7 @@ const loose = Object.freeze({
   cues: [
     { at: LOOSE.struck, type: 'lifeBurst' },
     { at: LOOSE.hit - 0.16, type: 'swing' },
-    { at: LOOSE.hit, type: 'hit', rival: 0 },
+    { at: LOOSE.hit, type: 'hit', rival: 0 }, { at: LOOSE.hit, type: 'stamina', rival: 0 },
   ],
   framing: framing(LOOSE.seconds, [[0, 0.9], [LOOSE_OUT + 2.2, 0.8]]),
 });

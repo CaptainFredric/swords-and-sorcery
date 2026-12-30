@@ -5,7 +5,7 @@
 // arms play its recovery to the end of the cycle, where a held (or pressed again) button carries straight on into the
 // next chain. (What the arms do once a chain ends is fpSlash.mjs's recoveryPose.) Pure: times in, the chain out.
 
-import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, strikeKind, strikeSpan } from '../../shared/src/combat.mjs';
+import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, retimeChain, strikeKind, strikeSpan, SWORD_TEMPO } from '../../shared/src/combat.mjs';
 
 // the heavy third strike lands, and a new chain may start this much later (fpSlash COMBO_CYCLE: 1.8 + 0.28)
 export const CHAIN_CYCLE = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
@@ -17,7 +17,11 @@ export class LocalSwordChain {
   constructor() {
     this.held = false;
     this.queued = false;
-    // { startedAt, committed, landed, variant } while a chain is under way
+    // when the button was last pressed, and whether that press was a tap (SWORD_TEMPO), let go of already
+    this.pressedAt = -Infinity;
+    this.tap = false;
+    // { key (when it truly began), startedAt (its clock: moved as its pace changes), pace, quick, committed, landed, variant }
+    // while a chain is under way
     this.chain = null;
     this.restartAt = -Infinity;
     // a form every chain takes while it is set (Spells & Chivalry's own: CHIVALRY_CHAIN), or null
@@ -27,6 +31,8 @@ export class LocalSwordChain {
     this.run = null;
     // how many times as long a chain takes him (lacking integrity: rust.mjs), settled as each begins
     this.pace = 1;
+    // whether every strike is a full one (Sundering, Spells & Chivalry)
+    this.oneTempo = false;
   }
 
   /** Whether a chain is under way (the arms are in the combo). */
@@ -46,12 +52,32 @@ export class LocalSwordChain {
     // (up to date first: a press just after the chain ended starts a new one, as it does on the server)
     this.step(now);
     this.held = true;
+    this.pressedAt = now;
+    this.tap = false;
     if (!this.chain && now >= this.restartAt) this.#start(now);
     else this.queued = true;
   }
 
-  release() {
+  /** Let go. Within a moment of the press it was a tap, and the cut it asked for is a quick one from here on. */
+  release(now = Infinity) {
+    if (this.chain && Number.isFinite(now)) this.step(now);
+    if (this.held && now - this.pressedAt < SWORD_TEMPO.tapSec) {
+      this.tap = true;
+      const chain = this.chain;
+      if (chain && !chain.quick && !chain.full && chain.askedAt === this.pressedAt && chain.landed < chain.committed) {
+        const strike = chain.committed - 1;
+        const begun = chain.startedAt + chain.pace * SWORD_CHAIN.starts[strike];
+        const live = SWORD_STRIKE_TIMES[strike] - strikeSpan(strikeKind(chain.variant ?? 0, strike)).early;
+        if (chainAge(chain, now) < live) this.#tempo(chain, true, Math.max(now, begun));
+      }
+    }
     this.held = false;
+  }
+
+  // the strike beginning (or begun) at `at` is a quick cut or a full one: the chain's clock goes on from there at its pace
+  #tempo(chain, quick, at) {
+    chain.quick = quick;
+    Object.assign(chain, retimeChain(chain, at, chain.base * (quick ? SWORD_TEMPO.quickPace : 1)));
   }
 
   /**
@@ -62,7 +88,9 @@ export class LocalSwordChain {
     this.held = true;
     this.restartAt = -Infinity;
     this.run = null;
+    this.tap = false;
     this.#start(at);
+    Object.assign(this.chain, { full: true, quick: false, pace: this.pace }); // (slams: one tempo)
   }
 
   /** Whether the sword has the hand: a committed strike yet to land, or a strike's blade still live (the gauntlet
@@ -96,7 +124,7 @@ export class LocalSwordChain {
     }
     const chain = this.chain;
     if (!chain) return null;
-    const elapsed = chainAge(chain, now);
+    let elapsed = chainAge(chain, now);
     for (;;) {
       const next = nextChainStep(chain, elapsed);
       if (!next) break;
@@ -104,7 +132,13 @@ export class LocalSwordChain {
         chain.landed += 1;
       } else if (this.held || this.queued) {
         chain.committed += 1;
+        if (this.queued) chain.askedAt = this.pressedAt;
         this.queued = false;
+        const quick = this.tap && !this.held && !chain.full;
+        if (quick !== chain.quick) {
+          this.#tempo(chain, quick, chain.startedAt + chain.pace * next.at);
+          elapsed = chainAge(chain, now);
+        }
       } else {
         // let go: the swing under way has played out (and the next could not have begun sooner than now)
         this.chain = null;
@@ -128,7 +162,8 @@ export class LocalSwordChain {
   }
 
   #start(at) {
-    this.chain = { startedAt: at, pace: this.pace, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
+    const full = Boolean(this.oneTempo), quick = this.tap && !this.held && !full;
+    this.chain = { key: at, askedAt: this.pressedAt, startedAt: at, base: this.pace, pace: this.pace * (quick ? SWORD_TEMPO.quickPace : 1), quick, full, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
     this.run = null;
     this.queued = false;
   }

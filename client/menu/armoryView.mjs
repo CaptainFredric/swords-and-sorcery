@@ -3,7 +3,7 @@
 
 import { WEATHERED_BLADE } from '../../shared/src/weatheredBlade.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
-import { GAME } from '../../shared/src/combat.mjs';
+import { GAME, SWORD_TEMPO } from '../../shared/src/combat.mjs';
 import { SPELLS, isCast } from '../../shared/src/spells.mjs';
 import { SHIELDS, SHIELD_BASH, SHIELD_THROW } from '../../shared/src/shield.mjs';
 import { STEEL } from '../../shared/src/steel.mjs';
@@ -98,8 +98,8 @@ const SPELL_WORDS = Object.freeze({
     lore: 'It is said warmly, and meant literally.',
   },
   let_life_loose: {
-    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes.',
-    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · ${s.cooldownSec}s cooldown`,
+    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes. Then hit someone, fast: the first blow you land takes their stamina too, and it is yours.',
+    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · your next blow takes as much stamina as damage within ${LIFE_LOOSE.thirstSec}s, less after that, none by ${LIFE_LOOSE.slakedSec}s · ${s.cooldownSec}s cooldown`,
     lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
   },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
@@ -159,7 +159,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
   more_prowess:'Your next strike siphons that much prowess from the struck enemy.',
-  let_life_loose:'Out of stamina, keep sprinting on your health. Press it to buy the stamina back.',
+  let_life_loose:'Sprint on health when winded. Press for stamina, then hit fast to take theirs.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',
@@ -172,7 +172,7 @@ export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_rip
   return {
     blade: {
       name: 'Decideyard longsword',
-      facts: `Three-strike combo · ${GAME.swordGlance} to ${GAME.swordDamage} damage · guard and parry`,
+      facts: `Tap: quick cuts, up to ${SWORD_TEMPO.damage} · Hold: full cuts, up to ${GAME.swordDamage} · guard and parry`,
     },
     techniques: SWORD_TECHNIQUES.map((tech) => ({
       id: tech.id,
@@ -217,6 +217,23 @@ export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_rip
  * the starting spell's slot is fixed (★), any other is changed one way or the other (`previous`, `next`) among the
  * spells that are not already in another slot.
  */
+/**
+ * Every spell Spells & Chivalry can carry, for the row under its card: { id, name, key (1 to 3 while it is carried, else
+ * null), starting }. One tap carries a spell (preparedSwap says whose place it takes).
+ */
+export function preparedChoices(starting, ids) {
+  const prepared = normalizePreparedSpells(starting, ids);
+  return Object.keys(SPELLS).filter(isCast).map((id) => ({
+    id, name: SPELLS[id].label, key: prepared.includes(id) ? prepared.indexOf(id) + 1 : null, starting: id === starting,
+  }));
+}
+
+/** The slot a newly chosen spell goes into: never the starting spell's, and not the one chosen just before (`last`). */
+export function preparedSwap(starting, ids, last = null) {
+  const open = normalizePreparedSpells(starting, ids).map((id, slot) => ({ id, slot })).filter(({ id }) => id !== starting);
+  return (open.find(({ id }) => id !== last) ?? open[0]).slot;
+}
+
 export function preparedArmoryView(starting, ids) {
   const prepared = normalizePreparedSpells(starting, ids);
   return prepared.map((id, slot) => {

@@ -276,7 +276,7 @@ registry
   .defineAction({ id: 'jump', label: 'Jump (Medescision: Leap)', group: 'Movement', keys: ['Space'] })
   .defineAction({ id: 'sprint', label: 'Sprint (hold; Medescision: Handbrake)', group: 'Movement', keys: ['ShiftLeft', 'ShiftRight'] })
   .defineAction({ id: 'crouch', label: 'Crouch (hold)', group: 'Movement', keys: ['KeyC'] })
-  .defineAction({ id: 'attack', label: 'Sword combo (hold) (Fight-and-Flight: its key is Ultimate)', group: 'Combat', keys: ['Mouse0', 'KeyF'] })
+  .defineAction({ id: 'attack', label: 'Sword: tap for quick cuts, hold for full ones (Fight-and-Flight: its key is Ultimate)', group: 'Combat', keys: ['Mouse0', 'KeyF'] })
   .defineAction({ id: 'guard', label: 'Guard (hold)', group: 'Combat', keys: ['Mouse2', 'KeyG'] })
   .defineAction({ id: 'spell', label: 'Cast spell (Fight-and-Flight: Guard)', group: 'Abilities', keys: ['KeyQ'] })
   .defineAction({ id: 'dash', label: 'Dash (Medescision: Skill)', group: 'Abilities', keys: ['KeyE'] })

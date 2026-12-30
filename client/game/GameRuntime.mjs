@@ -97,7 +97,7 @@ import { whirlRevolution } from './techniqueMotion.mjs';
 import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoint, landsLike, steelHitFeel } from './hitFeel.mjs';
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
-  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
+  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, staminaTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
@@ -446,14 +446,14 @@ export class GameRuntime {
         this.#play(palmRevealRecipe(Math.random, { quick }), null, quick ? 0.6 : 0.9);
       }
     };
-    this.weapon.onSwing = (strike, { slam = false } = {}) => {
+    this.weapon.onSwing = (strike, { slam = false, quick = false } = {}) => {
       // (Sundering, every strike is swung as the heavy one; otherwise heard as the cut it is: the rising chain opens with
       // the backhand)
-      const heavy = slam || strike >= 2;
+      const heavy = slam || strike >= 2 && !quick;
       const kind = strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike), own = slam ? null : this.#chivalrySwing(kind, this.localAuth);
       if (kind === STAB && !slam) { this.effects.stabScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[STAB].reach); this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (kind === SPIN && !slam) this.effects.spinScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[SPIN].early);
-      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind }), null, own ? 1 : 0.85);
+      this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind, quick }), null, own ? 1 : 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
       // (under the Sunder sentence, a word to a slam, the ordinary breath of a swing keeps quiet)
       if (!this.scenes.sentenceRunning(this.playerId, this.socket.serverNow())) this.#swingEffort(this.playerId, heavy, this.socket.serverNow());
@@ -2459,6 +2459,7 @@ export class GameRuntime {
         else this.#play(lifeLooseRecipe(), this.#bodyPosition(event.playerId), 0.6);
       }
       if (event.type === 'prowessInfused' && event.playerId !== me) this.#play(prowessCallRecipe(), this.#bodyPosition(event.playerId), 0.6);
+      if (event.type === 'staminaTaken') this.#staminaTaken(event, me);
       if (event.type === 'prowessTaken') this.#prowessTaken(event, me);
       if (event.type === 'prowessNone' && event.playerId === me) this.hud.flashText('NOTHING TO TAKE', 'gold', 1300, `${this.#nameOf(event.victimId).toUpperCase()} HAS EARNED NO PROWESS YET`);
       // now and then a word as it hardens
@@ -2621,9 +2622,9 @@ export class GameRuntime {
         if (event.kind === STAB) this.effects.stabScour(eye, forward, CHIVALRY_STRIKES[STAB].reach); else this.effects.spinScour(eye, forward, CHIVALRY_STRIKES[SPIN].early);
       });
       if (event.type === 'swordSwing' && event.playerId !== me) {
-        const heavy = event.slam || event.strikeIndex >= 2;
+        const heavy = event.slam || event.strikeIndex >= 2 && !event.quick;
         const own = event.slam ? null : this.#chivalrySwing(event.kind, this.latestSnapshot?.players.find((p) => p.id === event.playerId));
-        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex }), this.#bodyPosition(event.playerId), own ? 0.9 : 0.55);
+        this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : event.kind ?? event.strikeIndex, quick: Boolean(event.quick) }), this.#bodyPosition(event.playerId), own ? 0.9 : 0.55);
         if (!this.scenes.sentenceRunning(event.playerId, event.at)) this.#swingEffort(event.playerId, heavy, event.at);
       }
       this.#warm(event, me);
@@ -4554,7 +4555,7 @@ export class GameRuntime {
         this.weapon.brace(this.presentationNow()/1000+(event.commitAt-this.socket.serverNow()),{
           startupSec:ULTIMATES.one_hit_of_wonders.startupSec,lead:.34,oneHit:true,
         });
-        this.hud.flashText('ALL-NATURAL DISASTER','sunder',620);
+        this.hud.nameUltimate('one_hit_of_wonders');
       }
       const tiers = event.preparedTiers ?? (me ? this.localAuth?.ultimateState?.preparedTiers : this.latestSnapshot?.players.find((p) => p.id === event.playerId)?.ultimateState?.preparedTiers) ?? {};
       const total = (tiers.fire ?? 0) + (tiers.frost ?? 0) + (tiers.gale ?? 0) + (tiers.lightning ?? 0);
@@ -4577,7 +4578,8 @@ export class GameRuntime {
           this.localState.grounded = false;
         }
         // its name, and under it (for this once) how it is steered; after that the tile says what it is doing
-        this.hud.flashText('BLISTER BALLET', 'vortex', 650, vortexHint({ element: this.#danced(event.playerId),  touch: Boolean(this.touch), bindings: this.input.bindings }));
+        const element = this.#danced(event.playerId);
+        this.hud.nameUltimate('vortex', { element, hint: vortexHint({ element, touch: Boolean(this.touch), bindings: this.input.bindings }) });
       }
       return;
     }
@@ -4585,7 +4587,7 @@ export class GameRuntime {
       const cry = cryMoment(event.ultimate);
       this.#ultimateCry(event.playerId, cry, voice);
       if (me) {
-        this.hud.flashText('SPELLS & CHIVALRY', 'chivalry', 620);
+        this.hud.nameUltimate('chivalry');
       }
       // (no tune to it: the blade hauled out, and a charge climbing in the steel under the cry)
       this.#play(chivalryRiseRecipe(), me ? null : this.#bodyPosition(event.playerId), me ? 0.9 : 0.75);
@@ -4602,7 +4604,7 @@ export class GameRuntime {
     const cry = cryMoment(event.ultimate);
     this.#ultimateCry(event.playerId, cry, voice);
     if (me) {
-      this.hud.flashText('SUNDER ALL THAT RUSTS', 'sunder', 620);
+      this.hud.nameUltimate('sunder');
       this.cameraKick = Math.max(this.cameraKick, 0.08);
     }
   }
@@ -4824,11 +4826,11 @@ export class GameRuntime {
       if (point) this.effects.sunderStrike(point, blowDirection(victim, attacker), { feet: victim });
       if (event.targetId === me) this.cameraKick = Math.max(this.cameraKick, 0.14);
     }
-    const hitDamage = event.level === 'elevated' ? GAME.swordElevated : swordDamageFor(quality);
+    const hitDamage = event.level === 'elevated' ? GAME.swordElevated : swordDamageFor(quality, Boolean(event.quick));
     if (event.playerId === me) {
       this.hud.hit(glancing(quality) ? 'glance' : 'hit');
-      if (first) this.weapon.hitstop(hitstopSeconds({ strike, quality }), hitKick({ strike, quality }));
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), null, under);
+      if (first) this.weapon.hitstop(hitstopSeconds({ strike, quality, quick: event.quick }), hitKick({ strike, quality, quick: event.quick }));
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact, quick: Boolean(event.quick) }), null, under);
       if (point) this.bladeHeatmapDebug?.recordContact({ point, quality, damage: hitDamage, strike: event.strikeIndex ?? 0, kind: strike,
         variant: this.localAuth?.attackVariant ?? 0, outcome: event.level === 'elevated' ? 'sunder' : 'hit', heat: event.heat ?? null, at: performance.now() });
     } else if (event.targetId === me) {
@@ -4837,7 +4839,7 @@ export class GameRuntime {
         this.#play(hurtRecipe(Math.random, { heavy: landsLike(strike) >= 2 || impact > 0.5, amount: hitDamage }), null, 1);
       }
     } else {
-      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact }), point, 0.8 * under);
+      this.#play(strike === STAB ? riposteHitRecipe(Math.random, { clean: quality > 0.6 }) : swordHitRecipe(Math.random, { strike: landsLike(strike), quality, impact, quick: Boolean(event.quick) }), point, 0.8 * under);
     }
   }
 
@@ -5417,13 +5419,26 @@ export class GameRuntime {
     this.#play(lifeSpentRecipe(Math.random, { low }), null, 0.9);
   }
 
+  // where what was taken goes: my own hand, seen from my own eyes, or the chest of whoever took it
+  #takerAt(id, mine) {
+    const to = mine && !this.#ownBodySeen ? this.weapon.palmPosition() : null, body = to ? null : this.#bodyPosition(id);
+    return to ?? (body ? { x: body.x, y: body.y + 1.2, z: body.z } : null);
+  }
+
+  // Let Life Loose, just pressed, and a blow landed: their stamina goes with it, and is mine
+  #staminaTaken(event, me) {
+    const from = this.#bodyPosition(event.victimId), mine = event.playerId === me, lost = event.victimId === me, amount = Math.round(event.amount);
+    if (amount < 1) return;
+    if (from) this.effects.prowessTaken({ x: from.x, y: from.y + 1.1, z: from.z }, () => this.#takerAt(event.playerId, mine), { amount, colors: [0x4fc4dc, 0xd2f6ff] });
+    this.#play(staminaTakenRecipe(Math.random, { lost }), mine || lost ? null : from, mine || lost ? 0.8 : 0.45);
+    if (mine) this.hud.flashText(`+${amount} STAMINA`, '', 900, `FROM ${this.#nameOf(event.victimId).toUpperCase()}`);
+    else if (lost) this.hud.flashText(`${amount} STAMINA LOST`, 'danger', 1100, `${this.#nameOf(event.playerId).toUpperCase()} TOOK IT`);
+  }
+
   // More Prowess to You has found its blow: the gold goes from the one to the other, and each is told which they are
   #prowessTaken(event, me) {
     const from = this.#bodyPosition(event.victimId), mine = event.playerId === me, lost = event.victimId === me, amount = Math.max(1, Math.round(event.amount));
-    if (from) this.effects.prowessTaken({ x: from.x, y: from.y + 1.1, z: from.z }, () => {
-      const to = mine && !this.#ownBodySeen ? this.weapon.palmPosition() : null, body = to ? null : this.#bodyPosition(event.playerId);
-      return to ?? (body ? { x: body.x, y: body.y + 1.2, z: body.z } : null);
-    }, { amount });
+    if (from) this.effects.prowessTaken({ x: from.x, y: from.y + 1.1, z: from.z }, () => this.#takerAt(event.playerId, mine), { amount });
     this.#play(prowessTakenRecipe(Math.random, { lost }), mine || lost ? null : from, mine || lost ? 0.9 : 0.5);
     if (mine) this.hud.flashText('MORE PROWESS TO YOU', 'gold', 1500, `${amount} FROM ${this.#nameOf(event.victimId).toUpperCase()}`);
     else if (lost) this.hud.flashText('PROWERLESS', 'danger', 1700, `${this.#nameOf(event.playerId).toUpperCase()} TOOK ${amount} OF YOUR PROWESS`);

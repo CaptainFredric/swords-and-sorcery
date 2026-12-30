@@ -606,19 +606,20 @@ export function stepClothGrid(grid, dt, frame) {
  * one is given (seat.edge, a point on it) down again between his legs. Each segment keeps its length end to end: the
  * skinned cloth's bones are rigid, and a node placed by length along the path, where the path turns a corner, would let
  * the bone into it overshoot by what the corner cut off (through the chair back, as it did). So each node is the first
- * point along the path its segment's length from the last. targets[column][row] (world, as stepClothGrid's) → the same.
+ * point along the path its segment's length from the last. A back that leans (a bed's, raised) gives its own way down
+ * (seat.back.down, a unit vector) and the way on along the seat (seat.back.forward). targets[column][row] (world, as stepClothGrid's) → the same.
  */
 export function foldClothOnSeat(targets, seat, { clearance = 0.03 } = {}) {
-  const n = seat.back?.normal ?? [0, 0, 0];
+  const n = seat.back?.forward ?? seat.back?.normal ?? [0, 0, 0], down = seat.back?.down ?? [0, -1, 0];
   const floor = seat.y + clearance;
   const reach = (p) => (seat.edge ? dot(sub(seat.edge, p), n) : Infinity); // how far forward the seat goes from p
   return targets.map((column) => {
     const start = [...column[0]];
     // the path: down to the seat, forward along it to its edge, then down again (piecewise straight, by arc length)
     const legs = [];
-    const drop = Math.max(0, start[1] - floor);
-    legs.push({ from: start, dir: [0, -1, 0], length: drop });
-    const corner = [start[0], start[1] - drop, start[2]];
+    const drop = Math.max(0, start[1] - floor) / Math.max(0.05, -down[1]);
+    legs.push({ from: start, dir: [...down], length: drop });
+    const corner = start.map((v, k) => v + down[k] * drop);
     const along = Math.max(0, reach(corner));
     legs.push({ from: corner, dir: [...n], length: along });
     legs.push({ from: [corner[0] + n[0] * (Number.isFinite(along) ? along : 0), corner[1], corner[2] + n[2] * (Number.isFinite(along) ? along : 0)], dir: [0, -1, 0], length: Infinity });

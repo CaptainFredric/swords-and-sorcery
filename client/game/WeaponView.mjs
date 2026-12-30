@@ -18,10 +18,11 @@ import { castGesture, castGestureRotations } from './castGesture.mjs';
 import { createSpellbladeAsset, reportSpellbladeAssetStatus } from './SpellbladeAssets.mjs';
 import { stepFirstPersonBluster } from './firstPersonBluster.mjs';
 import { SORCERY_LIFT } from './SorceryVolume.mjs';
+import { handSpellLook, spellInHand } from './handSpell.mjs';
 import { resolveFirstPersonAnimationPlan, swordPresentationTime } from './spellbladeAnimationPlan.mjs';
 import { FIRST_PERSON_WEAPON_SCALE, resolveWeaponPose } from './weaponPose.mjs';
 import { FP_MOTION, FirstPersonMotion } from './firstPersonMotion.mjs';
-import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamBlow, slamPose, swordRecoveryDuration } from './fpSlash.mjs';
+import { DRAW_END, REST_EDGE_TURN, blendPoses, comboPose, counterRotations, drawPose, poseThirdCutForearm, recoveryPose, slamAgainPose, slamBlow, slamPose, snappedPose, swordRecoveryDuration } from './fpSlash.mjs';
 import { FIRST_PERSON_FREE_ARM, FIRST_PERSON_OFF_ARM, FIRST_PERSON_SWORD_ARM, solveArm, solveSwordArm } from './swordArmIK.mjs';
 import { guardTargets } from './fpGuardPose.mjs';
 import { riposteView, whirlView } from './techniqueMotion.mjs';
@@ -56,6 +57,7 @@ import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
+import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
@@ -501,7 +503,7 @@ export class WeaponView {
     // (bracing into Sunder, the button is only remembered: the first slam is its, as the brace ends)
     const bracing = this.bracing && !this.bracing.committed;
     if (held && !this.attackButton && !bracing) this.swordChain.press(this.now());
-    if (!held) this.swordChain.release();
+    if (!held) this.swordChain.release(this.now());
     this.attackButton = held;
     if (held && !this.concurrent) this.guard = false;
   }
@@ -1003,10 +1005,11 @@ export class WeaponView {
     // (a Sundering chain and the cockpit's keep the falling chain, as the server swings them; Spells & Chivalry on foot
     // has its own)
     this.swordChain.plain = Boolean(this.sunderActive || this.concurrent || this.flightCockpit);
+    this.swordChain.oneTempo = Boolean(this.sunderActive || this.concurrent);
     this.swordChain.form = this.concurrent && !this.sunderActive && !this.flightCockpit && !mounted ? CHIVALRY_CHAIN : null;
     const chain = this.swordChain.step(timeSec);
-    if (chain) this.attackStartedAt = chain.startedAt;
-    // (a knight lacking integrity swings more slowly: his chain's own clock, for whatever is posed by it)
+    if (chain) { this.attackStartedAt = chain.startedAt; this.attackKey = chain.key; }
+    // (a knight lacking integrity swings more slowly, and a quick cut is quicker: his chain's own clock, for whatever is posed by it)
     const swung = chain ? chainAge(chain, timeSec) : timeSec - this.attackStartedAt;
     const pose = resolveWeaponPose({
       timeSec,
@@ -1043,17 +1046,17 @@ export class WeaponView {
     // fastest a moment later)
     if (chain) {
       // (a strike is committed as its swing begins: the first with the chain, each later one at its own start)
-      const begun = this.lastBegunKey?.startedAt === chain.startedAt ? this.lastBegunKey.strike : -1;
+      const begun = this.lastBegunKey?.key === chain.key ? this.lastBegunKey.strike : -1;
       for (let strike = begun + 1; strike < chain.committed; strike += 1) {
-        this.lastBegunKey = { startedAt: chain.startedAt, strike };
+        this.lastBegunKey = { key: chain.key, strike };
         this.onBegin(strike);
       }
       const since = swung;
-      const heard = this.lastSwingKey?.startedAt === chain.startedAt ? this.lastSwingKey.strike : -1;
+      const heard = this.lastSwingKey?.key === chain.key ? this.lastSwingKey.strike : -1;
       for (let strike = heard + 1; strike < chain.committed; strike += 1) {
         if (since < SWORD_STRIKE_TIMES[strike] - strikeSpan(strikeKind(chain.variant ?? 0, strike)).early) break;
-        this.lastSwingKey = { startedAt: chain.startedAt, strike };
-        this.onSwing(strike, { slam: Boolean(this.comboSource?.chainAt === chain.startedAt ? this.comboSource.slam : this.sunderActive) });
+        this.lastSwingKey = { key: chain.key, strike };
+        this.onSwing(strike, { quick: chain.quick, slam: Boolean(this.comboSource?.chainAt === chain.key ? this.comboSource.slam : this.sunderActive) });
       }
     }
     const frozen = timeSec < this.frozenUntil;
@@ -1143,6 +1146,7 @@ export class WeaponView {
       // my shield (fpShield.mjs): the magic hand is on it, whatever the sword or a spell would have had it do
       const onShield = this.#shieldPose(timeSec, dt, Boolean(chain));
       this.productionInstance.showSorcery?.(!this.shieldState?.player?.shield);
+      this.productionInstance.carrySpell?.(spellInHand(this.combatPlayer, true));
       const swordOffhand = (1 - this.sorceryFreedom) * (1 - (onShield?.weight ?? 0));
       // or drives the gauntlet out (gauntletJab.mjs), the view nudged as it lands
       const rightJab = this.fist && this.fistHand === 'R' ? rightFist(this.fist.id, timeSec - this.jabAt, this.fist.startup, 'first', this.fistFrom) : null;
@@ -1281,7 +1285,8 @@ export class WeaponView {
       // lance is out in the world, so whoever and whatever it meets hides the rest of it
       const chivalryAt = this.chivalryArms.swing && !this.chivalryArms.swing.quick && this.combatPlayer?.alive !== false ? this.chivalryArms.elapsed(timeSec) : null;
       const swordNow = this.combatServerNow + (this.now() - this.combatLocalNow);
-      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, swordNow) ?? (handsInfused(this.combatPlayer, swordNow) ? 'prowess' : null) : null;
+      const thirst = thirstShare(this.combatPlayer, swordNow);
+      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, swordNow) ?? (handsInfused(this.combatPlayer, swordNow) ? 'prowess' : thirst > 0 ? 'life' : null) : null;
       if (chivalryAt !== null || weather || this.chivalryBlade) {
         if (this.chivalryBladeOf !== this.productionInstance) {
           this.chivalryBlade?.dispose();
@@ -1289,7 +1294,7 @@ export class WeaponView {
           this.chivalryBladeOf = this.productionInstance;
           for (const mesh of [...this.chivalryBlade.ribbons, this.chivalryBlade.charge, this.chivalryBlade.steel]) onViewLayer(mesh);
         }
-        this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather });
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather, share: weather === 'life' ? thirst : 1 });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false
@@ -1397,7 +1402,7 @@ export class WeaponView {
     if (!chain || !Number.isInteger(variant) || chain.variant === variant) return;
     if (!Number.isFinite(serverStartedAt) || Math.abs(serverStartedAt + serverToLocal - chain.startedAt) > 0.35) return;
     this.swordChain.adopt(variant);
-    if (this.comboSource?.chainAt === chain.startedAt && !this.comboSource.slam) {
+    if (this.comboSource?.chainAt === chain.key && !this.comboSource.slam) {
       const previous = this.comboSource;
       this.comboHandover = { from: previous, at: this.now() };
       this.comboSource = { ...previous, variant, pose: (t) => comboPose(chainAge(chain, t), variant) };
@@ -1408,7 +1413,7 @@ export class WeaponView {
   #chivalryChain(chain, timeSec) {
     if (chain?.variant !== CHIVALRY_CHAIN && !this.chivalryArms.swing) return null;
     // (a blow caught on a guard is shown where it was thrown back to)
-    const shownAt = chain && this.caught && this.caught.at >= chain.startedAt ? Math.max(chain.startedAt, hitstopShownAt(timeSec, this.caught)) : timeSec;
+    const shownAt = chain && this.caught && this.caught.at >= chain.key ? Math.max(chain.key, hitstopShownAt(timeSec, this.caught)) : timeSec;
     const pose = this.chivalryArms.step(timeSec, { chain, shownAt, guard: this.concurrentGuardBlend, held: this.swordChain.held || this.swordChain.queued, broken: this.comboBroken, before: this.comboShown });
     if (chain) this.comboBroken = false;
     if (pose) { this.#comboDone(); this.comboShown = pose; this.guardedCutAt = undefined; }
@@ -1423,7 +1428,7 @@ export class WeaponView {
   #combo(state, timeSec, stateBefore, raisedGrip) {
     const ease = (t) => t * t * (3 - 2 * t);
     if (state === 'attack') {
-      const startedAt = this.attackStartedAt;
+      const startedAt = this.attackKey, live = this.swordChain.chain;
       if (this.comboSource?.chainAt !== startedAt) {
         const previous = this.comboLetGo ? null : this.comboSource;
         this.comboHandover = previous ? { from: previous, at: timeSec } : null;
@@ -1435,16 +1440,16 @@ export class WeaponView {
         const fadeIn = !previous && (relaxed || stateBefore !== 'idle' || this.flightCockpit);
         // (its form, the falling chain or the rising one, is the local chain's: decided as it starts, by the server's
         // own rule, and never changed under way unless the server says otherwise: adoptVariant)
-        const variant = slam ? 0 : this.swordChain.chain?.variant ?? 0, pace = this.swordChain.chain?.pace ?? 1;
+        const variant = slam ? 0 : live.variant ?? 0;
         const chain = slam === 'again' ? slamAgainPose : slam ? slamPose : (t) => comboPose(t, variant);
-        this.comboSource = { chainAt: startedAt, fadeIn, raisedGrip: relaxed, slam, variant, pose: (t) => chain((t - startedAt) / pace) };
+        this.comboSource = { chainAt: startedAt, fadeIn, raisedGrip: relaxed, slam, variant, pose: (t) => chain(chainAge(live, t)) };
         this.comboLetGo = null;
         this.comboBroken = false;
       }
       const source = this.comboSource;
       // (a cut caught on a guard is shown where it was thrown back to: if the chain ends there, home from there)
       const shownAt = this.caught && this.caught.at >= startedAt && !source.slam ? Math.max(startedAt, hitstopShownAt(timeSec, this.caught)) : timeSec;
-      this.comboLast = { since: (shownAt - startedAt) / (this.swordChain.chain?.pace ?? 1), at: timeSec, variant: source.variant };
+      this.comboLast = { since: chainAge(live, shownAt), at: timeSec, variant: source.variant };
       // (in the cockpit, over the time its carriage takes to give way, so the two hand over as one movement)
       const fadeFor = source.raisedGrip ? RAISED_GRIP_HANDOFF : this.flightCockpit ? COCKPIT_REST_EASE : 0.1;
       const weight = source.fadeIn ? ease(Math.min(1, Math.max(0, timeSec - startedAt) / fadeFor)) : 1;
@@ -1476,7 +1481,11 @@ export class WeaponView {
 
   // the pose shown, blended from the path the arms were on while a new chain takes over from it
   #comboShow(pose, timeSec, weight) {
-    let shown = pose;
+    // (a quick cut comes from the wrist: the body goes over to it, and back, over a moment)
+    const quick = this.swordChain.chain ? Number(Boolean(this.swordChain.chain.quick)) : this.snap ?? 0;
+    this.snap = (this.snap ?? 0) + (quick - (this.snap ?? 0)) * (1 - Math.exp(-Math.max(0, Math.min(0.1, timeSec - (this.snapAt ?? timeSec))) * 18));
+    this.snapAt = timeSec;
+    let shown = this.comboSource.slam ? pose : snappedPose(pose, this.snap);
     if (this.comboHandover) {
       const w = (timeSec - this.comboHandover.at) / 0.18;
       if (w >= 1) this.comboHandover = null;
@@ -1515,7 +1524,7 @@ export class WeaponView {
   // the spell in the palm grows as it gathers and is gone when thrown; the palm light takes on its colour
   #chargeGlow(gesture, timeSec) {
     const color = SPELL_GLOW[this.castSpell] ?? SPELL_GLOW.fireball;
-    this.magicLight.color.setHex(gesture.draw > 0.01 ? SPELL_LIGHT[this.castSpell] ?? color : SPELLBLADE_PALETTE.magic);
+    this.magicLight.color.setHex(gesture.draw > 0.01 ? SPELL_LIGHT[this.castSpell] ?? color : handSpellLook(this.combatPlayer?.spell)?.color ?? SPELLBLADE_PALETTE.magic);
     if (!this.chargeOrb) return;
     // The electrical strands are an elongated charged bolt, not the round
     // Fireball/orb fallback that the generic spell factory would otherwise use.

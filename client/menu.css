@@ -2572,6 +2572,15 @@ body.observing .herald-toast { left: 50cqw; max-width: calc(100cqw - 40px); }
 .ballet-dance.chosen[data-dance="fire"] { border-color: #ff9a4a; background: #4a210f; box-shadow: 0 0 12px #ff7a2a55; }
 .ballet-dance.chosen[data-dance="frost"] { border-color: #8fdcff; background: #12384a; box-shadow: 0 0 12px #6fc8ff55; }
 .ballet-dance.chosen[data-dance="gale"] { border-color: #b9e2b2; background: #1f3d2a; box-shadow: 0 0 12px #9fd6a055; }
+/* the spells carried into Spells & Chivalry, under its card: all of them, the three chosen lit and wearing their keys */
+.carried-spells { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 2px 0 10px; }
+.carried-spells small { grid-column: 1 / -1; color: rgba(234, 220, 182, .86); font: 500 12px/1.35 var(--font-script); }
+.carried-spell { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; min-height: 60px; padding: 6px 1px 5px; color: var(--heraldry-cream); background: #171511b3; border: 1px solid #c99c5255; border-radius: 4px; cursor: pointer; opacity: .72; }
+.carried-spell .spell-mark { font-size: 20px; }
+.carried-spell b { max-width: 100%; font: 500 10.5px/1.1 var(--font-script); text-align: center; }
+.carried-spell:hover { border-color: #e2c27a; opacity: 1; }
+.carried-spell.chosen { opacity: 1; border-color: #e2c27a; background: #4a2018; box-shadow: 0 0 10px #e2a14a44; }
+.carried-spell kbd { position: absolute; top: 3px; left: 4px; color: var(--heraldry-brass-light); font: 800 11px/1 var(--font-script); }
 
 /* The room banner leaves the green free for the assembled company. */
 #rooms-options { display: none; }

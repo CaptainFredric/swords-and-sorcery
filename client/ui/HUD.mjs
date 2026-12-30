@@ -1,3 +1,4 @@
+import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { edgeNextRing } from '../../shared/src/edgeBoundary.mjs';
 import { edgePlace, ordinal } from '../../shared/src/edgePlaces.mjs';
 import { FieldMap } from './fieldMap.mjs';
@@ -25,6 +26,8 @@ import { steelStrength } from '../../shared/src/steel.mjs';
 import { iconSvg } from './icons.mjs';
 import { ultimateView } from './ultimateView.mjs';
 import { disasterArt, dressDisaster, gatheredElements, gatheredLine, gatheredWords } from './disasterTile.mjs';
+import { createUltimateName } from './ultimateNames.mjs';
+import { balletElement } from '../../shared/src/ballet.mjs';
 import { balletTurns, dressSunder, spinMark, sunderArt } from './ultimateTiles.mjs';
 import { STAGGER } from '../../shared/src/stagger.mjs';
 import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
@@ -360,6 +363,7 @@ export class HUD {
     });
     this.root.append(this.siegeContextPrompt);
     this.flash = document.querySelector('#status-flash');
+    this.ultimateName = this.flash?.parentElement?.append && typeof requestAnimationFrame === 'function' ? createUltimateName(this.flash.parentElement) : null;
     this.subtitleLine = document.querySelector('#subtitle');
     this.deathCard = document.querySelector('#death-card');
     this.deathKiller = document.querySelector('#death-killer');
@@ -609,7 +613,7 @@ export class HUD {
     say(this.guardLabel, (local.staggerUntil ?? 0) > serverNow ? 'GUARD · STAGGERED'
       : local.guarding && local.sprinting ? 'GUARD + SPRINT'
         : local.guarding ? 'GUARDING' : local.lifeLoose ? 'SPRINTING ON LIFE' : local.sprinting ? 'SPRINTING'
-          : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA');
+          : thirstShare(local, serverNow) > 0 ? 'STRIKE NOW · TAKE STAMINA' : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA');
     // balance lost: a thin bar under the stamina, filling toward the break (red and pulsing near it)
     const stagger = Math.max(0, Math.min(1, (local.stagger?.level ?? 0) / STAGGER.max));
     const breaks = stagger * STAGGER.max / (local.stagger?.max ?? STAGGER.max);
@@ -620,10 +624,14 @@ export class HUD {
       this.staggerTrack.classList.toggle('recovering', (local.stagger?.recoverUntil ?? -Infinity) > serverNow);
     }
     const inFlight = Boolean(local.alive && local.operatingFightFlightId);
-    this.guardBlock.classList.toggle('faded', !inFlight && !local.guarding && !local.sprinting && guard >= 99.5 && stagger <= 0.01);
+    this.guardBlock.classList.toggle('faded', !inFlight && !local.guarding && !local.sprinting && !thirstShare(local, serverNow) && guard >= 99.5 && stagger <= 0.01);
     this.guardBlock.classList.toggle('flight-persistent', inFlight);
     this.guardBlock.classList.toggle('sprinting', Boolean(local.sprinting));
     this.guardBlock.classList.toggle('on-life', Boolean(local.lifeLoose));
+    // (Let Life Loose, just pressed: the bar is rimmed red while a blow still takes stamina, thinner as that goes)
+    const thirst = local.alive ? thirstShare(local, serverNow) : 0;
+    this.guardBlock.classList.toggle('thirsting', thirst > 0);
+    if (thirst > 0) this.guardBlock.style.setProperty('--thirst', thirst.toFixed(2));
     this.guardBlock.classList.toggle('winded', !local.sprinting && guard < SPRINT.restartStamina);
 
     // the Q tile shows whichever spell was carried in from the Armory; while it cools, the key is the gauntlet's (the
@@ -1267,6 +1275,9 @@ export class HUD {
       tile.dataset.ultimate = view.ultimate.id;
       tile.querySelector('.ability-icon').innerHTML = mark === 'one_hit_of_wonders' ? disasterArt() : mark === 'sunder' ? sunderArt() : iconSvg(mark, 'sunder');
     }
+    // (its name cut ready before it is wanted, for the spell in hand: a Ballet is danced in it)
+    const named = view.state === 'ready' ? `${view.ultimate.id}:${local.spell}:${local.ballet}` : null;
+    if (named && named !== this.nameReady) { this.nameReady = named; this.ultimateName?.ready(view.ultimate.id, balletElement(local.spell, local.ballet)); }
     // (a Disaster's is a puzzle: each element gathered is a pane set into it)
     dressDisaster(tile, local, { carried: mark === 'one_hit_of_wonders' });
     // (a Sunder's cracks and rusts with every slam; a Ballet's turns as the knight does)
@@ -1383,6 +1394,7 @@ export class HUD {
   }
 
   flashText(text, kind = '', durationMs = null, hint = null) {
+    this.ultimateName?.yield();
     this.flash.textContent = text;
     // (a smaller line under it, for the once it is worth saying: how a Vortex is steered)
     if (hint) {
@@ -1394,7 +1406,16 @@ export class HUD {
     clearTimeout(this.flashTimer);
     this.#syncStatusCaptionLane();
     const duration = compactCombatStatusDurationMs(text,durationMs);
-    this.flashTimer = setTimeout(() => { this.flash.className = 'status-flash'; }, duration);
+    // (it fades in the dress it wore: stripped of its kind as it goes, a banner is plain white words on black for its last moment)
+    this.flashTimer = setTimeout(() => { this.flash.classList.remove('show'); }, duration);
+  }
+
+  /** My ultimate's name as I take it up, done to its own letters (ultimateNames.mjs); hint: how it is steered, under it. */
+  nameUltimate(id, { element, hint } = {}) {
+    this.#syncStatusCaptionLane();
+    if (!this.ultimateName?.show(id, { element, hint })) return;
+    clearTimeout(this.flashTimer);
+    this.flash.classList.remove('show');
   }
 
   /** Edge of Victory: who has come, and what he was in the middle of. */

@@ -48,7 +48,7 @@ import { gateRecipe, uiClankRecipe, warDrumRecipe } from './game/sound/atmospher
 import { unsheatheRecipe } from './game/sound/soundRecipes.mjs';
 import { arenaGateCopy, challengeCopy, countdownSeconds, romanCount } from './menu/challengeCard.mjs';
 import { lobbyView, modeLabel, roomRows, worldLabel } from './menu/lobbyView.mjs';
-import { ARMORY_SUMMARIES, BALLET_DANCES, armoryView, preparedArmoryView, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
+import { ARMORY_SUMMARIES, BALLET_DANCES, armoryView, preparedArmoryView, preparedChoices, preparedSwap, SWORD_TECHNIQUES } from './menu/armoryView.mjs';
 import {iconSvg} from './ui/icons.mjs';
 import {siegeArmoryView,isExperimentalSiegeMachine,medescisionInfusionView,toggleMedescisionInfusion} from './menu/siegeArmoryView.mjs';
 import {practiceSiegeCopy,practiceSiegeParagraphs} from './menu/practiceSiegeStory.mjs';
@@ -2799,6 +2799,24 @@ function chooseDance(element) {
   document.querySelector(`.ballet-dance[data-dance="${element}"]`)?.focus({ preventScroll: true });
 }
 
+// Spells & Chivalry's three spells, chosen on the spot under its card: every spell there is, the carried ones wearing
+// their keys. (The slots themselves, one by one, are in its details.)
+let lastCarried = null;
+function carriedRow() {
+  const choices = preparedChoices(settings.get('loadout.spell'), settings.get('loadout.preparedSpells'));
+  return `<div class="carried-spells" role="group" aria-label="Spells carried into Spells and Chivalry"><small>Choose the three spells you carry. ★ is your equipped spell and always comes along.</small>${choices.map((c) => (
+    `<button type="button" class="carried-spell${c.key ? ' chosen' : ''}" data-carry="${c.id}" aria-pressed="${Boolean(c.key)}" title="${escapeHtml(c.name)}">${c.key ? `<kbd>${c.starting ? '★ ' : ''}${c.key}</kbd>` : ''}${kitMark(c.id)}<b>${escapeHtml(c.name)}</b></button>`)).join('')}</div>`;
+}
+function carrySpell(id) {
+  const starting = settings.get('loadout.spell'), ids = settings.get('loadout.preparedSpells');
+  if (preparedChoices(starting, ids).find((c) => c.id === id)?.key) return;
+  const slot = preparedSwap(starting, ids, lastCarried);
+  lastCarried = id;
+  playArmorySound(sound, id);
+  settings.set('loadout.preparedSpells', replacePreparedSpell(starting, ids, slot, id));
+  document.querySelector(`[data-carry="${id}"]`)?.focus({ preventScroll: true });
+}
+
 // Separate sibling buttons: touching Info never selects or previews the equipment.
 function compactEquipmentRow(card, id, category, name) {
   return `<div class="equipment-row">${card}<button class="equipment-info" type="button" data-equipment-info="${id}" data-info-category="${category}" aria-label="Details: ${escapeHtml(name)}" title="Equipment details">i</button></div>`;
@@ -2853,7 +2871,7 @@ function renderInspectorLists() {
       const isJustEquipped = u.equipped && lastEquippedCategory === 'masterstroke' && lastEquippedItemId === u.id;
       return compactEquipmentRow(`<button type="button" class="spell-card ultimate-card${isSelected ? ' selected' : ''}${u.equipped ? ' equipped' : ''}${isJustEquipped ? ' just-equipped' : ''}" role="radio" aria-checked="${u.equipped}" data-ultimate="${u.id}">
         ${kitMark(u.icon)}<span class="spell-name">${escapeHtml(u.name)}</span>${u.equipped ? '<i>EQUIPPED</i>' : ''}
-        <small>${escapeHtml(ARMORY_SUMMARIES[u.id] ?? u.line)}</small></button>`,u.id,'masterstroke',u.name) + (u.id === 'vortex' && u.equipped ? danceRow() : '');
+        <small>${escapeHtml(ARMORY_SUMMARIES[u.id] ?? u.line)}</small></button>`,u.id,'masterstroke',u.name) + (u.id === 'vortex' && u.equipped ? danceRow() : u.id === 'chivalry' && u.equipped ? carriedRow() : '');
     }).join('');
   }
 }
@@ -3612,12 +3630,14 @@ $('#armory-spells').addEventListener('click', (event) => {
 $('#armory-ultimates').addEventListener('click', (event) => {
   const dance = event.target.closest('[data-dance]');
   if (dance) { chooseDance(dance.dataset.dance); return; }
+  const carry = event.target.closest('[data-carry]');
+  if (carry) { carrySpell(carry.dataset.carry); return; }
   const card = event.target.closest('[data-ultimate]');
   if (!card) return;
   const ultId = card.dataset.ultimate;
   equipInspectorItem('masterstroke', ultId);
   // (once its card has settled at the foot of the banner, the row under it is brought into the window too)
-  if (ultId === 'vortex') setTimeout(() => document.querySelector('.ballet-dances')?.scrollIntoView({ block: 'nearest', behavior: lessMotion() ? 'auto' : 'smooth' }), 420);
+  if (ultId === 'vortex' || ultId === 'chivalry') setTimeout(() => document.querySelector('.ballet-dances, .carried-spells')?.scrollIntoView({ block: 'nearest', behavior: lessMotion() ? 'auto' : 'smooth' }), 420);
 });
 
 $('#armory-prepared').addEventListener('click', (event) => {

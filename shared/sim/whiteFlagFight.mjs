@@ -22,8 +22,8 @@ export function stepWhiteFlags(room, now, dt, guards) {
       if (apart > WHITE_FLAG.swat + 0.2 || Math.abs(fallen.position.y - foe.position.y) > 1.6) continue;
       if (apart > 0.3 && (-Math.sin(foe.yaw) * dx - Math.cos(foe.yaw) * dz) / apart < 0.72) continue;
       for (let i = 0; i < Math.min(SWORD_STRIKE_TIMES.length, foe.attackCommitted ?? 1); i += 1) {
-        if (!between(foe.attackStartedAt + SWORD_STRIKE_TIMES[i], now - dt, now)) continue;
-        const parried = flagParries(fallen.id, foe.attackStartedAt, i);
+        if (!between(foe.attackStartedAt + (foe.attackPace ?? 1) * SWORD_STRIKE_TIMES[i], now - dt, now)) continue;
+        const parried = flagParries(fallen.id, foe.attackKey ?? foe.attackStartedAt, i);
         if (!parried) fallen.flagStruckAt = now;
         push(foe.id, fallen.id, parried ? 'parried' : 'struck');
       }

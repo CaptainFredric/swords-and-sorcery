@@ -39,6 +39,8 @@ import { VORTEX_BODY, unwound, vortexLean, vortexUnwind } from './vortexBody.mjs
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
+import { thirstShare } from '../../shared/src/lifeLoose.mjs';
+import { spellInHand } from './handSpell.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { ULTIMATES, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -623,7 +625,7 @@ export class RemotePlayers {
       if (d) d.reactions = d.reactions.map((reaction) => (reaction.kind === 'hit' && reaction.at === event.at ? { ...reaction, strike: landsLike(event.kind ?? event.strikeIndex), strength: (reaction.strength ?? 1) * crash } : reaction));
       // the attacker's body holds the blow an instant, as his own arms do (hitFeel hitstopShownAt)
       const a = this.rigs.get(event.playerId)?.root.userData;
-      if (a) a.hitstop = { at: event.at, hold: hitstopSeconds({ strike: event.kind ?? event.strikeIndex ?? 0, quality: event.quality ?? 1 }) };
+      if (a) a.hitstop = { at: event.at, hold: hitstopSeconds({ strike: event.kind ?? event.strikeIndex ?? 0, quality: event.quality ?? 1, quick: event.quick }) };
       return;
     }
     // a sword caught on a guard: the one who swung it is stopped by it too (a Vortex's blade is not, nor one empowered)
@@ -1259,8 +1261,9 @@ export class RemotePlayers {
     const staggeredAsleep = Boolean(pb.restlessAsleep) && (finale?.kind !== 'sundown' || finaleElapsed >= sleepOffset);
     if (staggeredAsleep && !Number.isFinite(d.restlessSleepAt)) d.restlessSleepAt = serverNow;
     if (!staggeredAsleep) d.restlessSleepAt = null;
-    // lacking integrity, his chain is slower: it is shown by its own clock (and known by when it truly began)
-    if (pb.attackPace > 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
+    // lacking integrity, his chain is slower; a quick cut's is quicker: it is shown by its own clock (and known by when it
+    // truly began)
+    if ((pb.attackPace ?? 1) !== 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackKey ?? pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
     if (pb.plunge) { const ground = this.groundAt?.(pb.position.x, pb.position.z, pb.position.y); if (Number.isFinite(ground)) pb = { ...pb, plungeDue: (pb.position.y - ground) / PLUNGE.fall }; }
     let state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
     // a Blister Ballet turns the whole knight: one gathering turn as it is lit, then round with its blade
@@ -1542,6 +1545,8 @@ export class RemotePlayers {
     shell.visualInstance?.animator?.swordHold?.reverse(d.grip.update(pb, serverNow, { hands: !pb.looseSword && this.#gripsFreely(pb) }));
     // the shield on his arm, where the rules have it (shieldView.mjs), and the magic arm brought to it
     shell.visualInstance?.showSorcery?.(!pb.shield);
+    // (his own spell to himself; to others the plain crystal, until he has cast it in this life)
+    shell.visualInstance?.carrySpell?.(spellInHand(pb, shell === this.self));
     // his sword out of his hand (thrownSwordView.mjs): the throw itself, then two fists, and forearms for a Guard
     const animator = shell.visualInstance?.animator, gone = Boolean(pb.looseSword);
     if (gone !== Boolean(d.swordGone)) { d.swordGone = gone; d.swordGoneMs = gone && pb.swordTechnique?.id === 'to_the_point' ? nowMs : -Infinity; }
@@ -1664,7 +1669,8 @@ export class RemotePlayers {
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
       const chivalryAt = plan.chivalryChain && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;
       // (and a Disaster of all five leaves the next of them on it: weatheredBlade.mjs)
-      const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) ?? (handsInfused(pb, serverNow) ? 'prowess' : null) : null;
+      const thirst = thirstShare(pb, serverNow);
+      const weather = pb.alive && !pb.looseSword && !inDragOon && !mountedOther ? nextWeather(pb.weatheredBlade, serverNow) ?? (handsInfused(pb, serverNow) ? 'prowess' : thirst > 0 ? 'life' : null) : null;
       if (chivalryAt !== null || weather || shell.chivalryBlade) {
         if (shell.chivalryBladeOf !== shell.visualInstance) {
           shell.chivalryBlade?.dispose();
@@ -1672,7 +1678,7 @@ export class RemotePlayers {
             end: (v, reach) => stabEnd(v, reach, shell) });
           shell.chivalryBladeOf = shell.visualInstance;
         }
-        shell.chivalryBlade.set(chivalryAt, pb, nowMs / 1000, { dt, weather });
+        shell.chivalryBlade.set(chivalryAt, pb, nowMs / 1000, { dt, weather, share: weather === 'life' ? thirst : 1 });
       }
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')
