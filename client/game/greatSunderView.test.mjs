@@ -15,7 +15,7 @@ test('the film and the rules keep the same time: planted, turning and struck tog
 });
 
 test('his body plays it to the end, unless he goes off and does something', () => {
-  assert.ok(greatShown(knight(), 12)); assert.ok(greatShown(knight(), 13.3)); assert.equal(greatShown(knight(), 13.3, 'run'), null);
+  assert.ok(greatShown(knight(), 12)); assert.ok(greatShown(knight(), 13.8)); assert.equal(greatShown(knight(), 13.8, 'run'), null);
   assert.equal(greatShown(knight(), 10 + cutSeconds('swift')), null); assert.equal(greatShown(knight({ alive: false }), 12), null);
   const plan = { clip: 'Idle', layers: {}, motion: { extra: [1] } }; greatPose(plan, 1.6);
   assert.equal(plan.clip, 'Technique_Whirl_Revolution'); assert.equal(plan.layers, null); assert.equal(typeof plan.motion.solve, 'function');

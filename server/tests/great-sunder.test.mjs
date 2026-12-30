@@ -1,4 +1,4 @@
-// Proof of Prowess, and the great Sunder it is spent on (shared/src/greatSunder.mjs).
+// Endhance, and the great Sunder it is spent on (shared/src/greatSunder.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
@@ -13,7 +13,7 @@ function field(more = {}, foe = {}) {
   room.state = 'PLAYING';
   const [a, b] = ['a', 'b'].map((id) => room.addPlayer({ id, name: id }, 0));
   for (const p of [a, b]) Object.assign(p, { alive: true, health: 100, spawnProtectionUntil: 0, staggerUntil: 0, guarding: false, grounded: true, guardStamina: 100 });
-  Object.assign(a, { spell: 'proof_of_prowess', spellReadyAt: 0, ultimate: 'sunder', prowess: 100, yaw: 0 }, more);
+  Object.assign(a, { spell: 'endhance', spellReadyAt: 0, ultimate: 'sunder', prowess: 100, yaw: 0 }, more);
   Object.assign(b, { spell: 'fireball', prowess: 0, position: { x: a.position.x + 60, y: a.position.y, z: a.position.z } }, foe);
   const said = []; let now = 10;
   const run = (until, each = null) => { while (now < until - 1e-9) { now += 1 / 60; for (const p of [a, b]) p.input = { ...p.input, forward: 0, right: 0, jump: false, sprint: false, yaw: p.yaw, pitch: 0, ...(p === a ? {} : {}) }; each?.(now); room.events.length = 0; stepRoom(room, 1 / 60, now); said.push(...room.events.map((e) => ({ ...e }))); } };
@@ -74,7 +74,7 @@ test('hurt on broken ground, by anyone, is integrity lost: more toward its middl
 
 test('a tremor is felt the harder the nearer, and takes a spell begun close by; not from one in the air, and not twice at once', () => {
   assert.ok(tremorFelt(GREAT_SUNDER.tremor.first, 1) > tremorFelt(GREAT_SUNDER.tremor.first, 6)); assert.equal(tremorFelt(GREAT_SUNDER.tremor.first, 30), 0);
-  const cast = (more) => { const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(12.7, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(12.77, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
+  const cast = (more) => { const f = field(); tryCastSpell(f.room, 'a', AHEAD, 10); f.run(12.92, () => f.beside(20, 0)); f.beside(3.5, 0); Object.assign(f.b, { pendingSpell: { spell: 'fireball', direction: AHEAD }, castEndsAt: 99 }, more); f.run(12.99, () => { f.beside(3.5, 0); Object.assign(f.b, more); }); return f; };
   const near = cast({}); assert.equal(near.b.pendingSpell, null); assert.deepEqual(near.types('actionInterrupted')[0]?.what, ['spell']);
   assert.ok(cast({ trembledAt: 12 }).b.pendingSpell);
   assert.ok(cast({ grounded: false, position: { x: 3.5, y: 40, z: 0 } }).types('actionInterrupted').length === 0);

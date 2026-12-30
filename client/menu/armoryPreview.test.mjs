@@ -13,7 +13,7 @@ test('every card has its own silhouette, and each settles fully into menu idle',
     assert.equal(end.fist,0);
   }
   assert.equal(new Set(signatures).size, 10);
-  assert.deepEqual(Object.keys(ARMORY_GESTURES), ['fireball', 'coreflagration', 'frostfire', 'gale', 'more_prowess', 'let_life_loose', 'proof_of_prowess', 'steel', 'sunder', 'vortex', 'chivalry']);
+  assert.deepEqual(Object.keys(ARMORY_GESTURES), ['fireball', 'coreflagration', 'frostfire', 'gale', 'more_prowess', 'let_life_loose', 'endhance', 'steel', 'sunder', 'vortex', 'chivalry']);
   assert.deepEqual(ARMORY_GESTURES.coreflagration, ARMORY_GESTURES.fireball, 'coreflagration shares fireball gesture animation');
   assert.ok(armoryPose('steel',.6).fist>.9);
   assert.ok(armoryPose('sunder',.3).sword.target.wrist[1]>1.8);

@@ -4,8 +4,7 @@
 import * as THREE from 'three';
 import { GREAT_SUNDER, greatScene, tremorFelt, turnShare, turned } from '../../shared/src/greatSunder.mjs';
 import { SunderGround } from './sunderGround.mjs';
-import { cameraAt, cutSeconds, dragging, hush, performanceAt } from './sunderCinematic.mjs';
-import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
+import { cameraAt, cutSeconds, dragging, hush, performanceAt, solveHands } from './sunderCinematic.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 const FILM = cutSeconds('swift');
@@ -25,12 +24,12 @@ export function greatPose(plan, since) {
   Object.assign(plan.motion, {
     crouch: p.crouch, airFlex: 0,
     extra: p.bow ? [{ bone: 'head', axis: [1, 0, 0], angle: -p.bow }, { bone: 'chest', axis: [1, 0, 0], angle: -p.bow * 0.6 }, { bone: 'spine', axis: [1, 0, 0], angle: -p.bow * 0.4 }] : [],
-    solve: p.sword ? (bones) => solveArm(bones, THIRD_PERSON_SWORD_ARM, p.sword, p.weight) : null,
+    solve: p.sword ? (bones) => solveHands(bones, p) : null,
   });
 }
 
 /** How much the view is the film's (0..1) `since` it began: taken quickly, and all his own again as his hands are. */
-export const filmShare = (since) => smooth(since / 0.28) * (1 - smooth((since - GREAT_SUNDER.blowSec - 0.2) / (GREAT_SUNDER.freeSec - GREAT_SUNDER.blowSec - 0.21)));
+export const filmShare = (since) => smooth(since / 0.28) * (1 - smooth((since - GREAT_SUNDER.blowSec - 0.36) / (GREAT_SUNDER.freeSec - GREAT_SUNDER.blowSec - 0.37)));
 
 /** The shaking of a view: { pitch, yaw, roll, x, y } at `age` seconds of a tremor felt that hard (0..1). A shudder that dies away; no light in it. */
 export function shudder(age, felt) {

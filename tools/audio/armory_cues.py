@@ -582,7 +582,7 @@ def let_life_loose(rng):
     return finish(room(out, rng, 0.12), low_cut=50)
 
 
-def proof_of_prowess(rng):
+def endhance(rng):
     """a sword drawn up before the face -> held, its steel singing -> and set down on stone, once, with weight under it.
     A vow: the noise is for later."""
     n = frames(0.9)
@@ -652,7 +652,7 @@ CUES = {
     'pavise': (pavise, 24),
     'more_prowess': (more_prowess, 26),
     'let_life_loose': (let_life_loose, 27),
-    'proof_of_prowess': (proof_of_prowess, 28),
+    'endhance': (endhance, 28),
 }
 
 

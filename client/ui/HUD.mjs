@@ -1352,7 +1352,7 @@ export class HUD {
   }
 
   /** A tile's readiness: its shade, and what it says (`word` in place of READY or the seconds left). */
-  // Proof of Prowess, ready to press but for something: the tile says what (null: nothing to say)
+  // Endhance, ready to press but for something: the tile says what (null: nothing to say)
   #proof(local, spell, serverNow, practice) {
     const why = spell.kind === 'pledge' && !((local.spellReadyAt ?? 0) > serverNow && !practice) ? proofRefusal({ ...local, grounded: true }, PROWESS.full, { free: practice }) : null;
     this.spell.classList.toggle('unproven', Boolean(why));

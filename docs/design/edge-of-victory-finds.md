@@ -52,7 +52,7 @@ the kill). Its key gives no stamina by itself and costs no health. None of it me
 whoever it lands on and gives it to the one who struck: as much as it did damage within 1.5 seconds, dwindling to none by 3. One blow, and it is spent. Everybody
 sees it going: red slivers off the armour (`client/game/lifeStream.mjs`). In Spells & Chivalry it goes as More Prowess does.
 
-## Proof of Prowess
+## Endhance
 
 An ordinary spell too (`shared/src/greatSunder.mjs`): a vow. With it in hand nobody can take the knight's Prowess, and
 each blow caught on the guard earns 2.5. Its key needs a full measure (not in the Practice Yard), Sunder as the ultimate

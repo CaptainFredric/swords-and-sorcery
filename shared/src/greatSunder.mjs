@@ -1,4 +1,4 @@
-// Proof of Prowess: a spell that is a vow. Whoever carries it keeps their Prowess: no enemy can take it off them, and
+// Endhance: a spell that is a vow. Whoever carries it keeps their Prowess: no enemy can take it off them, and
 // every blow caught on their guard earns them a little. Its key puts a full measure of it into one great Sunder.
 //
 // A great Sunder is a Sunder with a longer beginning. The sword is lifted, lowered and driven into the ground (until
@@ -19,25 +19,25 @@ import { RUPTURE } from './rupture.mjs';
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
 // how long each part of it takes (seconds): lift, lower, plant, wind, spin, raise, hang, strike, hold, recover
-export const GREAT_BEATS = Object.freeze([0.2, 0.4, 0.3, 0.25, 1.05, 0.38, 0, 0.17, 0.45, 0.35]);
+export const GREAT_BEATS = Object.freeze([0.2, 0.4, 0.3, 0.25, 1.1, 0.52, 0, 0.2, 0.5, 0.4]);
 const upTo = (n) => GREAT_BEATS.slice(0, n).reduce((a, b) => a + b, 0);
 const arm = (angle, reach) => Object.freeze({ angle, reach });
 
 export const GREAT_SUNDER = Object.freeze({
-  spell: 'proof_of_prowess',
+  spell: 'endhance',
   cooldownSec: 12,
   blockPays: 2.5,          // Prowess for each blow caught on the guard, with the spell in hand
   plantSec: upTo(2),       // the sword is in the ground: from here he cannot be staggered out of it
   turnSec: upTo(4),        // it begins to go round
   turningSec: GREAT_BEATS[4] + GREAT_BEATS[5],
   blowSec: upTo(8),        // it comes down
-  freeSec: upTo(8) + 0.5, // his hands and feet are his own again
+  freeSec: upTo(8) + 0.7, // his hands and feet are his own again
   // the blade going round: its hurt as it starts and at its quickest, and how soon it can find the same body again
   turn: Object.freeze({ from: 14, to: 30, everySec: 0.4, shove: 3.2, lift: 1.2, stagger: 16, guardPressure: 1.4 }),
   // and coming down
   blow: Object.freeze({ from: 44, to: 44, everySec: 0.4, shove: 4, lift: 2.4, stagger: 40, guardPressure: 2.2 }),
-  // the ground it splits: the first slam's, then every other's
-  first: Object.freeze({ ...RUPTURE, speed: 15, count: 5, reach: 14, arms: Object.freeze([arm(-36, 8.5), arm(-17, 10), arm(0, 14), arm(19, 10), arm(37, 8.5)]) }),
+  // the ground it splits: all round him with the first slam (furthest before him), then ahead with every other
+  first: Object.freeze({ ...RUPTURE, speed: 15, count: 11, reach: 14, arms: Object.freeze([arm(-2, 14), arm(24, 10), arm(55, 8.4), arm(92, 9.2), arm(128, 7.6), arm(163, 8.8), arm(201, 7.8), arm(237, 8.8), arm(272, 7.8), arm(306, 9), arm(334, 10.4)]) }),
   after: Object.freeze({ ...RUPTURE, speed: 11, reach: 10.5, arms: Object.freeze([arm(-27, 9), arm(-3, 10.5), arm(15, 9.6), arm(38, 7.8)]) }),
   // (planted, the first slam, every other): `felt` as far as this, and what they were doing is lost within `lost`
   tremor: Object.freeze({

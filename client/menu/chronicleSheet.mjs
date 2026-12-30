@@ -14,7 +14,7 @@ export const PICTURED = Object.freeze([
   'line_of_conduct',
   'more_prowess',
   'let_life_loose',
-  'proof_of_prowess',
+  'endhance',
   'heater',
   'pavise',
   'vortex',

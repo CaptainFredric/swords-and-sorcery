@@ -85,8 +85,8 @@
       "seconds": 0.88,
       "channels": 2
     },
-    "proof_of_prowess": {
-      "file": "proof_of_prowess",
+    "endhance": {
+      "file": "endhance",
       "seconds": 0.9,
       "channels": 2
     }

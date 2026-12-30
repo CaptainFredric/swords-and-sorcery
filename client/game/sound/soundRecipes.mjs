@@ -1272,6 +1272,32 @@ const ANVIL = Object.freeze([[1, 0.24, 1.6], [2.76, 0.2, 1.3], [5.4, 0.14, 1.0],
  * A Sundering blow on a knight: iron struck like an anvil, ringing on, its bright ting riding over it (laid over the
  * blow's own sound and its weight). light: the ground's rupture catching them, a smaller, shorter ring.
  */
+export function greatBlowRecipe(rand = Math.random) {
+  // the blow a great Sunder was all for: the crack of it, the body of it (kept where a small speaker can still give it), then
+  // the ground dropping away under that, a beat later, and going on
+  const j = jitter(rand, 0.03);
+  const layers = [
+    { type: 'noise', filter: 'highpass', freq: 1800, q: 0.7, attack: 0.0003, decay: 0.06, gain: 1.5 },
+    { type: 'noise', filter: 'bandpass', freq: 620, q: 0.6, sweepTo: 320, attack: 0.001, decay: 0.42, gain: 3.4 },
+    { type: 'tone', wave: 'triangle', freq: 240 * j, slideTo: 84, attack: 0.001, decay: 0.34, gain: 1.3 },
+    { type: 'tone', wave: 'square', freq: 118 * j, slideTo: 58, attack: 0.001, decay: 0.3, gain: 0.42 },
+    { type: 'tone', wave: 'sine', freq: 78 * j, slideTo: 30, attack: 0.004, decay: 0.95, gain: 0.8, at: 0.045 },
+    { type: 'tone', wave: 'triangle', freq: 104 * j, slideTo: 52, attack: 0.004, decay: 0.75, gain: 0.75, at: 0.05 },
+    { type: 'noise', filter: 'lowpass', freq: 900, q: 0.6, sweepTo: 220, attack: 0.004, decay: 1.0, gain: 1.4, at: 0.045 },
+    // and rolling off in every direction
+    { type: 'noise', filter: 'lowpass', freq: 240, q: 0.5, attack: 0.25, decay: 1.7, gain: 0.7, at: 0.12 },
+    { type: 'noise', filter: 'bandpass', freq: 1500, q: 0.7, sweepTo: 520, attack: 0.02, decay: 1.0, gain: 1.2, at: 0.06 },
+  ];
+  for (let i = 0; i < 22; i += 1) layers.push({ type: 'noise', filter: 'bandpass', freq: 320 + rand() * 1500, q: 2 + rand() * 2, attack: 0.001, decay: 0.05 + rand() * 0.1, gain: 1.1 * (1 - i / 30) * (0.6 + rand() * 0.4), at: 0.14 + (i / 22) ** 1.3 * 1.1 + rand() * 0.04 });
+  return { layers, reverb: 0.6, hall: 0.5 };
+}
+/** ...and the breath before it, drawn in over `seconds` and cut off: the quiet the blow falls into. */
+export function greatBreathRecipe(rand = Math.random, { seconds = 0.34 } = {}) {
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: 260, q: 1.1, sweepTo: 1500 * jitter(rand, 0.05), attack: seconds * 0.92, decay: seconds * 0.08, gain: 0.55 },
+    { type: 'tone', wave: 'triangle', freq: 70, slideTo: 190, attack: seconds * 0.92, decay: seconds * 0.08, gain: 0.22 },
+  ], reverb: 0.1 };
+}
 export function sunderRingRecipe(rand = Math.random, { light = false } = {}) {
   const base = (light ? 360 : 285) * jitter(rand, 0.04);
   const scale = light ? 0.55 : 1;

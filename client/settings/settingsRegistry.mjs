@@ -220,7 +220,7 @@ registry
       { value: 'line_of_conduct', label: 'Line of Conduct' },
       { value: 'more_prowess', label: 'More Prowess to You' },
       { value: 'let_life_loose', label: 'Let Life Loose' },
-      { value: 'proof_of_prowess', label: 'Proof of Prowess' },
+      { value: 'endhance', label: 'Endhance' },
       { value: 'heater', label: 'Heater Shield' },
       { value: 'pavise', label: 'Pavise' },
     ],

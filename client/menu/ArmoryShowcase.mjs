@@ -21,7 +21,7 @@ import { createGaleOrb } from '../game/galeOrb.mjs';
 import { THIRD_PERSON_SPELL_ARM, THIRD_PERSON_SWORD_ARM, solveArm } from '../game/swordArmIK.mjs';
 import {
   blockRecipe, castRecipe, emberImpactRecipe, emberRecipe, galeGatherRecipe, galeReleaseRecipe, groundSlamRecipe, killRecipe,
-  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, swordDragRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
+  ruptureRunRecipe, spatialize, steelCallRecipe, sunderDongRecipe, sunderDropRecipe, swordDragRecipe, greatBlowRecipe, greatBreathRecipe, sunderForceRecipe, swingRecipe, swordHitRecipe,
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
   shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
@@ -949,8 +949,8 @@ export class ArmoryShowcase {
     effects.rupture(origin, fissures, { speed: rules.speed, lastsSec: RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth });
     if (great) this.#earth().wave(origin, { radius: GREAT_SUNDER.field.first, lasts: 1.6, now: this.time, floor: (x, z) => surfaceHeightAt(x, z, origin.y + 0.5, this.world) });
     else effects.groundShock(origin);
-    this.#play(groundSlamRecipe(), origin, 1);
-    this.#play(sunderForceRecipe(), origin, 0.9);
+    this.#play(great ? greatBlowRecipe() : groundSlamRecipe(), origin, 1);
+    if (!great) this.#play(sunderForceRecipe(), origin, 0.9);
     this.#play(ruptureRunRecipe(Math.random, {
       seconds: Math.max(...fissures.map((f) => f.length)) / rules.speed,
       coreSeconds: Math.max(...fissures.map((f) => f.core ?? f.length)) / rules.speed,

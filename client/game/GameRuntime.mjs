@@ -103,7 +103,7 @@ import {
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
   whirlSpinRecipe, automaticParryRecipe, riposteTwinkleRecipe, riposteThrustRecipe, rigidRiposteParryRecipe,
-  disasterAnvilRecipe, swordDragRecipe, ascentRecipe, glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
+  disasterAnvilRecipe, swordDragRecipe, greatBlowRecipe, greatBreathRecipe, ascentRecipe, glassFallsRecipe, rustThroughRecipe, findTakenRecipe, pillowRecipe } from './sound/soundRecipes.mjs';
 import { bellTollRecipe, gateRecipe, warDrumRecipe } from './sound/atmosphereRecipes.mjs';
 import { DisasterSoundscape } from './sound/DisasterSoundscape.mjs';
 import { ULTIMATES, ultimateFor, ultimateStartup, ultimateWhirl, vortexAngle, vortexWindup } from '../../shared/src/ultimates.mjs';
@@ -761,7 +761,7 @@ export class GameRuntime {
       }
       const spell = spellFor(intendedSpell);
       if (spell.kind === 'shield') { this.#useShieldLocal(now); return; }
-      // Proof of Prowess: the scene is the host's to begin (ultimateStart); what stops it is said at once
+      // Endhance: the scene is the host's to begin (ultimateStart); what stops it is said at once
       if (spell.kind === 'pledge') {
         const why = this.localAuth.ultimateState ? 'busy' : proofRefusal({ ...this.localAuth, grounded: this.localState?.grounded }, PROWESS.full, { free: practice });
         if (!why) return;
@@ -2561,7 +2561,8 @@ export class GameRuntime {
       if (event.type === 'groundStrike') {
         this.#asHeLands(event.playerId, event.at, () => {
           if (event.playerId === me) this.weapon.sunderStruck(1.2); else this.remotePlayers.sunderStruck(event.playerId, 1.2);
-          this.#play(groundSlamRecipe(), event.playerId === me ? null : event.point, 1);
+          if (event.great === 'first') this.#greatBlow(event);
+          else this.#play(groundSlamRecipe(), event.playerId === me ? null : event.point, 1);
         });
         // Terminal Gale ruptures reuse groundStrike for real fissures, but
         // must not inherit the caster's heavy melee-slam camera jolt.
@@ -4701,9 +4702,18 @@ export class GameRuntime {
     this.#play(sunderForceRecipe(), mine || onMe ? null : event.point, 0.6);
   }
 
+  // ...the blow it was all for: heard over everything else for a moment
+  #greatBlow(event) {
+    const mine = event.playerId === this.playerId;
+    this.#play(greatBlowRecipe(), mine ? null : event.point, 1);
+    this.sound?.duck?.(1.1, { amount: mine ? 0.9 : 0.6 });
+    if (mine) this.cameraKick = Math.max(this.cameraKick, 0.3);
+  }
+
   // ...and what is heard of the sword itself, between the two
   #greatHeard(kind, player) {
     const at = player.id === this.playerId ? null : player.position;
+    if (kind === 'over') this.#play(greatBreathRecipe(), at, 0.8);
     this.#play(kind === 'drag' ? swordDragRecipe() : kind === 'round' ? whirlSpinRecipe(Math.random, {}) : swingRecipe(Math.random, { strike: 2 }), at, kind === 'drag' ? 0.85 : 0.9);
   }
 

@@ -1,8 +1,8 @@
 // The spells a Spellblade can carry into a fight, one at a time (chosen in the Armory). Each is gathered in the palm
 // for a moment, then thrown; they differ in what they leave behind. The same slot can carry a ward instead (kind
 // 'ward': Sheathe in Steel, shared/src/steel.mjs), a trick of the hands (kind 'infusion': More Prowess to You,
-// shared/src/prowessTheft.mjs) or a bargain with oneself (kind 'bargain': Let Life Loose, shared/src/lifeLoose.mjs), or a vow (kind 'pledge': Proof of
-// Prowess, shared/src/greatSunder.mjs), called at once on the same key rather than thrown.
+// shared/src/prowessTheft.mjs) or a bargain with oneself (kind 'bargain': Let Life Loose, shared/src/lifeLoose.mjs), or a vow (kind 'pledge': Endhance,
+// shared/src/greatSunder.mjs), called at once on the same key rather than thrown.
 //
 //   Fireball: a wide blast, and whoever it catches near its heart keeps burning for a moment (in licks).
 //   Frostfire: a quicker, tighter bolt that leaves its victim heavy with cold: slowest at once, thawing back to full
@@ -140,9 +140,9 @@ export const SPELLS = Object.freeze({
   let_life_loose: Object.freeze({
     id: 'let_life_loose', label: 'Let Life Loose', short: 'Loose', kind: 'bargain', cooldownSec: LIFE_LOOSE.cooldownSec, gatherSec: 0,
   }),
-  // Proof of Prowess: nobody takes it off them; a full measure of it goes into one great Sunder (shared/src/greatSunder.mjs)
-  proof_of_prowess: Object.freeze({
-    id: 'proof_of_prowess', label: 'Proof of Prowess', short: 'Proof', kind: 'pledge', cooldownSec: GREAT_SUNDER.cooldownSec, gatherSec: 0,
+  // Endhance: nobody takes it off them; a full measure of it goes into one great Sunder (shared/src/greatSunder.mjs)
+  endhance: Object.freeze({
+    id: 'endhance', label: 'Endhance', short: 'Endhance', kind: 'pledge', cooldownSec: GREAT_SUNDER.cooldownSec, gatherSec: 0,
   }),
   // The shields (shared/src/shield.mjs): no spell at all, but a thing carried in the spell's place. The spell's key
   // throws the one and sets down the other.

@@ -544,12 +544,12 @@ const pavise = Object.freeze({
   framing: framing(PAV.seconds, [[0, 0.9], [5.8, 0.8]]),
 });
 
-// Proof of Prowess: the great Sunder itself, as the game plays it (sunderCinematic.mjs), from a little after the card's
+// Endhance: the great Sunder itself, as the game plays it (sunderCinematic.mjs), from a little after the card's
 // own cue. One rival has crept up behind him, and meets the sword on its second way round; the other walks up in front,
 // and is there for the blow.
 const PROOF = Object.freeze({ begin: 0.1, plant: 0.1 + GREAT_SUNDER.plantSec, drag: 0.1 + GREAT_SUNDER.turnSec, behind: 0.1 + GREAT_SUNDER.turnSec + 0.913 * GREAT_SUNDER.turningSec, blow: 0.1 + GREAT_SUNDER.blowSec, up: 0.1 + GREAT_SUNDER.blowSec + 0.8, rest: 4.6, seconds: 5.6 });
 const proof = Object.freeze({
-  id: 'proof_of_prowess', keepsCue: true, duration: PROOF.seconds, palmLight: { color: 0x9a5cff, intensity: 0.8 }, level: 1.3, beats: PROOF,
+  id: 'endhance', keepsCue: true, duration: PROOF.seconds, palmLight: { color: 0x9a5cff, intensity: 0.8 }, level: 1.3, beats: PROOF,
   hero: (t) => hero({ plan: idle(t), ...(t >= PROOF.begin && t < PROOF.up ? { great: t - PROOF.begin } : {}), sunder: t >= PROOF.plant && t < PROOF.rest, empty: t >= PROOF.plant,
     turn: keyed([[0, 0], [PROOF.plant - 0.05, RANGE_TURN], [PROOF.rest, RANGE_TURN], [PROOF.seconds - 0.1, 0]], t) }),
   rivals: [
@@ -569,5 +569,5 @@ const proof = Object.freeze({
 
 export const KIT_SHEETS = Object.freeze({
   heater, pavise,
-  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, more_prowess: prowess, let_life_loose: loose, proof_of_prowess: proof, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
+  rigid_riposte: riposte, whirl_wind: corners, to_the_point: pointed, fireball, frostfire, gale, steel, more_prowess: prowess, let_life_loose: loose, endhance: proof, coreflagration, line_of_conduct: conduct, one_hit_of_wonders: disaster,
 });

@@ -876,7 +876,7 @@ function letLifeLoose(room, player, spell, nowSec) {
   room.events.push({ type: 'lifeLoosed', playerId: player.id, at: nowSec, readyAt: player.spellReadyAt });
   return true;
 }
-// Proof of Prowess, on its key: a full measure of it into one great Sunder (greatSunder.mjs)
+// Endhance, on its key: a full measure of it into one great Sunder (greatSunder.mjs)
 function proveProwess(room, player, spell, nowSec) {
   if (proofRefusal(player, PROWESS.full, { free: practising(room, player) })) return false;
   if (!tryUltimate(room, player.id, nowSec, { great: true })) return false;
@@ -904,7 +904,7 @@ function takeStamina(room, attacker, victim, taken, nowSec) {
 // More Prowess to You: spent on the first blow to take health off an enemy who has any Prowess to give
 function takeProwess(room, attacker, victim, taken, had, nowSec) {
   if (!attacker || attacker === victim || !(taken > 0) || !handsInfused(attacker, nowSec)) return;
-  // (the Practice Yard's knights have earned nothing, and are generous about it; nobody takes any off Proof of Prowess)
+  // (the Practice Yard's knights have earned nothing, and are generous about it; nobody takes any off Endhance)
   const amount = keepsProwess(victim) ? 0 : prowessTaken(taken, room.mode === GAME_MODES.PRACTICE ? Math.max(had, taken) : had);
   if (!amount) {
     if (!attacker.prowessTheft.refused) room.events.push({ type: 'prowessNone', playerId: attacker.id, victimId: victim.id, at: nowSec });
@@ -4746,15 +4746,16 @@ export function groundStrike(room, player, strikeIndex, met, nowSec, world, { th
   const f = forwardFromYaw(player.yaw);
   // (every slam of a great Sunder goes further, is felt, and leaves the ground broken)
   const great = rusts && player.ultimateState?.great && sundering(player, nowSec) ? player.ultimateState.great : null;
+  let part = null;
   if (great) {
-    const part = great.struck ? 'after' : 'first';
+    part = great.struck ? 'after' : 'first';
     great.struck = true;
     if (rules === RUPTURE) rules = GREAT_SUNDER[part];
     breakGround(room, player, point, GREAT_SUNDER.field[part], nowSec);
     tremble(room, player, point, GREAT_SUNDER.tremor[part], part, nowSec);
   }
   const fissures = planRupture(world, point, { x: f.x, z: f.z }, rules);
-  room.events.push({ type: 'groundStrike', playerId: player.id, strikeIndex, point, ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), at: nowSec });
+  room.events.push({ type: 'groundStrike', playerId: player.id, strikeIndex, point, ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(part ? { great: part } : {}), at: nowSec });
   if (!fissures.length) return;
   // (Full Steel holds the ground open exactly as long as it holds the field it broke)
   const speed = great ? rules.speed : RUPTURE.speed, running = Math.max(...fissures.map((fissure) => fissure.length)) / speed;
