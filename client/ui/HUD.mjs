@@ -1450,10 +1450,10 @@ export class HUD {
     this.flashTimer = setTimeout(() => { this.flash.classList.remove('show'); }, duration);
   }
 
-  /** My ultimate's name as I take it up, done to its own letters (ultimateNames.mjs); hint: how it is steered, under it. */
-  nameUltimate(id, { element, hint, scene } = {}) {
+  /** My ultimate's name as I take it up, done to its own letters (ultimateNames.mjs); hint: how it is steered, under it; may: whether it can be seen at the moment. */
+  nameUltimate(id, { element, hint, scene, may } = {}) {
     this.#syncStatusCaptionLane();
-    if (!this.ultimateName?.show(id, { element, hint, scene })) return;
+    if (!this.ultimateName?.show(id, { element, hint, scene, may })) return;
     clearTimeout(this.flashTimer);
     this.flash.classList.remove('show');
   }

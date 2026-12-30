@@ -4788,7 +4788,7 @@ export class GameRuntime {
     if (event.champion) {
       const from = me ? null : this.#bodyPosition(event.playerId), drawn = this.#play(championDrawRecipe(), from, me ? 0.95 : 0.75, 0, 'lone'), since = this.socket.serverNow() - event.at;
       this.championDrawn.set(event.playerId, { stop: (fade) => drawn?.stop?.(fade) }); this.hymn.ready(); if (me) this.sound.hushMusic?.(HYMN.under);
-      this.voice?.cut?.(event.playerId, 0.08); if (me) this.hud.nameUltimate('champion');
+      this.voice?.cut?.(event.playerId, 0.08); if (me) this.hud.nameUltimate('champion', { may: () => { const now = this.socket.serverNow(); return !championOf(this.localAuth) ? null : !(this.cinema.on || championScene(this.localAuth, now) || championAct(this.localAuth, now)); } });
       this.championSilence.begin(event.playerId, this.#howFar(from), since);
       const line = this.ultimateLines.begin(event.playerId, 'champion'); if (line && since < 0.6) this.#say(line, event.playerId, { cry: true, force: true, delay: VOICE_TAGS.championInvoked.delay, ultimate: true, lone: true, ...(line === 'championFought' ? { part: 0 } : {}) });
       return;
