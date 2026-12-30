@@ -67,6 +67,7 @@ import { MEETING, armIsItsOwn, comesAtGuard, cutDue, cutShare, guardShare, myBla
 import { CHIVALRY_STRIKES, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
 import { createGreatTrail, greatPose, greatShown } from './greatSunderView.mjs';
+import { PieceGlow, alight, footing, onStage, piecePose, pieceShown } from './disasterpieceView.mjs';
 import { RIPOSTE_BRACE_SEC, RIPOSTE_RECENT_GUARD_SEC, riposteBraceBlade } from './riposteBracePresentation.mjs';
 
 // which body reacts to which combat event, and how
@@ -503,8 +504,10 @@ export function turnOver(root, body, leaning = null, sway = null, tip = null) {
     root.position.set(0, FLIP.pivot, 0).sub(_middle.set(0, FLIP.pivot, 0).applyQuaternion(_over));
   }
   root.position.y += body.y ?? 0;
+  root.position.z -= body.ahead ?? 0;
 }
 
+const DARK = Array.from({ length: 5 }, () => ({ level: 0, flare: 0 })); // (none of a Disasterpiece's elements alight)
 const _tipTurn = new THREE.Quaternion(), _tipAt = new THREE.Vector3();
 export class RemotePlayers {
   constructor(scene, localId, { now = () => performance.now() } = {}) {
@@ -792,7 +795,7 @@ export class RemotePlayers {
         shell.steelSheen?.dispose();
         shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
-      shell.greatTrail?.dispose();
+      shell.greatTrail?.dispose(); shell.pieceGlow?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
         shell.root.userData.whiteFlag?.dispose();
@@ -1198,7 +1201,7 @@ export class RemotePlayers {
       guarding: state === 'guard' || Boolean(pb.guarding),
       casting: state === 'cast' || (pb.castEndsAt ?? 0) > serverNow,
       dashing: state === 'dash',
-      ultimate: Boolean(pb.ultimateState) || state === 'brace' || state === 'vortex',
+      ultimate: Boolean(pb.ultimateState || pb.performing) || state === 'brace' || state === 'vortex',
       ejecting: Boolean(m?.ejecting),
       moving: machine ? Boolean(m?.moving) : speed > 0.8,
       sprinting: state === 'sprint',
@@ -1277,6 +1280,9 @@ export class RemotePlayers {
     // lacking integrity, his chain is slower; a quick cut's is quicker: it is shown by its own clock (and known by when it
     // truly began)
     if ((pb.attackPace ?? 1) !== 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackKey ?? pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
+    // (in a Disasterpiece his body is his own but for what that makes of it, laid over it below)
+    const piece = pb.alive && pb.ultimateState?.piece ? pieceShown(pb, serverNow, { stage: shell === this.self && this.staged }) : null, burning = pb;
+    if (pb.alive && pb.ultimateState?.piece) pb = { ...pb, ultimateState: null, performing: true };
     if (pb.plunge) { const ground = this.groundAt?.(pb.position.x, pb.position.z, pb.position.y); if (Number.isFinite(ground)) pb = { ...pb, plungeDue: (pb.position.y - ground) / PLUNGE.fall }; }
     let state = staggeredAsleep ? 'restless-sleep' : resolveSpellbladeState(pb, serverNow, d.castPoseUntil, d.castPoseStartAt);
     // a Blister Ballet turns the whole knight: one gathering turn as it is lit, then round with its blade
@@ -1472,6 +1478,8 @@ export class RemotePlayers {
     const great = inHand ? null : greatShown(pb, serverNow, state);
     if (great) { greatPose(plan, great.since); shell.root.rotation.y = great.yaw; }
     d.great = great;
+    // a Disasterpiece: all of him in the scene of it, and his arms and back in each blow after
+    if (piece && !inHand && state !== 'stagger') { piecePose(plan, piece); if (piece.scene) shell.root.rotation.y = piece.yaw + piece.turn; }
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if(pb.alive&&pb.operatingBallistaId)Object.assign(plan,{mounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
     if (pb.alive && (pb.operatingDragOonId || pb.aboardDragOonId || pb.dragOonTransition)) {
@@ -1519,6 +1527,7 @@ export class RemotePlayers {
       busy: Boolean(plan.layers) || Boolean(pb.shield),
       standing: free && !body && pb.grounded !== false && !plan.layers && !plan.turn && !pb.ultimateState && !pb.swordTechnique && !recovering && !drawing && ['Idle', 'Guard', 'Low_Crouch'].includes(plan.clip) && (state === 'idle' || state === 'guard') });
     if (stride.length) plan.motion.extra = [...plan.motion.extra, ...stride];
+    if (piece && !inHand && state !== 'stagger') d.body = { y: piece.up ?? 0, turn: -(piece.over ?? 0), ahead: piece.ahead ?? 0, stands: Boolean(piece.scene && !piece.up && !piece.over && piece.clip === 'Idle') || Boolean(!piece.scene && pb.grounded !== false && (piece.only ?? 0) > 0.05) };
     if (body?.tuck) plan.motion.extra = [...plan.motion.extra, ...tuckTurns(body.tuck)];
     if (body?.crouch) plan.motion.crouch = Math.min(1, (plan.motion.crouch ?? 0) + body.crouch);
     // (a plain dash back or aside is thrown that way, not run on the spot)
@@ -1723,6 +1732,12 @@ export class RemotePlayers {
       const rock = (unsteady > 0 ? Math.sin(nowMs / 1000 * 5.3 + phase) * 0.06 * unsteady : 0)
         + (dizzy > 0 ? Math.sin(nowMs / 1000 * 6.6 + phase) * 0.11 * dizzy : 0);
       const top = d.vortexLeanShare > 0 && pb.alive ? vortexLean(nowMs / 1000, pb.velocity, shell.root.rotation.y, d.vortexLeanShare) : null;
+      if (d.body?.stands) d.body.y += footing(shell.visualInstance);
+      const elements = alight(burning, serverNow);
+      if (elements || shell.pieceGlow) {
+        if (shell.pieceGlowOf !== shell.visualInstance) { shell.pieceGlow?.dispose(); shell.pieceGlow = new PieceGlow(shell.visualInstance, this.scene); shell.pieceGlowOf = shell.visualInstance; if (shell === this.self) { onStage(shell.root); onStage(shell.pieceGlow.motes.mesh); } }
+        shell.pieceGlow.set(elements ?? DARK, dt);
+      }
       turnOver(shell.visualInstance.root, d.body, d.leaning, { x: (dizzy > 0 ? Math.cos(nowMs / 1000 * 4.9 + phase) * 0.05 * dizzy : 0) + (top?.x ?? 0), z: rock + (top?.z ?? 0) }, d.airTip);
     }
 
@@ -1814,7 +1829,7 @@ export class RemotePlayers {
       shell.steelSheen?.dispose();
       shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
-      shell.greatTrail?.dispose();
+      shell.greatTrail?.dispose(); shell.pieceGlow?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();
       shell.cutTrail?.dispose();

@@ -1336,6 +1336,13 @@ export class SpellbladeAnimator {
     if (lift > 1e-5) this.#offsetInRootSpace(skeleton, [0, lift, 0]);
   }
 
+  /** How far the lowest of his soles is from the ground he stands on, as he was last posed (+ over it). */
+  soleHeight() {
+    this.root.updateWorldMatrix(true, true); _rootInv.copy(this.root.matrixWorld).invert();
+    const low = Math.min(...['foot.L', 'foot.R'].filter((foot) => this.soles.has(foot)).map((foot) => this.#soleY(foot)));
+    return Number.isFinite(low) ? low : 0;
+  }
+
   #soleY(name) {
     const bone = this.bone(name);
     _m.multiplyMatrices(_rootInv, bone.matrixWorld);

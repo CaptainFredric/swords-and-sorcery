@@ -64,6 +64,18 @@ test('whoever comes near while it goes round is cut, harder the second time, on 
   assert.equal(far.b.health, 100);
 });
 
+test('nobody stays beside the blade going round: thrown clear with integrity lost, and a guard that holds is driven back', () => {
+  for (const guarding of [false, true]) for (const [dx, dz] of [[1.6, 0], [-1.6, 0], [0, 1.6]]) {
+    const f = field(); f.a.position = { x: 0, y: 0, z: -5 }; tryCastSpell(f.room, 'a', AHEAD, 10); let off = 0; // (no wall near anyone)
+    const away = () => Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z);
+    f.run(10 + GREAT_SUNDER.turnSec, () => f.beside(dx, dz));
+    if (guarding) { f.b.yaw = Math.atan2(dx, dz); assert.ok(setGuard(f.room, 'b', true, f.now()) !== false); }
+    f.run(BLOW - 0.1, () => { off = Math.max(off, away()); });
+    assert.ok(off > 3.2, `${guarding ? 'guarding' : 'cut'} at ${dx},${dz}: ${off.toFixed(2)} m`);
+    assert.ok(f.types('rusted').some((e) => e.playerId === 'b' && e.part === (guarding ? 'caught' : 'trail') && e.guard > 0), 'with integrity lost');
+  }
+});
+
 test('hurt on broken ground, by anyone, is integrity lost: more toward its middle, more where two lie together', () => {
   const at = { x: 0, y: 0, z: 0 }, one = [{ ownerId: 'a', at, radius: 7, until: 20 }], here = (x, fields = one, now = 10) => brokenGround(fields, { x, y: 0, z: 0 }, () => true, now);
   assert.ok(here(0.5) > here(3) && here(3) > here(6.5) && here(6.5) > 0); assert.equal(here(7.5), 0); assert.equal(here(1, one, 21), 0);

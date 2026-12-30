@@ -79,6 +79,7 @@ import { balletShotPace, loseTornado, stepBalletWind, stepTornadoes } from './ba
 import { DISASTER_CARRY, carriedPlace, stepCarries, sweptPlace, waveCarries } from '../src/disasterCarry.mjs';
 import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneHitTrajectory.mjs';
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
+import { PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, greatCommitted, greatScene, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -529,6 +530,8 @@ export function beginAttack(room, playerId, nowSec) {
   if (flashFrozen(player, nowSec)) return false;
   // (coming down on his sword: the press is kept for when he is up again)
   if (player.plunge) { player.attackHeld = true; return false; }
+  // (in a Disasterpiece it is the next Disaster)
+  if (pieceOf(player)) return pieceStrike(room, player, nowSec);
   // a Vortex has both hands from the moment it is lit to the end of its recovery: a press then is nothing (and is
   // not kept: no swing comes of it later)
   if (ultimateFor(player.ultimateState?.id).spin && player.ultimateState || nowSec < (player.recoverUntil ?? -Infinity)) return false;
@@ -574,6 +577,7 @@ export function endAttack(room, playerId, nowSec, releasedAt = nowSec, { tap = f
   if (!player) return;
   player.attackHeld = false;
   player.attackTap = tap;
+  if (pieceOf(player)) return void pieceLetGo(room, player, nowSec);
   if (room.state !== 'PLAYING' || !player.alive) {
     const was = player.attackActive;
     stopSwordChain(player, {}, room, nowSec);
@@ -625,8 +629,8 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
   if (guarding && room.state !== 'PLAYING') return false;
   if (guarding && flashFrozen(player, nowSec)) return false;
   if (guarding && ((player.guardStamina <= 0 && !shieldInHand(player)) || nowSec < player.staggerUntil || nowSec < (player.guardBrokenUntil ?? -Infinity)
-    || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) ||
-      (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active'))) return false;
+    || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) || pieceScene(player, nowSec) ||
+      (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active' && !pieceOf(player)))) return false;
   if (player.guarding === Boolean(guarding)) return true;
   // (thought better of: a throw still being drawn back is put down for the Guard, and costs nothing)
   if (guarding && player.swordTechnique?.contract?.kind === 'throw' && player.swordTechnique.phase !== 'recovery' && !combatActionPolicy(player, nowSec).concurrent) {
@@ -708,8 +712,8 @@ function practising(room, player) {
 
 export function tryDash(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
-  if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) ||
-    (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active')) return false;
+  if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) || pieceScene(player, nowSec) ||
+    (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active' && !pieceOf(player))) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
   if (flashFrozen(player, nowSec) || brokenOff(player, 'dash')) return false;
   if(player.practiceMode==='ULTIMATE_KNIGHT'&&player.ultimateKnight?.behavior==='stay')return false;
@@ -878,13 +882,66 @@ function letLifeLoose(room, player, spell, nowSec) {
   room.events.push({ type: 'lifeLoosed', playerId: player.id, at: nowSec, readyAt: player.spellReadyAt });
   return true;
 }
-// Endhance, on its key: a full measure of it into one great Sunder (greatSunder.mjs)
+// Endhance, on its key: a full measure of it into one great Sunder (greatSunder.mjs), or one Disaster after another (disasterpiece.mjs)
 function proveProwess(room, player, spell, nowSec) {
   if (proofRefusal(player, PROWESS.full, { free: practising(room, player) })) return false;
-  if (!tryUltimate(room, player.id, nowSec, { great: true })) return false;
+  const piece = player.ultimate === 'one_hit_of_wonders';
+  if (!tryUltimate(room, player.id, nowSec, piece ? { piece } : { great: true })) return false;
+  if (piece) player.looseSword = { state: 'sheathed', body: null };
   recordSpellUse(player, spell, nowSec, practising(room, player));
   return true;
 }
+
+// --- Disasterpiece (shared/src/disasterpiece.mjs) ---------------------------------------------------------------
+// Attack, in the middle of one: another Disaster begun, if he has one and the last is out of the way
+function pieceStrike(room, player, nowSec) {
+  const state = player.ultimateState, piece = state.piece;
+  player.attackHeld = false; player.attackQueued = false;
+  if (state.phase !== 'active' || pieceLeft(player) <= 0 || pieceScene(player, nowSec) || flashFrozen(player, nowSec)) return false;
+  if (state.oneHit && (state.oneHit.form === 'plunge' || (state.oneHit.form === 'aerial' && !state.oneHit.waveLaunched))) return false;
+  if (nowSec < (piece.auraAt ?? -Infinity) + PIECE.againSec) return false;
+  player.guarding = false;
+  const carried = piece.tiers.lightning === 2, sec = player.grounded || !(piece.tiers.gale === 2) ? PIECE.slamSec : PIECE.clapSec;
+  player.ultimateState = { id: state.id, phase: 'startup', startedAt: nowSec, commitAt: nowSec + (carried ? 3600000 : sec), until: null, preparedTiers: { ...piece.tiers }, piece, ...(carried ? { teleportHoldAt: nowSec } : {}) };
+  player.sprinting = false; player.sprintBlend = 0;
+  room.events.push({ type: 'pieceGather', playerId: player.id, held: carried, commitAt: carried ? null : nowSec + sec, left: pieceLeft(player), at: nowSec });
+  return true;
+}
+// ...and let go of: held a moment only, it is where he stands; longer, and Full Lightning takes him where he looks
+function pieceLetGo(room, player, nowSec) {
+  const state = player.ultimateState;
+  if (state.phase !== 'startup' || !Number.isFinite(state.teleportHoldAt) || state.teleportReleased) return;
+  if (nowSec - state.teleportHoldAt >= PIECE.tapSec) return void releaseOneHitCharge(room, player.id, nowSec);
+  delete state.teleportHoldAt;
+  state.commitAt = Math.max(nowSec, state.startedAt + (player.grounded || !(state.piece.tiers.gale === 2) ? PIECE.slamSec : PIECE.clapSec));
+}
+// (staggered with it in his hands, or it never went off: that one is not spent, and what is round him goes on running down)
+// (each once, as it comes: whoever is close is thrown off him, on his guard or not, and not hurt by it)
+function pieceFlare(room, player, nowSec) {
+  const piece = player.ultimateState.piece, F = PIECE.flare, due = pieceFlares(piece.tiers)[piece.flared ?? 0];
+  if (!due || nowSec < piece.bornAt + due.at) return;
+  piece.flared = (piece.flared ?? 0) + 1;
+  for (const target of room.players.values()) {
+    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id) || target.operatingBallistaId || target.operatingRamId || target.operatingFightFlightId || target.operatingDragOonId || target.aboardDragOonId || target.operatingMedescisionId || target.medescisionPatientOf) continue;
+    const x = target.position.x - player.position.x, z = target.position.z - player.position.z, far = Math.hypot(x, z);
+    if (far > F.reach || Math.abs(target.position.y - player.position.y) > F.height) continue;
+    const f = forwardFromYaw(piece.yaw), way = far > 1e-6 ? { x: x / far, z: z / far } : { x: f.x, z: f.z }, push = due.full ? F.full : F.half;
+    shoveBody(target, { x: way.x * push, y: F.lift, z: way.z * push });
+  }
+  room.events.push({ type: 'pieceFlare', playerId: player.id, element: due.element, full: due.full, point: { ...player.position }, at: nowSec });
+}
+function pieceRest(player, nowSec) {
+  const { id, piece } = player.ultimateState;
+  player.ultimateState = { id, phase: 'active', startedAt: nowSec, commitAt: nowSec, until: piece.auraAt + PIECE.auraSec, piece };
+}
+// a blow of it given
+function pieceSpent(player, state, nowSec) {
+  const piece = state.piece;
+  piece.used += 1;
+  piece.auraAt = nowSec;
+  if (state.oneHit?.form !== 'plunge') state.until = nowSec + (piece.used < piece.slams ? PIECE.auraSec : PIECE.endSec); // (a wave of it still to come puts this off as ever)
+}
+
 // ...and while it is in hand, a blow caught on the guard earns a little
 const blockPays = (room, target) => { if (target?.spell === GREAT_SUNDER.spell) gainProwess(room, target, GREAT_SUNDER.blockPays); };
 
@@ -3098,6 +3155,7 @@ function oneHitVisible(room, caster, target, world, nowSec, origin) {
 function oneHitPrepTiers(player,nowSec) {
   const state=player?.ultimateState;
   if(state?.id!=='one_hit_of_wonders'||state.phase!=='startup')return null;
+  if(state.piece&&!state.piece.used)return pieceLit(state.piece.tiers,nowSec-state.piece.bornAt);
   if(nowSec-state.startedAt>ultimateFor(state.id).startupSec+1e-9)return null;
   return state.preparedTiers??null;
 }
@@ -3119,8 +3177,8 @@ function oneHitSteelBraced(player,nowSec) {
  * Frost slows them, Gale keeps them Blustered, Lightning keeps them charged. Steel is his own: the brace, or the ward. */
 function stepOneHitChargeAura(room,caster,nowSec,world) {
   const state=caster.ultimateState;
-  if(state?.id!=='one_hit_of_wonders'||state.phase!=='startup')return;
-  const tiers=state.preparedTiers??{};
+  if(state?.id!=='one_hit_of_wonders'||(state.phase!=='startup'&&!state.piece))return;
+  const tiers=(state.piece?state.piece.used?state.piece.tiers:pieceLit(state.piece.tiers,nowSec-state.piece.bornAt):state.preparedTiers)??{};
   if(!['fire','frost','gale','lightning'].some(e=>(tiers[e]??0)>0))return;
   const aura=oneHitAuraLeft(state,nowSec);
   if(aura<=0.005)return;
@@ -3606,7 +3664,7 @@ function oneHitTeleport(room,player,state,nowSec,world=room.world) {
 }
 function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
   const tiers=state.preparedTiers??oneHitCommit(player);
-  if(state.preparedTiers&&!player.practiceOneHit?.enabled){
+  if(state.preparedTiers&&!player.practiceOneHit?.enabled&&!state.piece?.used){
     player.oneHitInfusions=emptyInfusions();
     player.oneHitSeenUses={};
     player.practiceOneHit=null;
@@ -3626,7 +3684,7 @@ function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
     state.until=Math.max(state.until??0,nowSec+6);
     room.events.push({type:'oneHitPlunge',playerId:player.id,at:nowSec});
   }
-  const aimUntil=aerial&&teleported?nowSec+ONE_HIT_RULES.postTeleportAimSec:null;
+  const aimUntil=aerial&&teleported?nowSec+(state.piece?PIECE.aimSec:ONE_HIT_RULES.postTeleportAimSec):null;
   state.oneHit={
     tiers,form,startedAt:nowSec,hit:false,waveLaunched:false,
     awaitingWave:aerial||groundWave,waveResolved:false,
@@ -3634,7 +3692,7 @@ function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
     // Ordinary aerial Gale spends its existing startup spinning: release at
     // about one second from first activation rather than adding another .85s.
     // Teleport arrivals instead spin for a new one-second aerial vortex.
-    waveAt:aerial?(aimUntil??Math.max(nowSec+ONE_HIT_RULES.aerialWaveLeastSec,state.startedAt+ONE_HIT_RULES.aerialWaveSec)):
+    waveAt:aerial?(aimUntil??(state.piece?nowSec+PIECE.waveSec:null)??Math.max(nowSec+ONE_HIT_RULES.aerialWaveLeastSec,state.startedAt+ONE_HIT_RULES.aerialWaveSec)):
       groundWave?nowSec+ONE_HIT_RULES.groundedGaleWaveDelaySec:null,
     vortexLastAt:nowSec,vortexTicks:{},hitIds:[],
   };
@@ -3654,7 +3712,8 @@ function commitOneHitAttack(room,player,state,nowSec,world=room.world) {
     room.events.push({type:'bladeWeathered',playerId:player.id,until:player.weatheredBlade.until,at:nowSec});
   }
   if(state.teleportPath)oneHitStepTrail(room,player,tiers,state.teleportPath,state.oneHit.hitIds,nowSec);
-  room.events.push({type:'oneHitCommitted',playerId:player.id,tiers:{...tiers},form,at:nowSec});
+  if(state.piece)pieceSpent(player,state,nowSec);
+  room.events.push({type:'oneHitCommitted',playerId:player.id,tiers:{...tiers},form,...(state.piece?{piece:state.piece.used,left:pieceLeft(player)}:{}),at:nowSec});
 }
 function oneHitLaunchWave(room,player,tiers,nowSec,action) {
   const yaw=player.input?.yaw??player.yaw,pitch=player.input?.pitch??player.pitch;
@@ -3693,7 +3752,8 @@ function stepOneHitActor(room,player,dt,nowSec,world) {
       action.landedAt=nowSec;
       // The landing is authoritative, not a projected ground under the
       // ledge; hit registry and field begin here, at the actual contact.
-      state.until=Math.min(state.until,nowSec+ULTIMATES.one_hit_of_wonders.activeSec);
+      if(state.piece){state.piece.auraAt=nowSec;state.until=nowSec+(pieceLeft(player)?PIECE.auraSec:PIECE.endSec);}
+      else state.until=Math.min(state.until,nowSec+ULTIMATES.one_hit_of_wonders.activeSec);
       room.events.push({type:'oneHitPlungeLanded',playerId:player.id,at:nowSec});
     }
     return;
@@ -4348,7 +4408,7 @@ export function releaseOneHitCharge(room,playerId,nowSec,{cancel=false,yaw,pitch
   return true;
 }
 
-export function tryUltimate(room, playerId, nowSec, {held=false,released=false,great=false}={}) {
+export function tryUltimate(room, playerId, nowSec, {held=false,released=false,great=false,piece=false}={}) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
@@ -4381,13 +4441,14 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false,g
   const isDisaster=ultimate.id==='one_hit_of_wonders';
   // (Spells & Chivalry can be had with bare hands; the rest are done with a sword, and it comes when it is called)
   if(ultimate.id!=='chivalry')takeSword(room,player,nowSec,{called:true});
-  const teleport=isDisaster&&plannedTiers.lightning===2;
-  const partialHeld=isDisaster&&plannedTiers.lightning===1&&held&&!released;
-  const commitAt=nowSec+(teleport?3600000:partialHeld?ONE_HIT_RULES.halfLightningHoldMaxSec:
+  const teleport=isDisaster&&plannedTiers.lightning===2&&!piece;
+  const partialHeld=isDisaster&&plannedTiers.lightning===1&&held&&!released&&!piece;
+  const commitAt=nowSec+(piece?pieceBeats(plannedTiers).blow:teleport?3600000:partialHeld?ONE_HIT_RULES.halfLightningHoldMaxSec:
     isDisaster&&plannedTiers.lightning===1?ONE_HIT_RULES.halfLightningStartupSec:ultimate.startupSec);
   player.ultimateState = { id: ultimate.id, phase: 'startup', startedAt: nowSec, commitAt,
     until: null,
     ...(great?{great:{yaw:player.yaw}}:{}),
+    ...(piece?{piece:{yaw:player.yaw,tiers:plannedTiers,slams:pieceSlams(plannedTiers),used:0,bornAt:nowSec}}:{}),
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
     // (the Ballet is danced in the element of the spell in hand, or in fire by choice)
     ...(ultimate.spin?{element:balletElement(player.spell,player.ballet)}:{}),
@@ -4400,7 +4461,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false,g
       groundRelease:{readyAt:commitAt,until:commitAt+ONE_HIT_RULES.groundReleaseWindowSec},
     }:{}),
     // (rarely, this one is the crawl: disasterGags.mjs)
-    ...(isDisaster&&crawlWindup(player,{startedAt:nowSec,tiers:plannedTiers,grounded:player.grounded,crouched:Boolean(player.crouched||player.input?.crouch)})?{gag:'crawl'}:{}),
+    ...(isDisaster&&!piece&&crawlWindup(player,{startedAt:nowSec,tiers:plannedTiers,grounded:player.grounded,crouched:Boolean(player.crouched||player.input?.crouch)})?{gag:'crawl'}:{}),
   };
   // the brace: sword and guard put up, the knight gathers himself. Whatever the sword was doing is over there and
   // then: the ultimate has the knight from this moment. A button still held is still held (Sunder's first slam is its:
@@ -4416,6 +4477,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false,g
   if(isDisaster){player.sprinting=false;player.sprintBlend=0;}
   stopSwordChain(player, {}, room, nowSec);
   player.attackHeld = heldAttack;
+  if (piece) player.attackHeld = false;
   if (great) player.attackRestartAt = nowSec + GREAT_SUNDER.freeSec;
   else if (!ultimate.spin) player.attackRestartAt = Math.min(player.attackRestartAt ?? -Infinity, nowSec + ultimate.startupSec);
   player.pendingSpell = null;
@@ -4428,7 +4490,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false,g
     player.velocity.y = hop;
     player.grounded = false;
   }
-  room.events.push({ type: 'ultimateStart', playerId, ultimate: ultimate.id, commitAt: player.ultimateState.commitAt, ...(hop ? { hop } : {}), ...(player.ultimateState.preparedTiers ? { preparedTiers: { ...player.ultimateState.preparedTiers } } : {}), at: nowSec, ...(great ? { great: true } : {}) });
+  room.events.push({ type: 'ultimateStart', playerId, ultimate: ultimate.id, commitAt: player.ultimateState.commitAt, ...(hop ? { hop } : {}), ...(player.ultimateState.preparedTiers ? { preparedTiers: { ...player.ultimateState.preparedTiers } } : {}), at: nowSec, ...(great ? { great: true } : {}), ...(piece ? { piece: true } : {}) });
   recordChallengeFact(room, { type: 'ultimateStart', playerId, ultimate: ultimate.id, at: nowSec });
   if(teleport&&released)releaseOneHitCharge(room,playerId,nowSec);
   return true;
@@ -4441,12 +4503,17 @@ function stepUltimate(room, player, nowSec, world=room.world) {
   if (!state) return;
   const ultimate = ultimateFor(state.id);
   if (state.phase === 'startup') {
-    if (!player.alive || nowSec < player.staggerUntil) {
+    if (state.piece && player.alive && nowSec < player.staggerUntil && (state.piece.used || pieceCommitted(player, nowSec))) {
+      if (state.piece.used) return void pieceRest(player, nowSec);
+    } else if (!player.alive || nowSec < player.staggerUntil) {
       interruptUltimate(room, player, nowSec);
       return;
     }
+    if (state.piece && !state.piece.used) pieceFlare(room, player, nowSec);
+    // (what is round him all but gone with a teleport still held: it goes now, rather than not at all)
+    if (state.piece?.used && Number.isFinite(state.teleportHoldAt) && !state.teleportReleased && nowSec >= state.piece.auraAt + PIECE.auraSec) { pieceLetGo(room, player, nowSec); return; }
     // (down he goes, if he crouches as it begins: disasterGags.mjs)
-    if (state.id === 'one_hit_of_wonders' && !state.gag && !state.crouched && player.input?.crouch && nowSec - state.startedAt <= CRAWL.crouchWithin) {
+    if (state.id === 'one_hit_of_wonders' && !state.piece && !state.gag && !state.crouched && player.input?.crouch && nowSec - state.startedAt <= CRAWL.crouchWithin) {
       state.crouched = true;
       if (crawlWindup(player, { startedAt: state.startedAt, tiers: state.preparedTiers, grounded: player.grounded, crouched: true })) state.gag = 'crawl';
     }
@@ -4461,7 +4528,7 @@ function stepUltimate(room, player, nowSec, world=room.world) {
       state.commitAt=nowSec;
     }
     if (nowSec + 1e-9 >= state.commitAt) {
-      player.prowess = 0;
+      if (!state.piece?.used) player.prowess = 0;
       state.phase = 'active';
       state.until = state.commitAt + ultimate.activeSec;
       // (a great Sunder's own time begins with its first blow; the sword goes into the ground here)
@@ -4488,7 +4555,7 @@ function stepUltimate(room, player, nowSec, world=room.world) {
         // Commit is the sole automatic raise. Later release and interruption stay down.
         setGuard(room, player.id, true, nowSec, { auto: true });
       }
-      room.events.push({ type: 'ultimateActive', playerId: player.id, ultimate: ultimate.id, until: state.until, ...(state.great ? { great: true } : {}), at: nowSec });
+      if (!(state.piece?.used > 1)) room.events.push({ type: 'ultimateActive', playerId: player.id, ultimate: ultimate.id, until: state.until, ...(state.great ? { great: true } : {}), at: nowSec });
     }
     return;
   }
@@ -4838,10 +4905,13 @@ function greatCut(room, player, eye, a, b, rules, damage, nowSec, world) {
 }
 function landGreat(room, attacker, target, met, rules, damage, nowSec) {
   const point = met.point, slam = rules === GREAT_SUNDER.blow, marks = { great: true, sunder: true, point, at: nowSec };
+  const dx = target.position.x - attacker.position.x, dz = target.position.z - attacker.position.z, apart = Math.hypot(dx, dz), f = forwardFromYaw(attacker.yaw);
+  const away = apart > 1e-6 ? { x: dx / apart, z: dz / apart } : { x: f.x, z: f.z };
+  const driven = () => { if (rules.held) shoveBody(target, { x: away.x * rules.shove * rules.held, z: away.z * rules.shove * rules.held }); };
   const onShield = shieldMet(target, target, { x: attacker.position.x, y: attacker.position.y + postureOf(attacker).eye, z: attacker.position.z }, point, nowSec, BLADE.radius);
   if (onShield) {
     hurtShield(room, target, damage, { by: attacker.id, source: 'sword', point: onShield, nowSec, ultimate: true });
-    blockPays(room, target);
+    blockPays(room, target); driven();
     room.events.push({ type: 'block', attackerId: attacker.id, defenderId: target.id, quality: 1, impact: slam ? 1 : 0.4, impacts: 2, shield: true, ...marks, point: onShield });
     return;
   }
@@ -4851,7 +4921,7 @@ function landGreat(room, attacker, target, met, rules, damage, nowSec) {
     const paid = target.guardStamina - result.staminaAfter;
     target.guardStamina = result.staminaAfter;
     target.lastGuardDrainAt = nowSec;
-    rustKnight(room, target, attacker.id, { paid, part: 'caught' }, nowSec);
+    rustKnight(room, target, attacker.id, { paid, part: 'caught' }, nowSec); driven();
     if (result.kind === 'guardBreak') {
       breakGuard(target, GAME.guardBreakStaggerMs / 1000, nowSec);
       room.events.push({ type: 'guardBreak', attackerId: attacker.id, defenderId: target.id, impact: 1, impacts: 2, ...marks });
@@ -4865,8 +4935,6 @@ function landGreat(room, attacker, target, met, rules, damage, nowSec) {
   }
   const armour = steelBlunt(target.steel, damage, nowSec), was = target.health, plated = armour.strength > 0.005;
   target.steel = steelTakes(target.steel, nowSec);
-  const dx = target.position.x - attacker.position.x, dz = target.position.z - attacker.position.z, apart = Math.hypot(dx, dz), f = forwardFromYaw(attacker.yaw);
-  const away = apart > 1e-6 ? { x: dx / apart, z: dz / apart } : { x: f.x, z: f.z };
   applyDamage(room, attacker.id, target.id, armour.amount, 'sword', nowSec, { x: away.x * rules.shove, y: rules.lift, z: away.z * rules.shove }, { steel: armour.strength, turned: Math.round(damage) - armour.amount, ultimate: true, rawDamage: damage, level: DAMAGE_LEVELS.elevated });
   if (!plated) rustKnight(room, target, attacker.id, { taken: was - Math.max(0, target.health), part: slam ? 'slam' : 'trail' }, nowSec);
   room.events.push({ type: 'greatHit', playerId: attacker.id, targetId: target.id, slam, amount: was - Math.max(0, target.health), steel: armour.strength, point, at: nowSec });
@@ -5233,7 +5301,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     player.shakenNow=nowSec;
     const frozen=nowSec < (player.oneHitFrozenUntil??-Infinity);
     // (his head on a pillow, he is not going anywhere: stirring is what ends it, edgeFinds.mjs)
-    const input = frozen || player.resting || greatScene(player, nowSec) ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
+    const input = frozen || player.resting || greatScene(player, nowSec) || pieceScene(player, nowSec) ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
       : staggered
       ? { forward: 0, right: 0, jump: false, crouch: Boolean(player.input?.crouch), yaw: player.yaw, pitch: player.pitch }
       : plunging

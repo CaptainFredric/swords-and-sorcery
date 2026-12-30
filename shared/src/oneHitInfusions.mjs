@@ -153,6 +153,8 @@ export function oneHitSteelFloorActive(player, nowSec) {
     return nowSec<state.commitAt+1e-9 &&
       nowSec<state.startedAt+ULTIMATES.one_hit_of_wonders.startupSec;
   }
+  // (a Disasterpiece goes on for a long time between one blow and the next: it stands for each blow only)
+  if(state.piece&&state.phase==='active'&&nowSec>(state.piece.auraAt??nowSec)+.6)return false;
   if(state.phase==='active')
     return Number.isFinite(state.until)&&nowSec<state.until &&
       !(state.oneHit?.awaitingWave&&state.oneHit.waveResolved);

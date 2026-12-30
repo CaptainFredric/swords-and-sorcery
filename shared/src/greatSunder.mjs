@@ -33,8 +33,9 @@ export const GREAT_SUNDER = Object.freeze({
   turningSec: GREAT_BEATS[4] + GREAT_BEATS[5],
   blowSec: upTo(8),        // it comes down
   freeSec: upTo(8) + 0.7, // his hands and feet are his own again
-  // the blade going round: its hurt as it starts and at its quickest, and how soon it can find the same body again
-  turn: Object.freeze({ from: 14, to: 30, everySec: 0.4, shove: 3.2, lift: 1.2, stagger: 16, guardPressure: 1.4 }),
+  // the blade going round: its hurt as it starts and at its quickest, and how soon it can find the same body again. Nobody
+  // stands beside it: whoever it meets is thrown clear, and a guard that holds is driven back on its feet (`held` of the shove)
+  turn: Object.freeze({ from: 22, to: 32, everySec: 0.4, shove: 7.5, lift: 2.6, held: 1.6, stagger: 16, guardPressure: 1.4 }),
   // and coming down
   blow: Object.freeze({ from: 44, to: 44, everySec: 0.4, shove: 4, lift: 2.4, stagger: 40, guardPressure: 2.2 }),
   // the ground it splits: all round him with the first slam (furthest before him), then ahead with every other
@@ -51,9 +52,12 @@ export const GREAT_SUNDER = Object.freeze({
 /** Whether nobody can take his Prowess: Endhance or Cannonize in hand. */
 export const keepsProwess = (player) => player?.spell === GREAT_SUNDER.spell || player?.spell === CANNONIZE.spell;
 
-/** Why the key would do nothing now: 'ultimate' (only Sunder answers it), 'prowess' (not a full measure), 'air'; null: it would. */
+/** The ultimates Endhance raises: a great Sunder, and a Disasterpiece (disasterpiece.mjs). The rest are to come. */
+export const ENDHANCED = Object.freeze(['sunder', 'one_hit_of_wonders']);
+
+/** Why the key would do nothing now: 'ultimate' (his has no greater form yet), 'prowess' (not a full measure), 'air'; null: it would. */
 export function proofRefusal(player, full = 100, { free = false } = {}) {
-  if (player?.ultimate !== 'sunder') return 'ultimate';
+  if (!ENDHANCED.includes(player?.ultimate)) return 'ultimate';
   if (!free && (player.prowess ?? 0) < full) return 'prowess';
   return player.grounded === false ? 'air' : null;
 }

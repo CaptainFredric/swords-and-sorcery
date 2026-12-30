@@ -37,6 +37,7 @@ import { proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
+import { pieceAura, pieceLeft, pieceOf } from '../../shared/src/disasterpiece.mjs';
 import { oneHitSteelFloorActive } from '../../shared/src/oneHitInfusions.mjs';
 import { CrackedGlass, showRust, shatterHud } from './rustView.mjs';
 
@@ -1317,7 +1318,10 @@ export class HUD {
       tile.classList.add('practice-refill');
     }
     this.lastProwess = prowess;
-    tileSays(tile, view.label);
+    // (in a Disasterpiece: how many are left in him, and the ring is what is round him running down)
+    const piece = pieceOf(local), left = piece ? pieceLeft(local) : 0;
+    if (piece) tile.style.setProperty('--left', pieceAura(piece, serverNow).toFixed(3));
+    tileSays(tile, piece?.used ? (left ? `${left} LEFT` : 'DONE') : view.label);
     const ready = view.state === 'ready';
     if (ready && !this.ultimateReady) this.onUltimateReady?.();
     this.ultimateReady = ready;
@@ -1358,7 +1362,7 @@ export class HUD {
     const cooling = (local.spellReadyAt ?? 0) > serverNow && !practice;
     const why = cooling ? null : spell.kind === 'pledge' ? proofRefusal({ ...local, grounded: true }, PROWESS.full, { free: practice }) : spell.kind === 'cannon' && cannonRefusal(local, { free: practice }) === 'prowess' ? 'prowess' : null;
     this.spell.classList.toggle('unproven', Boolean(why));
-    return why === 'ultimate' ? 'NEEDS SUNDER' : why === 'prowess' ? 'NEEDS PROWESS' : null;
+    return why === 'ultimate' ? 'NOT YET' : why === 'prowess' ? 'NEEDS PROWESS' : null;
   }
 
   #ability(element, remaining, cooldownSec = 5, word = null) {

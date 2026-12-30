@@ -16,6 +16,7 @@
 import { ONE_HIT_STATUS_SECONDS } from './oneHitInfusions.mjs';
 import { ONE_HIT_FIRST_INFUSION_DAMAGE } from './oneHitOfWondersRules.mjs';
 import { wakeContact } from './oneHitTrail.mjs';
+import { pieceAura } from './disasterpiece.mjs';
 
 export const ONE_HIT_FIELD = Object.freeze({
   seconds: ONE_HIT_STATUS_SECONDS,   // a field of a blow with no infusions
@@ -45,6 +46,7 @@ export const ONE_HIT_CHARGE_AURA = Object.freeze({
 
 /** Strength remaining in the passive charge aura (1 through `fullSec`, then linear fade to 0 over `fadeSec`). Steel's ward is independent. */
 export function oneHitAuraLeft(state, nowSec, rules = ONE_HIT_CHARGE_AURA) {
+  if (state?.piece) return pieceAura(state.piece, nowSec);
   if (!state || state.id !== 'one_hit_of_wonders' || state.phase !== 'startup') return 0;
   const startedAt = Number.isFinite(state.startedAt) ? state.startedAt : nowSec;
   const age = Math.max(0, nowSec - startedAt);

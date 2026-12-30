@@ -45,8 +45,8 @@ export function createGreatTrail(instance, { trailParent } = {}) {
   };
 }
 
-/** How much the view is the film's (0..1) `since` it began: taken quickly, and all his own again as his hands are. */
-export const filmShare = (since) => smooth(since / 0.28) * (1 - smooth((since - GREAT_SUNDER.blowSec - 0.36) / (GREAT_SUNDER.freeSec - GREAT_SUNDER.blowSec - 0.37)));
+/** How much the view is the film's (0..1) `since` it began: cut to, and all his own again as his hands are. */
+export const filmShare = (since) => (since < 0 ? 0 : 1) * (1 - smooth((since - GREAT_SUNDER.blowSec - 0.36) / (GREAT_SUNDER.freeSec - GREAT_SUNDER.blowSec - 0.37)));
 
 /** The shaking of a view: { pitch, yaw, roll, x, y } at `age` seconds of a tremor felt that hard (0..1). A shudder that dies away; no light in it. */
 export function shudder(age, felt) {

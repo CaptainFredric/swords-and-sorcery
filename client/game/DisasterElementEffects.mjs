@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PIECE, pieceLit } from '../../shared/src/disasterpiece.mjs';
 import { windbladeSpeed, windbladeTrailSpan, windbladeSurfacePoint } from './disasterWavePresentation.mjs';
 import { oneHitBacklashRemaining, shakenSprintFactor } from '../../shared/src/oneHitInfusions.mjs';
 import { blusterSeverity, fieldStrength, groundFootprintRadius, groundFootprintWarp,
@@ -7,7 +8,7 @@ import { BrokenPlates, warmBrokenGround } from './brokenGround.mjs';
 import { crackedFrostPattern, frostPatternHash } from './disasterFrostGeometry.mjs';
 import { frostSuspensionProfile } from './frostSuspensionPlan.mjs';
 import { GroundFire, raw } from '../worlds/fireKit.mjs';
-import { Blast, GroundSkin, IceGarden, Motes, Puffs, Whirl, boltMaterial, boltStrips, crystalGeometry, crystalMaterial, warmElementKit } from './elementKit.mjs';
+import { ELEMENT_LOOKS, Blast, GroundSkin, IceGarden, Motes, Puffs, Whirl, boltMaterial, boltStrips, crystalGeometry, crystalMaterial, warmElementKit } from './elementKit.mjs';
 import { AURA_PLACES, ChargeAura } from './disasterMatter.mjs';
 import { lightningImpactPath } from './lightningBoltPresentation.mjs';
 
@@ -67,8 +68,10 @@ class ParticlePool {
       fadeIn: p.fadeIn ?? 0, rest: false, thick: p.thick,
     });
   }
-  // clear: a point (the viewer's eye) that this pool's particles thin away from, so nothing is drawn across the lens
-  update(dt, clear = null) {
+  // clear: a point (the viewer's eye) that this pool's particles thin away from, so nothing is drawn across the lens;
+  // seen: somebody who is to be seen from there, whatever is between them (null: nobody)
+  update(dt, clear = null, seen = null) {
+    const sx = seen ? seen.x - clear.x : 0, sy = seen ? seen.y - clear.y : 0, sz = seen ? seen.z - clear.z : 0, far = sx * sx + sy * sy + sz * sz || 1;
     this.begin();
     const items = this.items;
     let n = 0;
@@ -100,7 +103,11 @@ class ParticlePool {
       }
       const age = 1 - p.life / p.ttl;
       const fade = Math.min(1, p.life / (p.ttl * 0.35)) * (p.fadeIn ? Math.min(1, (p.ttl - p.life) / p.fadeIn) : 1);
-      const near = clear ? clamp01((Math.hypot(p.x - clear.x, p.y - clear.y, p.z - clear.z) - 1.1) / 1.4) : 1;
+      let near = clear ? clamp01((Math.hypot(p.x - clear.x, p.y - clear.y, p.z - clear.z) - 1.1) / 1.4) : 1;
+      if (seen) {
+        const k = ((p.x - clear.x) * sx + (p.y - clear.y) * sy + (p.z - clear.z) * sz) / far, on = Math.min(1.05, Math.max(0, k)); // (how far along the way to them, and how far off it)
+        if (k < 1.25) near *= 0.1 + 0.9 * clamp01((Math.hypot(p.x - clear.x - sx * on, p.y - clear.y - sy * on, p.z - clear.z - sz * on) - 0.55 - p.sx) / 0.9);
+      }
       this.draw(n, p, 1 + p.grow * age, fade, near);
       n += 1;
     }
@@ -266,6 +273,7 @@ export class DisasterElementEffects {
     this.status = new Map();     // player id -> emit clocks
     this.fireAcc = {};
     this.waveAcc = {};
+    this.seen = null;            // whoever is to be seen from there through all of it (myself, in a Disasterpiece)
     this.viewer = null;          // the viewing camera's position, when the runtime gives one
     this.clock = 0;
     this.density = 1;
@@ -668,6 +676,20 @@ export class DisasterElementEffects {
   }
 
   // --- the blow lands ---------------------------------------------------------------------------------------------
+  /** Whoever was close is thrown off (a Disasterpiece, as he takes his stance and as each element lights): dust driven out along the ground, and that element's own light in it. */
+  flare({ point, element = null, full = false }) {
+    const look = ELEMENT_LOOKS[element], reach = full ? 1.25 : 1;
+    for (let i = 0, n = this.#n(18); i < n; i += 1) {
+      const a = i / n * TAU + rand(0.25), out = rand(5, 7.5) * reach;
+      this.#dust({ x: point.x + Math.cos(a) * 0.5, y: point.y + 0.12, z: point.z + Math.sin(a) * 0.5 }, { x: Math.cos(a) * out, y: rand(0.1, 0.7), z: Math.sin(a) * out }, rand(0.16, 0.28), rand(0.45, 0.7));
+    }
+    if (look) for (let i = 0, n = this.#n(full ? 34 : 20); i < n; i += 1) {
+      const a = rand(TAU), out = rand(5, 9) * reach;
+      this.glow.spawn({ x: point.x + Math.cos(a) * 0.45, y: point.y + rand(0.2, 1.5), z: point.z + Math.sin(a) * 0.45, vx: Math.cos(a) * out, vy: rand(-0.4, 1.4), vz: Math.sin(a) * out,
+        sx: rand(0.02, 0.045), sy: rand(0.12, 0.3), ttl: rand(0.25, 0.45), color: i % 3 ? look.body : look.light, drag: 3, align: true });
+    }
+  }
+
   impact(event) {
     const tiers = event.tiers ?? {};
     const impactPoint=event.groundBlast&&event.groundPoint?event.groundPoint:event.point;
@@ -1559,8 +1581,8 @@ export class DisasterElementEffects {
     for (const player of snapshot?.players ?? []) {
       const state = player.ultimateState;
       if (state?.id !== 'one_hit_of_wonders' || !player.alive) continue;
-      const tiers = state.oneHit?.tiers ?? state.preparedTiers ?? player.oneHitInfusions ?? {};
-      if (state.phase === 'startup') { active.add(player.id); this.#gather(player, tiers, frame, now); }
+      const tiers = state.piece ? (state.piece.used ? state.piece.tiers : pieceLit(state.piece.tiers, now - state.piece.bornAt)) : state.oneHit?.tiers ?? state.preparedTiers ?? player.oneHitInfusions ?? {};
+      if (state.phase === 'startup' || (state.piece?.used && state.oneHit?.form !== 'aerial' && now < state.piece.auraAt + PIECE.auraSec && state.piece.used < state.piece.slams)) { active.add(player.id); this.#gather(player, tiers, frame, now); }
       else if (state.oneHit?.form === 'aerial' && !state.oneHit.hit) { active.add(player.id); this.#vortex(player, tiers, frame); }
     }
     for (const id of this.gather.keys()) if (!active.has(id)) { this.#letGo(this.gather.get(id)); this.gather.delete(id); }
@@ -1569,13 +1591,13 @@ export class DisasterElementEffects {
     this.#stepFire(snapshot, now, frame);
     this.#stepWaves();
     this.#stepStatuses(snapshot, now, frame);
-    this.glow.update(frame, this.viewer);
+    this.glow.update(frame, this.viewer, this.seen);
     this.rock.update(frame);
     this.chips.update(frame, this.viewer);
     this.smoke.time = this.clock;
     for (let i = this.passing.length - 1; i >= 0; i -= 1) if (!this.passing[i].step(frame)) { this.passing[i].dispose(); this.passing.splice(i, 1); }
     // (smoke and dust thin out round the eye that is looking: standing in my own blow, I am not blinded by it)
-    this.smoke.update(frame, this.viewer);
+    this.smoke.update(frame, this.viewer, this.seen);
     for (let i = this.bolts.length - 1; i >= 0; i -= 1) {
       const bolt = this.bolts[i];
       bolt.life -= frame;
