@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { setGuard, stepRoom } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand } from '../../shared/sim/wire.mjs';
-import { SWORD_CHAIN, SWORD_STRIKE_TIMES, MELEE_CONTACT } from '../../shared/src/combat.mjs';
+import { SWORD_CHAIN, SWORD_STRIKE_TIMES, MELEE_CONTACT, SWORD_TEMPO } from '../../shared/src/combat.mjs';
 
 // Attack legality: a tap is one strike, a hold chains at the earliest legal times, and no pattern of letting go and
-// pressing again (however late its word arrives) brings the sword round sooner than holding would.
+// pressing again (however late its word arrives) brings the sword round sooner than its tempo: a full cut follows no
+// sooner than holding would, a quick one (a tap: SWORD_TEMPO) no sooner than quick cuts follow each other.
 
 const TICK = 1 / 30;
 const openWorld = {
@@ -71,7 +72,8 @@ test('a single press is exactly one sword strike, and then the sword stops', () 
   const swings = play([{ at: 0, down: true }, { at: 0.08, down: false }], { seconds: 4 });
   assert.equal(swings.length, 1);
   assert.equal(swings[0].strike, 0);
-  assert.ok(Math.abs(swings[0].at - live(SWORD_STRIKE_TIMES[0])) < TICK + 1e-6);
+  // (a quick cut from the moment it was let go of)
+  assert.ok(Math.abs(swings[0].at - (0.08 + (live(SWORD_STRIKE_TIMES[0]) - 0.08) * SWORD_TEMPO.quickPace)) < TICK + 1e-6);
 });
 
 test('holding chains each strike at the earliest legal moment, and starts the next chain a breath after the third', () => {
@@ -86,26 +88,28 @@ test('a press made just before a let-go chain ended, arriving late, asks for its
   // let go after the first strike; press again 0.12 s before the chain would end, but the word takes 0.18 s
   const ends = SWORD_CHAIN.starts[1];
   const swings = play([
-    { at: 0, down: true }, { at: 0.08, down: false },
-    { at: ends - 0.12, down: true, latency: 0.18 }, { at: ends, down: false, latency: 0.18 },
+    { at: 0, down: true }, { at: 0.3, down: false },
+    { at: ends - 0.12, down: true, latency: 0.18 }, { at: ends + 0.1, down: false, latency: 0.18 },
   ], { seconds: 2 });
   assert.deepEqual(swings.map((s) => s.strike), [0, 1], 'the backhand, as a timely press would have asked for');
   assert.ok(Math.abs(swings[1].at - live(SWORD_STRIKE_TIMES[1])) < TICK + 1e-6, 'and exactly when holding would have swung it');
 });
 
 test('no pattern of letting go and pressing again, however late its word arrives, strikes sooner than holding', () => {
+  // (pressed again for `press` seconds: tapped, or long enough each time to be full cuts)
+  for (const [press, least] of [[0.06, HELD_GAP * SWORD_TEMPO.quickPace], [SWORD_TEMPO.tapSec + 0.02, HELD_GAP]]) {
   let worst = Infinity;
   let worstCase = null;
   const presses = [0.3, 0.45, 0.55, 0.62, 0.68, 0.71, 0.74, 0.8, 0.9];
-  for (const release of [0.05, 0.3, 0.5]) {
+  for (const release of press < SWORD_TEMPO.tapSec ? [0.05, 0.3, 0.5] : [0.2, 0.3, 0.5]) {
     for (const again of presses) {
       for (const latency of [0, 0.05, 0.1, 0.15, 0.2]) {
         if (again <= release) continue;
         const script = [
           { at: 0, down: true }, { at: release, down: false },
-          { at: again, down: true, latency }, { at: again + 0.06, down: false, latency },
+          { at: again, down: true, latency }, { at: again + press, down: false, latency },
           // and once more, a little later, for a third
-          { at: again + 0.75, down: true, latency }, { at: again + 0.8, down: false, latency },
+          { at: again + 0.75, down: true, latency }, { at: again + 0.75 + press, down: false, latency },
         ];
         const swings = play(script, { seconds: 3 });
         for (let i = 1; i < swings.length; i += 1) {
@@ -115,7 +119,8 @@ test('no pattern of letting go and pressing again, however late its word arrives
       }
     }
   }
-  assert.ok(worst >= HELD_GAP - TICK - 1e-6, `strikes ${worst.toFixed(3)} s apart (holding: ${HELD_GAP.toFixed(2)}) with ${JSON.stringify(worstCase)}`);
+  assert.ok(worst >= least - TICK - 1e-6, `strikes ${worst.toFixed(3)} s apart (at least: ${least.toFixed(2)}) with ${JSON.stringify(worstCase)}`);
+  }
 });
 
 test('breaking a chain off into a guard does not bring the sword round sooner either', () => {
@@ -125,7 +130,7 @@ test('breaking a chain off into a guard does not bring the sword round sooner ei
     { at: 0, down: true },
     { at: contact + 0.1, down: false },
     { at: contact + 0.2, down: true },
-    { at: contact + 0.3, down: false },
+    { at: contact + 0.45, down: false },
   ], {
     seconds: 2.5,
     extra: (room, a, t) => {
