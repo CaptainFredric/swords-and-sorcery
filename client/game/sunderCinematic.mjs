@@ -8,12 +8,10 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (a, b, t) => a.map((v, i) => lerp(v, b[i], t));
 const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 
-export const BEATS = Object.freeze(['lift', 'lower', 'plant', 'wind', 'spin', 'raise', 'hang', 'strike', 'hold', 'recover']);
+export const BEATS = Object.freeze(['lift', 'lower', 'plant', 'wind', 'spin', 'raise', 'hang', 'strike', 'hold', 'recover']); // (raise: the second round, climbing)
 // seconds for each beat
 export const CUTS = Object.freeze({
-  legend: Object.freeze({ label: 'A · THE LEGEND', beats: [0.75, 0.75, 0.75, 0.35, 1.25, 0.6, 0.2, 0.13, 0.75, 0.5], camera: 'legend' }),
-  swift: Object.freeze({ label: 'B · THE SWIFT ONE', beats: [0.2, 0.4, 0.3, 0.2, 0.75, 0.38, 0.12, 0.12, 0.45, 0.35], camera: 'swift' }),
-  onetake: Object.freeze({ label: 'C · ONE TAKE, FROM YOUR OWN EYES', beats: [0.7, 0.55, 0.5, 0.25, 0.95, 0.45, 0.16, 0.12, 0.6, 0.45], camera: 'onetake' }),
+  swift: Object.freeze({ label: 'THE SWIFT ONE', beats: [0.2, 0.4, 0.3, 0.2, 0.68, 0.51, 0, 0.2, 0.45, 0.35], camera: 'swift' }),
 });
 export const cutSeconds = (cut) => CUTS[cut].beats.reduce((a, b) => a + b, 0);
 
@@ -32,18 +30,27 @@ const between = (a, b, t) => ({ wrist: mix(a.wrist, b.wrist, t), aim: unit(mix(a
 // the magic hand laid over the pommel while the sword stands in the ground
 export const OVER = { wrist: [-0.05, 1.31, -0.34], aim: unit([0.15, -1, -0.05]), roll: [1, 0, 0] };
 
+// The second round, by how far round the blade has gone (radians; 0 before him, on over his right hand): level until it is
+// behind him, and there the circle itself tips up on its side, so the same turn goes on over his head and down in front.
+const LEVEL = [0.23, 1.3, -0.6], TOP = [0.22, 2.02, -0.06];
+export const OVERHEAD = 1.5 * Math.PI;
+function rolling(a) {
+  const tilt = (Math.PI / 2) * smooth((a - 0.72 * Math.PI) / (0.68 * Math.PI)), up = smooth((a - 0.7 * Math.PI) / (0.8 * Math.PI)), c = Math.cos(a), n = Math.sin(a);
+  return { wrist: mix([LEVEL[0] * c - LEVEL[2] * n, LEVEL[1], LEVEL[0] * n + LEVEL[2] * c], TOP, up), aim: unit([n * Math.cos(tilt), -n * Math.sin(tilt), -c]), roll: [c, 0, n] };
+}
+
 /** { clip, time, sword, off (the other hand), weight, crouch, bow (head and chest), heavy } */
 export function performanceAt(cut, t) {
   const { beat, u } = beatAt(cut, t), idle = { clip: 'Idle', time: 0.4, crouch: 0, bow: 0, off: 0, weight: 1, heavy: 0 };
   if (beat === 'lift') return { ...idle, sword: SALUTE, weight: smooth(u / 0.7) };
-  if (beat === 'lower') { const s = u * u * (2.2 - 1.2 * u); return { ...idle, sword: s < 0.45 ? between(SALUTE, OUT, smooth(s / 0.45)) : between(OUT, PLANTED, smooth((s - 0.45) / 0.55)), off: smooth((s - 0.6) / 0.4), crouch: 0.16 * smooth((s - 0.6) / 0.4), bow: 0.2 * smooth(s) }; }
-  if (beat === 'plant') return { ...idle, sword: PLANTED, off: 1, crouch: 0.16 + 0.1 * Math.sin(Math.PI * clamp01(u / 0.4)), bow: 0.2 * (1 - smooth((u - 0.45) / 0.5)), heavy: 1 };
-  if (beat === 'wind') return { clip: 'Technique_Whirl_Enter', time: 0.2 * smooth(u), sword: PLANTED, off: 1 - smooth(u / 0.35), weight: 1 - smooth(u / 0.8), crouch: 0.16 * (1 - u), bow: 0, heavy: 1 };
+  if (beat === 'lower') { const s = u * u * (2.2 - 1.2 * u); return { ...idle, sword: s < 0.45 ? between(SALUTE, OUT, smooth(s / 0.45)) : between(OUT, PLANTED, smooth((s - 0.45) / 0.55)), crouch: 0.16 * smooth((s - 0.6) / 0.4), bow: 0.2 * smooth(s) }; }
+  if (beat === 'plant') return { ...idle, sword: PLANTED, crouch: 0.16 + 0.1 * Math.sin(Math.PI * clamp01(u / 0.4)), bow: 0.2 * (1 - smooth((u - 0.45) / 0.5)), heavy: 1 };
+  if (beat === 'wind') return { clip: 'Technique_Whirl_Enter', time: 0.2 * smooth(u), sword: PLANTED, weight: 1 - smooth(u / 0.8), crouch: 0.16 * (1 - u), bow: 0, heavy: 1 };
   const own = { sword: null, off: 0, weight: 0, crouch: 0, bow: 0, heavy: 1 };
-  if (beat === 'spin') return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * (0.75 * u + 0.25 * smooth(u)) };
-  if (beat === 'raise') return { ...own, clip: 'Chop_From_Left', time: 0.3 * smooth(u) };
-  if (beat === 'hang') return { ...own, clip: 'Chop_From_Left', time: 0.3 + 0.03 * u };
-  if (beat === 'strike') return { ...own, clip: 'Chop_From_Left', time: 0.33 + 0.14 * u * u, crouch: 0.3 * u * u, bow: 0.3 * u * u };
+  if (beat === 'spin') return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * (0.8 * u + 0.2 * u * u) };
+  // the second round goes on at the pace of the first; the slam is the end of that turn, not another swing after it
+  if (beat === 'raise') return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * 0.9 * u, sword: rolling(OVERHEAD * u), weight: smooth(u / 0.25) };
+  if (beat === 'strike' || beat === 'hang') { const s = beat === 'hang' ? 0 : u; return { ...own, clip: 'Chop_From_Left', time: 0.262 + 0.208 * (0.6 * s + 0.4 * s * s), sword: rolling(OVERHEAD + 2.2 * s), weight: 1 - smooth(s / 0.45), crouch: 0.3 * s * s, bow: 0.3 * s * s }; }
   if (beat === 'hold') return { ...own, clip: 'Chop_From_Left', time: 0.47 + 0.02 * u, crouch: 0.3, bow: 0.3 };
   return { ...own, clip: 'Chop_From_Left', time: 0.49 + 0.15 * smooth(u), crouch: 0.3 * (1 - smooth(u / 0.7)), bow: 0.3 * (1 - smooth(u / 0.7)) };
 }
@@ -54,12 +61,8 @@ export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -
 
 // keys: [beat, share of it, angle, distance, height, look height, how much the sword's point is followed, fov]
 const KEYS = {
-  legend: [['lift', 0, 12, 2.5, 1.55, 1.45, 0, 38], ['lift', 1, 6, 2.05, 1.5, 1.42, 0.1, 38], ['lower', 1, 28, 1.55, 0.5, 0.75, 0.55, 46], ['plant', 1, 40, 1.95, 0.42, 0.95, 0.25, 48],
-    ['wind', 1, 62, 2.9, 0.95, 1.05, 0.25, 50], ['spin', 1, 330, 3.0, 1.1, 1.15, 0.3, 52], ['raise', 1, 452, 2.8, 0.7, 1.6, 0.35, 54], ['hang', 1, 458, 2.9, 0.7, 1.6, 0.35, 54], ['strike', 1, 462, 3.2, 0.85, 0.7, 0.45, 56]],
   swift: [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42], ['lower', 1, 36, 1.75, 0.5, 0.75, 0.5, 46], ['plant', 1, 48, 2.1, 0.5, 0.95, 0.25, 48],
-    ['wind', 1, 62, 2.7, 0.9, 1.05, 0.2, 50], ['spin', 1, 96, 3.1, 1.1, 1.15, 0.2, 52], ['raise', 1, 104, 2.9, 0.75, 1.5, 0.3, 54], ['hang', 1, 105, 2.95, 0.75, 1.5, 0.3, 54], ['strike', 1, 107, 3.2, 0.9, 0.7, 0.45, 56]],
-  onetake: [['lift', 0.55, 14, 2.1, 1.6, 1.45, 0, 48], ['lift', 1, 20, 2.0, 1.45, 1.4, 0.1, 46], ['lower', 1, 34, 1.65, 0.5, 0.75, 0.5, 46], ['plant', 1, 46, 2.0, 0.45, 0.95, 0.25, 48],
-    ['wind', 1, 60, 2.8, 0.9, 1.05, 0.2, 50], ['spin', 1, 235, 3.0, 1.1, 1.15, 0.3, 52], ['raise', 1, 264, 2.9, 0.7, 1.55, 0.35, 54], ['hang', 1, 262, 2.95, 0.7, 1.6, 0.35, 54], ['strike', 1, 260, 3.25, 0.85, 0.7, 0.45, 56]],
+    ['wind', 1, 62, 2.7, 0.9, 1.05, 0.2, 50], ['spin', 1, 88, 3.2, 1.1, 1.15, 0.2, 52], ['raise', 0.6, 104, 3.1, 0.85, 1.4, 0.25, 54], ['raise', 1, 110, 3.05, 0.75, 1.5, 0.25, 55], ['strike', 1, 113, 3.2, 0.9, 0.7, 0.45, 56]],
 };
 /** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point) }. */
 export function cameraAt(cut, t) {
@@ -72,11 +75,6 @@ export function cameraAt(cut, t) {
     const d = t1 - t0, m0 = i === 0 ? 0 : slope(i) * d, m1 = i + 1 >= keys.length - 1 ? 0 : slope(i + 1) * d, s2 = s * s, s3 = s2 * s;
     return (2 * s3 - 3 * s2 + 1) * v(i) + (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * v(i + 1) + (s3 - s2) * m1; };
   let shot = { at: round(through(2), through(3), Math.max(0.3, through(4))), look: [0, through(5), 0], follow: clamp01(through(6)), fov: through(7) };
-  if (CUTS[cut].camera === 'onetake' && beat === 'lift' && u < 0.55) { // out through his own visor, and round to look back at him
-    const s = smooth(u / 0.55), far = lerp(0.34, 2.1, s), a = 14 * s;
-    const turn = Math.PI * smooth((u / 0.55 - 0.12) / 0.8), from = round(a, far, lerp(1.68, 1.6, s));
-    shot = { at: from, look: [from[0] + Math.sin(turn) * 2 * (1 - s), from[1] - 0.12 * s, from[2] - Math.cos(turn) * 2], fov: lerp(78, 48, s), follow: 0 };
-  }
   if (beat === 'hold' || beat === 'recover') { // up and back, to where the player has him again
     const s = smooth(((beat === 'recover' ? lengths[8] : 0) + u * lengths[beat === 'hold' ? 8 : 9] - 0.08) / (lengths[8] + lengths[9] - 0.12));
     shot = { at: mix(shot.at, BEHIND.at, s), look: mix(shot.look, BEHIND.look, s), follow: shot.follow * (1 - s), fov: lerp(shot.fov, BEHIND.fov, s) };
