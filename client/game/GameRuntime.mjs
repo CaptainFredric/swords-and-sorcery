@@ -2565,6 +2565,7 @@ export class GameRuntime {
       if (event.type === 'vortexWorldContact') this.#vortexWorld(event);
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
+      if (event.type === 'groundGave') this.effects.sunderStrike({ x: event.point.x, y: event.point.y + 0.25, z: event.point.z }, { x: 0, y: 0, z: 0 }, { feet: event.point });
       if (event.type === 'groundBroken') this.greatSunder.broken(event, this.#drawnAt(event.playerId));
       if (event.type === 'greatHit') this.#greatHit(event);
       if (event.type === 'actionInterrupted') {

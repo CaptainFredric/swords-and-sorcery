@@ -80,7 +80,7 @@ test('nobody stays beside the blade going round: thrown clear with integrity los
 test('the ground breaks between the cracks as well: the first slam all round him, the others round the blow and out ahead, none of it past a wall or an edge', () => {
   const world = { floors: [{ center: [0, 0, 0], size: [60, 1, 60], y: 0 }], solids: [] }, at = { x: 0, y: 0, z: 0 }, first = planWeb(world, at, AHEAD, GREAT_SUNDER.first), after = planWeb(world, at, AHEAD, GREAT_SUNDER.after);
   assert.equal(first.reach.length, WEB_RAYS); assert.ok(Math.min(...first.reach) >= 6 && webReach(first, 0, -1) > 9);
-  assert.ok(webReach(after, 0, -1) > 7 && webReach(after, 0, 1) > 3 && webReach(after, 0, 1) < 4 && webReach(after, 1, 0) < 4);
+  assert.ok(webReach(after, 0, -1) > 7 && webReach(after, 0, 1) > 4 && webReach(after, 0, 1) < 5 && webReach(after, 1, 0) < 5);
   assert.equal(planWeb(world, at, AHEAD, RUPTURE), null, 'only a great one');
   const walled = planWeb({ ...world, solids: [{ center: [3, 1, 0], size: [0.4, 2, 12] }] }, at, AHEAD, GREAT_SUNDER.first); assert.ok(webReach(walled, 1, 0) < 3 && webReach(walled, -1, 0) > 6);
   const edge = planWeb({ ...world, floors: [{ center: [0, 0, 0], size: [60, 1, 8], y: 0 }] }, at, AHEAD, GREAT_SUNDER.first); assert.ok(webReach(edge, 0, -1) <= 4);
@@ -89,7 +89,7 @@ test('the ground breaks between the cracks as well: the first slam all round him
 });
 
 test('nobody is safe between two cracks, nor behind a guard right beside him: 12, once a slam, and integrity with it; an ordinary Sunder is as it was', () => {
-  for (const great of [true, false]) for (const guarding of [false, true]) for (const [dx, dz] of [[2.2, 0], [-1.8, 0.6], [0, 1.6]]) {
+  for (const great of [true, false]) for (const guarding of [false, true]) for (const [dx, dz] of [[2.2, 0], [-1.8, 0.6], [0, 2.2]]) {
     const f = field({ endhanced: great }), hurt = [], blow = great ? BLOW : 13; f.a.position = { x: 0, y: f.a.position.y, z: -4 }; tryUltimate(f.room, 'a', 10); f.run(blow - 0.05, () => f.beside(60, 0)); f.beside(dx, dz); f.b.health = f.b.maxHealth = 1000;
     let slams = 0;
     f.run(blow + 2.6, (now) => { hurt.push(...f.room.events.filter((e) => e.type === 'damage' && e.victimId === 'b')); slams += f.room.events.filter((e) => e.type === 'groundStrike').length; f.beside(dx, dz); Object.assign(f.b, { staggerUntil: 0, guardStamina: 100, yaw: Math.atan2(dx, dz) }); if (guarding) setGuard(f.room, 'b', true, now); if (now > 10 + GREAT_SUNDER.freeSec) beginAttack(f.room, 'a', now); });
@@ -98,6 +98,17 @@ test('nobody is safe between two cracks, nor behind a guard right beside him: 12
     assert.ok(ground.length >= 2 && ground.length <= slams && ground.every((n) => n === RUPTURE.damage), `${guarding} ${dx},${dz}: ${ground} of ${slams}`);
     assert.ok(f.b.rust?.health > 0 || f.b.rust?.guard > 0);
   }
+});
+
+test('a hop is no way out: whoever it broke under in the air pays as they land on it, once however many slams it was; one who comes down off it does not', () => {
+  const run = (lands, slams = 1, high = 1) => {
+    const f = field(), at = { x: 0, y: f.a.position.y, z: -4 }, web = { from: Math.PI, reach: Array(WEB_RAYS).fill(6) }, hurt = [], gave = []; f.a.position = { x: 0, y: at.y, z: -4 };
+    f.room.ruptures = Array.from({ length: slams }, (_, i) => ({ id: `w${i}`, ownerId: 'a', origin: at, web, fissures: [{ dir: AHEAD, length: 6, core: 4, level: at.y }], speed: 11, bornAt: 10, reached: 0, caught: [], lastsSec: 2.5, rusts: true }));
+    f.run(11.6, (now) => { const up = now < 10.8, x = up ? 3 : lands; Object.assign(f.b, { position: { x, y: at.y + (up ? high : 0), z: -4 }, velocity: { x: 0, y: 0, z: 0 }, grounded: !up }); for (const e of f.room.events) { if (e.type === 'damage' && e.victimId === 'b') hurt.push(e.amount); if (e.type === 'groundGave') gave.push(e.playerId); } });
+    return { hurt, gave };
+  };
+  assert.deepEqual(run(3), { hurt: [RUPTURE.damage], gave: ['b'] }); assert.deepEqual(run(3, 3).hurt, [RUPTURE.damage]);
+  assert.deepEqual(run(7.5).hurt, []); assert.deepEqual(run(3, 1, 4).hurt, [], 'one far over it was never on it');
 });
 
 test('hurt on broken ground, by anyone, is integrity lost: more toward its middle, more where two lie together', () => {

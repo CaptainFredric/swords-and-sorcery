@@ -5068,8 +5068,12 @@ function breakGround(room, player, point, radius, nowSec) {
 // each rupture's fissures run on; whoever stands on the ground they split as they pass is caught, once by each rupture
 // (every slam's rupture is its own: standing in one after another, a knight is caught by every one). The knight the
 // slam was driven through is caught where it struck the ground (they stood at its impact), as the blade passes into it.
+// A great one's web is not got away from by hopping where they stand: it is under them still (`over`) when they come down.
+const OVER_WEB = Object.freeze({ ...RUPTURE, airborne: GREAT_SUNDER.first.web.over });
 function stepRuptures(room, nowSec) {
   if (!room.ruptures?.length) return;
+  // (one landing is one hurt, however many slams broke it while they were up; who is down is asked before any of it throws them up again)
+  const landed = new Set(), down = new Set([...room.players.values()].filter((p) => p.grounded).map((p) => p.id));
   for (const rupture of [...room.ruptures]) {
     const longest = ruptureReach(rupture);
     const reached = Math.min(longest, (nowSec - rupture.bornAt) * (rupture.speed ?? RUPTURE.speed));
@@ -5079,6 +5083,18 @@ function stepRuptures(room, nowSec) {
       // (the worst of the arms that reach them: a core over a trailing crack; the knight it was driven through, the core)
       // (and between the cracks of a great one, where the ground is broken as badly as in them; no guard is any use against the ground)
       let hit = struck || webHit(rupture.origin, rupture.web, rupture.reached, reached, target.position) ? 'core' : null;
+      if (!hit && rupture.web) {
+        const over = (rupture.over ??= []), owed = over.indexOf(target.id);
+        if (owed < 0) { if (!down.has(target.id) && webHit(rupture.origin, rupture.web, rupture.reached, reached, target.position, OVER_WEB)) over.push(target.id); }
+        else if (down.has(target.id)) {
+          over.splice(owed, 1);
+          if (webHit(rupture.origin, rupture.web, 0, reached, target.position)) {
+            if (landed.has(target.id)) { rupture.caught.push(target.id); continue; }
+            landed.add(target.id); hit = 'core';
+            room.events.push({ type: 'groundGave', playerId: target.id, ownerId: rupture.ownerId, point: { ...target.position }, at: nowSec });
+          }
+        }
+      }
       for (const fissure of rupture.fissures) {
         const part = fissureHit(rupture.origin, fissure, rupture.reached, reached, target.position);
         if (part === 'core') { hit = 'core'; break; }
