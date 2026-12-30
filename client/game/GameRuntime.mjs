@@ -98,7 +98,7 @@ import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
   deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, staminaTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
-  groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, bladeCrackRecipe, bladeShedRecipe,
+  groundSlamRecipe, airWakeRecipe, groundOpensRecipe, groundSinksRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, bladeCrackRecipe, bladeShedRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
   emberImpactRecipe, emberRecipe, vortexCatchRecipe, vortexCutRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexScrapeRecipe, vortexStarRecipe, vortexWhooshRecipe,
   shieldBashRecipe, shieldBreakRecipe, shieldHitRecipe, shieldSlideRecipe, shieldTakenRecipe, shieldThrowRecipe, swordThrowRecipe,
@@ -146,6 +146,7 @@ import { FP_MOTION } from './firstPersonMotion.mjs';
 import { DeathTally, deathCardView } from '../ui/deathCard.mjs';
 import { WAKING, abyssView, nextAbyssFilm, wakingEyes } from './abyssFilm.mjs';
 import { ascentRise } from './ascent.mjs';
+import { FallShaft, SUNK } from './abyssPit.mjs';
 import { Eyelids } from '../ui/eyelids.mjs';
 import { CinemaBars, fovBetween } from '../ui/cinemaBars.mjs';
 import { ELEMENT_LOOKS } from './elementKit.mjs';
@@ -2565,6 +2566,11 @@ export class GameRuntime {
       if (event.type === 'vortexWorldContact') this.#vortexWorld(event);
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
+      if (event.type === 'airWake') this.#airWake(event);
+      if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
+      if (event.type === 'drivenBack') { const p = this.#bodyPosition(event.playerId); if (p) this.effects.drivenBack(p, GREAT_SUNDER.force.reach); if (event.targets.includes(me)) this.cameraKick = Math.max(this.cameraKick, 0.16); }
+      if (event.type === 'swallowed') { this.effects.swallow(event.ownerId, event.point); this.#play(groundOpensRecipe(), event.playerId === me ? null : event.point, 1); if (event.playerId === me) this.letThroughAt = event.at; }
+      if (event.type === 'abyssClosed') { const at = this.effects.caveIn(event.ownerId); if (at) this.greatSunder.ground.fallIn(at, GREAT_SUNDER.first.reach, this.#drawnAt(event.ownerId)); if (at) this.#play(groundOpensRecipe(), at, 0.7); }
       if (event.type === 'groundGave') this.effects.sunderStrike({ x: event.point.x, y: event.point.y + 0.25, z: event.point.z }, { x: 0, y: 0, z: 0 }, { feet: event.point });
       if (event.type === 'groundBroken') this.greatSunder.broken(event, this.#drawnAt(event.playerId));
       if (event.type === 'greatHit') this.#greatHit(event);
@@ -2589,13 +2595,15 @@ export class GameRuntime {
       if (event.type === 'dash' && event.playerId !== me) this.#sayMoment(event.playerId, event.toward ? ['steelCharge', 'dash'] : ['dash']);
       // the Sunder sentence: a Sunder taken hold may begin it at its first slam into the ground, and every slam swung
       // after that is its next word (voiceScenes.mjs)
-      if (event.type === 'ultimateActive' && event.ultimate === 'sunder') this.scenes.sunderBegan(event.playerId);
+      if (event.type === 'ultimateActive' && event.ultimate === 'sunder' && !event.great) this.scenes.sunderBegan(event.playerId);
       if (event.type === 'ultimateEnded') this.scenes.sunderEnded(event.playerId);
       // (the activation over: the next one has its own line)
       if (event.type === 'ultimateEnded' && event.great) this.#play(bladeShedRecipe(Math.random, { glass: true }), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.75 : 0.6);
       if (event.type === 'ultimateEnded') this.ultimateLines.end(event.playerId);
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
-      if (event.type === 'groundStrike') this.scenes.groundSlam(event.playerId, event.at);
+      // (a great one: the first word as the sword is planted, the second with the blow that comes of it)
+      if (event.type === 'tremor' && event.part === 'plant') { this.scenes.sunderBegan(event.playerId); this.scenes.groundSlam(event.playerId, event.at, GREAT_SUNDER.blowSec - GREAT_SUNDER.plantSec); }
+      if (event.type === 'groundStrike') { if (event.great === 'first') this.scenes.slamSwung(event.playerId, event.at, GREAT_SUNDER.freeSec - GREAT_SUNDER.blowSec); else this.scenes.groundSlam(event.playerId, event.at); }
       if (event.type === 'groundStrike' && event.playerId === me && !event.oneHit) slamStruck();
       if (event.type === 'groundStrike') {
         this.#asHeLands(event.playerId, event.at, () => {
@@ -2651,7 +2659,7 @@ export class GameRuntime {
         this.#asHeLands(event.ownerId, event.at, (late) => {
           // (begun late, it runs the faster, and is at its end when the host's is)
           const speed = longest / Math.max(longest / event.speed - late, longest / event.speed * 0.5);
-          this.effects.rupture(event.origin, event.fissures, { speed, lastsSec: event.lastsSec ?? RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, steel: event.steel ?? 0, web: event.web ?? null, floor: event.web ? (x, z) => this.greatSunder.floor?.(x, z, event.origin.y + 0.6) : null });
+          this.effects.rupture(event.origin, event.fissures, { speed, lastsSec: event.lastsSec ?? RUPTURE.lastsSec, width: RUPTURE.width, trailWidth: RUPTURE.trailWidth, steel: event.steel ?? 0, web: event.web ?? null, pit: event.pit ? event.ownerId : null, floor: event.web ? (x, z) => this.greatSunder.floor?.(x, z, event.origin.y + 0.6) : null });
           this.#play(ruptureRunRecipe(Math.random, { seconds: longest / speed, coreSeconds: heart / speed }), event.origin, 0.85);
         });
       }
@@ -4811,6 +4819,31 @@ export class GameRuntime {
   }
 
   // a great Sunder: the ground felt through everyone's feet, and the sword going into it heard
+  // whether a death to the Abyss was the ground of somebody's Sunder letting me through, and not my own feet
+  #letThrough(event) { return this.letThroughAt === event.at; }
+
+  // a great Sunder's slam with only air to meet
+  #airWake(event) {
+    const mine = event.playerId === this.playerId;
+    this.greatSunder.wake(event, this.#drawnAt(event.playerId));
+    this.#play(airWakeRecipe(Math.random, { rushSec: GREAT_SUNDER.wake.rushSec }), mine ? null : event.point, mine ? 0.9 : 0.8);
+  }
+
+  // whoever is on ground that will not bear them, as it goes from under them: the plates of it told where they are; and,
+  // if it is me, felt, heard and said
+  #sinking(now, dt) {
+    const players = this.latestSnapshot?.players ?? [], feet = [];
+    if (players.some((p) => p.endhanced || p.spell === 'endhance')) this.effects.meetAbyss();
+    if (this.effects.pits?.size) for (const p of players) {
+      const at = p.alive && p.grounded !== false ? this.#bodyPosition(p.id) : null; if (at) feet.push({ x: at.x, z: at.z, sink: p.sinking ?? 0, stands: true });
+    }
+    for (const owner of this.effects.pits?.keys() ?? []) this.effects.tread(owner, feet.sort((a, b) => b.sink - a.sink).slice(0, 8));
+    const mine = this.localAuth?.alive ? this.localAuth.sinking ?? 0 : 0;
+    this.sunk = (this.sunk ?? 0) + (mine - (this.sunk ?? 0)) * (1 - Math.exp(-dt * 10));
+    if (mine > 0.12 && this.localState?.grounded && now >= (this.sinkHeardAt ?? -Infinity) + 0.42) { this.sinkHeardAt = now; this.#play(groundSinksRecipe(Math.random, { share: mine }), null, 0.5 + 0.5 * mine); }
+    if (mine >= 0.2 && now >= (this.sinkSaidAt ?? -Infinity) + 2.5) { this.sinkSaidAt = now; this.hud.flashText('THE GROUND IS GIVING WAY', 'danger', 1200, 'GET OFF IT, OR GO THROUGH IT'); }
+  }
+
   #tremor(event) {
     const mine = event.playerId === this.playerId;
     this.greatSunder.tremor(event, this.#drawnAt(event.playerId));
@@ -5445,7 +5478,8 @@ export class GameRuntime {
     // (into the Abyss: a little film of its own, never the same twice running; at a machine there is no body to go after)
     let film = null;
     if (event.source === 'abyss') {
-      do film = this.abyssFilm = nextAbyssFilm(this.abyssFilm); while (film === 'soul' && inSiegeMachine(this.localAuth));
+      if (this.#letThrough(event)) film = 'swallowed';
+      else do film = this.abyssFilm = nextAbyssFilm(this.abyssFilm); while (film === 'soul' && inSiegeMachine(this.localAuth));
     }
     this.deathCam = {
       at: this.presentationNow() / 1000,
@@ -5480,6 +5514,7 @@ export class GameRuntime {
     // (the wait went on longer than it said, or nobody comes back: they do not stay shut)
     this.eyelids.set(age > wait + (dying.wait ? 1.2 : 0) ? wakingEyes(age - wait - (dying.wait ? 1.2 : 0)) : 1 - view.shut);
     const { body } = view, [x, y, z] = death.feet;
+    if (death.film === 'swallowed') (this.shaft ??= new FallShaft(this.scene)).set(age < wait + 0.6 ? { x, y, z } : null, view.position[1], age);
     if (body) {
       const down = { x, y: y - body.drop, z }, near = Math.abs(view.position[1] - down.y - 1.1) < 1.3 && age > 1;
       this.remotePlayers.showSelf({ ...this.localAuth, alive: true, grounded: false, health: 1, attackActive: false, guarding: false }, { position: down, velocity: { x: 0, y: -14, z: 0 }, yaw: death.yaw, pitch: 0 },
@@ -6383,6 +6418,8 @@ export class GameRuntime {
       // (nobody stands in the way of it: whoever the camera is all but inside is not drawn)
       this.remotePlayers.standAside = filmed > 0.3 || (act ? act.since >= act.beats.cut : outside && pieceOf(this.localAuth)) ? this.camera.position : null;
       this.remotePlayers.standAsideOf = filmed > 0.3 ? this.localState.position : null;
+      // (and lower, and unsteady, as the ground goes from under me)
+      if (this.sunk > 0.004 && !outside && !(filmed > 0)) { this.camera.position.y -= SUNK * this.sunk; if (this.localState.grounded) { this.camera.rotateZ(Math.sin(serverNow * 31) * 0.009 * this.sunk * motion); this.camera.position.y += Math.sin(serverNow * 43) * 0.012 * this.sunk * motion; } }
       const shake = motion > 0 ? this.greatSunder.shaking(serverNow, this.localState.position, { grounded: this.localState.grounded, mine: this.playerId }) : null;
       if (shake) {
         this.camera.rotateX(shake.pitch * motion); this.camera.rotateY(shake.yaw * motion); this.camera.rotateZ(shake.roll * motion);
@@ -6462,9 +6499,11 @@ export class GameRuntime {
     this.pieceHeard.update(this.latestSnapshot?.players, (id) => (id === this.playerId ? this.socket.serverNow() : this.remotePlayers.playbackClock), (kind, player, more) => this.#pieceHeard(kind, player, more));
     this.greatSunder.update(this.socket.serverNow(), this.latestSnapshot?.players, (id) => this.remotePlayers.swordTip(id), (kind, player) => this.#greatHeard(kind, player),
       (id) => (id === this.playerId ? null : this.remotePlayers.playbackClock));
+    this.#sinking(this.socket.serverNow(), dt);
+    if (this.shaft && (this.localAuth?.alive || !this.deathCam)) this.shaft.set(null);
     this.greatSunder.darken([this.sun, this.hemi], this.inspectionFree || this.inspectionSplit ? null : greatScene(this.localAuth, this.socket.serverNow())?.since ?? null);
     if (this.localAuth?.alive && this.greatSunder.fields.length && this.localState && this.socket.serverNow() >= (this.brokenSaidAt ?? -Infinity) + 7
-      && this.greatSunder.standsOn(this.socket.serverNow(), this.localState.position, (id) => id !== this.playerId && !(this.localAuth.team && this.localAuth.team === this.latestSnapshot?.players?.find((p) => p.id === id)?.team))) {
+      && !(this.localAuth.sinking > 0.1) && this.greatSunder.standsOn(this.socket.serverNow(), this.localState.position, (id) => id !== this.playerId && !(this.localAuth.team && this.localAuth.team === this.latestSnapshot?.players?.find((p) => p.id === id)?.team))) {
       this.brokenSaidAt = this.socket.serverNow();
       this.hud.flashText('BROKEN GROUND', 'danger', 1500, 'WHAT HURTS YOU HERE COSTS YOU INTEGRITY');
     }

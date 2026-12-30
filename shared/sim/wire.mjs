@@ -336,6 +336,7 @@ function fallenView(p) {
   if (p.deathByFire) view.deathByFire = true;
   if (p.deathByRust) view.deathByRust = true;
   if (p.deathByAscension) view.deathByAscension = p.deathByAscension;
+  if (p.swallowed) view.swallowed = true;
   // (when he fell: the fall is timed from it. The wait to return differs by mode, and there may be none, so it cannot
   // be counted back from respawnAt)
   if (Number.isFinite(p.deathAt)) view.deathAt = p.deathAt;
@@ -349,6 +350,7 @@ function fallenView(p) {
 const carriedView = (p) => {
   const view = p.alive ? {} : fallenView(p);
   if (p.dashFlip) view.dashFlip = true;
+  if (p.sinking > 0) view.sinking = p.sinking;
   if (p.dashBash) { view.dashBash = true; view.dashCarry = p.dashCarry ?? 1; }
   // Medescision: who rides it, and in what part
   if (p.operatingMedescisionId) view.operatingMedescisionId = p.operatingMedescisionId;

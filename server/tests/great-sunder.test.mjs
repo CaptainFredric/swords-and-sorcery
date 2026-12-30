@@ -6,7 +6,7 @@ import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { applyDamage, beginAttack, interruptHitActions, setGuard, staggerBy, stepRoom, tryCastSpell, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { RUPTURE, WEB_RAYS, planWeb, webHit, webReach } from '../../shared/src/rupture.mjs';
-import { CREST, GREAT_SUNDER, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
+import { CREST, GREAT_SUNDER, sinking, wakeMeets, OVERHEAD, brokenGround, greatScene, proofRefusal, tremorFelt, turned, turningBlade } from '../../shared/src/greatSunder.mjs';
 
 const AHEAD = { x: 0, y: 0, z: -1 }, BLOW = 10 + GREAT_SUNDER.blowSec; // (every one of them begins it at 10)
 function field(more = {}, foe = {}) {
@@ -77,10 +77,10 @@ test('nobody stays beside the blade going round: thrown clear with integrity los
   }
 });
 
-test('the ground breaks between the cracks as well: the first slam all round him, the others round the blow and out ahead, none of it past a wall or an edge', () => {
+test('the ground breaks between the cracks as well: the first slam all round him, the others out ahead of him, none of it past a wall or an edge', () => {
   const world = { floors: [{ center: [0, 0, 0], size: [60, 1, 60], y: 0 }], solids: [] }, at = { x: 0, y: 0, z: 0 }, first = planWeb(world, at, AHEAD, GREAT_SUNDER.first), after = planWeb(world, at, AHEAD, GREAT_SUNDER.after);
   assert.equal(first.reach.length, WEB_RAYS); assert.ok(Math.min(...first.reach) >= 6 && webReach(first, 0, -1) > 9);
-  assert.ok(webReach(after, 0, -1) > 7 && webReach(after, 0, 1) > 4 && webReach(after, 0, 1) < 5 && webReach(after, 1, 0) < 5);
+  assert.ok(webReach(after, 0, -1) > 7 && webReach(after, 0, 1) === 0 && webReach(after, 1, 0) === 0 && webReach(after, 0.8, -1) > 4);
   assert.equal(planWeb(world, at, AHEAD, RUPTURE), null, 'only a great one');
   const walled = planWeb({ ...world, solids: [{ center: [3, 1, 0], size: [0.4, 2, 12] }] }, at, AHEAD, GREAT_SUNDER.first); assert.ok(webReach(walled, 1, 0) < 3 && webReach(walled, -1, 0) > 6);
   const edge = planWeb({ ...world, floors: [{ center: [0, 0, 0], size: [60, 1, 8], y: 0 }] }, at, AHEAD, GREAT_SUNDER.first); assert.ok(webReach(edge, 0, -1) <= 4);
@@ -88,14 +88,14 @@ test('the ground breaks between the cracks as well: the first slam all round him
   assert.ok(webHit(at, first, 4, 5, { x: 3.2, y: 0, z: 3.2 })); assert.ok(!webHit(at, first, 0, 2, { x: 3.2, y: 0, z: 3.2 })); assert.ok(!webHit(at, first, 4, 5, { x: 3.2, y: 1, z: 3.2 }));
 });
 
-test('nobody is safe between two cracks, nor behind a guard right beside him: 12, once a slam, and integrity with it; an ordinary Sunder is as it was', () => {
-  for (const great of [true, false]) for (const guarding of [false, true]) for (const [dx, dz] of [[2.2, 0], [-1.8, 0.6], [0, 2.2]]) {
+test('nobody is safe between two cracks, on any side for the first and before him for the rest, nor behind a guard: 12, once a slam, and integrity with it; an ordinary Sunder is as it was', () => {
+  for (const great of [true, false]) for (const guarding of [false, true]) for (const [dx, dz] of [[2.2, 0], [-1.8, 0.6], [0, 2.2], ...(great ? [[0.8, -4]] : [])]) {
     const f = field({ endhanced: great }), hurt = [], blow = great ? BLOW : 13; f.a.position = { x: 0, y: f.a.position.y, z: -4 }; tryUltimate(f.room, 'a', 10); f.run(blow - 0.05, () => f.beside(60, 0)); f.beside(dx, dz); f.b.health = f.b.maxHealth = 1000;
     let slams = 0;
     f.run(blow + 2.6, (now) => { hurt.push(...f.room.events.filter((e) => e.type === 'damage' && e.victimId === 'b')); slams += f.room.events.filter((e) => e.type === 'groundStrike').length; f.beside(dx, dz); Object.assign(f.b, { staggerUntil: 0, guardStamina: 100, yaw: Math.atan2(dx, dz) }); if (guarding) setGuard(f.room, 'b', true, now); if (now > 10 + GREAT_SUNDER.freeSec) beginAttack(f.room, 'a', now); });
     const ground = hurt.filter((e) => e.source === 'rupture').map((e) => e.amount);
     assert.ok(slams >= 2); if (!great) { assert.deepEqual(ground, []); continue; }
-    assert.ok(ground.length >= 2 && ground.length <= slams && ground.every((n) => n === RUPTURE.damage), `${guarding} ${dx},${dz}: ${ground} of ${slams}`);
+    assert.ok(ground.length >= (dz < -1 ? 2 : 1) && ground.length <= slams && ground.every((n) => n === RUPTURE.damage), `${guarding} ${dx},${dz}: ${ground} of ${slams}`);
     assert.ok(f.b.rust?.health > 0 || f.b.rust?.guard > 0);
   }
 });
@@ -133,4 +133,56 @@ test('with it in hand a blow caught earns Prowess, and none is taken off him', (
   f.beside(0, -2); f.b.yaw = Math.PI;
   assert.ok(tryCastSpell(f.room, 'b', AHEAD, 10)); applyDamage(f.room, 'b', 'a', 20, 'sword', 10.1);
   assert.ok(f.a.prowess >= 40); assert.equal(f.room.events.filter((e) => e.type === 'prowessTaken').length, 0);
+});
+
+test('whoever is close as the sword goes in is thrown clear, guard or no guard, and not hurt', () => {
+  for (const guarding of [false, true]) {
+    const f = field(); f.beside(0, -1.6); tryUltimate(f.room, 'a', 10);
+    f.run(10 + GREAT_SUNDER.plantSec - 0.05, () => { f.beside(0, -1.6); f.b.guarding = guarding; });
+    f.run(10 + GREAT_SUNDER.turnSec + 0.15);
+    assert.equal(f.b.health, 100); assert.equal(f.types('drivenBack').length, 1);
+    const away = Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z);
+    assert.ok(away > 4.5 && away < 9, `${away} m off`);
+  }
+  const far = field(); far.beside(0, -GREAT_SUNDER.force.reach - 0.3); tryUltimate(far.room, 'a', 10); far.run(11); assert.equal(far.types('drivenBack').length, 0);
+});
+
+test('the slams after the first keep to a fan ahead of him, a little wider than an ordinary one', () => {
+  const span = (arms) => Math.max(...arms.map((a) => a.angle)) - Math.min(...arms.map((a) => a.angle)), web = planWeb({ solids: [], floors: [] }, { x: 0, y: 0, z: 0 }, AHEAD, GREAT_SUNDER.after);
+  assert.ok(span(GREAT_SUNDER.after.arms) > span(RUPTURE.arms) + 15 && span(GREAT_SUNDER.after.arms) < 120);
+  if (web) for (const [x, z] of [[0, 1], [1, 0.4], [-1, 0.4]]) assert.equal(webReach(web, x, z), 0);
+});
+
+// (stands him there on the first slam's ground, from when it has broken)
+function onIt(keep, foe = {}) {
+  const f = field({}, foe); tryUltimate(f.room, 'a', 10); f.run(BLOW + 1.5, () => { f.b.health = 100; f.b.stagger = null; f.beside(60, 0); });
+  const from = f.now(); return { ...f, from, stay: (until) => f.run(until, (now) => { f.b.health = 100; f.b.staggerUntil = 0; keep(f, now, from); }) };
+}
+test('the ground the first slam broke bears an enemy so long and no longer, and it is his kill', () => {
+  const f = onIt((g) => g.beside(0, 4)), holds = GREAT_SUNDER.abyss.holds;
+  f.stay(f.from + holds - 0.1); assert.ok(f.b.alive); assert.ok(f.b.sinking > 0.85 && f.b.sinking < 1); assert.equal(serializeSnapshot(f.room, f.now()).players.find((p) => p.id === 'b').sinking, f.b.sinking);
+  const before = f.a.kills ?? 0; f.stay(f.from + holds + 0.1); assert.equal(f.b.alive, false); assert.equal(f.b.swallowed, true); assert.equal((f.a.kills ?? 0), before + 1);
+  assert.equal(f.types('death')[0].source, 'abyss'); assert.equal(f.types('death')[0].killerId, 'a'); assert.equal(f.types('swallowed').length, 1);
+});
+test('...he who gets off it in time does not fall, hopping on the spot does not save him, and it is whole again with his Sunder', () => {
+  const holds = GREAT_SUNDER.abyss.holds, off = onIt((g, now, from) => g.beside(now - from < holds * 0.8 ? 4 : 30, 0));
+  off.stay(off.from + 4); assert.ok(off.b.alive); assert.equal(off.b.sinking, 0);
+  const hop = onIt((g, now, from) => { g.beside(0, 4); if ((now - from) % 0.7 > 0.08) { g.b.position.y += 0.6; g.b.grounded = false; } });
+  hop.stay(hop.from + 6); assert.equal(hop.b.alive, false);
+  const end = onIt((g, now) => g.beside(now < BLOW + 8 - 1 ? 30 : 4, 0)); end.stay(BLOW + 11); assert.ok(end.b.alive); assert.equal(end.b.sinking, 0);
+  assert.equal(sinking(1, 0.5, { over: true }), 1); assert.ok(sinking(1, 0.5) < 1);
+  // (nor does it swallow him whose it is, though he stands in the middle of it all the while)
+  assert.ok(end.a.alive);
+});
+
+test('a slam in the air throws a wake: it hurts who is ahead of him, half through a guard, and nobody behind', () => {
+  const swing = (dx, dz, guarding = false) => {
+    const f = field(); tryUltimate(f.room, 'a', 10); f.run(BLOW + 1.5, () => { f.b.health = 100; f.beside(60, 0); });
+    beginAttack(f.room, 'a', f.now()); const start = f.now();
+    f.run(start + 1.4, () => { f.a.position.y = 5; f.a.velocity.y = 0; f.a.grounded = false; if (!f.types('wakeCaught').length) { f.beside(dx, dz); f.b.position.y = 5; f.b.grounded = false; f.b.yaw = f.b.input.yaw = Math.PI; if (guarding) { f.b.guardStamina = 100; setGuard(f.room, 'b', true, f.now()); } } });
+    return { f, hurt: 100 - f.b.health };
+  };
+  const open = swing(0, -6); assert.ok(open.f.types('airWake').length >= 1); assert.equal(open.f.types('wakeCaught').length, 1); assert.equal(open.hurt, GREAT_SUNDER.wake.damage);
+  assert.equal(swing(0, -6, true).hurt, GREAT_SUNDER.wake.damage / 2); assert.equal(swing(0, 5).hurt, 0); assert.equal(swing(0, -12).hurt, 0);
+  assert.ok(wakeMeets({ x: 0, y: 1, z: 0 }, AHEAD, 3, 5, { x: 1, y: 1, z: -4 })); assert.ok(!wakeMeets({ x: 0, y: 1, z: 0 }, AHEAD, 3, 5, { x: 0, y: 5, z: -4 }));
 });

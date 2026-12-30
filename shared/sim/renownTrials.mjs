@@ -119,6 +119,7 @@ function beginWave(room, state, nowSec) {
   room.projectiles.clear();
   room.ruptures = [];
   room.sunderFields = [];
+  room.airWakes = [];
   room.balletStorms = [];
   const index = state.waveIndex + 1;
   const plan = trialWavePlan(index);

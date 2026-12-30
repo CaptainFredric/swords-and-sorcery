@@ -33,6 +33,7 @@ function drawn(seed) {
 }
 /** Whether this defeat is the white flag: from the knight and the moment he fell, so every client (and the host) agrees. */
 export function whiteFlagDefeat(player, deathAt) {
+  if (player?.swallowed) return false; // (there is no ground for him to do it on)
   const chance = override ?? WHITE_FLAG.chance;
   if (!(chance > 0) || player?.restlessAsleep) return false;
   return drawn(`flag:${player?.id ?? ''}:${Math.round((Number.isFinite(deathAt) ? deathAt : 0) * 1000)}`) < chance;

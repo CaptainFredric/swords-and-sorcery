@@ -4,6 +4,8 @@
 //                or shakes its head;
 //   soul:        the body goes on down without it. The view stops, looks down, sees itself go, and dives after, to be
 //                back inside by the time the eyes open again.
+// And one that is only for ground that has let him through (greatSunder.mjs abyss), and is not one of the three:
+//   swallowed:   down the hole, on his back, the way in closing over him (abyssPit.mjs FallShaft).
 // Pure: the seconds since the fall in; a view out, with where the body is, if it is to be seen.
 
 export const ABYSS = Object.freeze({
@@ -37,6 +39,10 @@ export function abyssView(film, age, fall, { wait = 3, motion = 1 } = {}) {
   const [x, y, z] = fall.eye, rest = y - speed * A.stop * (1 - Math.exp(-t / A.stop));
   const shut = smooth((t - (ends - A.shuts)) / (A.shuts * 0.8)), arms = 1 - smooth(t / 0.2);
   // (a look round first: he is no longer falling. Then down.)
+  if (film === 'swallowed') {
+    const down = 0.5 * 17 * Math.min(t, 0.75) ** 2 + 12.75 * Math.max(0, t - 0.75), rolls = 0.35 + 0.65 * clamp01(motion);
+    return { yaw: fall.yaw + 0.5 * rolls * smooth(t / ends) * t / ends, roll: 0.16 * rolls * Math.sin(t * 1.9) * smooth(t / 0.6), arms, shut, body: null, position: [x, y - down, z], pitch: lerp(fall.pitch, 1.34, smooth((t - 0.1) / 0.55)) };
+  }
   const looks = smooth((t - 0.34) / 0.42), base = { yaw: fall.yaw, roll: 0, arms, shut };
   if (film !== 'soul') {
     const from = 1.02, u = clamp01((t - from) / (A.beat * 2)), way = Math.sin(u * Math.PI * 4), gently = 0.35 + 0.65 * clamp01(motion);

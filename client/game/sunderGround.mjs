@@ -36,17 +36,23 @@ export class SunderGround {
   }
 
   /** Earth thrown outward from `at` as far as `radius`; `lasts`: how long it lies there hot (0: it goes at once). `floor(x, z)`: the height of the ground. */
-  wave(at, { radius = 5, lasts = 0, floor = null, now = 0, size = 1 } = {}) {
+  wave(at, { radius = 5, lasts = 0, floor = null, now = 0, size = 1, way = null } = {}) {
     let wave = this.waves.length < WAVE.most ? null : this.waves[this.next++ % WAVE.most];
     if (!wave) { wave = { mesh: this.#mesh(WAVE.stones) }; this.waves.push(wave); }
     const r = this.random, k = size * Math.min(1.15, 0.45 + radius / 9);
-    Object.assign(wave, { bornAt: now, radius, lasts, live: true, drawnAt: -Infinity });
+    Object.assign(wave, { at, bornAt: now, radius, lasts, live: true, drawnAt: -Infinity });
     wave.stones = Array.from({ length: WAVE.stones }, (_, i) => {
-      const a = i * 2.39996 + r() * 0.3, far = Math.sqrt((i + 0.5) / WAVE.stones) ** (lasts > 0 ? 1.35 : 1), d = 0.35 + (radius - 0.35) * far, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
+      // (one way only: the same stones, in the fan of it)
+      const round = i * 2.39996 + r() * 0.3, a = way ? Math.atan2(way.z, way.x) + ((round / (Math.PI * 2)) % 1 * 2 - 1) * 1.0 : round, far = Math.sqrt((i + 0.5) / WAVE.stones) ** (lasts > 0 ? 1.35 : 1), d = 0.35 + (radius - 0.35) * far, x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
       const y = floor?.(x, z) ?? at.y;
       return { x, y, z, far, gone: Math.abs(y - at.y) > 1.2, size: k * (0.07 + 0.13 * r()) * (1.25 - 0.5 * far), hop: k * (0.35 + 0.5 * r()) * (1.3 - 0.65 * far), e: [r() * 6, r() * 6, r() * 6] };
     });
     wave.mesh.visible = true;
+  }
+
+  /** Whatever still lies within `reach` of `at` goes from there. */
+  fallIn(at, reach, now) {
+    for (const wave of this.waves) if (wave.live && wave.lasts > 0 && Math.hypot(wave.at.x - at.x, wave.at.z - at.z) < reach) wave.lasts = Math.min(wave.lasts, Math.max(0.01, now - wave.bornAt - 0.4));
   }
 
   /** The sword's point cutting along the ground at `at`: a clod turned up out of the furrow. */
