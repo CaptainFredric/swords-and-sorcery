@@ -217,6 +217,23 @@ export function armoryView(equipped, ultimate = 'sunder', technique = 'rigid_rip
  * the starting spell's slot is fixed (★), any other is changed one way or the other (`previous`, `next`) among the
  * spells that are not already in another slot.
  */
+/**
+ * Every spell Spells & Chivalry can carry, for the row under its card: { id, name, key (1 to 3 while it is carried, else
+ * null), starting }. One tap carries a spell (preparedSwap says whose place it takes).
+ */
+export function preparedChoices(starting, ids) {
+  const prepared = normalizePreparedSpells(starting, ids);
+  return Object.keys(SPELLS).filter(isCast).map((id) => ({
+    id, name: SPELLS[id].label, key: prepared.includes(id) ? prepared.indexOf(id) + 1 : null, starting: id === starting,
+  }));
+}
+
+/** The slot a newly chosen spell goes into: never the starting spell's, and not the one chosen just before (`last`). */
+export function preparedSwap(starting, ids, last = null) {
+  const open = normalizePreparedSpells(starting, ids).map((id, slot) => ({ id, slot })).filter(({ id }) => id !== starting);
+  return (open.find(({ id }) => id !== last) ?? open[0]).slot;
+}
+
 export function preparedArmoryView(starting, ids) {
   const prepared = normalizePreparedSpells(starting, ids);
   return prepared.map((id, slot) => {

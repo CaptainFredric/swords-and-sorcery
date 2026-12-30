@@ -16,7 +16,7 @@ test('the Armory lists every spell from the shared table, marks the one carried,
   assert.match(fire.facts, new RegExp(`${SPELLS.fireball.directDamage} impact.*${SPELLS.fireball.burn.damage} burn`));
   const frost = view.spells.find((spell) => spell.id === 'frostfire');
   assert.match(frost.facts, /heavy chill/);
-  assert.match(view.blade.facts, /19 to 30 damage/);
+  assert.match(view.blade.facts, /up to 24 .* up to 30/);
   // Sheathe in Steel is carried in the same slot, with its own plain words
   const steel = view.spells.find((spell) => spell.id === 'steel');
   assert.ok(steel && /glance off/.test(steel.line) && /Dash into a foe to ram/.test(steel.line) && /12 ram damage · heavy shove & Balance/.test(steel.facts));
@@ -145,4 +145,16 @@ test('everything in the kit has an icon of its own, and no two alike', () => {
   const kit = [...view.techniques, ...view.spells, ...view.ultimates];
   for (const item of kit) assert.ok(ICONS[item.icon], `${item.id} has an icon drawn for it`);
   assert.equal(new Set(kit.map((item) => ICONS[item.icon])).size, kit.length);
+});
+
+test('Spells & Chivalry\'s spells are chosen under its card: every spell offered, one tap to carry it, the starting one never put out', async () => {
+  const { preparedChoices, preparedSwap } = await import('./armoryView.mjs');
+  const { replacePreparedSpell } = await import('../../shared/src/preparedSpells.mjs');
+  let ids = ['fireball', 'frostfire', 'gale'];
+  assert.deepEqual(preparedChoices('frostfire', ids).filter((c) => c.key).map((c) => [c.id, c.key, c.starting]), [['fireball', 1, false], ['frostfire', 2, true], ['gale', 3, false]]);
+  assert.ok(preparedChoices('frostfire', ids).length >= 8);
+  // two new ones, one after the other: both are carried, with the one he starts with
+  ids = replacePreparedSpell('frostfire', ids, preparedSwap('frostfire', ids, null), 'steel');
+  ids = replacePreparedSpell('frostfire', ids, preparedSwap('frostfire', ids, 'steel'), 'coreflagration');
+  assert.deepEqual(new Set(ids), new Set(['frostfire', 'steel', 'coreflagration']));
 });
