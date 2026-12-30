@@ -27,7 +27,7 @@ test('nothing in it jumps: sword and camera go on from one moment to the next', 
     const p = performanceAt('swift', t), c = cameraAt('swift', t);
     if (was?.sword && p.sword && was.weight === 1 && p.weight === 1) assert.ok(Math.hypot(...p.sword.wrist.map((v, i) => v - was.sword.wrist[i])) < 0.2, `the hand at ${t.toFixed(3)}`);
     // (but for the blow, which throws it: still a line, and not a cut)
-    if (cam) assert.ok(Math.hypot(...c.at.map((v, i) => v - cam.at[i])) < (t > GREAT_SUNDER.blowSec ? 0.6 : 0.3), `the camera at ${t.toFixed(3)}`);
+    if (cam) assert.ok(Math.hypot(...c.at.map((v, i) => v - cam.at[i])) < (t > GREAT_SUNDER.blowSec ? 0.6 : 0.33), `the camera at ${t.toFixed(3)}`);
     was = p; cam = c;
   }
   assert.equal(filmShare(0), 0); assert.equal(filmShare(1.5), 1); assert.equal(filmShare(GREAT_SUNDER.freeSec), 0);
@@ -53,10 +53,10 @@ test('earth rolls outward, and what is broken lies there until its time is up, h
 });
 
 test('the camera stands for his first round, goes once round him in the second at a pace that can be followed, up over him, down with the blade, and is thrown up and back', () => {
-  const { turnSec, turningSec, blowSec, freeSec } = GREAT_SUNDER, second = [...Array(1000).keys()].find((i) => turned(i / 1000) >= 1.7 * Math.PI) / 1000 * turningSec + turnSec;
+  const { turnSec, turningSec, blowSec, freeSec } = GREAT_SUNDER, second = [...Array(1000).keys()].find((i) => turned(i / 1000) >= 1.9 * Math.PI) / 1000 * turningSec + turnSec;
   const travel = (from, to, calm = false) => { let sum = 0, most = 0, was = null; for (let t = from; t < to; t += 1 / 120) { const { at } = cameraAt('swift', t, { calm }), b = Math.atan2(at[0], -at[2]) * 180 / Math.PI; if (was !== null) { const d = b - was - 360 * Math.round((b - was) / 360); sum += d; most = Math.max(most, Math.abs(d) * 120); } was = b; } return { sum, most }; };
-  assert.ok(Math.abs(travel(turnSec, second - 0.12).sum) < 12, 'still for the first'); const round = travel(second - 0.12, blowSec);
-  assert.ok(Math.abs(round.sum - 360) < 12, `all the way, once: ${round.sum}`); assert.ok(round.most < 600, `${round.most} degrees a second`);
+  assert.ok(Math.abs(travel(turnSec, second).sum) < 12, 'still until the blade has gone by'); const round = travel(second, blowSec);
+  assert.ok(Math.abs(round.sum - 360) < 12, `all the way, once: ${round.sum}`); assert.ok(round.most < 650, `${round.most} degrees a second`);
   assert.ok(Math.abs(travel(turnSec, blowSec, true).sum) < 120, 'and not for whoever wants less of that');
   const over = cameraAt('swift', blowSec - 0.2).at, there = cameraAt('swift', blowSec - 1e-3).at;
   assert.ok(over[1] > 3.3, 'over him'); assert.ok(there[1] < 1.8 && there[0] > 0 && there[2] < 0, 'and down beside the blow');

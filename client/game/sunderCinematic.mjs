@@ -105,9 +105,9 @@ const KEYS = [...OPENING, ['spin', 1, SIDE, 2.95, 0.8, 1.15, 0.2, 54, 0], ['rais
 // (for whoever would have it move less: only up past his side to above and behind him, and out over his right shoulder)
 const CALM = [...OPENING, ['spin', 0.75, 72, 3.0, 1.05, 1.1, 0.4, 54, 0], ['raise', 0.1, 112, 3.0, 1.75, 1.25, 0.4, 58, 0],
   ['raise', 0.6, 152, 2.9, 2.7, 1.4, 0.3, 62, 0.4], ['strike', 0, 158, 2.4, 3.1, 1.15, 0.2, 62, 1.0], ['strike', 1, 98, 1.25, 2.45, 0.25, 0.1, 62, 1.55]];
-// once round, all the way, in degrees: off gently, then as steadily as it can go, and in gently
-const OFF = 0.3, IN = 0.18, circled = (u) => { const s = clamp01(u), all = 1 - (OFF + IN) / 2; return (360 / all) * (s < OFF ? s * s / (2 * OFF) : s < 1 - IN ? s - OFF / 2 : all - (1 - s) ** 2 / (2 * IN)); };
-const TAKEN = 0.625, LANDS = 0.07; // it is taken along this far through the turning, and is round again so many seconds into the blow
+// once round, all the way, in degrees: off with a tug, then as steadily as it can go, and in gently
+const OFF = 0.18, IN = 0.16, circled = (u) => { const s = clamp01(u), all = 1 - (OFF + IN) / 2; return (360 / all) * (s < OFF ? s * s / (2 * OFF) : s < 1 - IN ? s - OFF / 2 : all - (1 - s) ** 2 / (2 * IN)); };
+const TAKEN = 0.7, LANDS = 0.1; // the blade has gone by when it is caught up after it, this far through the turning; and it is round again so many seconds into the blow
 const THROWN = [0.7, 2.6, 3.4]; // how much further than third person the blow throws it: across, up, back
 
 /** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point), roll }. calm: for whoever would have the camera move less, not round him, no further back than it is going, and no lean. */
