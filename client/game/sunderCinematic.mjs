@@ -11,7 +11,7 @@ const unit = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l
 export const BEATS = Object.freeze(['lift', 'lower', 'plant', 'wind', 'spin', 'raise', 'hang', 'strike', 'hold', 'recover']); // (raise: the second round, climbing)
 // seconds for each beat
 export const CUTS = Object.freeze({
-  swift: Object.freeze({ label: 'THE SWIFT ONE', beats: [0.2, 0.4, 0.3, 0.2, 0.68, 0.51, 0, 0.2, 0.45, 0.35], camera: 'swift' }),
+  swift: Object.freeze({ label: 'THE SWIFT ONE', beats: [0.2, 0.4, 0.3, 0.25, 1.05, 0.38, 0, 0.17, 0.45, 0.35], camera: 'swift' }),
 });
 export const cutSeconds = (cut) => CUTS[cut].beats.reduce((a, b) => a + b, 0);
 
@@ -30,13 +30,18 @@ const between = (a, b, t) => ({ wrist: mix(a.wrist, b.wrist, t), aim: unit(mix(a
 // the magic hand laid over the pommel while the sword stands in the ground
 export const OVER = { wrist: [-0.05, 1.31, -0.34], aim: unit([0.15, -1, -0.05]), roll: [1, 0, 0] };
 
-// The second round, by how far round the blade has gone (radians; 0 before him, on over his right hand): level until it is
-// behind him, and there the circle itself tips up on its side, so the same turn goes on over his head and down in front.
-const LEVEL = [0.23, 1.3, -0.6], TOP = [0.22, 2.02, -0.06];
-export const OVERHEAD = 1.5 * Math.PI;
+// The turning, all one: how far round the sword has gone (radians; 0 before him, on over his right hand) by the share of
+// the time given to it. It starts slowly, dragged, and is quickest as it comes over.
+export const OVERHEAD = 3.5 * Math.PI;
+export const turned = (v) => OVERHEAD * (0.3 * v + 0.7 * v * v);
+const LOW = 0.56, LEVEL = [0.23, 1.3, -0.6], TOP = [0.22, 2.02, -0.06], DOWN = -0.86;
+// The point is dragged along the ground, trailing his hand; it comes up out of it little by little through the first round
+// and into the second; and behind him there the circle itself tips up on its side, so the same turn goes on over his head.
+export const dragging = (a) => 1 - smooth((a - 0.75 * Math.PI) / (0.55 * Math.PI)); // (1: its point is in the ground)
 function rolling(a) {
-  const tilt = (Math.PI / 2) * smooth((a - 0.72 * Math.PI) / (0.68 * Math.PI)), up = smooth((a - 0.7 * Math.PI) / (0.8 * Math.PI)), c = Math.cos(a), n = Math.sin(a);
-  return { wrist: mix([LEVEL[0] * c - LEVEL[2] * n, LEVEL[1], LEVEL[0] * n + LEVEL[2] * c], TOP, up), aim: unit([n * Math.cos(tilt), -n * Math.sin(tilt), -c]), roll: [c, 0, n] };
+  const lift = smooth((a - 0.75 * Math.PI) / (1.5 * Math.PI)), b = a - 0.5 * (1 - lift), c = Math.cos(b), n = Math.sin(b), hc = Math.cos(a), hn = Math.sin(a), last = a - 2 * Math.PI;
+  const tilt = (Math.PI / 2) * smooth((last - 0.72 * Math.PI) / (0.68 * Math.PI)), up = smooth((last - 0.7 * Math.PI) / (0.8 * Math.PI)), down = DOWN * (1 - lift), flat = Math.cos(down);
+  return { wrist: mix([LEVEL[0] * hc - LEVEL[2] * hn, lerp(LOW, LEVEL[1], lift), LEVEL[0] * hn + LEVEL[2] * hc], TOP, up), aim: unit([n * Math.cos(tilt) * flat, -n * Math.sin(tilt) + Math.sin(down), -c * flat]), roll: [c, 0, n] };
 }
 
 /** { clip, time, sword, off (the other hand), weight, crouch, bow (head and chest), heavy } */
@@ -45,11 +50,12 @@ export function performanceAt(cut, t) {
   if (beat === 'lift') return { ...idle, sword: SALUTE, weight: smooth(u / 0.7) };
   if (beat === 'lower') { const s = u * u * (2.2 - 1.2 * u); return { ...idle, sword: s < 0.45 ? between(SALUTE, OUT, smooth(s / 0.45)) : between(OUT, PLANTED, smooth((s - 0.45) / 0.55)), crouch: 0.16 * smooth((s - 0.6) / 0.4), bow: 0.2 * smooth(s) }; }
   if (beat === 'plant') return { ...idle, sword: PLANTED, crouch: 0.16 + 0.1 * Math.sin(Math.PI * clamp01(u / 0.4)), bow: 0.2 * (1 - smooth((u - 0.45) / 0.5)), heavy: 1 };
-  if (beat === 'wind') return { clip: 'Technique_Whirl_Enter', time: 0.2 * smooth(u), sword: PLANTED, weight: 1 - smooth(u / 0.8), crouch: 0.16 * (1 - u), bow: 0, heavy: 1 };
+  if (beat === 'wind') return { clip: 'Technique_Whirl_Enter', time: 0.2 * smooth(u), sword: between(PLANTED, rolling(0), smooth(u)), off: 0, weight: 1, crouch: 0.16 + 0.16 * u, bow: 0.12 * u, heavy: 1 };
   const own = { sword: null, off: 0, weight: 0, crouch: 0, bow: 0, heavy: 1 };
-  if (beat === 'spin') return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * (0.8 * u + 0.2 * u * u) };
-  // the second round goes on at the pace of the first; the slam is the end of that turn, not another swing after it
-  if (beat === 'raise') return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * 0.9 * u, sword: rolling(OVERHEAD * u), weight: smooth(u / 0.25) };
+  if (beat === 'spin' || beat === 'raise') { // (his body goes round with it, and is round to face them again as it comes over)
+    const [spin, raise] = [CUTS[cut].beats[4], CUTS[cut].beats[5]], v = (beat === 'spin' ? u * spin : spin + u * raise) / (spin + raise), a = turned(v), low = 1 - smooth((a - 0.75 * Math.PI) / (1.5 * Math.PI)), body = a / (2 * Math.PI);
+    return { ...own, clip: 'Technique_Whirl_Revolution', time: 0.5999 * (body < 1 ? body : (body - 1) * 1.2), sword: rolling(a), weight: 1, crouch: 0.32 * low, bow: 0.12 * low, drag: dragging(a) };
+  }
   if (beat === 'strike' || beat === 'hang') { const s = beat === 'hang' ? 0 : u; return { ...own, clip: 'Chop_From_Left', time: 0.262 + 0.208 * (0.6 * s + 0.4 * s * s), sword: rolling(OVERHEAD + 2.2 * s), weight: 1 - smooth(s / 0.45), crouch: 0.3 * s * s, bow: 0.3 * s * s }; }
   if (beat === 'hold') return { ...own, clip: 'Chop_From_Left', time: 0.47 + 0.02 * u, crouch: 0.3, bow: 0.3 };
   return { ...own, clip: 'Chop_From_Left', time: 0.49 + 0.15 * smooth(u), crouch: 0.3 * (1 - smooth(u / 0.7)), bow: 0.3 * (1 - smooth(u / 0.7)) };
@@ -62,7 +68,7 @@ export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -
 // keys: [beat, share of it, angle, distance, height, look height, how much the sword's point is followed, fov]
 const KEYS = {
   swift: [['lift', 0, 24, 2.3, 1.35, 1.35, 0, 42], ['lift', 1, 26, 2.2, 1.2, 1.25, 0.1, 42], ['lower', 1, 36, 1.75, 0.5, 0.75, 0.5, 46], ['plant', 1, 48, 2.1, 0.5, 0.95, 0.25, 48],
-    ['wind', 1, 62, 2.7, 0.9, 1.05, 0.2, 50], ['spin', 1, 88, 3.2, 1.1, 1.15, 0.2, 52], ['raise', 0.6, 104, 3.1, 0.85, 1.4, 0.25, 54], ['raise', 1, 110, 3.05, 0.75, 1.5, 0.25, 55], ['strike', 1, 113, 3.2, 0.9, 0.7, 0.45, 56]],
+    ['wind', 1, 62, 2.7, 0.9, 1.05, 0.2, 50], ['spin', 0.45, 74, 2.8, 0.7, 0.8, 0.3, 50], ['spin', 1, 90, 3.2, 0.95, 1.15, 0.2, 52], ['raise', 0.6, 104, 3.1, 0.85, 1.4, 0.25, 54], ['raise', 1, 110, 3.05, 0.75, 1.5, 0.25, 55], ['strike', 1, 113, 3.2, 0.9, 0.7, 0.45, 56]],
 };
 /** The camera at `t`: { at, look, fov, follow (0..1 toward the sword's point) }. */
 export function cameraAt(cut, t) {
