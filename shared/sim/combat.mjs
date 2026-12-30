@@ -32,7 +32,7 @@ import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '.
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
 import { PROWESS, gainProwess, prowessForDamage } from '../src/prowess.mjs';
 import { handsInfused, infuseHands, prowessTaken } from '../src/prowessTheft.mjs';
-import { letLoosePrice, letLooseRefusal, lifeAfter, spendsLife, sprintStamina } from '../src/lifeLoose.mjs';
+import { letLoosePrice, letLooseRefusal, lifeAfter, spendsLife, sprintStamina, staminaTaken, thirstShare } from '../src/lifeLoose.mjs';
 import {valkyrieFlameExposure} from './valkyrieFlames.mjs';
 import { lineOfConductDamage, lineOfConductReach, lineOfConductAffliction, ONE_HIT_RULES } from '../src/oneHitOfWondersRules.mjs';
 import { ONE_HIT_WAKE, waveTrailEnabled, stepTrailEnabled, trailWall, trailHoldScale, galeFrostWakeRadius, closestWakePoint } from '../src/oneHitTrail.mjs';
@@ -290,6 +290,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.tailwind = null;
   player.steel = null;
   player.prowessTheft = null;
+  player.lifeThirst = null;
   // a new life, a new shield, and his sword again
   player.looseSword = null;
   player.weatheredBlade = null;
@@ -801,6 +802,7 @@ function letLifeLoose(room, player, spell, nowSec) {
   const health = letLoosePrice(player, capacity), stamina = Math.round(capacity - player.guardStamina);
   player.health -= health;
   player.guardStamina = capacity;
+  player.lifeThirst = nowSec;
   lifeSpent(player, nowSec);
   recordSpellUse(player, spell, nowSec, practising(room, player));
   player.spawnProtectionUntil = Math.min(player.spawnProtectionUntil, nowSec);
@@ -810,7 +812,18 @@ function letLifeLoose(room, player, spell, nowSec) {
 // (what a knight spends of their own is nobody's blow; it only puts off its mending as one does)
 const lifeSpent = (player, nowSec) => { player.coreRegenPausedUntil = Math.max(player.coreRegenPausedUntil ?? -Infinity, nowSec + HEALTH_REGEN_DELAY_SEC); };
 
-// ...and spent on the first blow to take health off an enemy who has any Prowess to give
+// ...and for a moment after it, a blow takes stamina with the health, and whoever struck it has it
+function takeStamina(room, attacker, victim, taken, nowSec) {
+  const share = attacker && attacker !== victim && attacker.alive && taken > 0 ? thirstShare(attacker, nowSec) : 0, amount = share && staminaTaken(taken, victim.guardStamina, share);
+  if (!amount) return;
+  victim.guardStamina -= amount;
+  victim.lastGuardDrainAt = nowSec;
+  if (victim.guardStamina <= 0 && victim.guarding) breakGuard(victim, 0.4, nowSec);
+  attacker.guardStamina = Math.min(rustedGuardCapacity(attacker, guardProfile(attacker.knightClass).capacity), attacker.guardStamina + amount);
+  room.events.push({ type: 'staminaTaken', playerId: attacker.id, victimId: victim.id, amount: Math.round(amount), share: Math.round(share * 100) / 100, at: nowSec });
+}
+
+// More Prowess to You: spent on the first blow to take health off an enemy who has any Prowess to give
 function takeProwess(room, attacker, victim, taken, had, nowSec) {
   if (!attacker || attacker === victim || !(taken > 0) || !handsInfused(attacker, nowSec)) return;
   // (the Practice Yard's knights have earned nothing, and are generous about it)
@@ -2141,6 +2154,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   if (!ongoing && !internalHazard) prowessForDamage(room,room.players.get(creditAttackerId),victim,taken,
     {ultimate,victimGains:!valkyriePenalty});
   if (!ongoing && !internalHazard) takeProwess(room, room.players.get(creditAttackerId), victim, taken, hadProwess, nowSec);
+  if (!ongoing && !internalHazard) takeStamina(room, room.players.get(creditAttackerId), victim, taken, nowSec);
   if(valkyriePenalty&&taken>0){
     const before=victim.prowess??0;
     victim.prowess=Math.max(0,before-taken);
@@ -2189,6 +2203,7 @@ export function ceaseActions(room, victim, nowSec) {
   victim.guarding = false;
   victim.steel = null;
   victim.prowessTheft = null;
+  victim.lifeThirst = null;
   stopSustainedGale(room,victim,nowSec);
   victim.gust = null;
   victim.pendingSpell = null;

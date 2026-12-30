@@ -25,7 +25,7 @@ import {
   vortexCatchRecipe, vortexEndRecipe, vortexIgniteRecipe, vortexStarRecipe, vortexWhooshRecipe, wallClangRecipe,
   conductShockRecipe, coreflagrationImpactRecipe, dashRecipe, disasterAnvilRecipe, fireballImpactRecipe, frostImpactRecipe, riposteHitRecipe,
   shieldBashRecipe, shieldHitRecipe, shieldTakenRecipe, shieldThrowRecipe,
-  riposteThrustRecipe, automaticParryRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe, prowessTakenRecipe,
+  riposteThrustRecipe, automaticParryRecipe, riposteTwinkleRecipe, rigidRiposteParryRecipe, chivalryStrikeRecipe, parryRecipe, steelClangRecipe, steelRamRecipe, whirlSpinRecipe, prowessTakenRecipe, staminaTakenRecipe,
 } from '../game/sound/soundRecipes.mjs';
 import { surfaceAt } from '../game/sound/footsteps.mjs';
 import { SPELLS, spellFor } from '../../shared/src/spells.mjs';
@@ -347,12 +347,12 @@ export class ArmoryShowcase {
       this.whirlBlade ??= createWhirlBlade(this.instance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene });
       this.whirlBlade.set(Boolean(pose.whirl), t, { dt });
     }
-    if (pose.plan.chivalryChain || pose.infused || this.chivalryBlade) {
+    if (pose.plan.chivalryChain || pose.infused || pose.thirst || this.chivalryBlade) {
       this.chivalryBlade ??= createChivalryBlade(this.instance, { trailParent: this.scene, end: (v, reach) => {
         const turn = this.current.turn;
         return this.#world(-Math.sin(turn) * reach, 1.62, -Math.cos(turn) * reach, v);
       } });
-      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, { spell: 'fireball' }, t, { dt, weather: pose.infused ? 'prowess' : null });
+      this.chivalryBlade.set(pose.plan.chivalryChain ? pose.plan.layers.sword.time : null, { spell: 'fireball' }, t, { dt, weather: pose.infused ? 'prowess' : pose.thirst ? 'life' : null, share: pose.infused ? 1 : pose.thirst || 1 });
     }
     this.#life(Boolean(pose.lifeLoose), dt);
     if (this.sheet.loops) this.#suffer(pose, t, dt);
@@ -626,6 +626,13 @@ export class ArmoryShowcase {
       case 'lifeBurst': {
         const feet = this.instance.root.getWorldPosition(new THREE.Vector3());
         (this.lifeStream ??= new LifeStream(this.scene)).burst({ id: 'armory', x: feet.x, y: feet.y, z: feet.z });
+        break;
+      }
+      case 'stamina': {
+        const rival = this.rivals[cue.rival];
+        if (!rival) break;
+        effects.prowessTaken(this.#chest(rival.holder), () => this.#socket(hero, 'sorcery'), { amount: 26, colors: [0x4fc4dc, 0xd2f6ff] });
+        this.#play(staminaTakenRecipe(), chest, 0.8);
         break;
       }
       case 'prowess': {

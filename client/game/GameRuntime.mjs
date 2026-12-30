@@ -97,7 +97,7 @@ import { whirlRevolution } from './techniqueMotion.mjs';
 import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoint, landsLike, steelHitFeel } from './hitFeel.mjs';
 import {
   blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
-  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
+  deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, staminaTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe,
   ultimateFizzleRecipe, ultimateReadyRecipe,
@@ -2459,6 +2459,7 @@ export class GameRuntime {
         else this.#play(lifeLooseRecipe(), this.#bodyPosition(event.playerId), 0.6);
       }
       if (event.type === 'prowessInfused' && event.playerId !== me) this.#play(prowessCallRecipe(), this.#bodyPosition(event.playerId), 0.6);
+      if (event.type === 'staminaTaken') this.#staminaTaken(event, me);
       if (event.type === 'prowessTaken') this.#prowessTaken(event, me);
       if (event.type === 'prowessNone' && event.playerId === me) this.hud.flashText('NOTHING TO TAKE', 'gold', 1300, `${this.#nameOf(event.victimId).toUpperCase()} HAS EARNED NO PROWESS YET`);
       // now and then a word as it hardens
@@ -5418,13 +5419,26 @@ export class GameRuntime {
     this.#play(lifeSpentRecipe(Math.random, { low }), null, 0.9);
   }
 
+  // where what was taken goes: my own hand, seen from my own eyes, or the chest of whoever took it
+  #takerAt(id, mine) {
+    const to = mine && !this.#ownBodySeen ? this.weapon.palmPosition() : null, body = to ? null : this.#bodyPosition(id);
+    return to ?? (body ? { x: body.x, y: body.y + 1.2, z: body.z } : null);
+  }
+
+  // Let Life Loose, just pressed, and a blow landed: their stamina goes with it, and is mine
+  #staminaTaken(event, me) {
+    const from = this.#bodyPosition(event.victimId), mine = event.playerId === me, lost = event.victimId === me, amount = Math.round(event.amount);
+    if (amount < 1) return;
+    if (from) this.effects.prowessTaken({ x: from.x, y: from.y + 1.1, z: from.z }, () => this.#takerAt(event.playerId, mine), { amount, colors: [0x4fc4dc, 0xd2f6ff] });
+    this.#play(staminaTakenRecipe(Math.random, { lost }), mine || lost ? null : from, mine || lost ? 0.8 : 0.45);
+    if (mine) this.hud.flashText(`+${amount} STAMINA`, '', 900, `FROM ${this.#nameOf(event.victimId).toUpperCase()}`);
+    else if (lost) this.hud.flashText(`${amount} STAMINA LOST`, 'danger', 1100, `${this.#nameOf(event.playerId).toUpperCase()} TOOK IT`);
+  }
+
   // More Prowess to You has found its blow: the gold goes from the one to the other, and each is told which they are
   #prowessTaken(event, me) {
     const from = this.#bodyPosition(event.victimId), mine = event.playerId === me, lost = event.victimId === me, amount = Math.max(1, Math.round(event.amount));
-    if (from) this.effects.prowessTaken({ x: from.x, y: from.y + 1.1, z: from.z }, () => {
-      const to = mine && !this.#ownBodySeen ? this.weapon.palmPosition() : null, body = to ? null : this.#bodyPosition(event.playerId);
-      return to ?? (body ? { x: body.x, y: body.y + 1.2, z: body.z } : null);
-    }, { amount });
+    if (from) this.effects.prowessTaken({ x: from.x, y: from.y + 1.1, z: from.z }, () => this.#takerAt(event.playerId, mine), { amount });
     this.#play(prowessTakenRecipe(Math.random, { lost }), mine || lost ? null : from, mine || lost ? 0.9 : 0.5);
     if (mine) this.hud.flashText('MORE PROWESS TO YOU', 'gold', 1500, `${amount} FROM ${this.#nameOf(event.victimId).toUpperCase()}`);
     else if (lost) this.hud.flashText('PROWERLESS', 'danger', 1700, `${this.#nameOf(event.playerId).toUpperCase()} TOOK ${amount} OF YOUR PROWESS`);

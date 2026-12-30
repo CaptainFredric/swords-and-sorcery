@@ -947,7 +947,19 @@ export function lifeSpentRecipe(rand = Math.random, { low = 0 } = {}) {
   return { layers: heartbeat(rand, 0, 0.75 + 0.45 * low), reverb: 0.05 };
 }
 
-/** ...and what it drains. mine: siphoned out of the foe and pulled into my own hands; lost: wrenched out of mine. */
+/** ...and a blow landed while it still takes: the wind knocked out of somebody, and drawn in by somebody else. lost: it was mine. */
+export function staminaTakenRecipe(rand = Math.random, { lost = false } = {}) {
+  return {
+    layers: [
+      { type: 'noise', filter: 'bandpass', freq: (lost ? 1500 : 480) * jitter(rand, 0.08), sweepTo: lost ? 260 : 1700, q: 1.1, attack: lost ? 0.01 : 0.07, decay: 0.24, gain: 0.34 },
+      { type: 'noise', filter: 'lowpass', freq: 420 * jitter(rand, 0.1), sweepTo: 140, q: 0.8, attack: 0.004, decay: 0.16, gain: 0.42 },
+      { type: 'tone', wave: 'sine', freq: (lost ? 120 : 74) * jitter(rand, 0.04), slideTo: lost ? 48 : 104, attack: 0.012, decay: 0.22, gain: 0.26 },
+    ],
+    reverb: 0.08,
+  };
+}
+
+/** More Prowess to You, and what it drains. mine: siphoned out of the foe and pulled into my own hands; lost: wrenched out of mine. */
 export function prowessTakenRecipe(rand = Math.random, { lost = false } = {}) {
   const from = lost ? 540 : 180;
   const to = lost ? 92 : 420;

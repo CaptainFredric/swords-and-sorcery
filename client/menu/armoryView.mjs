@@ -98,8 +98,8 @@ const SPELL_WORDS = Object.freeze({
     lore: 'It is said warmly, and meant literally.',
   },
   let_life_loose: {
-    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes.',
-    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · ${s.cooldownSec}s cooldown`,
+    line: 'Carry it, and running out of stamina no longer stops you sprinting: you run on your health instead. Press it to buy your stamina back at once: the more you are missing, the more health it takes. Then hit someone, fast: for a moment every blow you land takes their stamina too, and it is yours.',
+    facts: (s) => `out of stamina: ${LIFE_LOOSE.healthPerSec} health a second to keep sprinting, down to your last ${LIFE_LOOSE.keeps} · pressed: 1 health for every ${LIFE_LOOSE.staminaPerHealth} stamina you are missing (${100 / LIFE_LOOSE.staminaPerHealth} from empty) · for ${LIFE_LOOSE.thirstSec}s after, a blow takes as much stamina as damage; by ${LIFE_LOOSE.slakedSec}s, none · ${s.cooldownSec}s cooldown`,
     lore: 'The Spellblade was advised to listen to the body. The body has been overruled.',
   },
   // the shields: no spell, but carried in the spell's place (shared/src/shield.mjs)
@@ -159,7 +159,7 @@ export const ARMORY_SUMMARIES = Object.freeze({
   steel:'Harden your armor and turn your Dash into a battering ram.',
   line_of_conduct:'Strike with lightning; leave a conductive line in its wake.',
   more_prowess:'Your next strike siphons that much prowess from the struck enemy.',
-  let_life_loose:'Out of stamina, keep sprinting on your health. Press it to buy the stamina back.',
+  let_life_loose:'Sprint on health when winded. Press for stamina, then hit fast to take theirs.',
   heater:'Raise it, bash with it, ride it, throw it. Then fetch it. Until then: fists.',
   pavise:'Carry a wall. Set it down for cover, or under a siege machine to stop it dead.',
   sunder:'Turn sword strikes into earth-shattering slams that break through Guard.',

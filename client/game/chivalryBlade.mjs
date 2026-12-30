@@ -31,6 +31,7 @@ export const ELEMENT_LIGHT = Object.freeze({
   gale: Object.freeze({ tip: 0xe4ffef, base: 0x8fe0b2, wake: 0x55a07d }),
   steel: Object.freeze({ tip: 0xffffff, base: 0xcfe0ee, wake: 0x6d869c }),
   lightning: Object.freeze({ tip: 0xfff08a, base: 0xffc414, wake: 0xa06a0a }),
+  life: Object.freeze({ tip: 0xff8a72, base: 0xff2a1c, wake: 0x7a0c0c }), // (Let Life Loose, while it still takes)
   prowess: PROWESS_LIGHT, // (More Prowess to You, waiting for its blow)
 });
 
@@ -279,15 +280,15 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
     /** The steel's tip as it is drawn, in the world: where a spell comes off it. */
     tip: (target = new THREE.Vector3()) => (socket ? socket.localToWorld(target.copy(line.tip)) : null),
     /** time: seconds into the chain (null: no chain), who: { spell, preparedSpells }, the knight's own; strikes: how many were struck, once let go;
-     *  weather: the element a Disaster of all five has left for the next cut (weatheredBlade.mjs), lit on the steel. */
-    set(time, who, timeSec, { dt = null, strikes = Infinity, weather = null } = {}) {
+     *  weather: the element a Disaster of all five has left for the next cut (weatheredBlade.mjs), lit on the steel; share: how much of that light there is. */
+    set(time, who, timeSec, { dt = null, strikes = Infinity, weather = null, share = 1 } = {}) {
       const now = chivalryLights(time ?? NaN, strikes), element = ELEMENT_LIGHT[elementalSlash(slashSpell(who)).id];
       showThrown(now, bladeSpell(who), element, time);
       if (now.ribbon && now.ribbon !== shown) { for (const more of [wide, stand]) { more.reset(); more.tint(now.ribbon === 'slash' ? element : CHIVALRY_GOLD); } ribbon.reset(); ribbon.tint(now.ribbon === 'slash' ? element : now.ribbon === 'stab' ? PROWESS_LIGHT : CHIVALRY_GOLD); }
       if (now.ribbon) shown = now.ribbon;
       ribbon.set(Boolean(now.ribbon), timeSec, { dt, interrupted: time === null });
       for (const more of [wide, stand]) more.set(now.ribbon === 'slash' || now.ribbon === 'spin', timeSec, { dt, interrupted: time === null });
-      const waiting = weather && now.charge < 0.6 ? ELEMENT_LIGHT[weather] : null, lift = waiting ? 0.6 + 0.12 * Math.sin(timeSec * 5) : now.charge;
+      const waiting = weather && now.charge < 0.6 ? ELEMENT_LIGHT[weather] : null, lift = waiting ? (0.6 + 0.12 * Math.sin(timeSec * 5)) * share : now.charge;
       charge.visible = lift > 0.01;
       // (the element swells on the steel as the slash comes round with it)
       const swell = waiting || now.prowess ? 1 : 1 + 0.9 * now.charge * smooth(((time ?? 0) - (C2 - 0.3)) / 0.26);

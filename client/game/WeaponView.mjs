@@ -56,6 +56,7 @@ import { VORTEX_BLADES, createVortexBlade } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
+import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
 import { FP_VORTEX, vortexSpinPose, vortexStartupPose } from './fpVortex.mjs';
@@ -1281,7 +1282,8 @@ export class WeaponView {
       // lance is out in the world, so whoever and whatever it meets hides the rest of it
       const chivalryAt = this.chivalryArms.swing && !this.chivalryArms.swing.quick && this.combatPlayer?.alive !== false ? this.chivalryArms.elapsed(timeSec) : null;
       const swordNow = this.combatServerNow + (this.now() - this.combatLocalNow);
-      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, swordNow) ?? (handsInfused(this.combatPlayer, swordNow) ? 'prowess' : null) : null;
+      const thirst = thirstShare(this.combatPlayer, swordNow);
+      const weather = this.combatPlayer?.alive && !this.combatPlayer.looseSword ? nextWeather(this.combatPlayer.weatheredBlade, swordNow) ?? (handsInfused(this.combatPlayer, swordNow) ? 'prowess' : thirst > 0 ? 'life' : null) : null;
       if (chivalryAt !== null || weather || this.chivalryBlade) {
         if (this.chivalryBladeOf !== this.productionInstance) {
           this.chivalryBlade?.dispose();
@@ -1289,7 +1291,7 @@ export class WeaponView {
           this.chivalryBladeOf = this.productionInstance;
           for (const mesh of [...this.chivalryBlade.ribbons, this.chivalryBlade.charge, this.chivalryBlade.steel]) onViewLayer(mesh);
         }
-        this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather });
+        this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather, share: weather === 'life' ? thirst : 1 });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on
       const cutting = combo && this.comboSource?.chainAt !== undefined && this.comboLast && this.combatPlayer?.alive !== false

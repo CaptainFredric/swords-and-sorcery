@@ -1,3 +1,4 @@
+import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { edgeNextRing } from '../../shared/src/edgeBoundary.mjs';
 import { edgePlace, ordinal } from '../../shared/src/edgePlaces.mjs';
 import { FieldMap } from './fieldMap.mjs';
@@ -612,7 +613,7 @@ export class HUD {
     say(this.guardLabel, (local.staggerUntil ?? 0) > serverNow ? 'GUARD · STAGGERED'
       : local.guarding && local.sprinting ? 'GUARD + SPRINT'
         : local.guarding ? 'GUARDING' : local.lifeLoose ? 'SPRINTING ON LIFE' : local.sprinting ? 'SPRINTING'
-          : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA');
+          : thirstShare(local, serverNow) > 0 ? 'STRIKE NOW · TAKE STAMINA' : guard < SPRINT.restartStamina ? 'GUARD · WINDED' : 'GUARD · STAMINA');
     // balance lost: a thin bar under the stamina, filling toward the break (red and pulsing near it)
     const stagger = Math.max(0, Math.min(1, (local.stagger?.level ?? 0) / STAGGER.max));
     const breaks = stagger * STAGGER.max / (local.stagger?.max ?? STAGGER.max);
@@ -623,10 +624,14 @@ export class HUD {
       this.staggerTrack.classList.toggle('recovering', (local.stagger?.recoverUntil ?? -Infinity) > serverNow);
     }
     const inFlight = Boolean(local.alive && local.operatingFightFlightId);
-    this.guardBlock.classList.toggle('faded', !inFlight && !local.guarding && !local.sprinting && guard >= 99.5 && stagger <= 0.01);
+    this.guardBlock.classList.toggle('faded', !inFlight && !local.guarding && !local.sprinting && !thirstShare(local, serverNow) && guard >= 99.5 && stagger <= 0.01);
     this.guardBlock.classList.toggle('flight-persistent', inFlight);
     this.guardBlock.classList.toggle('sprinting', Boolean(local.sprinting));
     this.guardBlock.classList.toggle('on-life', Boolean(local.lifeLoose));
+    // (Let Life Loose, just pressed: the bar is rimmed red while a blow still takes stamina, thinner as that goes)
+    const thirst = local.alive ? thirstShare(local, serverNow) : 0;
+    this.guardBlock.classList.toggle('thirsting', thirst > 0);
+    if (thirst > 0) this.guardBlock.style.setProperty('--thirst', thirst.toFixed(2));
     this.guardBlock.classList.toggle('winded', !local.sprinting && guard < SPRINT.restartStamina);
 
     // the Q tile shows whichever spell was carried in from the Armory; while it cools, the key is the gauntlet's (the

@@ -1,3 +1,4 @@
+import { thirstShare } from '../src/lifeLoose.mjs';
 import { swapSiegeSkill } from './siegeSkillSwap.mjs';
 import { GALE_MODES } from '../src/galeModes.mjs';
 import {valkyrieFlameAllied,valkyrieFlameContains} from './valkyrieFlames.mjs';
@@ -572,6 +573,8 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       ...(handsInfused(p, nowSec) ? { prowessTheft: { calledAt: p.prowessTheft.calledAt, until: p.prowessTheft.until } } : {}),
       // (Let Life Loose: sprinting on their own health, for everybody to see)
       ...(p.lifeLoose && p.alive ? { lifeLoose: true } : {}),
+      // (...and what it still takes of whoever they strike: the blade is lit with it, and dims as it goes)
+      ...(p.alive && thirstShare(p, nowSec) > 0 ? { lifeThirst: p.lifeThirst } : {}),
       valkyrieFlames: valkyrieVisualExposure(room,p,nowSec),
       oneHitInfusions: { fire:0,frost:0,gale:0,lightning:0,steel:0, ...(p.oneHitInfusions ?? {}) },
       shaken: p.shaken ? { ...p.shaken } : null,

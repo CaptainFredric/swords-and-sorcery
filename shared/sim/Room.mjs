@@ -96,6 +96,7 @@ function freshCombatState(spawn, nowSec = 0) {
     chill: null,
     steel: null,
     prowessTheft: null,
+    lifeThirst: null,
     shield: null,
     slide: null,
     shieldSteelReadyAt: 0,
