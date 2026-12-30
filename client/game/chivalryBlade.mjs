@@ -23,6 +23,8 @@ import { createWhirlBlade, whirlRibbonTexture } from './whirlBlade.mjs';
 const [C1, C2, C3] = SWORD_STRIKE_TIMES;
 /** What each light is made of: the ribbon's edge, its body and the wake it dies into. */
 export const CHIVALRY_GOLD = Object.freeze({ tip: 0xffcf5c, base: 0xffa024, wake: 0x2fb4cc });
+/** A champion of Stabborn's (shared/src/champion.mjs): gold inside violet, whichever strike it is and whatever spell goes with it. */
+export const CHAMPION_LIGHT = Object.freeze({ tip: 0xffc548, base: 0x8a35ff, wake: 0x5a16c8 });
 /** Prowess: amber, the colour its meter burns (playability.css), between Fireball's red and Lightning's yellow. */
 export const PROWESS_LIGHT = Object.freeze({ tip: 0xffd07a, base: 0xff9a26, wake: 0xa8480a });
 export const ELEMENT_LIGHT = Object.freeze({
@@ -125,6 +127,16 @@ const thinning = (material) => {
   };
   return material;
 };
+// a slash's crescent is two sheets, and only the standing one bends round to such an edge: the one lying along the cut
+// is seen nearly edge on from his own eyes, and is left as it is
+const thinningUpright = (material) => {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFromEye;\nvarying vec3 vOwn;').replace('#include <project_vertex>', '#include <project_vertex>\nvFromEye = mvPosition.xyz; vOwn = position;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFromEye;\nvarying vec3 vOwn;')
+      .replace('#include <opaque_fragment>', 'float turned = abs(dot(normalize(cross(dFdx(vFromEye), dFdy(vFromEye))), normalize(vFromEye)));\nfloat lies = step(0.5, abs(normalize(cross(dFdx(vOwn), dFdy(vOwn))).y));\ndiffuseColor.a *= max(lies, smoothstep(0.05, 0.55, turned));\n#include <opaque_fragment>');
+  };
+  return material;
+};
 const glow = (color, blending = THREE.AdditiveBlending) => new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending, toneMapped: false });
 const light = (color, kind, blending = THREE.AdditiveBlending) => new THREE.MeshBasicMaterial({ color, map: typeof document === 'undefined' ? null : shaftTexture(kind), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending, toneMapped: false });
 
@@ -169,7 +181,7 @@ export function warmChivalryLights() {
   for (const blending of [THREE.NormalBlending, THREE.AdditiveBlending]) kept.add(new THREE.Mesh(ring, glow(0xffffff, blending)), new THREE.Mesh(sheet, light(0xffffff, 'shaft', blending)));
   // (the bands that go out as they turn edge on are a shader of their own, with the ribbon's picture and without)
   const band = thinning(glow(0xffffff)); band.map = typeof document === 'undefined' ? null : whirlRibbonTexture();
-  kept.add(new THREE.Mesh(ring, thinning(glow(0xffffff))), new THREE.Mesh(ring, band));
+  kept.add(new THREE.Mesh(ring, thinning(glow(0xffffff))), new THREE.Mesh(ring, thinningUpright(glow(0xffffff))), new THREE.Mesh(ring, band));
   kept.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: typeof document === 'undefined' ? null : starTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
   kept.add(new THREE.Mesh(ring, hotMetal()));
   return kept;
@@ -223,11 +235,19 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
   // of it, at the point, as tall as a hand's length)
   const stand = createWhirlBlade(instance, { blade, trailParent, fadeSeconds: 0.24, line: { foot: line.tip.clone().addScaledVector(line.flat, -0.23), tip: line.tip.clone().addScaledVector(line.flat, 0.23) }, strength: 1.1, pinch: 0.07 });
   stand.mesh.name = 'ChivalryBand'; thinning(stand.mesh.material);
-  const ribbons = [ribbon, wide, stand];
+  // a champion's strikes leave their mark: the way the blade went hangs in the air after it, and there is a burst of light
+  // about the blade itself as it goes
+  const trace = createWhirlBlade(instance, { blade, trailParent, fadeSeconds: over ? 0.55 : 0.8, line: { foot: line.foot.clone().lerp(line.tip, 0.3), tip: line.foot.clone().lerp(line.tip, 1.45) }, strength: over ? 0.5 : 0.8, pinch: 0.1 });
+  trace.mesh.name = 'ChivalryTrace'; trace.tint({ tip: CHAMPION_LIGHT.tip, base: CHAMPION_LIGHT.base, wake: CHAMPION_LIGHT.wake });
+  const burst = new THREE.Sprite(new THREE.SpriteMaterial({ color: CHAMPION_LIGHT.base, map: typeof document === 'undefined' ? null : starTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  const burstHeart = new THREE.Sprite(burst.material.clone()); burstHeart.material.color.setHex(CHAMPION_LIGHT.tip);
+  for (const each of [burst, burstHeart]) { each.name = 'ChivalryBurst'; each.visible = false; each.frustumCulled = false; each.renderOrder = 14; trailParent?.add?.(each); }
+  let struck = null, goneAt = -Infinity, waveAt = null;
+  const ribbons = [ribbon, wide, stand, trace];
   // what is thrown off the blade goes on through the world, wherever the knight turns after it
   const thrown = new THREE.Group(); thrown.name = 'ChivalryThrown'; thrown.visible = false; trailParent?.add?.(thrown);
   const piece = (geometry, materials) => { const group = new THREE.Group(); for (const material of materials) { const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = 15; group.add(mesh); } group.visible = false; thrown.add(group); return group; };
-  const waveBody = glow(0xffffff, THREE.NormalBlending), waveHeart = glow(0xffffff);
+  const waveBody = thinningUpright(glow(0xffffff, THREE.NormalBlending)), waveHeart = thinningUpright(glow(0xffffff));
   const wave = piece(crescent(0.8, 0.52), [waveBody, waveHeart]);
   const gyreLight = thinning(glow(0x4fd6ee, THREE.NormalBlending)), gyreHeart = thinning(glow(0xbff6ff)), gyre = piece(streak(2.3, 0.16), [gyreLight, gyreHeart]);
   // (where each was let go from, and which way, in the world)
@@ -239,7 +259,7 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
   };
   // (the thrown group lies on the world's own axes, whatever it hangs from)
   const settle = () => { const parent = thrown.parent; if (!parent) return; parent.updateWorldMatrix(true, false); thrown.matrixAutoUpdate = false; thrown.matrix.copy(parent.matrixWorld).invert(); thrown.updateMatrixWorld(true); };
-  const showThrown = (now, spell, element, time) => {
+  const showThrown = (now, spell, element, time, champion) => {
     const flown = letGo('wave', now.wave);
     thrown.visible = Boolean(flown || (end && now.gyre > 0.01));
     if (!thrown.visible) return;
@@ -260,6 +280,7 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
       end(gyre.position, 0); end(_way, 1).sub(gyre.position);
       gyre.rotation.set(0, -Math.atan2(_way.x, -_way.z) - (spinHeading(time) + 180) * Math.PI / 180, 0);
       gyre.position.y -= over ? 0.5 : 0.34; gyre.scale.set(1.55, over ? 0.75 : 1.55, 1.55);
+      gyreLight.color.setHex(champion ? CHAMPION_LIGHT.base : 0x4fd6ee); gyreHeart.color.setHex(champion ? CHAMPION_LIGHT.tip : 0xbff6ff);
       gyreLight.opacity = 0.85 * now.gyre; gyreHeart.opacity = 0.5 * now.gyre;
     }
     settle();
@@ -283,9 +304,22 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
     /** time: seconds into the chain (null: no chain), who: { spell, preparedSpells }, the knight's own; strikes: how many were struck, once let go;
      *  weather: the element a Disaster of all five has left for the next cut (weatheredBlade.mjs), lit on the steel; share: how much of that light there is. */
     set(time, who, timeSec, { dt = null, strikes = Infinity, weather = null, share = 1 } = {}) {
-      const now = chivalryLights(time ?? NaN, strikes), element = ELEMENT_LIGHT[elementalSlash(slashSpell(who)).id];
-      showThrown(now, bladeSpell(who), element, time);
-      if (now.ribbon && now.ribbon !== shown) { for (const more of [wide, stand]) { more.reset(); more.tint(now.ribbon === 'slash' ? element : CHIVALRY_GOLD); } ribbon.reset(); ribbon.tint(now.ribbon === 'slash' ? element : now.ribbon === 'stab' ? PROWESS_LIGHT : CHIVALRY_GOLD); }
+      const now = chivalryLights(time ?? NaN, strikes), champion = Boolean(who?.ultimateState?.champion), element = champion ? CHAMPION_LIGHT : ELEMENT_LIGHT[elementalSlash(slashSpell(who)).id];
+      const gold = champion ? CHAMPION_LIGHT : CHIVALRY_GOLD, prowess = champion ? CHAMPION_LIGHT : PROWESS_LIGHT;
+      // (a champion's chain hurries through the blow and lingers after it: what is thrown off it goes at its own speed)
+      if (now.wave === null) waveAt = null; else if (champion) { waveAt ??= timeSec; now.wave = timeSec - waveAt; if (now.wave > WAVE_SEC) now.wave = null; }
+      if (champion && now.ribbon && now.ribbon !== struck) goneAt = timeSec; struck = now.ribbon; const since = champion ? timeSec - goneAt : Infinity;
+      // (white-gold for as long as he is hit by it to see, then out through violet)
+      if (champion && since < 0.55) { now.heat = Math.max(now.heat, 1 - smooth((since - 0.16) / 0.39)); now.gathered = 1; now.charge = Math.max(now.charge, 1 - smooth((since - 0.2) / 0.35)); }
+      trace.set(champion && Boolean(now.ribbon), timeSec, { dt, interrupted: time === null && since > 1 });
+      burst.visible = burstHeart.visible = Boolean(socket) && since < 0.42;
+      if (burst.visible) {
+        socket.localToWorld(_grip.copy(line.foot)); socket.localToWorld(_tip.copy(line.tip)); _from.copy(_grip).lerp(_tip, 0.7); burst.parent?.worldToLocal(_from);
+        const u = since / 0.42, lit = Math.min(1, since / 0.035) * (1 - smooth(u)), size = (over ? 0.9 : 1.9) * (0.5 + 0.9 * (1 - (1 - u) ** 3));
+        burst.position.copy(_from); burstHeart.position.copy(_from); burst.scale.setScalar(size); burstHeart.scale.setScalar(size * 0.5); burst.material.opacity = (over ? 0.55 : 0.8) * lit; burstHeart.material.opacity = 0.6 * lit;
+      }
+      showThrown(now, bladeSpell(who), element, time, champion);
+      if (now.ribbon && now.ribbon !== shown) { for (const more of [wide, stand]) { more.reset(); more.tint(now.ribbon === 'slash' ? element : gold); } ribbon.reset(); ribbon.tint(now.ribbon === 'slash' ? element : now.ribbon === 'stab' ? prowess : gold); }
       if (now.ribbon) shown = now.ribbon;
       ribbon.set(Boolean(now.ribbon), timeSec, { dt, interrupted: time === null });
       for (const more of [wide, stand]) more.set(now.ribbon === 'slash' || now.ribbon === 'spin', timeSec, { dt, interrupted: time === null });
@@ -294,14 +328,16 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
       // (the element swells on the steel as the slash comes round with it)
       const swell = waiting || now.prowess ? 1 : 1 + 0.9 * now.charge * smooth(((time ?? 0) - (C2 - 0.3)) / 0.26);
       charge.scale.set(swell, sheathed * (waiting ? 1 : 0.3 + 0.7 * now.gathered), swell);
-      const lit = waiting ?? (now.prowess ? PROWESS_LIGHT : element);
+      const lit = waiting ?? (now.prowess ? prowess : element);
       sheath.material.color.setHex(lit.base); heart.material.color.setHex(lit.tip);
       // (the steel under it is hot already: this is only the glow about it, where there is no weather to show)
-      const about = waiting ? 1 : 1 - 0.75 * now.heat;
+      const about = waiting || champion ? 1 : 1 - 0.75 * now.heat;
+      // (a champion's is round the hot steel and not over it: gold inside violet)
+      sheath.renderOrder = champion && !waiting ? 14 : 15;
       sheath.material.opacity = 0.9 * lift * about; heart.material.opacity = 0.8 * lift * about * (0.8 + 0.2 * Math.sin(timeSec * 31));
       steelHot.visible = now.heat > 0.01;
       if (steelHot.visible) {
-        const metal = now.metal === 'element' ? element : now.metal === 'gold' ? CHIVALRY_GOLD : PROWESS_LIGHT, { uniforms } = steelHot.material;
+        const metal = now.metal === 'element' ? element : now.metal === 'gold' ? gold : prowess, { uniforms } = steelHot.material;
         uniforms.base.value.setHex(metal.base); uniforms.tip.value.setHex(metal.tip); uniforms.heat.value = now.heat; uniforms.front.value = now.prowess ? 1.25 * now.gathered : 1.25;
         const longer = now.stretch > 0 ? drawnTo(CHIVALRY_STRIKES[now.metal === 'gold' ? SPIN : ELEMENTAL_SLASH].reach) - 1 : 0;
         steelHot.scale.set(1.08 + 0.95 * now.stretch, shape.long * (1 + longer * now.stretch), 1.5 + 0.7 * now.stretch);
@@ -322,18 +358,18 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
       const kick = Math.exp(-now.torn / 0.07), thin = 1 - 0.55 * smooth(now.lanceTail);
       drawOut(shape, lanceBody.geometry, { foot: _grip, along: _way, point: _from, across: _eye, broad: (over ? 4 : 3.2) * (1 + 0.45 * kick) * thin, thick: 2.2 * thin });
       const { uniforms } = lanceBody.material;
-      uniforms.base.value.setHex(PROWESS_LIGHT.base); uniforms.tip.value.setHex(PROWESS_LIGHT.tip);
+      uniforms.base.value.setHex(prowess.base); uniforms.tip.value.setHex(prowess.tip); lanceHeart.material.color.setHex(prowess.base); glint.material.color.setHex(prowess.tip);
       uniforms.heat.value = 0.35 + 0.65 * now.lanceLight; uniforms.strength.value = Math.min(1, now.lanceLight * 1.6); uniforms.tail.value = -0.2 + 1.15 * now.lanceTail;
       const far = _from.distanceTo(_grip);
       lanceHeart.position.copy(_grip); lanceHeart.quaternion.setFromUnitVectors(UP, _way.copy(_from).sub(_grip).normalize());
       lanceHeart.scale.set(1 + 0.7 * kick, far * 1.02, 1 + 0.7 * kick); lanceHeart.material.opacity = 0.7 * now.lanceLight * (1 - now.lanceTail);
       glint.position.copy(_from); glint.scale.setScalar((over ? 0.4 : 0.5) * (0.6 + 0.9 * kick)); glint.material.opacity = 0.8 * now.lanceLight * now.lance;
     },
-    reset() { for (const each of ribbons) each.reset(); lance.visible = charge.visible = steelHot.visible = thrown.visible = false; out.wave = null; shown = null; },
+    reset() { for (const each of ribbons) each.reset(); lance.visible = charge.visible = steelHot.visible = thrown.visible = burst.visible = burstHeart.visible = false; out.wave = null; shown = struck = waveAt = null; goneAt = -Infinity; },
     dispose() {
       for (const each of ribbons) each.dispose(); thrown.removeFromParent();
       for (const group of [wave, gyre]) for (const mesh of group.children) { mesh.geometry.dispose(); mesh.material.dispose(); }
-      lance.removeFromParent(); charge.removeFromParent(); steelHot.removeFromParent();
+      for (const each of [burst, burstHeart]) { each.removeFromParent(); each.material.dispose(); } lance.removeFromParent(); charge.removeFromParent(); steelHot.removeFromParent();
       for (const mesh of [steelHot, lanceBody, lanceHeart, sheath, heart]) { mesh.geometry.dispose(); mesh.material.dispose(); }
       glint.material.dispose();
     },

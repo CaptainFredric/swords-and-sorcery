@@ -69,7 +69,7 @@ import { HIT_FLASH, HitFlash } from './hitFlash.mjs';
 import { SecondaryMotion, recoilTurns } from './spellbladeSecondary.mjs';
 import { StrideWay } from './strideWay.mjs';
 import { MEETING, armIsItsOwn, comesAtGuard, cutDue, cutShare, guardShare, myBladeAt, strokeOf, swordsMeet } from './swordMeeting.mjs';
-import { CHIVALRY_STRIKES, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, CHIVALRY_STRIKES, SWORD_STRIKE_TIMES, swiftAge } from '../../shared/src/combat.mjs';
 import { THIRD_PERSON_SWORD_ARM, solveArm } from './swordArmIK.mjs';
 import { createGreatTrail, greatPose, greatShown } from './greatSunderView.mjs';
 import { LIMBS } from '../../shared/src/pieceLimbs.mjs';
@@ -1311,7 +1311,7 @@ export class RemotePlayers {
     if (!staggeredAsleep) d.restlessSleepAt = null;
     // lacking integrity, his chain is slower; a quick cut's is quicker: it is shown by its own clock (and known by when it
     // truly began)
-    if ((pb.attackPace ?? 1) !== 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackKey ?? pb.attackStartedAt, attackStartedAt: serverNow - (serverNow - pb.attackStartedAt) / pb.attackPace };
+    if ((pb.attackPace ?? 1) !== 1 && Number.isFinite(pb.attackStartedAt)) pb = { ...pb, attackKey: pb.attackKey ?? pb.attackStartedAt, attackStartedAt: serverNow - (championOf(pb) && pb.attackVariant === CHIVALRY_CHAIN ? swiftAge(pb, serverNow) : (serverNow - pb.attackStartedAt) / pb.attackPace) };
     // (in a Disasterpiece his body is his own but for what that makes of it, laid over it below)
     while (d.limbs?.length && serverNow >= d.limbs[0].at) d.limb = { ...d.limbs.shift(), was: d.limbPose ?? null };
     const piece = pb.alive && pb.ultimateState?.piece ? pieceShown(pb, serverNow, { stage: shell === this.self && this.staged, limb: d.limb }) : null, burning = pb;

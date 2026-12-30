@@ -13,7 +13,10 @@ made out of tones; one take retuned to a tune; plucked strings; bells), being br
     instrument  the nearest instrument to it: a clay flute (an ocarina), which is a pure tone and air too, playing exactly
                 the loudness and the pitch they sang
 
-    python3 tools/audio/champion_hymn.py voice|choir|instrument <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
+    game        what is in the game: that voice a good deal higher, going up at the end of every four as they said it should
+                ("sing, sing, sing, and up"), a recorder with it, chords moving under it, a bass and drums; and a last held note
+
+    python3 tools/audio/champion_hymn.py voice|choir|instrument|game <take65.wav> <take64.wav> <out.wav>   (44.1 kHz, mono; needs numpy)
     afconvert -f m4af -d aac -b 160000 out.wav client/assets/music/champion-hymn.m4a
 """
 import sys, wave
@@ -128,6 +131,116 @@ def hymn(kind, a, b):
     out *= gate[:, None]; out *= .82 / np.quantile(np.abs(out), .9998); return np.where(np.abs(out) > .7, np.sign(out) * (.7 + .28 * np.tanh((np.abs(out) - .7) / .28)), out)[:int((begins[-1] + .6 + HELD) * SR)]
 
 
+# the tune: a note to each "hohohohoo". It never takes the voice more than seven semitones over where it was sung (past that
+# it is a cartoon's): what goes higher is the recorder's. The chords go i VI III VII and end in the major, on the third
+TUNE = [72, 72, 72, 74, 72, 72, 74, 76, 74, 72, 74, 76, 72, 74, 76, 76, 74, 74, 76]
+CHORDS = ['Am', 'F', 'C', 'G', 'Am', 'F', 'G', 'C', 'Dm', 'F', 'G', 'Am', 'F', 'G', 'C', 'Am', 'Bb', 'G', 'C']
+NOTES = {'Am': (33, (57, 60, 64, 69)), 'F': (41, (57, 60, 65, 69)), 'C': (36, (55, 60, 64, 67)), 'G': (43, (55, 59, 62, 67)), 'Dm': (38, (57, 62, 65, 69)), 'Bb': (34, (58, 62, 65, 70))}
+# the recorder's own tune over it, two notes to a bar, from the fifth bar (None: with the voice)
+OVER = {4: (76, 79), 5: (77, 81), 6: (79, 83), 7: (84, 79), 8: (81, 77), 9: (81, 84), 10: (83, 79), 11: (81, 84), 12: (84, 81), 13: (83, 86), 14: (88, 84), 15: (84, 88), 16: (86, 82), 17: (83, 86)}
+# two lines inside the strings, four notes to a bar, as steps of the chord (the second goes against the first)
+INNER = (((1, 2, 3, 2), (2, 3, 2, 1)), ((3, 2, 1, 2), (0, 1, 2, 3)))
+
+
+def string(m, d, rng, players=4, bite=1.0, soft=2600):
+    """A desk of strings: each player a little off the others, the bow heard as it takes."""
+    n = int((d + .10) * SR); u = np.arange(n) / SR; out = np.zeros(n)
+    for _ in range(players):
+        f = hz(m + rng.normal(0, .06) + .10 * np.sin(2 * np.pi * rng.uniform(5, 6.2) * u + rng.uniform(0, 6)) * np.clip(u / .2, 0, 1)); ph = 2 * np.pi * np.cumsum(f) / SR + rng.uniform(0, 6); f0 = hz(m); late = int(abs(rng.normal(0, .006)) * SR)
+        s = sum(np.sin(ph * h + rng.uniform(0, 6)) / h * (1 + .9 * np.exp(-((f0 * h - 500) / 160) ** 2) + .7 * np.exp(-((f0 * h - 1100) / 350) ** 2) + .5 * np.exp(-((f0 * h - 2600) / 700) ** 2)) / (1 + (f0 * h / soft) ** 2) for h in range(1, min(30, int(11000 / f0)))); out[late:] += s[:n - late]
+    e = np.clip(u / .016, 0, 1) * (.62 + .38 * bite * np.exp(-u / .06)) * np.clip((d + .09 - u) / .09, 0, 1); return (out / np.sqrt(players) + shaped(rng.normal(0, 1, n), 1200, 5000) * .25 * bite * np.exp(-u / .02)) * e
+
+
+def horn(m, d, rng):
+    """Horns, opening as they are blown."""
+    n = int((d + .15) * SR); u = np.arange(n) / SR; out = np.zeros(n); f0 = hz(m)
+    for _ in range(3):
+        ph = 2 * np.pi * np.cumsum(hz(m + rng.normal(0, .05) - .25 * np.exp(-u / .03))) / SR + rng.uniform(0, 6); open_ = 420 + 1500 * np.clip(u / .09, 0, 1) * np.exp(-np.maximum(0, u - .12) / .9)
+        out += sum(np.sin(ph * h) / h ** .7 / (1 + (f0 * h / open_) ** 4) for h in range(1, 16))
+    return out / 2 * np.clip(u / .03, 0, 1) * np.clip((d + .14 - u) / .14, 0, 1)
+
+
+def swell(d, rng):
+    """A cymbal, brought up with soft sticks to where the chord comes."""
+    n = int(d * SR); u = np.arange(n) / SR; return shaped(rng.normal(0, 1, n), 2500, 11500) * (u / d) ** 3
+
+
+def recorder(m, w, d, rng, held=0.0):
+    """A recorder on the same notes, tongued where the voice dips: what makes it a tune in a game and not a person in a room."""
+    n = int((d + held + .05) * SR); u = np.arange(n) / SR; cuts = [0, *[x - w.LEAD for x in w.dips]]; e = np.zeros(n); ends = cuts[1:] + [d + held]
+    for a, b in zip(cuts, ends): e = np.maximum(e, np.where((u >= a) & (u < b + .012), np.clip((u - a) / .009, 0, 1) * np.clip((b - u + .012) / .028, 0, 1) * (.86 + .14 * np.exp(-np.maximum(0, u - a) / .03)), 0))
+    f = hz(m + .10 * np.sin(2 * np.pi * 5.3 * u) * np.clip((u - .45) / .2, 0, 1)); ph = 2 * np.pi * np.cumsum(f * np.ones(n)) / SR
+    s = np.sin(ph) + .10 * np.sin(2 * ph + .3) + .20 * np.sin(3 * ph + 1) + .05 * np.sin(4 * ph) + .05 * np.sin(5 * ph + 2); return (s + shaped(rng.normal(0, 1, n), 1500, 7000) * .07) * e
+
+
+def pulse(m, d, rng, held=0.0):
+    """Low strings, one short stroke to each "ho": the engine of it."""
+    n = int((d + held + .06) * SR); u = np.arange(n) / SR; ph = 2 * np.pi * hz(m + rng.normal(0, .04)) * u + rng.uniform(0, 6); s = sum(np.sin(ph * h + rng.uniform(0, 6)) / h ** 1.15 for h in range(1, 16)); since = np.where(u < .33, u % .11, u - .33)
+    e = np.clip(since / .008, 0, 1) * (np.where(u < .33, np.exp(-since / .07), np.exp(-since / (.07 if not held else 1.2)))); return s * e * np.clip((d + held + .05 - u) / .05, 0, 1)
+
+
+def boom(rng, v=1.0):
+    """The big drum, once, at the head of a phrase."""
+    n = int(.9 * SR); u = np.arange(n) / SR; f = 58 * (1 + 1.1 * np.exp(-u / .022)); s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-u / .13) + .5 * np.sin(2 * np.pi * np.cumsum(f * 2.1) / SR) * np.exp(-u / .07) + .30 * shaped(rng.normal(0, 1, n), 200, 2600) * np.exp(-u / .02); return s * v
+
+
+def game(a, b):
+    rng = np.random.default_rng(1231); a, b = shaped(a, 300, 9500, 6), shaped(b, 300, 9500, 6); one, two = [Phrase(a, *g) for g in SUNG65], [Phrase(b, *g) for g in SUNG64]; every = one + two; order = two + one + two[1:3]; bars = len(TUNE)
+    n = int((bars * BAR + 1.4) * SR); voice, back = np.zeros((n, 2)), np.zeros((n, 2)); begins = [k * BAR + .02 + (rng.normal(0, .003) if k else 0) for k in range(bars)]; D = .44
+    def lay(mix, s, t, pan, level):
+        i = max(0, int(t * SR)); j = min(n, i + len(s)); mix[i:j, 0] += s[:j - i] * level * np.cos((pan + 1) * np.pi / 4); mix[i:j, 1] += s[:j - i] * level * np.sin((pan + 1) * np.pi / 4)
+    for k, t in enumerate(begins):
+        final = k == bars - 1; held = HELD if final else 0; w, m = order[k], TUNE[k]; bass, chord = NOTES[CHORDS[k]]; full = 0 if k < 4 else 1 if k < 8 else 2 if k < 12 else 3
+        # the voice, and two more of the times it was sung close about it
+        lay(voice, w.far(m - w.middle, 1.04, w, held, rng), t, 0, .155)
+        others = [x for x in every if x is not w]
+        for pan, off in ((-.55, .07), (.55, -.08), (-.25, .03)): x = others[rng.integers(len(others))]; lay(voice, x.far(m - x.middle + off, 1.04 + off, w, held, rng), t + abs(rng.normal(.006, .006)), pan, .050)
+        if full:  # the choir, on the chord
+            for note in chord:
+                for i in range(2 + full): x = others[rng.integers(len(others))]; lay(voice, shaped(x.far(note - x.middle + rng.normal(0, .08), 1 + (note - 69) * .012, w, held, rng), 140, 2600), t + abs(rng.normal(0, .010)), rng.uniform(-.9, .9), .026 + .005 * full)
+        # the recorder: with the voice, then away over it
+        lay(back, recorder(m, w, D, rng, held), t + .002, .2, .050 if full < 2 or final else .028)
+        if k in OVER:
+            for i, q in enumerate(OVER[k]): lay(back, flute(q, .30 if full == 3 else .58, rng), t + i * .33, -.3, .037 if full < 2 else .025) if full == 3 or i == 0 else None
+        if final: lay(back, flute(88, 1.05, rng), t, -.3, .07); lay(back, flute(84, 1.05, rng), t, .3, .05)
+        # strings: a bass under it all, and from the ninth bar two lines going their own ways through the gaps
+        d = 1.05 if final else .30 if full < 2 else .60
+        if full < 2:
+            for i in range(3 if full == 0 else 4): lay(back, string(bass + 12, .085, rng, 3, 1.6), t + i * .11, 0, .040); lay(back, string(chord[(0, 2, 1, 2)[i]], .085, rng, 3, 1.5), t + i * .11, (-.5, .5)[i % 2], .026)
+        else:
+            lay(back, string(bass + 12, d, rng, 4, 1.2, 1500), t, 0, .058); lay(back, string(bass, d, rng, 3, 1, 900), t, 0, .050)
+            for line, (pan, level) in zip(INNER, ((-.55, .036), (.55, .032))):
+                # (they take turns: one holds while the other moves, two notes to a bar)
+                moving = (pan < 0) == (k % 2 == 0)
+                for i, step in enumerate((line[k % 2][:4:2] if moving else line[k % 2][:1]) if not final else ()): lay(back, string(chord[step] + (12 if pan < 0 and full == 3 else 0), .31 if moving else .62, rng, 5, .7, 2600), t + i * .33, pan, level * .80)
+            if final:
+                for q, pan in ((55, -.6), (60, .6), (64, -.3), (67, .3), (72, -.5), (76, .5)): lay(back, string(q, 1.05, rng, 5, 1.1, 3200), t, pan, .034)
+        if full == 3:
+            for q, pan in zip(chord[:3], (-.35, .35, 0)): lay(back, horn(q, 1.05 if final else .52, rng), t, pan, .017 if not final else .036)
+        # drums: one to begin it, then none until the choir has been in for a while
+        if k == 0: lay(back, boom(rng), t, 0, .17)
+        if full >= 2: lay(back, boom(rng), t, 0, .27 if final else .17 if k % 2 == 0 else .12)
+        if full >= 2 and not final:
+            hits = ((0, 88, .30), (.33, 72, .7)) + (((.495, 84, .45), (.578, 80, .55)) if full == 3 else ())
+            for at, deep, v in hits: lay(back, drum(rng, deep, 1), t + at, (-.2, .2)[int(at * 100) % 2], v * .085)
+    lay(back, swell(1.30, rng), begins[-1] - 1.30, 0, .050); crash = shaped(rng.normal(0, 1, int(1.1 * SR)), 2200, 12000) * np.exp(-np.arange(int(1.1 * SR)) / SR / .28); lay(back, crash, begins[-1], .2, .050)
+    out = room(voice, rng, .14); under = room(back, rng, .20); fall = int(.05 * SR)
+    for part_, last_gated in ((out, bars), (under, 8)):
+        gate = np.ones(len(part_))
+        for k in range(min(bars, last_gated)):
+            i = int((begins[k] + .52 + (HELD if k == bars - 1 else 0)) * SR); j = int((begins[k + 1] - .004) * SR) if k < bars - 1 else len(gate); gate[i:i + fall] = np.linspace(1, 0, fall)[:max(0, min(fall, len(gate) - i))]; gate[i + fall:j] = 0
+        part_ *= gate[:, None]
+    out = out + under; F = np.fft.rfft(out, axis=0); q = np.maximum(np.fft.rfftfreq(len(out), 1 / SR), 1); F *= (10 ** ((6 / (1 + np.exp(-np.log2(q / 1900) / .3)) - 2.5 * np.exp(-(np.log2(q / 520) / .45) ** 2)) / 20))[:, None]; out = np.fft.irfft(F, len(out), axis=0); size = int((begins[-1] + 1.24) * SR); out = out[:size]; out[-int(.12 * SR):] *= np.linspace(1, 0, int(.12 * SR))[:, None]
+    e = np.sqrt(np.convolve((out ** 2).mean(1), np.hanning(3000) / np.hanning(3000).sum(), 'same')) + 1e-4; out *= (np.minimum(1, (np.quantile(e, .6) / e) ** .3))[:, None]  # (held together, as a track in a game is)
+    out *= .86 / np.quantile(np.abs(out), .9995); return np.where(np.abs(out) > .7, np.sign(out) * (.7 + .27 * np.tanh((np.abs(out) - .7) / .27)), out)
+
+
+def flute(m, d, rng):
+    """The recorder on its own, a note at a time."""
+    n = int((d + .06) * SR); u = np.arange(n) / SR; f = hz(m + .06 * np.sin(2 * np.pi * rng.uniform(.8, 1.4) * u + rng.uniform(0, 6)) + .13 * np.sin(2 * np.pi * 5.4 * u) * np.clip((u - .12) / .15, 0, 1) - .3 * np.exp(-u / .012)); ph = 2 * np.pi * np.cumsum(f) / SR
+    s = np.sin(ph) + .08 * np.sin(2 * ph + .3) + .16 * np.sin(3 * ph + 1) + .03 * np.sin(5 * ph + 2); e = np.clip(u / .035, 0, 1) * np.clip((d + .05 - u) / .09, 0, 1); return (s + shaped(rng.normal(0, 1, n), 1500, 7000) * (.13 + .30 * np.exp(-u / .03))) * e
+
+
 if __name__ == '__main__':
-    out = hymn(sys.argv[1], read(sys.argv[2]), read(sys.argv[3])); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+    takes = read(sys.argv[2]), read(sys.argv[3]); out = game(*takes) if sys.argv[1] == 'game' else hymn(sys.argv[1], *takes); w = wave.open(sys.argv[4], 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
     w.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes()); print(sys.argv[1], 'seconds', round(len(out) / SR, 2))

@@ -718,7 +718,7 @@ export class InputController {
     if(this.mountedRam)return;
     if (!this.enabled || this.allowAction?.('dash') === false) return;
     if(this.mountedMedescision)return; // (its Dash key is its Skill)
-    const dir = this.dashDirection();
+    const dir = this.dashWay?.() ?? this.dashDirection();
     this.socket.dash(dir);
     this.onDashLocal(dir);
   }

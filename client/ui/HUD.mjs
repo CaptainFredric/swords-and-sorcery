@@ -35,7 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT, boltsNow } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -688,7 +688,7 @@ export class HUD {
       this.dash.querySelector('.ability-icon').innerHTML=iconSvg(dashFace);
       say(this.dash.querySelector('em'), inFlight?'FLIGHT DASH':'DASH');
     }
-    this.#ability(this.dash,inFlight?0:Math.max(0,local.dashReadyAt-serverNow));
+    this.#ability(this.dash,inFlight?0:Math.max(0,local.dashReadyAt-serverNow),!inFlight&&boltsNow(local,serverNow)?CHAMPION_BOLT.cooldown:undefined);
     const flightDashActive=Boolean(inFlight&&flightMachine?.offensiveRun);
     this.dash.classList.toggle('active',flightDashActive);
     if(inFlight)tileSays(this.dash, flightDashActive?'DASHING':flightMachine?.runGroundPhase==='SPINUP'?'SPINNING':'READY');

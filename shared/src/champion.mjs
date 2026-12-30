@@ -13,6 +13,16 @@ export const CHAMPION = Object.freeze({
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
 });
 
+// How he fights: a strike is out the moment it is asked for, and then there is a gap, so that they cannot simply be
+// spammed. `paces`: each strike of the chain as a share of an ordinary one's time, from its beginning until it has gone
+// by (combat.mjs swiftPace); `every`: from the beginning of one to the beginning of the next, whatever is left over being
+// the gap. And he does not dodge: he goes where he is looking, as a bolt, a long way and soon again.
+export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: 0.6 });
+export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (times an ordinary Dash's distance, in the same time; seconds)
+
+/** Whether a knight's Dash is a bolt: he is the champion, and his body his own again. */
+export const boltsNow = (player, nowSec) => Boolean(championOf(player)) && player.ultimateState.phase === 'active' && nowSec >= player.ultimateState.startedAt + CHAMPION.freeSec && nowSec < player.ultimateState.until;
+
 /** The champion a knight is, or is becoming: { yaw } or null. */
 export const championOf = (player) => (player?.alive === false ? null : player?.ultimateState?.champion ?? null);
 

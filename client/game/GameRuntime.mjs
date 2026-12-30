@@ -95,7 +95,7 @@ import { CONTACT_LIMITS, contactWorthDrawing, footfallPlan, groundContactAt, lan
 import { whirlRevolution } from './techniqueMotion.mjs';
 import { blowDirection, cutTravel, glancing, hitKick, hitstopSeconds, impactPoint, landsLike, steelHitFeel } from './hitFeel.mjs';
 import {
-  blockRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
+  blockRecipe, boltRecipe, burnLickRecipe, castRecipe, dashRecipe, fireballImpactRecipe, frostImpactRecipe, guardBreakRecipe, hurtRecipe, killRecipe,
   deniedRecipe, galeReleaseRecipe, preciseRecipe, softStrikeRecipe, strikeSurface, woodThunkRecipe, gauntletHitRecipe, gauntletSwingRecipe, parryRecipe, prowessCallRecipe, prowessTakenRecipe, staminaTakenRecipe, lifeLooseRecipe, lifeSpentRecipe, spatialize, steelCallRecipe, steelClangRecipe, steelRamRecipe, steelTickRecipe,
   chivalryHitRecipe, chivalryRiseRecipe, chivalryStrikeRecipe, swingRecipe, swordHitRecipe, wallClangRecipe, coinClinkRecipe, coinShotRecipe, conductShockRecipe, attackWindupRecipe, riposteHitRecipe,
   groundSlamRecipe, airWakeRecipe, groundOpensRecipe, groundSinksRecipe, ruptureRunRecipe, swordDrawRecipe, palmRevealRecipe, sunderRingRecipe, staggerBreakRecipe, staggerStrainRecipe, sunderDongRecipe, sunderDropRecipe, sunderForceRecipe, bladeCrackRecipe, bladeShedRecipe,
@@ -188,7 +188,7 @@ import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera
 import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
 import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
 import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, championOf, championScene } from '../../shared/src/champion.mjs';
+import { CHAMPION, boltsNow, championOf, championScene } from '../../shared/src/champion.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { ChampionHymn, HYMN, championDrawRecipe, championPassRecipe } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
@@ -894,6 +894,8 @@ export class GameRuntime {
     // the machine is boarded, not behind a second tap on CLICK TO ENTER THE ARENA. A mouse keeps its own click, which
     // asks for pointer lock)
     this.hud.onSiegeMachineChosen = machine => { this.socket.send({ type: 'siegeBladesChoose', machine }); if (this.touch) this.input.requestPointerLock(); };
+    // (a champion of Stabborn does not dodge: he goes where he is looking. The host is told the way he went)
+    this.input.dashWay = () => (boltsNow(this.localAuth, this.socket.serverNow()) ? { x: -Math.sin(this.input.yaw), z: -Math.cos(this.input.yaw) } : null);
     this.input.onDashLocal = (dir) => {
       if (this.trialControlsLocked) return;
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
@@ -922,11 +924,11 @@ export class GameRuntime {
       // (with a shield on my arm, a dash ahead is a bash with it)
       this.localBashUntil = dashing.bash ? this.localState.dashUntil : -Infinity;
       if (dashing.bash) { this.localRam = { strength: 1 + (SHIELD_BASH.hardened - 1) * steelStrength(this.localAuth.shield.steel, now), armed: true, at: null, bash: true }; this.localState.slide = null; }
-      recordUse(this.localState, 'dash', now, MOVEMENT.dashCooldown, practice);
+      recordUse(this.localState, 'dash', now, dashing.cooldown ?? MOVEMENT.dashCooldown, practice);
       if (practice) this.localGate = { ...(this.localGate ?? {}), dash: now + PRACTICE_RECAST.gateSec };
       this.weapon.dash();
-      this.effects.dash();
-      this.#play(dashRecipe(), null, 0.8);
+      if (dashing.bolt) this.effects.bolt(() => this.localState?.position, { mine: true }); else this.effects.dash();
+      this.#play(dashing.bolt ? boltRecipe() : dashRecipe(), null, dashing.bolt ? 0.9 : 0.8);
       // a Steel dash straight at someone near is a charge (head on, as he would put it): its line, if said, is the
       // only breath of the dash (the same moment: the first said is the only one)
       const toward = ram > 0 ? chargeTarget(this.localState.position, this.localState.dashDir, this.#chargeable(now)) : null;
@@ -2602,6 +2604,7 @@ export class GameRuntime {
         this.scenes.staggerBroken(event);
       }
       // another knight's dash: its breath, or the wildcard, now and then (mine is said as I press it)
+      if (event.type === 'dash' && event.bolt && event.playerId !== me) { this.effects.bolt(() => this.#bodyPosition(event.playerId)); this.#play(boltRecipe(), this.#bodyPosition(event.playerId), 0.8); }
       if (event.type === 'dash' && event.playerId !== me) this.#sayMoment(event.playerId, event.toward ? ['steelCharge', 'dash'] : ['dash']);
       // the Sunder sentence: a Sunder taken hold may begin it at its first slam into the ground, and every slam swung
       // after that is its next word (voiceScenes.mjs)
@@ -4960,7 +4963,7 @@ export class GameRuntime {
 
   /** The sound of one of Spells & Chivalry's own strikes going out; null for any other. */
   #chivalrySwing(kind, player) {
-    return CHIVALRY_STRIKES[kind] ? chivalryStrikeRecipe(Math.random, { strike: kind === STAB ? 'stab' : kind === SPIN ? 'spin' : 'slash', element: elementalSlash(slashSpell(player)).id }) : null;
+    return CHIVALRY_STRIKES[kind] ? chivalryStrikeRecipe(Math.random, { strike: kind === STAB ? 'stab' : kind === SPIN ? 'spin' : 'slash', element: elementalSlash(slashSpell(player)).id, champion: Boolean(championOf(player)) }) : null;
   }
 
   // the spell an elemental slash carried, let into the one it cut; or lightning going on from them to the next
@@ -5076,7 +5079,7 @@ export class GameRuntime {
         const to = this.#bodyPosition(event.targetId);
         if (point) this.effects.hitBurst(point, blowDirection(to, from), { strike: landsLike(strike), quality, travel, from, thrust: strike === STAB, ring: strike !== STAB, crescent: false, heavy: event.level === 'elevated' });
         // (each of Spells & Chivalry's strikes lands in its own way)
-        if (point && CHIVALRY_STRIKES[strike] && event.level !== 'elevated') this.effects.chivalryHit(point, { strike: strike === STAB ? 'stab' : strike === SPIN ? 'spin' : 'slash', way: travel ?? { ...blowDirection(to, from), y: 0 },
+        if (point && CHIVALRY_STRIKES[strike] && event.level !== 'elevated') this.effects.chivalryHit(point, { champion: Boolean(championOf(this.latestSnapshot?.players.find((p) => p.id === event.playerId))), strike: strike === STAB ? 'stab' : strike === SPIN ? 'spin' : 'slash', way: travel ?? { ...blowDirection(to, from), y: 0 },
           element: elementalSlash(slashSpell(this.latestSnapshot?.players.find((p) => p.id === event.playerId))).id, close: event.playerId === me, first });
         this.remotePlayers.flashHit(event.targetId);
       });

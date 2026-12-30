@@ -869,7 +869,8 @@ export class WeaponView {
 
   // the blow connected: freeze the swing for a beat and jolt the arms and view
   hitstop(seconds, kick = 0.5) {
-    this.frozenUntil = Math.max(this.frozenUntil, this.now() + Math.max(0, seconds));
+    // (a champion's blade hangs where it has been as it is: held as well, it was held before it had come round)
+    if (!this.swordChain.chain?.swift) this.frozenUntil = Math.max(this.frozenUntil, this.now() + Math.max(0, seconds));
     this.motion.hitConfirm(kick);
   }
 
@@ -1010,6 +1011,7 @@ export class WeaponView {
     this.swordChain.plain = Boolean(this.sunderActive || this.concurrent || this.flightCockpit);
     this.swordChain.oneTempo = Boolean(this.sunderActive || this.concurrent);
     this.swordChain.form = this.concurrent && !this.sunderActive && !this.flightCockpit && !mounted ? CHIVALRY_CHAIN : null;
+    this.swordChain.swift = Boolean(championOf(this.combatPlayer));
     const chain = this.swordChain.step(timeSec);
     if (chain) { this.attackStartedAt = chain.startedAt; this.attackKey = chain.key; }
     // (a knight lacking integrity swings more slowly, and a quick cut is quicker: his chain's own clock, for whatever is posed by it)

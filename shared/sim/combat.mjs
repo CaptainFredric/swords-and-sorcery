@@ -27,6 +27,7 @@ import {
   nextChainVariant, strikeKind,
   SPIN, STAB, strikeSpan,
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce, SWORD_TEMPO, retimeChain,
+  swiftDue, swiftPace,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
@@ -81,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, championCommitted, championScene } from '../src/champion.mjs';
+import { CHAMPION, championOf, championCommitted, championScene } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -382,6 +383,10 @@ function startSwordChain(player, nowSec) {
   // no room for it: the ordinary cuts)
   player.attackVariant = player.attackSlam ? 0 : player.attackChivalry ? (occupiedMachineId(player) ? 0 : CHIVALRY_CHAIN)
     : nextChainVariant(player.attackRun, nowSec);
+  // (a champion's: each strike out at once, and a gap after it)
+  player.attackSwift = player.attackVariant === CHIVALRY_CHAIN && Boolean(championOf(player));
+  player.attackSettled = 0; player.attackCommitted = 1;
+  if (player.attackSwift) player.attackPace = swingPace(player);
   // (for the body that shows it: a Chivalry chain straight on from the last, its button never let go)
   player.attackFollows = player.attackVariant === CHIVALRY_CHAIN && player.attackRun?.variant === CHIVALRY_CHAIN && nowSec - player.attackRun.restartAt < 0.05;
   // (begun only because the button is held: endAttack may yet hear it was let go before)
@@ -401,7 +406,7 @@ function startSwordChain(player, nowSec) {
 
 // whether the strike about to begin was asked for by a tap, already let go of
 const tapWaiting = (player) => Boolean(player.attackTap && !player.attackHeld && !player.attackSlam && !player.attackChivalry);
-const swingPace = (player) => (player.attackBasePace ?? 1) * (player.attackQuick ? SWORD_TEMPO.quickPace : 1);
+const swingPace = (player) => (player.attackSwift ? swiftPace((player.attackCommitted ?? 1) - 1, (player.attackSettled ?? 0) >= (player.attackCommitted ?? 1), player.attackBasePace ?? 1) : (player.attackBasePace ?? 1) * (player.attackQuick ? SWORD_TEMPO.quickPace : 1));
 
 // the strike beginning (or begun) at `at` is a quick cut, or a full one: the chain's clock goes on from there at its pace
 function setTempo(player, quick, at) {
@@ -419,7 +424,14 @@ function commitStrike(player, at) {
   if (player.attackQueued) player.attackAskedAt = player.attackPressedAt;
   player.attackQueued = false;
   player.attackBeganAt = player.attackStartedAt + (player.attackPace ?? 1) * at;
-  if (tapWaiting(player) !== Boolean(player.attackQuick)) setTempo(player, tapWaiting(player), player.attackBeganAt);
+  if (player.attackSwift || tapWaiting(player) !== Boolean(player.attackQuick)) setTempo(player, tapWaiting(player), player.attackBeganAt);
+}
+
+const chainAt = (player) => ({ committed: player.attackCommitted ?? 1, landed: player.attackNextStrike, ...(player.attackSwift ? { settled: player.attackSettled ?? 0 } : {}) });
+// a champion's strike has gone by: what is left of its time is the gap
+function settleStrike(player, step) {
+  player.attackSettled = step.strike + 1;
+  setTempo(player, false, player.attackStartedAt + (player.attackPace ?? 1) * step.at);
 }
 
 // what was already asked for by `nowSec`, a press come between two ticks: it asks for what is after that
@@ -430,7 +442,8 @@ function settleWaiting(player, nowSec) {
     if (Number.isFinite(due) && nowSec >= due && nowSec - due < 0.1) startSwordChain(player, due);
     return;
   }
-  const step = nextChainStep({ committed: player.attackCommitted ?? 1, landed: player.attackNextStrike }, (nowSec - player.attackStartedAt) / (player.attackPace ?? 1));
+  const next = () => nextChainStep(chainAt(player), (nowSec - player.attackStartedAt) / (player.attackPace ?? 1));
+  let step = next(); if (step?.kind === 'settle') { settleStrike(player, step); step = next(); }
   if (step?.kind === 'commit') commitStrike(player, step.at);
 }
 
@@ -440,6 +453,7 @@ function nextStrikeDue(player) {
   if (!player.attackActive) return -Infinity;
   const spent = Math.max(player.attackNextStrike ?? 0, (player.attackOpened ?? -1) + 1);
   if (spent <= 0) return -Infinity;
+  if (player.attackSwift) return swiftDue({ startedAt: player.attackStartedAt, pace: player.attackPace ?? 1, settled: player.attackSettled ?? 0, base: player.attackBasePace ?? 1 }, spent);
   const begin = SWORD_CHAIN.starts[spent];
   const cycle = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
   return player.attackStartedAt + (player.attackPace ?? 1) * (Number.isFinite(begin) ? begin : cycle);
@@ -489,7 +503,8 @@ function resumeSwordChain(player, last) {
   player.attackEnd = null;
   player.attackAskedAt = player.attackPressedAt;
   player.attackBeganAt = last.endedAt;
-  if (player.attackQuick) setTempo(player, false, last.endedAt); // (quick or not is this press's to say)
+  if (player.attackSwift) player.attackSettled = last.landed;
+  if (player.attackQuick || player.attackSwift) setTempo(player, false, last.endedAt); // (quick or not is this press's to say)
 }
 
 // Flash Freeze (Full Frost's direct hit): the knight is held, not interrupted. They cannot move, turn, or begin a
@@ -509,6 +524,7 @@ function holdFlashFrozen(player, dt, nowSec) {
   }
   if (Number.isFinite(player.attackRestartAt) && player.attackRestartAt > nowSec - dt) player.attackRestartAt += dt;
   if (player.attackSweep && Number.isFinite(player.attackSweep.sampledTo)) player.attackSweep.sampledTo += dt;
+  if (player.attackSweep?.window) { const w = player.attackSweep.window; player.attackSweep.window = { ...w, contact: w.contact + dt, from: w.from + dt, to: w.to + dt }; }
   if (player.attackLastChain) player.attackLastChain = { ...player.attackLastChain, startedAt: player.attackLastChain.startedAt + dt, endedAt: player.attackLastChain.endedAt + dt };
   if (player.pendingSpell) {
     player.castEndsAt = (player.castEndsAt ?? nowSec) + dt;
@@ -732,7 +748,7 @@ export function tryDash(room, playerId, direction, nowSec) {
   player.dashReadyAt = running;
   if (!ok) return false;
   player.dashStartedAt = nowSec;
-  recordUse(player, 'dash', nowSec, MOVEMENT.dashCooldown, practice);
+  recordUse(player, 'dash', nowSec, plan.cooldown ?? MOVEMENT.dashCooldown, practice);
   // Sheathed in Steel, the dash is a ram, as strong as the plate is now and for all of it (steelRam.mjs); whom it was
   // begun at goes with it (for the voice)
   const ram = ramStrength(player.steel, nowSec);
@@ -741,7 +757,7 @@ export function tryDash(room, playerId, direction, nowSec) {
   player.dashRam = plan.bash ? { strength: 1 + (SHIELD_BASH.hardened - 1) * steelStrength(player.shield.steel, nowSec), bash: true } : ram > 0 ? { strength: ram } : null;
   if (plan.bash) player.slide = null;
   const toward = ram > 0 ? chargeTarget(player.position, player.dashDir, rammable(room, player, nowSec)) : null;
-  room.events.push({ type: 'dash', playerId, direction, ...(player.dashFlip ? { flip: true } : {}), ...(ram > 0 ? { ram: round2(ram) } : {}), ...(plan.bash ? { bash: true } : {}), ...(toward ? { toward } : {}), at: nowSec });
+  room.events.push({ type: 'dash', playerId, direction, ...(player.dashFlip ? { flip: true } : {}), ...(ram > 0 ? { ram: round2(ram) } : {}), ...(plan.bash ? { bash: true } : {}), ...(plan.bolt ? { bolt: true } : {}), ...(toward ? { toward } : {}), at: nowSec });
   return true;
 }
 
@@ -1489,7 +1505,7 @@ function openStrike(room, player, strike, nowSec) {
   const slam = Boolean(player.attackSlam);
   // (which cut it is: the blade swept, the contact judged and the swing heard by the cut, not its place in the chain)
   const kind = slam ? SLAM_STRIKE : strikeKind(player.attackVariant ?? 0, strike);
-  player.attackSweep = { strike, kind, sampledTo: window.from, direction: null, slam, ruptures: slam && sundering(player, nowSec), struck: null, quick: Boolean(player.attackQuick) && !slam };
+  player.attackSweep = { strike, kind, sampledTo: window.from, direction: null, slam, ruptures: slam && sundering(player, nowSec), struck: null, quick: Boolean(player.attackQuick) && !slam, ...(player.attackSwift ? { window } : {}) };
   // (an elemental slash casts the spell in hand as it crosses the aim: castFromBlade)
   if (kind === ELEMENTAL_SLASH) {
     player.attackSweep.spared = [];
@@ -1550,7 +1566,7 @@ export function pilotGuardTakes(room, attacker, met, atSec) {
 function sweepStrike(room, player, nowSec, world) {
   const live = player.attackSweep;
   if (!live) return;
-  const window = strikeWindow(player, live.strike, live.slam);
+  const window = live.window ?? strikeWindow(player, live.strike, live.slam); // (a champion's own is settled as it opens: its clock changes behind it)
   const until = Math.min(nowSec, window.to);
   // Incoming blades must actually meet rotor/braces/chassis before a covered
   // rider. The mounted knight may swing *out* through their own hardware.
@@ -1720,7 +1736,7 @@ function lethalIncomingCounter(room, defender, opponent, atSec) {
   const active = opponent.attackSweep;
   // (a blade that goes on through everyone is done only with those it has cut)
   if (!active || (active.cut ? active.cut.has(defender.id) : active.struck) || !opponent.attackActive) return false;
-  const win = strikeWindow(opponent, active.strike, active.slam);
+  const win = active.window ?? strikeWindow(opponent, active.strike, active.slam);
   const fromAt = Math.max(atSec, active.sampledTo, win.from);
   const toAt = Math.min(atSec + .18, win.to);
   if (!(toAt > fromAt + 1e-9)) return false;
@@ -5718,13 +5734,16 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         openStrike(room, player, next, nowSec);
       }
       for (;;) {
-        const step = player.attackActive ? nextChainStep({ committed: player.attackCommitted ?? 1, landed: player.attackNextStrike }, elapsed) : null;
+        const step = player.attackActive ? nextChainStep(chainAt(player), elapsed) : null;
         if (!step) break;
         if (step.kind === 'land') {
           // its contact has come (the strike went live a moment before, and sweeps on a moment after)
           if ((player.attackOpened ?? -1) < step.strike) openStrike(room, player, step.strike, nowSec);
           player.attackNextStrike += 1;
           player.attackLanded = player.attackNextStrike;
+        } else if (step.kind === 'settle') {
+          settleStrike(player, step);
+          elapsed = (nowSec - player.attackStartedAt) / (player.attackPace ?? 1);
         } else if (player.attackHeld || player.attackQueued) {
           commitStrike(player, step.at);
           elapsed = (nowSec - player.attackStartedAt) / (player.attackPace ?? 1);
@@ -5733,7 +5752,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
           room.events.push({ type: 'attackEnded', playerId: player.id, at: nowSec });
         }
       }
-      if (player.attackActive && player.attackNextStrike >= SWORD_STRIKE_TIMES.length) {
+      if (player.attackActive && player.attackNextStrike >= SWORD_STRIKE_TIMES.length && (!player.attackSwift || player.attackSettled >= SWORD_STRIKE_TIMES.length)) {
         // the whole chain is done: a held (or pressed again) button starts the next one a beat later
         // (still held as it begins, that is: let go in between, nothing more is swung, as the player's own arms have it)
         const again = player.attackQueued;

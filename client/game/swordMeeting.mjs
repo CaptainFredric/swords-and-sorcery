@@ -5,7 +5,7 @@
 //
 // Poses are in a knight's own space, in metres: x to his right, y up, he faces -z.
 
-import { CHIVALRY_CHAIN, SPIN, SWORD_STRIKE_TIMES, strikeKind } from '../../shared/src/combat.mjs';
+import { CHIVALRY_CHAIN, SPIN, SWORD_STRIKE_TIMES, strikeContact, strikeKind } from '../../shared/src/combat.mjs';
 
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const smooth = (from, to, t) => { const q = clamp((t - from) / (to - from), 0, 1); return q * q * (3 - 2 * q); };
@@ -117,10 +117,9 @@ export const cutShare = (since) => smooth(-MEETING.bring, -0.005, since) * (1 - 
 export function cutDue(player, now) {
   if (!player?.alive || !Number.isFinite(player.attackStartedAt)) return null;
   const strikes = player.attackActive ? player.attackCommitted ?? 1 : player.attackLanded ?? 0;
-  const pace = player.attackPace ?? 1;
   let due = null;
   for (let strike = 0; strike < Math.min(strikes, SWORD_STRIKE_TIMES.length); strike += 1) {
-    const at = player.attackStartedAt + pace * SWORD_STRIKE_TIMES[strike];
+    const at = strikeContact(player, strike);
     if (now < at - MEETING.raise || now > at + MEETING.hold + MEETING.lower) continue;
     if (due && now < at - MEETING.raise * 0.9) continue;
     due = { at, strike, kind: player.attackSlam ? 2 : strikeKind(player.attackVariant ?? 0, strike) };
