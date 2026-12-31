@@ -1723,10 +1723,10 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'championBlast',
     text: 'We shall have a blast to the past.',
-    trigger: 'championMoves',
+    trigger: { championInvoked: 1, championMoves: 1 },
     priority: 'normal', rarity: 1, cooldown: 0,
     section: 'Battle & Abilities',
-    credits: { title: 'Blast to the Past', description: 'Sometimes as the champion of Stabborn, after a few moves.', note: 'The usual direction is from.' },
+    credits: { title: 'Blast to the Past', description: 'Sometimes as he becomes the champion of Stabborn, before the bell, or after a few moves.', note: 'The usual direction is from.' },
     file: 'WeShallHaveABlastToThePast.mp3',
   },
   {

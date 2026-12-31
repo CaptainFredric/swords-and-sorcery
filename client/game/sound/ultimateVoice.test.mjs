@@ -126,7 +126,7 @@ test('played through: Sunder after Sunder, a different line each time, never two
 test('the champion: the grave things before the bell only, the lighter ones after a few moves only, one a use', () => {
   const later = VOICE_LINE_LIST.filter((line) => line.triggers.championMoves > 0).map((line) => line.id);
   assert.deepEqual(later, ['championRested', 'championArmor', 'championBlast', 'championComprehend', 'championTeach']);
-  assert.equal(ULTIMATE_VOICES.champion.length, 7); assert.ok(!later.some((line) => ULTIMATE_VOICES.champion.includes(line)));
+  assert.equal(ULTIMATE_VOICES.champion.length, 8); assert.deepEqual(later.filter((line) => ULTIMATE_VOICES.champion.includes(line)), ['championBlast'], 'which is either');
   for (const line of VOICE_LINE_LIST) if (line.triggers.championInvoked > 0) assert.ok(ULTIMATE_VOICES.champion.includes(line.id), line.id);
   const words = new ChampionWords({ lines: later, rand: () => 0 }), heard = [];
   for (let use = 0; use < 6; use += 1) {
@@ -134,6 +134,10 @@ test('the champion: the grave things before the bell only, the lighter ones afte
     assert.deepEqual(words.quiet(20, 7), [], 'nor another after it'); words.end('me'); words.moved('me'); assert.deepEqual(words.due(30), []);
   }
   assert.deepEqual(heard, [...later, later[0]], 'in turn, one a use');
+  const once = new ChampionWords({ lines: ['championBlast', 'championTeach'], rand: () => 0 }); once.begin('me', 10, 'championBlast'); for (let n = 0; n < 4; n += 1) once.moved('me'); assert.equal(once.due(15)[0].line, 'championTeach', 'not what he opened with');
+  const hushed = new ChampionWords({ lines: later, rand: () => 0 }); assert.equal(hushed.quietOn('me', 'killTaunt'), false, 'himself, he talks'); hushed.begin('me', 10);
+  assert.equal(hushed.quietOn('me', 'killTaunt'), true); assert.equal(hushed.quietOn('me', 'championToday'), false); assert.equal(hushed.quietOn('foe', 'killTaunt'), false); hushed.end('me'); assert.equal(hushed.quietOn('me', 'killTaunt'), false);
+  const chatty = new ChampionWords({ lines: later, rand: () => 0.9 }); chatty.begin('me', 10); assert.equal(chatty.quietOn('me', 'killTaunt'), false, 'now and then he is as ever');
   const silent = new ChampionWords({ lines: later, rand: () => 0.7 }); silent.begin('me', 10); for (let n = 0; n < 9; n += 1) { silent.moved('me'); assert.deepEqual(silent.due(11 + n), [], 'and often none'); }
   assert.deepEqual(silent.quiet(16, 7), []); assert.deepEqual(silent.quiet(17, 7), ['me']); assert.deepEqual(silent.quiet(18, 7), [], 'asked once');
 });

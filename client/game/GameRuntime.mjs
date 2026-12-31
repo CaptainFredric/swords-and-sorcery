@@ -2540,7 +2540,7 @@ export class GameRuntime {
         // (the blade has gone by him: the bell and the weight of it, and the choir on the same stroke; the world let back in after it; the hymn as he has himself back)
         const from = event.playerId === me ? null : this.#bodyPosition(event.playerId), late = this.socket.serverNow() - event.at, away = this.#howFar(from);
         const toll = this.hymn.toll(from && { gain: tollAt(away), pan: spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from).pan }, late); this.#play(championPassRecipe(), from, (from ? 0.85 : 1) * (toll ? 0.55 : 1), 0, 'lone');
-        this.championSilence.update(late); this.championWords.begin(event.playerId, event.at);
+        this.championSilence.update(late); this.championWords.begin(event.playerId, event.at, this.ultimateLines.voiceOf(event.playerId));
         // (and what he began to say before it, he ends after it)
         if (this.ultimateLines.voiceOf(event.playerId) === 'championFought') this.#say('championFought', event.playerId, { force: true, part: 1, delay: Math.max(0, 0.6 - late), lone: true });
         if (from || event.playerId === me) this.hymn.rise(from ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from) : null, this.socket.serverNow() - event.at);
@@ -3253,6 +3253,8 @@ export class GameRuntime {
   // (ultimate: a line said of an ultimate he is using: only the first said in each activation is said at all)
   #say(line, playerId, { chanceScale = 1, delay = 0, force = false, cry = false, earned = false, opening = false, part = null, ultimate = false, rand = null, disruptedSpeaker = null, highPriority = false, lone = false } = {}) {
     if (!this.voice || !playerId || (!lone && this.championSilence.over(playerId))) return false;
+    // (as the champion he mostly has nothing more to say: but an emote is asked of him, and what he has begun he ends)
+    if (!highPriority && !earned && this.championWords.quietOn(playerId, line)) return false;
     // (his ultimate's one line for this activation, in turn: none other of it; that one, whatever its odds)
     if (ultimate) {
       const verdict = this.ultimateLines.verdict(playerId, line);
