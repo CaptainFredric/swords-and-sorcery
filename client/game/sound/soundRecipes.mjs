@@ -274,9 +274,16 @@ const whip = (rand, at, { up = 0.12, top = 4600, gain = 1 } = {}) => {
  * cut, the steel ringing in it, with the spell in hand (`element`, chivalryElements.mjs). The spin: a whip, swung round
  * him and cracked, hit or miss (the clang is the landing's).
  */
-export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', element = 'fire', champion = false } = {}) {
+export function chivalryStrikeRecipe(rand = Math.random, { strike = 'stab', element = 'fire', champion = false, arc = false } = {}) {
   // (a champion's: every one of them comes with the storm; but the flash and the crash of it, not all of its rolling, or
   // the next would be lost in it)
+  if (champion && strike === 'spin' && !arc) {
+    const rush = (freq, sweepTo, at, attack, decay, gain) => ({
+      type: 'noise', filter: 'bandpass', q: 0.72, freq: freq * jitter(rand, 0.04), sweepTo, at, attack, decay, gain,
+    });
+    return { layers: [rush(185, 85, 0, 0.055, 0.44, 0.92), rush(390, 140, 0.035, 0.08, 0.36, 0.85),
+      rush(740, 210, 0.105, 0.035, 0.28, 0.48)], panPath: [[0, -0.76], [0.14, 0.85], [0.32, -0.58], [0.48, 0]], reverb: 0.22 };
+  }
   if (champion && strike !== 'stab') {
     const own = chivalryStrikeRecipe(rand, { strike, element });
     return { ...own, layers: [...storm(rand, STORM.slice(0, 20), { front: 1, level: 0.62, loose: 1 }), ...own.layers.map((layer) => (layer.gain ? { ...layer, gain: layer.gain * 0.6 } : layer))], hall: 0.16 };

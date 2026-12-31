@@ -18,6 +18,9 @@ const lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((v, i) => le
 const { freeSec } = CHAMPION, TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU);
 /** When the blade is lifted past him, from his feet up: by the end of it he has changed for everyone. (The bell is as it passes his eyes) */
 export const PASS = Object.freeze({ from: 1.36, to: 2.12 });
+export function passRoll(since) {
+  return 3 * Math.PI * smooth((since - PASS.from) / (PASS.to - PASS.from));
+}
 
 // --- the sword -------------------------------------------------------------------------------------------------------
 // seconds, where the wrist is, which way the blade points, which way its edge leads (in his own frame)

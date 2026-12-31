@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { CHAMPION_FIRSTS, CHAMPION, CHAMPION_EXTEND } from '../../shared/src/champion.mjs';
-import { BEHIND, PASS, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
+import { segmentAabbHit } from '../../shared/src/collision.mjs';
+import { BEHIND, PASS, passRoll, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
 import { ChampionLook, championShare, roundOut } from './championView.mjs';
 import { CHAMPION_SWORD, hangChampionSword } from './championBlade.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
-import { actAt, actCamera } from './championActs.mjs';
+import { actAt, actCamera, clearActAngle } from './championActs.mjs';
 import { preparedSpellView } from './preparedSpellSelector.mjs';
 import { ChampionHymn, ChampionSilence, SILENCE, silenceAt, tollAt } from './sound/championSound.mjs';
 
@@ -128,4 +129,28 @@ test('as he begins all else falls silent, near him, until just after the bell; a
   engine.now = 10 + CHAMPION.passSec + SILENCE.holds - 0.05; silence.update(); assert.equal(said.length, 1); engine.now += 0.1; silence.update(); assert.deepEqual(said.at(-1), [1, SILENCE.returns]); silence.update(); assert.equal(said.length, 2);
   silence.begin('him', 5); silence.end('another'); assert.equal(said.length, 3); silence.end('him'); assert.deepEqual(said.at(-1), [1, SILENCE.broken], 'stopped, it is broken at once');
   silence.begin('far', 400); assert.equal(said.length, 4); assert.ok(!silence.over('x'));
+});
+
+test('the opening rolls one and a half turns over the pass', () => {
+  assert.equal(passRoll(PASS.from), 0);
+  assert.equal(passRoll(PASS.to), 3 * Math.PI);
+  assert.ok(Math.abs(passRoll((PASS.from + PASS.to) / 2) - 1.5 * Math.PI) < 1e-6);
+});
+
+test('every Exemplify shot has a clear alternate against a wall and under a low ceiling', () => {
+  const feet = { x: 0, y: 0, z: 0 };
+  for (const [kind, rules] of Object.entries(CHAMPION_FIRSTS)) {
+    for (const calm of [false, true]) for (let since = 0; since < rules.free; since += 1/30) {
+      const shot = actCamera({ kind, since }, { calm });
+      const [x,,z] = shot.at;
+      const wall = Math.abs(x) > Math.abs(z)
+        ? { center: [Math.sign(x)*0.8, 1, 0], size: [0.2, 4, 12] }
+        : { center: [0, 1, Math.sign(z)*0.8], size: [12, 4, 0.2] };
+      const solids = [wall, { center: [0, 1.65, 0], size: [12, 0.2, 12] }];
+      const reach = (a,b) => Math.min(...solids.map(box => segmentAabbHit(a,b,box)?.t ?? 1));
+      const result = clearActAngle(shot, feet, 0, reach);
+      assert.ok(result && Math.hypot(result[0], result[2]) > 1.5 && result[1] < 1.55, kind);
+      assert.equal(reach([0,1.3,0], result), 1);
+    }
+  }
 });

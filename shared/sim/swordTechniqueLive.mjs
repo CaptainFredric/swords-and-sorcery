@@ -107,6 +107,7 @@ export function stepLiveSwordTechnique(room, player, nowSec, world, onContact) {
 export function techniqueView(player,nowSec=Infinity) {
   const a=player.swordTechnique;
   if(a)return {id:a.id,phase:a.phase,startedAt:a.startedAt,
+    ...(a.exemplify ? { exemplified: true } : {}),
     initialStartedAt:a.initialStartedAt,revolutions:a.revolutions,
     aerial:Boolean(a.aerial),galeLift:Boolean(a.galeLift),
     endsAt:a.endsAt??null};

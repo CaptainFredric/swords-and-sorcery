@@ -221,6 +221,68 @@ export class ChampionSword {
   dispose() { this.group.removeFromParent(); this.loose.removeFromParent(); this.loose.geometry.dispose(); for (const mesh of this.meshes) mesh.material.dispose(); }
 }
 
+// Sweep a seam along the back of the turning blade. Both skins evaluate
+// the same world-space point against this viewer's eye and the grip axis.
+// A point changes on its first passage behind the axis after its length
+// band enters the pass. The last full turn finishes even the tip.
+function rollingBlade(bone, sword, own, axis) {
+  const angle = { value: 0 }, inverse = { value: new THREE.Matrix4() };
+  const modify = (material, enhanced) => {
+    const compile = material.onBeforeCompile;
+    material.onBeforeCompile = function(shader, renderer) {
+      compile.call(this, shader, renderer);
+      Object.assign(shader.uniforms, { rollAngle: angle, bladeFrame: inverse });
+      shader.vertexShader = 'varying vec3 bladeWorld;\n' + shader.vertexShader.replace('#include <project_vertex>',
+        '#include <project_vertex>\nbladeWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+      shader.fragmentShader = 'varying vec3 bladeWorld; uniform mat4 bladeFrame; uniform float rollAngle;\n' +
+        shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+          #include <clipping_planes_fragment>
+          if (rollAngle > 0.) {
+            vec3 p=(bladeFrame*vec4(bladeWorld,1.)).xyz;
+            vec2 eye=(bladeFrame*vec4(cameraPosition,1.)).xz;
+            float around=atan(p.x*eye.y-p.z*eye.x,dot(p.xz,eye)+.000001);
+            float passed=mod(around+3.141593,6.283185);
+            float start=clamp((p.y+.27)/1.77,0.,1.)*3.141593;
+            if ((rollAngle-start >= passed) == ${enhanced ? 'false' : 'true'}) discard;
+          }`);
+    };
+    material.customProgramCacheKey = () => enhanced ? 'paragone-roll' : 'plain-roll';
+    material.needsUpdate = true;
+    return material;
+  };
+  modify(sword.steel, true);
+  const skins = own.map(([mesh, mask]) => {
+    const original = mesh.material;
+    const clone = m => modify(m.clone(), false);
+    return { mesh, mask, original, rolling: Array.isArray(original) ? original.map(clone) : clone(original) };
+  });
+  return {
+    update(radians) {
+      const rolling = radians > 0 && radians < 3*Math.PI;
+      if (rolling || angle.value) {
+        for (const { mesh, mask, original, rolling: skin } of skins) {
+          mesh.material = rolling ? skin : original;
+          mesh.layers.mask = rolling ? mask : 0;
+        }
+      }
+      angle.value = rolling ? radians : 0;
+      if (radians) {
+        // SwordHold restores the grip before each frame.
+        bone.rotateOnAxis(axis, radians);
+        sword.group.updateWorldMatrix(true, false);
+        inverse.value.copy(sword.group.matrixWorld).invert();
+      }
+      for (const mesh of [sword.words, sword.book, sword.light]) mesh.visible = !rolling || radians > 2.85*Math.PI;
+    },
+    dispose() {
+      for (const { mesh, original, rolling } of skins) {
+        mesh.material = original;
+        for (const m of [rolling].flat()) m.dispose();
+      }
+    },
+  };
+}
+
 /** That sword in a knight's hand in place of their own. Null for a model with no sword to put it in place of. */
 export function hangChampionSword(root, parent, options = {}) {
   const bone = root?.getObjectByName?.(LOOSE_BONE), shape = bone?.userData.sword, own = []; if (!shape) return null;
@@ -233,19 +295,26 @@ export function hangChampionSword(root, parent, options = {}) {
     for (let i = 0; i < position.count; i += 1) { v.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse); const at = v.dot(aim); least = Math.min(least, at); if (at > most + 0.01) { point.set(0, 0, 0); ends = 0; } most = Math.max(most, at); if (at > most - 0.01) { point.add(v); ends += 1; } } }
   if (ends) { point.divideScalar(ends); sword.group.position.copy(point).addScaledVector(aim, least - CHAMPION_SWORD.pommel - point.dot(aim)); }
   bone.add(sword.group);
+  const roll = rollingBlade(bone, sword, own, aim.clone());
   for (const mesh of sword.meshes) mesh.layers.mask = own[0][1];
   let held = false, warming = false; sword.group.visible = sword.loose.visible = false;
   return {
     sword, get held() { return held; },
     /** Which of the two he has. */
-    take(on) { if (on === held) return; held = on; sword.group.visible = sword.loose.visible = on; for (const [mesh, mask] of own) mesh.layers.mask = on ? 0 : mask; if (!on) sword.live.length = 0; },
+    take(on) {
+      if (on === held) return;
+      held = on;
+      sword.group.visible = sword.loose.visible = on;
+      if (!on) { roll.update(0); sword.live.length = 0; }
+      for (const [mesh, mask] of own) mesh.layers.mask = on ? 0 : mask;
+    },
     /** Each frame. (Whoever puts his own sword out of sight for a while puts this out of sight) */
     set(state, dt) {
       if (!held) return; for (const [mesh] of own) mesh.layers.mask = 0; // (the arms in view are put on their own layer anew each frame)
-      if (warming) this.warm(false); sword.group.visible = own[0][0].visible; sword.group.scale.y = 1 + 0.5 * (state.drawn ?? 0); sword.set(state, dt);
+      if (warming) this.warm(false); sword.group.visible = own[0][0].visible; sword.group.scale.y = 1 + 0.5 * (state.drawn ?? 0); roll.update(state.roll ?? 0); sword.set(state, dt);
     },
     /** Drawn, too small to see, before it is wanted: the first of anything drawn takes a moment. */
     warm(on) { if (on === warming || (on && held)) return; warming = on; sword.group.scale.copy(sword.size).multiplyScalar(on ? 1e-4 : 1); sword.group.visible = sword.loose.visible = on || held; if (on) sword.set({ level: 0.01 }, 0); },
-    dispose() { this.take(false); sword.dispose(); },
+    dispose() { roll.dispose(); this.take(false); sword.dispose(); },
   };
 }

@@ -191,7 +191,7 @@ import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../sha
 import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, EXEMPLIFY_COST_SEC, boltsNow, championAct, championOf, championRooted, championScene, exemplifyArmed, exemplifyAvailable } from '../../shared/src/champion.mjs';
 import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
-import { actCamera } from './championActs.mjs';
+import { actCamera, clearActAngle } from './championActs.mjs';
 import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
@@ -475,7 +475,7 @@ export class GameRuntime {
       // the backhand)
       const heavy = slam || strike >= 2 && !quick;
       const kind = strikeKind(this.weapon.swordChain.chain?.variant ?? 0, strike), own = slam ? null : this.#chivalrySwing(kind, this.localAuth);
-      if (kind === STAB && !slam) { this.effects.stabScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[STAB].reach); this.cameraKick = Math.max(this.cameraKick, 0.05); }
+      if (kind === STAB && !slam && !championOf(this.localAuth)) { this.effects.stabScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[STAB].reach); this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (kind === SPIN && !slam) this.effects.spinScour(this.camera.position, this.camera.getWorldDirection(new THREE.Vector3()), CHIVALRY_STRIKES[SPIN].early);
       this.#play(own ?? swingRecipe(Math.random, { strike: heavy ? 2 : kind, quick }), null, own ? 1 : 0.85);
       // the heavy third strike gets his breath behind it; the lighter ones only now and then
@@ -2642,9 +2642,11 @@ export class GameRuntime {
         this.#play(plungeSlamRecipe(Math.random, { power }), mine ? null : event.point, mine ? 1.0 : 0.85);
         if (mine) {
           this.cameraKick = Math.max(this.cameraKick, 0.28 + 0.12 * dropBonus);
-          this.hud.plungeSmoke?.(power);
+          this.hud.plungeSmoke?.(power, this.view.cameraMotion < 0.5);
         }
       }
+      if (event.type === 'championCrescent') this.effects.championArcs.begin(event, this.socket.serverNow() - event.at);
+      if (event.type === 'crescentStopped') this.effects.championArcs.stop(event);
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
@@ -2780,6 +2782,7 @@ export class GameRuntime {
         const his = this.remotePlayers.bodyAim(event.playerId);
         if (!his) return;
         const eye = { x: his.x, y: his.y + 1.62, z: his.z }, { forward } = aimFrame(his.yaw, his.pitch);
+        if (event.kind === STAB && championOf(this.latestSnapshot?.players.find(p => p.id === event.playerId))) return;
         if (event.kind === STAB) this.effects.stabScour(eye, forward, CHIVALRY_STRIKES[STAB].reach); else this.effects.spinScour(eye, forward, CHIVALRY_STRIKES[SPIN].early);
       });
       if (event.type === 'swordSwing' && event.playerId !== me) {
@@ -3769,6 +3772,7 @@ export class GameRuntime {
         this.#sayMoment(event.playerId, ['swordThrown']);
         return;
       case 'swordStruck': {
+        if (!event.turned) this.#championTechniqueCut(event, event.point);
         const onMe = event.targetId === me, from = mine || onMe ? null : at;
         if (event.turned) {
           this.#play(event.turned === 'shield' ? shieldHitRecipe(Math.random, { heavy: true }) : event.turned === 'parry' ? parryRecipe() : blockRecipe(), from, 0.95);
@@ -3930,13 +3934,16 @@ export class GameRuntime {
   #cinema(dt) {
     const mine = this.localAuth?.alive && this.playing && !this.inspectionFree && !this.inspectionSplit ? this.localAuth : null, now = this.socket.serverNow();
     const piece = mine && pieceScene(mine, now), great = mine && !piece && greatScene(mine, now), crowned = mine && championScene(mine, now), doing = mine && championAct(mine, now), watching = mine && !crowned && this.#watchedChampion(now);
-    const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : watching ? watching.scene.since < CHAMPION.freeSec - 0.2 : doing && (doing.kind === 'technique' || doing.since < CHAMPION_FIRSTS[doing.kind].free - 0.2));
+    const technique = mine?.swordTechnique;
+    const follow = championOf(mine) && technique?.exemplified;
+    this.hud.root.classList.toggle('plunge-glint', doing?.kind === 'plunge' && doing.since < CHAMPION_FIRSTS.plunge.find);
+    const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : watching ? watching.scene.since < CHAMPION.freeSec - 0.2 : doing || follow);
     // (what a blow did is told when it has landed: until then no numbers either)
     this.numbersAside = Boolean(piece ? piece.since < piece.beats.blow : great && great.since < GREAT_SUNDER.blowSec);
     const lit = piece && piece.since < piece.beats.cut ? pieceLights(piece.beats, piece.since) : null;
     // (its corners of the backdrop, in the order they are lit: fire, frost, lightning, gale)
     const corner = (i, element) => `rgb(${[16, 8, 0].map((b) => (ELEMENT_LOOKS[element].body >> b) & 255).join(' ')} / ${Math.min(1, lit[i].level * 0.8 + lit[i].flare * 0.2).toFixed(2)})`;
-    this.cinema.update(on, dt, { still: this.view.cameraMotion < 0.5, corners: lit ? [corner(0, 'fire'), corner(1, 'frost'), corner(3, 'gale'), corner(2, 'lightning')] : null });
+    this.cinema.update(on, doing || follow ? 1 : dt, { still: this.view.cameraMotion < 0.5, corners: lit ? [corner(0, 'fire'), corner(1, 'frost'), corner(3, 'gale'), corner(2, 'lightning')] : null });
   }
 
   // my own becoming the champion: from my right side as the sword goes by, and round behind me
@@ -3950,16 +3957,19 @@ export class GameRuntime {
     this.camera.position.lerp(film.position, share); this.camera.quaternion.slerp(film.quaternion, share); this.#setFov(THREE.MathUtils.lerp(wide, fovBetween(shot.fov, this.cinema.share), share));
   }
 
-  // ...and the first of each thing I do as him (championActs.mjs). It goes round me with my aim, which is still mine
+  // ...and the first of each thing I do as him (championActs.mjs). The shot keeps its opening yaw while input remains live.
   #performAct(doing, wide, motion) {
     if (!doing || this.inspectionFree || this.inspectionSplit) return;
-    const yaw = this.input.yaw, here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm, { free } = CHAMPION_FIRSTS[doing.kind];
+    const yaw = doing.yaw, here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm, { free } = CHAMPION_FIRSTS[doing.kind];
     const base = shot.groundAnchored ? { x: here.x, y: Number.isFinite(doing.groundY) ? doing.groundY : here.y, z: here.z }
       : shot.from > 0 ? { x: THREE.MathUtils.lerp(here.x, doing.from.x, shot.from), y: THREE.MathUtils.lerp(here.y, doing.from.y, shot.from), z: THREE.MathUtils.lerp(here.z, doing.from.z, shot.from) } : here;
-    const heart = [base.x, (shot.groundAnchored ? here.y : base.y) + 1.3, base.z];
-    film.position.fromArray(inWorld(shot.at, base, yaw)); film.up.set(0, 1, 0); film.lookAt(_heart.fromArray(inWorld(shot.look, base, yaw)));
-    const clear = this.#reach(heart, film.position.toArray()); if (clear < 1) film.position.lerpVectors(_heart.fromArray(heart), film.position, Math.max(0.12, clear - 0.05));
-    const share = doing.kind === 'technique' ? 1 : 1 - THREE.MathUtils.smoothstep(doing.since, free - 0.22, free);
+    const clear = clearActAngle(shot, base, yaw, this.#reach);
+    if (!clear) return;
+    film.position.fromArray(clear);
+    film.up.set(0, 1, 0);
+    film.lookAt(_heart.fromArray(inWorld(shot.look, base, yaw)));
+    const share = doing.kind === 'technique' || shot.groundAnchored || motion < 0.5 ? 1 :
+      1 - THREE.MathUtils.smoothstep(doing.since, free - (doing.kind === 'dash' ? 0.22 : 0.1), free);
     this.camera.position.lerp(film.position, share); this.camera.quaternion.slerp(film.quaternion, share); this.#setFov(THREE.MathUtils.lerp(wide, fovBetween(shot.fov, this.cinema.share), share));
   }
 
@@ -5276,11 +5286,20 @@ export class GameRuntime {
   // a Sword Technique's blow landing (swordTechniqueHit: it has no swordHit of its own). The Riposte's thrust has its
   // own impact: a point punched through plate, the arm stopped dead for an instant, a restrained kick; a Whirl's cut
   // lands as a cut. A miss has none of it.
+  #championTechniqueCut(event, point) {
+    const player = this.latestSnapshot?.players.find(p => p.id === event.playerId);
+    if (!championOf(player) || !point) return;
+    const { x, z } = player.position;
+    this.effects.chivalryHit(point, { champion: true, strike: 'slash',
+      way: { x: point.x - x, y: 0, z: point.z - z }, close: event.targetId === this.playerId });
+  }
+
   #techniqueHit(event) {
     const me = this.playerId;
     const attacker = this.#bodyPosition(event.playerId);
     const victim = this.#bodyPosition(event.targetId);
     const point = event.point ? { x: event.point.x, y: event.point.y, z: event.point.z } : impactPoint(victim, attacker);
+    this.#championTechniqueCut(event, point);
     const riposte = event.id === 'rigid_riposte';
     const quality = event.clean ? 1 : 0.55;
     if (event.targetId !== me) {
@@ -6346,7 +6365,9 @@ export class GameRuntime {
       // (staggered, or reeling from a Sundering blow, my feet are not my own for that moment: as the host has it)
       const reeling = (this.localAuth.staggerUntil ?? -Infinity) > serverNow;
       const act = pieceScene(this.localAuth, serverNow), crowned = championScene(this.localAuth, serverNow), performing = greatScene(this.localAuth, serverNow) ?? act ?? crowned;
-      const doing = championAct(this.localAuth, serverNow), rooted = championRooted(this.localAuth, serverNow);
+      const activeAct = championAct(this.localAuth, serverNow);
+      const cutHome = activeAct?.kind === 'plunge' && activeAct.since >= CHAMPION_FIRSTS.plunge.cut;
+      const doing = cutHome ? null : activeAct, rooted = championRooted(this.localAuth, serverNow);
       const watching = !crowned && this.#watchedChampion(serverNow);
       const moveInput = reeling || performing || rooted || watching
         ? { ...wanted, forward: 0, right: 0, jump: false, sprint: false }
@@ -6561,6 +6582,7 @@ export class GameRuntime {
         (this.onFootThirdPerson && !this.inspectionFree &&
           !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId) ||
         chaseWanted(this.localAuth, serverNow) || cinematic, dt);
+      if (cutHome) this.chase = Number(Boolean(this.onFootThirdPerson));
       if (doing && !this.inspectionFree) this.chase = 1; // (cut to, not gone out to)
       const helm = 1 - this.chase * this.chase * (3 - 2 * this.chase);
       this.camera.rotation.y = this.input.yaw + view.camera.yaw * motion * helm;

@@ -6,6 +6,9 @@
 //
 // Current tuning (provisional).
 export const CHAMPION = Object.freeze({
+  spinLeanDeg: 50,
+  projectionSec: 0.15,
+  slash: Object.freeze({ reach: 9, damage: 14, speed: 24, spread: 17, high: 0.95 }),
   passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
   freeSec: 3.0,            // his hands and feet are his own again
   activeSec: 28.4,         // from the blade's passing to the end of the hymn (12-8-8 + rising bridge + G5-A5-B5 climb + C resolve)
@@ -41,6 +44,7 @@ export const CHAMPION_MANTLE = Object.freeze({
   perKill: 10,
   graceSec: 3.0,
   idleAfterSec: 1.5,
+  idleFloor: 10,
   drainPerSec: 4.5,
   shatterGraceSec: 0.4,
   shatterStaggerSec: 0.45,
@@ -172,7 +176,7 @@ export const CHAMPION_FIRSTS = Object.freeze({
     // (a thrust and a throw go one way; a Whirl goes every way)
     arc: Object.freeze({ reach: 12, speed: 34, spread: 14, high: 1.7, damage: 22, guarded: 0.4, shove: 6, lift: 2, stagger: 30, from: 0 }),
     round: Object.freeze({ reach: 6.5, speed: 20, spread: 180, high: 1.7, damage: 22, guarded: 0.4, shove: 7, lift: 2.6, stagger: 30, from: 0 }) }),
-  plunge: Object.freeze({ blow: 0.62, twinkle: 0.40, drop: 0.62, free: 1.0, rooted: true, minHeight: 4.4, maxHeight: 16,
+  plunge: Object.freeze({ blow: 1.05, find: 0.35, twinkle: 0.75, drop: 1.05, cut: 1.35, free: 1.6, rooted: true, minHeight: 4.4, maxHeight: 16,
     impact: Object.freeze({ radius: 5.5, coreRadius: 2.3, damage: 26, edgeDamage: 14, guarded: 0.4, shove: 9.5, lift: 3.4, stagger: 100, height: 2.4 }) }),
 });
 /** What he is in the middle of, of those: { kind, since, at, until, yaw, ... } or null. */

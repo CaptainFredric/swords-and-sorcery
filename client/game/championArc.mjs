@@ -22,11 +22,11 @@ function form() {
   grid = new THREE.BufferGeometry(); grid.setAttribute('position', new THREE.Float32BufferAttribute(place, 3)); grid.setAttribute('stands', new THREE.Float32BufferAttribute(stand, 1)); grid.setIndex(index); return grid;
 }
 const material = () => new THREE.ShaderMaterial({ ...LAID_OVER, side: THREE.DoubleSide,
-  uniforms: { front: { value: 0 }, gone: { value: 0 }, spread: { value: 0.9 }, slope: { value: 0 }, tilt: { value: 0 }, seed: { value: 0 }, gold: { value: new THREE.Color(CHAMPION_LIGHT.tip) }, violet: { value: new THREE.Color(CHAMPION_LIGHT.base) } },
-  vertexShader: `attribute float stands; uniform float front,spread,slope,tilt; varying vec2 lie; varying float vStands,far,vNear;
-    void main(){ float u=position.x, a=u*spread, round=step(3.,spread), bow=1.-.22*u*u*(1.-round), r=max(.35,front*bow-position.y*(1.-stands)*min(front,${ARC.trail.toFixed(1)}));
+  uniforms: { crescent: { value: 0 }, front: { value: 0 }, gone: { value: 0 }, spread: { value: 0.9 }, slope: { value: 0 }, tilt: { value: 0 }, seed: { value: 0 }, gold: { value: new THREE.Color(CHAMPION_LIGHT.tip) }, violet: { value: new THREE.Color(CHAMPION_LIGHT.base) } },
+  vertexShader: `attribute float stands; uniform float front,spread,slope,tilt,crescent; varying vec2 lie; varying float vStands,far,vNear;
+    void main(){ float u=position.x, a=u*spread, round=step(3.,spread), bow=1.-.22*u*u*(1.-round)*(1.-crescent), r=max(.35,front*bow-position.y*(1.-stands)*min(front,${ARC.trail.toFixed(1)}));
       float h=stands*(position.y*2.-1.)*${ARC.tall.toFixed(2)}*pow(max(0.,1.-u*u*(1.-round)),.6)*min(1.,.25+front/5.);
-      vec3 p=vec3(sin(a)*r, h+slope*cos(a)*r*(1.-round)+tilt*sin(a)*min(r,4.)*(1.-round), -cos(a)*r);
+      vec3 p=vec3(sin(a)*r, h+slope*mix(cos(a),1.,crescent)*r*(1.-round)+tilt*sin(a)*min(r,4.)*(1.-round), -cos(a)*r);
       lie=vec2(u,position.y); vStands=stands; far=r; vec4 at=modelViewMatrix*vec4(p,1.); vNear=-at.z; gl_Position=projectionMatrix*at; }`,
   fragmentShader: `uniform float gone,spread,seed,front; uniform vec3 gold,violet; varying vec2 lie; varying float vStands,far,vNear;
     float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
@@ -52,11 +52,16 @@ export class ChampionArcs {
   /** Drawn once, unseen, so that its shader is there before the first of them. */
   warm() { const mesh = this.#one(); mesh.material.uniforms.gone.value = 1; return mesh; }
   /** event: the host's word of it (championArc); late: seconds since it was let go. */
-  begin({ point, way, reach, speed, spread }, late = 0) {
+  begin({ point, way, reach, speed, spread, playerId, at, type }, late = 0) {
     const mesh = this.#one(), u = mesh.material.uniforms, flat = Math.hypot(way.x, way.z) || 1;
-    mesh.position.set(point.x, point.y - 0.15, point.z); mesh.rotation.set(0, Math.atan2(-way.x, -way.z), 0);
+    mesh.position.set(point.x, point.y - (type === 'championCrescent' ? 0 : 0.15), point.z); mesh.rotation.set(0, Math.atan2(-way.x, -way.z), 0);
+    u.crescent.value = Number(type === 'championCrescent');
     u.spread.value = spread * Math.PI / 180; u.slope.value = way.y / flat; u.tilt.value = spread > 30 && spread < 90 ? ARC.tilt : 0; u.seed.value = (point.x * 3.1 + point.z * 1.7) % 40;
-    this.parent.add(mesh); this.live.push({ mesh, reach, speed, age: Math.max(0, late) });
+    this.parent.add(mesh); this.live.push({ mesh, reach, speed, playerId, at, crescent: type === 'championCrescent', age: Math.max(0, late) });
+  }
+  stop({ playerId, bornAt, reach }) {
+    const arc = this.live.find(one => one.crescent && one.playerId === playerId && one.at === bornAt);
+    if (arc) arc.reach = reach;
   }
   update(dt) {
     if (!this.live.length) return;

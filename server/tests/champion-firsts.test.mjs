@@ -102,15 +102,18 @@ test('free-choice airborne Plunge FIRST via Crouch/Jump, variable height + groun
   const act = championAct(f.a, f.now());
   assert.equal(act.kind, 'plunge');
   assert.ok(act.hoverY >= 7.0 && act.hoverY <= CHAMPION_FIRSTS.plunge.maxHeight, `variable high hover preserved: ${act.hoverY}`);
-  // Camera hugs the ground looking UP (never double-adding groundY)
+  // Camera starts level, then finds the star (never double-adding groundY)
   const cam = actCamera({ kind: 'plunge', since: 0.1, groundY: 6, hoverY: 13 }, { calm: false });
   assert.ok(cam.at[1] <= 0.3, `ground-hugging camY=${cam.at[1]}`);
-  assert.ok(cam.look[1] > 6 && cam.look[1] < 8, `relative lookY without double groundY=${cam.look[1]}`);
+  assert.equal(cam.look[1], cam.at[1]);
+  const sky = actCamera({ kind: 'plunge', since: 0.7, groundY: 6, hoverY: 13 });
+  assert.ok(sky.look[1] > 7 && sky.look[1] < 8);
   // Variable low-ground hover helper returns dynamic heights within bounds
   assert.ok(plungeHoverY(0, 0, 0, () => 0) >= CHAMPION_FIRSTS.plunge.minHeight);
   assert.ok(plungeHoverY(0, 0, 0, () => 1) > plungeHoverY(0, 0, 0, () => 0));
   assert.equal(plungeHoverY(0, 30, 0, () => 0), CHAMPION_FIRSTS.plunge.maxHeight);
-  f.step(1.1); assert.equal(f.a.grounded, true);
+  f.step(0.96); assert.equal(f.of('championPlungeImpact').length, 0);
+  f.step(0.14); assert.equal(f.a.grounded, true);
   assert.equal(f.of('championPlungeImpact').length, 1);
   assert.ok(f.of('championPlungeImpact')[0].dropHeight >= 7.0);
   assert.ok(f.b.health < 76, `height-scaled core dmg b=${f.b.health}`);
@@ -167,4 +170,78 @@ test('arming Exemplify triggers Royal Aegis: pushes close foes back, deflects in
   assert.ok(tryUltimate(f.room, 'a', f.now()));
   f.step(0.1);
   assert.equal(f.of('championAegis').length, 1, 'Aegis respects internal cooldown');
+});
+
+for (const [technique, range] of [['rigid_riposte', 8.6], ['whirl_wind', 2.6], ['to_the_point', 27]]) {
+  test(`${technique} reaches beyond ordinary Chivalry only in Paragone`, () => {
+    for (const enhanced of [false, true]) {
+      const f = yard({ b: [0, -range] }, { technique, endhanced: enhanced });
+      assert.ok(requestSwordTechnique(f.room, 'a', true, f.now()));
+      requestSwordTechnique(f.room, 'a', false, f.now());
+      f.step(1.25);
+      assert.equal(f.b.health < 100, enhanced, JSON.stringify([enhanced, f.b.health, f.a.position, f.of('swordTechniqueHit')]));
+    }
+  });
+}
+
+test('the second swing sends one piercing wave with a hard range limit', () => {
+  const f = yard({ b: [0, -5], c: [0, -7], d: [0, -9.3] });
+  f.a.preparedSpells = []; beginAttack(f.room, 'a', f.now());
+  f.step(1.14);
+  assert.equal(f.of('championCrescent').length, 1);
+  assert.deepEqual([f.b.health, f.c.health, f.d.health], [86, 86, 100]);
+});
+
+test('the crescent stops on a facing Guard without damaging it or knights behind it', () => {
+  const f = yard({ b: [0, -7], c: [0, -5, Math.PI] });
+  setGuard(f.room, 'c', true, f.now());
+  f.a.preparedSpells = []; beginAttack(f.room, 'a', f.now());
+  f.step(1.14);
+  assert.equal(f.of('crescentStopped').length, 1);
+  assert.deepEqual([f.b.health, f.c.health, f.c.guardStamina], [100, 100, 100]);
+});
+
+test('a wall clips the server wave and its visual at the same distance', () => {
+  const f = yard({ b: [0, -7] });
+  f.room.world.solids.push({ center: [0, 1, -5.1], size: [8, 2, 0.2] });
+  f.a.preparedSpells = []; beginAttack(f.room, 'a', f.now());
+  f.step(1.14);
+  assert.ok(Math.abs(f.of('championCrescent')[0].reach - 5) < 0.001);
+  assert.equal(f.b.health, 100);
+});
+
+test('two defeats refund one Exemplify cost even at the hymn extension cap', () => {
+  const f = yard({ b: [0, -4], c: [0, -8] });
+  f.a.ultimateState.champion.extended = 10;
+  f.b.health = f.c.health = 1;
+  const before = f.a.ultimateState.until;
+  tryUltimate(f.room, 'a', f.now());
+  f.a.preparedSpells = []; beginAttack(f.room, 'a', f.now());
+  assert.equal(f.a.ultimateState.until, before - 3);
+  f.step(1);
+  assert.ok(!f.b.alive && !f.c.alive);
+  assert.equal(f.a.ultimateState.until, before);
+});
+
+test('a planted pavise stops the crescent before the knight behind it', () => {
+  const f = yard({ b: [0, -7], c: [4, -6] }, { preparedSpells: [] });
+  f.c.spell = 'pavise';
+  f.c.shield = { kind: 'pavise', state: 'planted', health: 100,
+    body: { position: { x: 0, y: 0, z: -5 }, yaw: Math.PI } };
+  beginAttack(f.room, 'a', f.now());
+  f.step(1.14);
+  assert.ok((f.of('crescentStopped')[0] ?? f.of('championCrescent')[0]).reach < 5.5);
+  assert.equal(f.b.health, 100);
+});
+
+test('the slash and its wave share victims, and a backward Guard does not stop the wave', () => {
+  const f = yard({ b: [0, -2], c: [0, -5], d: [0, -7] }, { preparedSpells: [] });
+  setGuard(f.room, 'c', true, f.now());
+  beginAttack(f.room, 'a', f.now());
+  f.step(0.45);
+  Object.assign(f.b.position, { x: 0, y: 0, z: -2 });
+  f.b.velocity = { x: 0, y: 0, z: 0 };
+  f.step(0.7);
+  assert.ok(f.of('swordHit').some(hit => hit.targetId === 'b' && hit.strikeIndex === 1));
+  assert.deepEqual(f.of('championCut').map(e => e.playerId), ['c', 'd']);
 });

@@ -118,3 +118,20 @@ export function chivalryChainPresentation(player, serverNow) {
   if (elapsed >= ends) return { clip: 'Idle', idle: true, time: 0, slot: landed - 1, turn: 0, blend: HOME_SEC, recovering: true };
   return shown(elapsed, landed - 1, { recovering: true });
 }
+
+// Ankle destinations are in stance space. Step one boot at a time, then
+// hold the landing through contact. The existing leg IK keeps the soles flat.
+export function championFooting(time) {
+  const step = (side, start, land, back, rest, stride) => {
+    const u = Math.max(0, Math.min(1, (time-start)/(land-start)));
+    const v = Math.max(0, Math.min(1, (time-back)/(rest-back)));
+    const weight = u*u*(3-2*u) - v*v*(3-2*v);
+    return { side, z: -stride * weight, lift: 0.09 * Math.sin(Math.PI * (u+v)) ** 2, weight };
+  };
+  const right = step('R', 0.09, C1-0.025, 0.5, 0.72, 0.28);
+  const left = step('L', 0.75, C2-0.03, 1.22, 1.42, 0.32);
+  const pivot = step('R', 1.43, C3-0.035, 1.95, 2.25, 0.2);
+  return { R: right.weight ? right : pivot, L: left,
+    hips: 0.24 * (left.weight - right.weight) - 0.36 * pivot.weight,
+    plant: Math.max(...[C1, C2, C3].map(t => Math.max(0, 1 - Math.abs(time-t) / 0.12))) };
+}

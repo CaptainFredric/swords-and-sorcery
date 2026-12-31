@@ -365,6 +365,11 @@ export class SoundEngine {
     const start = at ?? ctx.currentTime + Math.max(0, delay) + 0.005;
     const { out, panner } = this.#route(bus, pan);
     out.gain.value = gain;
+    if (recipe.panPath && panner) {
+      for (const [time, offset] of recipe.panPath) {
+        panner.pan.linearRampToValueAtTime(pan + offset * (1 - Math.abs(pan)), start + time);
+      }
+    }
     this.#send(out, this.reverb, recipe.reverb);
     if (recipe.hall > 0) this.#send(out, bus.startsWith('lone') ? this.#loneHall() : this.hall, recipe.hall);
     let end = start;

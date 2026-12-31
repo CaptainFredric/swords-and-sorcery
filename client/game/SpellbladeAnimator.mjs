@@ -967,7 +967,7 @@ export class SpellbladeAnimator {
     this.composition.blendOut(step);
     this.#inertialize(step);
     this.#applyProcedural(plan.motion);
-    this.#plantFeet(Boolean(plan.planted), step);
+    this.#plantFeet(Boolean(plan.planted), step, plan.footing);
     // (down on his belly his legs are splayed to crawl, and are meant to be)
     const kneesTo = this.kneesGuarded === false || SPLAYED.test((plan.layers?.locomotion ?? plan).clip) ? 0 : 1;
     this.kneesHeld = step > 0 ? (this.kneesHeld ?? kneesTo) + (kneesTo - (this.kneesHeld ?? kneesTo)) * (1 - Math.exp(-step * 20)) : kneesTo;
@@ -1172,7 +1172,7 @@ export class SpellbladeAnimator {
   // A plan that asks for it (`planted`: a standing slam) keeps both boots where the stance has them: the heavy strike
   // is authored with a step, and held at the top of its raise, or with the blade in the ground, that step left him
   // standing on one leg. The legs are solved to it, knees bending the way they already bend.
-  #plantFeet(wanted, dt) {
+  #plantFeet(wanted, dt, footing = null) {
     const before = this.planted ?? 0;
     const eased = before + ((wanted ? 1 : 0) - before) * (1 - Math.exp(-Math.max(0, dt) * 18));
     this.planted = eased < 0.004 ? 0 : eased > 0.996 ? 1 : eased;
@@ -1188,7 +1188,12 @@ export class SpellbladeAnimator {
       const hip = thigh.getWorldPosition(new THREE.Vector3());
       const ankle = foot.getWorldPosition(new THREE.Vector3());
       const held = foot.getWorldQuaternion(new THREE.Quaternion()).slerp(rootTurn.clone().multiply(turn), this.planted);
-      const end = ankle.clone().lerp(at.clone().applyMatrix4(this.root.matrixWorld), this.planted);
+      const target = at.clone();
+      if (footing) {
+        target.z += footing[side].z;
+        target.y += footing[side].lift;
+      }
+      const end = ankle.clone().lerp(target.applyMatrix4(this.root.matrixWorld), this.planted);
       const knee = shin.getWorldPosition(new THREE.Vector3()).sub(hip.clone().add(ankle).multiplyScalar(0.5));
       this.flightRider.legs.leg(side, end, knee);
       foot.quaternion.copy(foot.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(held));

@@ -1180,8 +1180,9 @@ export class HUD {
   }
 
   /** Brief billowing smoke veil over the viewport as Paragone Plunge slams down, clearing to reveal 1P/3P. */
-  plungeSmoke(power = 1) {
+  plungeSmoke(power = 1, calm = false) {
     if (!this.plungeSmokeEl) return;
+    this.plungeSmokeEl.classList.toggle('calm', calm);
     this.plungeSmokeEl.style.setProperty('--smoke-power', String(Math.max(0.85, Math.min(1.25, power))));
     this.plungeSmokeEl.classList.remove('billow');
     void this.plungeSmokeEl.offsetWidth;

@@ -1,14 +1,16 @@
 // The champion (shared/src/champion.mjs) as he is seen: cloth and visor purple, and the gold he is lit with, in the world
 // and on the arms in view. How he comes to be him is championFilm.mjs.
 import * as THREE from 'three';
-import { CHAMPION, championOf, championScene } from '../../shared/src/champion.mjs';
-import { PASS, crossing } from './championFilm.mjs';
+import { bladeLength, techniqueScale } from '../../shared/src/championTechnique.mjs';
+import { starTexture } from './softTextures.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, championOf, championScene } from '../../shared/src/champion.mjs';
+import { PASS, crossing, passRoll } from './championFilm.mjs';
 import { Motes } from './elementKit.mjs';
 import { LAID_OVER } from '../worlds/fireKit.mjs';
 import { CHAMPION_LIGHT, drawnBlade } from './chivalryBlade.mjs';
 import { VORTEX_BLADES } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
-import { hangChampionSword } from './championBlade.mjs';
+import { CHAMPION_SWORD, hangChampionSword } from './championBlade.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 export const CHAMPION_GOLD = 0xffbe3c;
@@ -224,6 +226,11 @@ export class ChampionLook {
       this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.2, strength: 1.2, line: { foot: this.line.foot.clone().lerp(this.line.tip, 0.08), tip: this.line.foot.clone().lerp(this.line.tip, 1.14) }, pinch: 0.05 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail'; this.trail.mesh.material.map = softBand() ?? this.trail.mesh.material.map;
       const visor = instance.materials?.VisorGlow ?? []; this.visor = visor.map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() ?? null }));
     }
+    const blade = VORTEX_BLADES[firstPerson ? 'firstPerson' : 'thirdPerson'];
+    const line = drawnBlade(instance, instance.sockets?.sword ?? null, blade);
+    this.techTrail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.14,
+      line: { foot: line.foot, tip: line.foot.clone().lerp(line.tip, techniqueScale) } });
+    this.techTrail.tint(CHAMPION_LIGHT);
     this.sword = hangChampionSword(instance.root, parent, firstPerson ? { behind: 0.02, shed: 0.4, wide: 0.7, bright: 0.55 } : {});
     if (!firstPerson) { this.stones = new Stones(); parent.add(this.stones.mesh); }
     this.wipe = new THREE.Vector4(0, 0, 0, 1);
@@ -249,13 +256,15 @@ export class ChampionLook {
     for (const [material, much] of [[this.plate, this.firstPerson ? 0.75 : 0.9], [this.steel, this.firstPerson ? 0.6 : 0.8], [this.aura, this.firstPerson ? 0.6 : 0.8]]) { const u = material.uniforms; u.level.value = level * much * beat; u.flare.value = flare * (material === this.steel ? 1 : 0.6); u.time.value = this.time; u.wipe.value.copy(this.wipe); }
     // (the sword he had takes light as he stands with it, and is the other one from when the bell sounds; and that goes
     // white, as it ends, and is the first again)
-    const changed = this.level > 0.35 && (!scene || scene.since >= CHAMPION.passSec), kindled = scene && !changed ? smooth((scene.since - 0.5) / 1.4) : 0;
+    const changed = scene ? scene.since > PASS.from : this.level > 0.35, kindled = scene && !changed ? smooth((scene.since - 0.5) / 1.4) : 0;
     if (scene && !changed) { this.steel.uniforms.level.value = kindled; this.steel.uniforms.flare.value = kindled * 1.2; this.steel.uniforms.wipe.value.set(0, 0, 0, 1); }
+    const technique = changed && pb.swordTechnique && !pb.looseSword && !pb.swordTechnique.reason;
+    this.techTrail.set(Boolean(technique), nowSec, { dt });
     this.sword?.warm(early); this.sword?.take(changed);
     if (changed) { const cut = nowSec - (pb.attackStartedAt ?? -9), struck = cut >= 0 && cut < 0.6 ? Math.sin(Math.PI * Math.min(1, cut / 0.6)) : 0;
       // (what heats the steel for his strikes heats this, and is not laid over it in the other's shape: hotBlade.mjs)
       const burns = hot?.visible && this.sword ? hot.material.uniforms.heat.value : 0, drawn = burns ? Math.max(0, hot.scale.y / (hot.userData.long || hot.scale.y) - 1) : 0; if (burns) hot.visible = false;
-      this.sword?.set({ drawn, level: 1, blaze: Math.max(0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
+      this.sword?.set({ roll: scene ? passRoll(scene.since) : 0, drawn: technique ? 2 * ((bladeLength * techniqueScale) / CHAMPION_SWORD.reach - 1) : drawn, level: 1, blaze: Math.max(technique ? 0.85 : 0, 0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
     for (const mesh of this.meshes) mesh.visible = mesh.material === this.steel ? (seen || kindled > 0) && !(changed && this.sword) : seen;
     for (const p of this.porcelain ?? []) {
       p.mat.color.lerpColors(p.color, PORCELAIN, level * 0.88);
@@ -277,7 +286,7 @@ export class ChampionLook {
   /** He is not drawn for a while (my own body, once I have my own eyes back): nothing that had left him is either. */
   aside() {
     this.live.length = 0; for (const thing of [this.halo, this.motes?.mesh, this.stones?.mesh, this.trail?.mesh, this.wake?.mesh]) if (thing) thing.visible = false;
-    this.trail?.reset?.(); this.wake?.reset?.(); this.sword?.take(false);
+    this.techTrail?.reset(); this.trail?.reset?.(); this.wake?.reset?.(); this.sword?.take(false);
   }
   // gold and royal violet streaming off him as he rises and strides
   #motes(dt, level, flare, speed = 0, vel = null) {
@@ -298,7 +307,7 @@ export class ChampionLook {
     for (const mesh of this.meshes) mesh.removeFromParent(); this.plate.dispose(); this.steel.dispose(); this.aura.dispose(); this.instance.setChampion?.(0, null);
     for (const p of this.porcelain ?? []) { p.mat.color.copy(p.color); p.mat.roughness = p.roughness; p.mat.metalness = p.metalness; }
     for (const v of this.visor ?? []) { v.material.color.copy(v.color); if (v.emissive) v.material.emissive.copy(v.emissive); }
-    this.sword?.dispose(); this.stones?.dispose(); this.wake?.dispose();
+    this.techTrail.dispose(); this.sword?.dispose(); this.stones?.dispose(); this.wake?.dispose();
     if (this.halo) { this.halo.removeFromParent(); this.halo.geometry.dispose(); this.halo.material.dispose(); } this.motes?.dispose(); this.trail?.dispose();
   }
 }
@@ -346,10 +355,11 @@ export class ChampionPlungeVfx {
     if (!event?.from || !Number.isFinite(event.groundY)) return;
     const x = event.from.x, z = event.from.z, groundY = event.groundY, hoverY = event.hoverY ?? groundY + 4.4;
     const group = new THREE.Group();
-    const star = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.55, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
+    const star = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: starTexture(), color: 0xffe49e, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, toneMapped: false,
+    }));
+    star.renderOrder = 15;
     star.position.set(x, hoverY + 1.0, z);
     const beamH = Math.max(1, hoverY - groundY + 3.5);
     const beam = new THREE.Mesh(
@@ -364,7 +374,7 @@ export class ChampionPlungeVfx {
     core.position.copy(beam.position);
     group.add(star, beam, core);
     this.parent.add(group);
-    this.beams.push({ group, star, beam, core, age: 0, ttl: 0.92 });
+    this.beams.push({ group, star, beam, core, groundY, hoverY, beamH, at: event.at, age: 0, ttl: CHAMPION_FIRSTS.plunge.drop + 0.18 });
   }
   impact(event) {
     const p = event?.point; if (!p) return;
@@ -388,7 +398,7 @@ export class ChampionPlungeVfx {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.35;
       const inner = i % 3 === 0;
       const spd = (inner ? 1.8 + Math.random() * 3.0 : 3.8 + Math.random() * 6.2) * scale;
-      const color = i % 6 === 0 ? 0xa674e8 : i % 5 === 0 ? 0xd8b878 : i % 2 === 0 ? 0x9e958a : 0x7b7269;
+      const color = i % 3 === 0 ? 0xffcc52 : i % 2 === 0 ? 0xb579ff : 0x6724b8;
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: inner ? 0.72 : 0.66, depthWrite: false });
       const mesh = new THREE.Mesh(this.puffGeo, mat);
       mesh.position.set(p.x + Math.cos(a) * (inner ? 0.3 : 0.75), p.y + (inner ? 0.45 : 0.28), p.z + Math.sin(a) * (inner ? 0.3 : 0.75));
@@ -407,13 +417,17 @@ export class ChampionPlungeVfx {
   }
   update(dt, nowSec) {
     this.beams = this.beams.filter((b) => {
-      b.age += dt; if (b.age >= b.ttl) { b.group.removeFromParent(); b.star.geometry.dispose(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); return false; }
-      const tw = b.age < 0.42 ? Math.sin(b.age / 0.42 * Math.PI) : 0;
-      b.star.scale.setScalar(0.5 + tw * 1.6); b.star.rotation.y += dt * 5; b.star.material.opacity = tw * 0.9;
-      const bt = clamp01((b.age - 0.36) / 0.08) * (1 - clamp01((b.age - 0.58) / 0.28));
-      b.beam.material.opacity = bt * 0.58; b.core.material.opacity = bt * 0.72;
-      const pinch = 1 + 0.4 * clamp01((b.age - 0.62) / 0.2);
-      b.beam.scale.set(pinch, 1, pinch); b.core.scale.set(pinch * 0.85, 1, pinch * 0.85);
+      b.age = Number.isFinite(b.at) ? nowSec - b.at : b.age + dt; if (b.age >= b.ttl) { b.group.removeFromParent(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); return false; }
+      const p = CHAMPION_FIRSTS.plunge;
+      const fall = clamp01((b.age - p.twinkle) / (p.drop - p.twinkle));
+      const length = (b.hoverY - b.groundY) * fall ** 2;
+      const tw = (0.65 + 0.35 * Math.cos((b.age - 0.55) * 11)) * (1 - fall);
+      b.star.position.y = b.hoverY + 1.65 - length;
+      b.star.scale.setScalar(2 + tw * 4); b.star.material.opacity = tw;
+      const bt = clamp01(fall * 4) * (1 - clamp01((b.age - p.drop) / 0.18));
+      b.beam.material.opacity = bt * 0.58; b.core.material.opacity = bt * 0.85;
+      b.beam.position.y = b.core.position.y = b.hoverY + 1 - length / 2;
+      b.beam.scale.y = b.core.scale.y = length / b.beamH;
       return true;
     });
     this.rings = this.rings.filter((r) => {
@@ -448,7 +462,7 @@ export class ChampionPlungeVfx {
   }
   dispose() {
     for (const id of [...this.emblems.keys()]) this.clear(id);
-    for (const b of this.beams) { b.group.removeFromParent(); b.star.geometry.dispose(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); }
+    for (const b of this.beams) { b.group.removeFromParent(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); }
     for (const d of this.dust) { d.mesh.removeFromParent(); d.mesh.material.dispose(); }
     for (const r of this.rings) { r.mesh.removeFromParent(); r.mesh.material.dispose(); }
     this.beams = []; this.dust = []; this.rings = []; this.puffGeo.dispose(); this.ringGeo.dispose();

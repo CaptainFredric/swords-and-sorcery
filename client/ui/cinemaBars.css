@@ -10,8 +10,8 @@
 }
 .cinema-bars i:first-child::after { bottom: 0; }
 .cinema-bars i:last-child::after { top: 0; }
-:is(.cinema, .cinema-over) :is(#hud > :not(.cinema-bars, .eyelids, .hurt-edge, .subtitle, .ultimate-name, .death-card, .scoreboard, .pointer-hint, .seek-banner), .touch-controls) { transition: opacity .24s ease !important; }
-.cinema :is(#hud > :not(.cinema-bars, .eyelids, .hurt-edge, .subtitle, .ultimate-name, .death-card, .scoreboard, .pointer-hint, .seek-banner), .touch-controls) { opacity: 0 !important; }
+:is(.cinema, .cinema-over) :is(#hud > :not(.cinema-bars, .plunge-smoke, .eyelids, .hurt-edge, .subtitle, .ultimate-name, .death-card, .scoreboard, .pointer-hint, .seek-banner), .touch-controls) { transition: opacity .24s ease !important; }
+.cinema :is(#hud > :not(.cinema-bars, .plunge-smoke, .eyelids, .hurt-edge, .subtitle, .ultimate-name, .death-card, .scoreboard, .pointer-hint, .seek-banner), .touch-controls) { opacity: 0 !important; }
 @media (prefers-reduced-motion: reduce) { :is(.cinema, .cinema-over) :is(#hud > *, .touch-controls) { transition: none !important; } }
 /* (what is said goes in the bar below, as at a play in another tongue; the ultimate's name stands on its edge. A phone's bars are too thin to hold words) */
 body.cinema:not(.touch-ui) #hud > .subtitle { bottom: calc(var(--bar, 86px) / 2 - 18px); background: none; border-color: transparent; box-shadow: none; }
