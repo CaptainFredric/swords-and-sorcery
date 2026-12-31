@@ -939,6 +939,16 @@ function pieceStrike(room, player, nowSec, { held = false } = {}) {
   const carried = held && piece.tiers.lightning === 2, sec = player.grounded || !(piece.tiers.gale === 2) ? PIECE.slamSec : PIECE.clapSec;
   player.ultimateState = { id: state.id, phase: 'startup', startedAt: nowSec, commitAt: nowSec + (carried ? 3600000 : sec), until: null, preparedTiers: { ...piece.tiers }, piece, ...(carried ? { teleportHoldAt: nowSec } : {}) };
   player.sprinting = false; player.sprintBlend = 0;
+  // Protective elemental shell pulse during follow-up gathers: shoves crowding foes and deflects incoming projectiles
+  const S = PIECE.shell;
+  piece.shellUntil = nowSec + (carried ? PIECE.slamSec + 0.5 : sec + 0.14);
+  for (const target of room.players.values()) {
+    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id) || occupiedMachineId(target)) continue;
+    const x = target.position.x - player.position.x, z = target.position.z - player.position.z, far = Math.hypot(x, z);
+    if (far > S.reach || Math.abs(target.position.y - player.position.y) > S.height) continue;
+    const f = forwardFromYaw(player.yaw), way = far > 1e-6 ? { x: x / far, z: z / far } : { x: f.x, z: f.z };
+    shoveBody(target, { x: way.x * S.shove, y: S.lift, z: way.z * S.shove });
+  }
   room.events.push({ type: 'pieceGather', playerId: player.id, held: carried, commitAt: carried ? null : nowSec + sec, left: pieceLeft(player), at: nowSec });
   return true;
 }
@@ -3342,6 +3352,24 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
       const t=C<=0?0:Math.max(0,Math.min(1,(-B-Math.sqrt(Math.max(0,B*B-4*A*C)))/(2*A||1)));
       hits.push({t,point:[before.x+d.x*t,before.y+d.y*t,before.z+d.z*t],kind:'player',player:target});
     }
+    // Protective countermeasures: Disasterpiece Elemental Shell & Paragone Royal Aegis shatter/deflect incoming enemy projectiles
+    let deflected = false;
+    for (const guard of room.players.values()) {
+      if (!guard.alive || guard.id === projectile.ownerId || areAllies(room, projectile.ownerId, guard.id)) continue;
+      const center = playerCenter(guard);
+      const dist = Math.hypot(after.x - center.x, after.y - center.y, after.z - center.z);
+      const pState = pieceOf(guard);
+      if (pState && (nowSec < (pState.shellUntil ?? -Infinity) || Boolean(pieceScene(guard, nowSec))) && dist <= PIECE.shell.deflectRadius) {
+        room.events.push({ type: 'pieceDeflected', playerId: guard.id, projectileId: projectile.id, spell: projectile.spell, point: { ...after }, at: nowSec });
+        room.projectiles.delete(projectile.id); deflected = true; break;
+      }
+      const cState = championOf(guard);
+      if (cState && nowSec < (cState.aegisUntil ?? -Infinity) && dist <= CHAMPION.aegis.reach) {
+        room.events.push({ type: 'championAegisDeflect', playerId: guard.id, projectileId: projectile.id, spell: projectile.spell, point: { ...after }, at: nowSec });
+        room.projectiles.delete(projectile.id); deflected = true; break;
+      }
+    }
+    if (deflected) continue;
     hits.sort((a,b)=>a.t-b.t);
     if(hits.length){
       const hit=hits[0],point={x:hit.point[0],y:hit.point[1],z:hit.point[2]};
@@ -4702,6 +4730,13 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     if (!open.length) return false;
     const champion = championOf(player);
     champion.exemplifyArmed = !champion.exemplifyArmed;
+    // Royal Aegis: arming Exemplify grants a brief projectile deflection wave (on cooldown) without knocking away your own melee targets
+    if (champion.exemplifyArmed && nowSec >= (champion.aegisReadyAt ?? -Infinity)) {
+      const A = CHAMPION.aegis;
+      champion.aegisUntil = nowSec + A.deflectSec;
+      champion.aegisReadyAt = nowSec + A.cooldownSec;
+      room.events.push({ type: 'championAegis', playerId, point: { ...player.position }, reach: A.reach, targets: [], at: nowSec });
+    }
     room.events.push({ type: 'championExemplifyArmed', playerId, armed: champion.exemplifyArmed, available: open, at: nowSec });
     return true;
   }
@@ -5199,6 +5234,20 @@ function stepGreatSunder(room, player, nowSec, world) {
     const legs = Math.max(1, Math.ceil((to - from) / 0.2));
     for (let i = 0; i < legs; i += 1) greatCut(room, player, eye, turningBlade(from + (to - from) * i / legs, great.yaw), turningBlade(from + (to - from) * (i + 1) / legs, great.yaw), GREAT_SUNDER.turn, turnDamage(from + (to - from) * i / legs), nowSec, world);
   }
+  // Fling paired integrity-damaging rock projectiles outward as the blade tears up the ground during the spin windup
+  const R = GREAT_SUNDER.rocks;
+  if (since >= GREAT_SUNDER.turnSec && since < GREAT_SUNDER.blowSec && nowSec >= (great.nextRockAt ?? -Infinity)) {
+    great.nextRockAt = nowSec + R.everySec;
+    const spin = great.angle ?? 0, baseAngle = great.yaw - spin + Math.PI * 0.18;
+    for (const offset of [0, Math.PI]) {
+      const outAngle = baseAngle + offset;
+      const dir = { x: -Math.sin(outAngle), y: 0.08, z: -Math.cos(outAngle) };
+      const start = { x: player.position.x + dir.x * 1.15, y: player.position.y + 0.95, z: player.position.z + dir.z * 1.15 };
+      const rock = { id: `sr${++projectileCounter}`, ownerId: player.id, position: start, origin: { ...start }, velocity: { x: dir.x * R.speed, y: dir.y * R.speed, z: dir.z * R.speed }, bornAt: nowSec, traveled: 0 };
+      (room.sunderRocks ??= []).push(rock);
+      room.events.push({ type: 'sunderRock', id: rock.id, playerId: player.id, point: { ...start }, velocity: { ...rock.velocity }, at: nowSec });
+    }
+  }
   if (since + 1e-9 < GREAT_SUNDER.blowSec) return;
   const f = forwardFromYaw(great.yaw), way = (y) => { const flat = Math.sqrt(1 - y * y); return { x: f.x * flat, y, z: f.z * flat }; };
   greatCut(room, player, eye, way(0.9), way(-0.62), GREAT_SUNDER.blow, GREAT_SUNDER.blow.from, nowSec, world);
@@ -5438,6 +5487,45 @@ function stepWakes(room, nowSec, world) {
     }
   }
   room.airWakes = room.airWakes.filter((wake) => !wake.over);
+}
+
+// Step rock shards flung outward during Great Sunder's spinning windup: modest damage + real Integrity loss (rustKnight).
+function stepSunderRocks(room, dt, nowSec, world) {
+  if (!room.sunderRocks?.length) return;
+  const R = GREAT_SUNDER.rocks;
+  const keep = [];
+  for (const rock of room.sunderRocks) {
+    const before = { ...rock.position };
+    const step = R.speed * dt;
+    const after = { x: before.x + rock.velocity.x * dt, y: Math.max(0.25, before.y + rock.velocity.y * dt), z: before.z + rock.velocity.z * dt };
+    rock.traveled += step;
+    if (rock.traveled > R.range || nowSec - rock.bornAt > 1.2) continue;
+    const wall = segmentAabbHit ? (world.solids ?? []).some((box) => segmentAabbHit([before.x, before.y, before.z], [after.x, after.y, after.z], box)) : false;
+    if (wall) { room.events.push({ type: 'sunderRockHit', id: rock.id, playerId: rock.ownerId, point: after, kind: 'world', at: nowSec }); continue; }
+    if (rock.traveled < (R.minRange ?? 0)) { rock.position = after; keep.push(rock); continue; }
+    let struck = false;
+    for (const target of room.players.values()) {
+      if (!target.alive || target.id === rock.ownerId || target.spawnProtectionUntil > nowSec || areAllies(room, rock.ownerId, target.id)) continue;
+      if (Math.abs(target.position.y - after.y) > R.height) continue;
+      if (Math.hypot(target.position.x - after.x, target.position.z - after.z) > R.radius + 0.5) continue;
+      const flat = Math.hypot(rock.velocity.x, rock.velocity.z) || 1;
+      const push = { x: (rock.velocity.x / flat) * R.shove, y: R.lift, z: (rock.velocity.z / flat) * R.shove };
+      const owner = room.players.get(rock.ownerId);
+      const guarded = owner ? swordGuards(target, owner, nowSec) : false;
+      const plated = steelStrength(target.steel, nowSec) > 0.005;
+      const dmg = Math.round(R.damage * (guarded ? R.guarded : 1));
+      applyDamage(room, rock.ownerId, target.id, dmg, 'sunder_rock', nowSec, push, { ultimate: true, guarded });
+      if (!plated && !guarded && target.alive) {
+        rustKnight(room, target, rock.ownerId, { taken: Math.max(dmg, 4) * R.rustBit, part: 'rock' }, nowSec);
+        staggerBy(room, target, R.stagger, nowSec, rock.ownerId);
+      }
+      room.events.push({ type: 'sunderRockHit', id: rock.id, playerId: rock.ownerId, targetId: target.id, point: after, guarded, kind: 'player', at: nowSec });
+      struck = true;
+      break;
+    }
+    if (!struck) { rock.position = after; keep.push(rock); }
+  }
+  room.sunderRocks = keep;
 }
 
 // The ground a great Sunder's initial and subsequent shockwaves broke, sinking under whoever stands on any of them,
@@ -6110,6 +6198,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   }
 
   stepRuptures(room, nowSec);
+  stepSunderRocks(room, dt, nowSec, world);
   stepWakes(room, nowSec, world);
   stepAbyss(room, dt, nowSec);
   // bodies do not share space: overlapping Spellblades are eased apart (never off a ledge or into a wall)

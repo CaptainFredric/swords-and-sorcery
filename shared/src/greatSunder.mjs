@@ -56,6 +56,8 @@ export const GREAT_SUNDER = Object.freeze({
   after: Object.freeze({ ...RUPTURE, web: Object.freeze({ share: 0.84, around: 0, gap: 100, over: 3 }), speed: 11, reach: 10.5, arms: Object.freeze([arm(-43, 7.6), arm(-22, 9.2), arm(-3, 10.5), arm(17, 9.6), arm(34, 8.6), arm(52, 7.2)]) }),
   // (as it is planted: thrown back from within `reach`, the harder the nearer, down to `least` of it)
   force: Object.freeze({ reach: 4.6, shove: 13, lift: 3.4, least: 0.6, height: 1.8 }),
+  // (flung outward in pairs during the spinning windup: protects mid-range ring 2.4..7.2m with damage + real integrity loss)
+  rocks: Object.freeze({ everySec: 0.24, speed: 19, minRange: 2.4, range: 7.2, radius: 0.55, damage: 7, guarded: 0.35, shove: 4.5, lift: 1.4, stagger: 12, height: 1.6, rustBit: 1.0 }),
   // (seconds: how long after it has stopped breaking before it begins to sink; how long it bears somebody; what coming down
   // on it from a jump is worth; and how much of that a second on firm ground gives back)
   abyss: Object.freeze({ settles: 0.35, holds: 1.6, landing: 0.3, recovers: 0.5 }),

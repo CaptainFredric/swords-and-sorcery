@@ -11,6 +11,8 @@ export const CHAMPION = Object.freeze({
   activeSec: 28.4,         // from the blade's passing to the end of the hymn (12-8-8 + rising bridge + G5-A5-B5 climb + C resolve)
   hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
+  // Royal Aegis wave triggered when arming Exemplify (with cooldown): deflects nearby incoming projectiles cleanly without knocking away your own melee targets
+  aegis: Object.freeze({ reach: 4.2, deflectSec: 0.85, cooldownSec: 4.0 }),
 });
 
 // How he fights: a strike is out the moment it is asked for, and then there is a gap, so that they cannot simply be

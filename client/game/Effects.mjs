@@ -666,6 +666,23 @@ export class Effects {
     for (let i = 0, n = this.#many(12); i < n; i += 1) { const a = i / n * Math.PI * 2; this.#dust({ x: point.x + Math.cos(a) * 1.2, y: point.y, z: point.z + Math.sin(a) * 1.2 }, { size: 1.2, rise: 1.5, life: 0.7 }); }
     this.sparks({ x: point.x, y: point.y + 0.1, z: point.z }, 0xff7a26, 12);
   }
+  /** A jagged rock shard flung outward during Great Sunder's spinning windup. */
+  sunderRock(point, velocity) {
+    const geo = new THREE.DodecahedronGeometry(0.24, 0);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x6b5647 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(point.x, point.y, point.z);
+    const ember = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xff6a24 }));
+    mesh.add(ember);
+    this.#addTransient(mesh, {
+      life: 0.55,
+      onEnd: () => { geo.dispose(); mat.dispose(); ember.geometry.dispose(); ember.material.dispose(); },
+      tick: (age) => {
+        mesh.position.set(point.x + velocity.x * age, Math.max(0.25, point.y + velocity.y * age), point.z + velocity.z * age);
+        mesh.rotation.set(age * 11, age * 8.5, age * 6);
+      },
+    });
+  }
   /** The ground heaved outward from a sword driven into it, and whoever was close with it. */
   drivenBack(point, reach, { size = 1 } = {}) {
     for (let i = 0, n = this.#many(26); i < n; i += 1) { const a = i / n * Math.PI * 2 + Math.random() * 0.2, speed = reach * (1.9 + Math.random() * 0.8); this.#dust({ x: point.x + Math.cos(a) * 0.7, y: point.y, z: point.z + Math.sin(a) * 0.7 }, { size: (1.3 + Math.random() * 0.8) * size, life: 0.6 + Math.random() * 0.2, velocity: new THREE.Vector3(Math.cos(a) * speed, 0.5 + Math.random() * 0.5, Math.sin(a) * speed) }); }

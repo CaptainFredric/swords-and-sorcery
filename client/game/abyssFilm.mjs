@@ -40,8 +40,18 @@ export function abyssView(film, age, fall, { wait = 3, motion = 1 } = {}) {
   const shut = smooth((t - (ends - A.shuts)) / (A.shuts * 0.8)), arms = 1 - smooth(t / 0.2);
   // (a look round first: he is no longer falling. Then down.)
   if (film === 'swallowed') {
-    const down = 0.5 * 17 * Math.min(t, 0.75) ** 2 + 12.75 * Math.max(0, t - 0.75), rolls = 0.35 + 0.65 * clamp01(motion);
-    return { yaw: fall.yaw + 0.5 * rolls * smooth(t / ends) * t / ends, roll: 0.16 * rolls * Math.sin(t * 1.9) * smooth(t / 0.6), arms, shut, body: null, position: [x, y - down, z], pitch: lerp(fall.pitch, 1.34, smooth((t - 0.1) / 0.55)) };
+    const down = 0.32 * smooth(t / 0.14) + 0.5 * 17 * Math.min(t, 0.75) ** 2 + 12.75 * Math.max(0, t - 0.75);
+    const sway = 0.35 + 0.65 * clamp01(motion);
+    // Offset slightly off-center inside the 1.55m shaft so both the rushing walls and the closing sky hole stay framed cleanly.
+    const back = 0.42 * smooth(t / 0.45);
+    const px = x + Math.sin(fall.yaw) * back, pz = z + Math.cos(fall.yaw) * back;
+    return {
+      yaw: fall.yaw + 0.18 * sway * smooth(t / ends),
+      roll: 0.05 * sway * Math.sin(t * 1.4) * smooth(t / 0.5),
+      arms, shut, body: null,
+      position: [px, y - down, pz],
+      pitch: lerp(fall.pitch, 1.02, smooth((t - 0.05) / 0.5)), // ~58° upward: frames both walls & closing hole instead of staring flatly straight up
+    };
   }
   const looks = smooth((t - 0.34) / 0.42), base = { yaw: fall.yaw, roll: 0, arms, shut };
   if (film !== 'soul') {

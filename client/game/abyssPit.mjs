@@ -55,7 +55,7 @@ export class FallShaft {
   constructor(scene) {
     this.scene = scene; this.group = new THREE.Group(); this.group.name = 'the shaft'; this.group.visible = false;
     this.uniforms = { lid: { value: 1 }, uLip: { value: 0 }, sky: { value: new THREE.Color(0xdfe8f2) } };
-    this.wall = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 2.1, DEEP, 40, 40, true).translate(0, -DEEP / 2, 0), new THREE.ShaderMaterial({ side: THREE.BackSide,
+    this.wall = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 2.1, DEEP, 40, 40, true).translate(0, -DEEP / 2 + 0.15, 0), new THREE.ShaderMaterial({ side: THREE.BackSide,
       vertexShader: `varying vec3 p; ${NOISE} void main(){ p=position; vec3 q=position; float t=atan(q.x,q.z); float bump=.72+.5*vn(vec2(sin(t)*2.+q.y*.37,cos(t)*2.-q.y*.6)); q.xz*=bump; gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.); }`,
       // (lit from the way in, less and less of it, and by what heat is left in the seams)
       fragmentShader: `varying vec3 p; uniform float lid; ${NOISE} ${ROCK} void main(){ float t=atan(p.x,p.z), d=-p.y; vec3 c=rock(t,fract(d*.08)*.3+.25);
@@ -75,7 +75,7 @@ export class FallShaft {
     this.place = new THREE.Object3D(); scene.add(this.group);
   }
   set(feet, eyeY, age) {
-    const under = Boolean(feet) && eyeY < feet.y - 0.12;
+    const under = Boolean(feet) && eyeY < feet.y - 0.08;
     this.group.visible = under; if (!under) return;
     this.group.position.set(feet.x, feet.y, feet.z);
     this.uniforms.lid.value = 1 - smooth((age - 0.75) / 0.8);

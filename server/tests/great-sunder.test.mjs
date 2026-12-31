@@ -61,7 +61,7 @@ test('whoever comes near while it goes round is cut, harder the second time, on 
     const cuts = f.types('damage').filter((e) => e.victimId === 'b' && e.source === 'sword').map((e) => e.amount);
     assert.ok(cuts.length >= 1 && cuts.length <= 2, `${dx},${dz}: ${cuts}`); if (cuts[1]) assert.ok(cuts[1] > cuts[0]);
   }
-  const far = field(); tryUltimate(far.room, 'a', 10); far.run(BLOW - 0.35, () => far.beside(0, 6));
+  const far = field(); tryUltimate(far.room, 'a', 10); far.run(BLOW - 0.35, () => far.beside(0, 10));
   assert.equal(far.b.health, 100);
 });
 
@@ -233,4 +233,20 @@ test('a slam in the air throws a wake: it hurts who is ahead of him, half throug
   const open = swing(0, -6); assert.ok(open.f.types('airWake').length >= 1); assert.equal(open.f.types('wakeCaught').length, 1); assert.equal(open.hurt, GREAT_SUNDER.wake.damage);
   assert.equal(swing(0, -6, true).hurt, GREAT_SUNDER.wake.damage / 2); assert.equal(swing(0, 5).hurt, 0); assert.equal(swing(0, -12).hurt, 0);
   assert.ok(wakeMeets({ x: 0, y: 1, z: 0 }, AHEAD, 3, 5, { x: 1, y: 1, z: -4 })); assert.ok(!wakeMeets({ x: 0, y: 1, z: 0 }, AHEAD, 3, 5, { x: 0, y: 5, z: -4 }));
+});
+
+test('spin-around windup flings integrity-damaging rock projectiles outward for extra protection', () => {
+  const f = field();
+  f.a.position = { x: 0, y: 0, z: -5 }; // open arena center (no walls nearby)
+  f.b.position = { x: 0, y: 0, z: 12 }; // keep enemy on the floor before rock test
+  tryUltimate(f.room, 'a', 10);
+  f.run(BLOW + 0.1, (now) => {
+    // Keep enemy outside the melee blade (4.5m away) so flung rock shards strike them
+    if (now >= 10 + GREAT_SUNDER.turnSec) {
+      f.beside(0, 4.5); f.b.grounded = true; f.b.velocity = { x: 0, y: 0, z: 0 }; f.b.health = 100;
+    }
+  });
+  assert.ok(f.types('sunderRock').length >= 6, `launched ${f.types('sunderRock').length} rock shards during spin`);
+  assert.ok(f.types('sunderRockHit').some((e) => e.kind === 'player' && e.targetId === 'b'), 'rock shard struck enemy outside blade reach');
+  assert.ok((f.b.rust?.health ?? 0) > 0, 'rock shard damaged enemy integrity');
 });

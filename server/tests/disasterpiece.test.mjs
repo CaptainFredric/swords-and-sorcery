@@ -165,3 +165,19 @@ test('a limb that meets nobody, or a guard, brings back nothing of what is round
   Object.assign(f.b, { position: { x: f.a.position.x, y: 0, z: f.a.position.z - 1.4 }, yaw: Math.PI, health: 100, guardStamina: 100, staggerUntil: 0 }); setGuard(f.room, 'b', true, f.now()); f.run(f.now() + 0.3); f.hit(0.5);
   assert.ok(f.types('limbHit').at(-1)?.guarded); assert.equal(pieceEnds(piece), first);
 });
+
+test('Disasterpiece Elemental Shell shoves crowding foes and deflects incoming projectiles during follow-up gather', () => {
+  const f = field({ fire: 2, frost: 2 }); f.begin(); f.run(f.blow + 0.8);
+  f.b.position = { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 2.2 };
+  f.b.velocity = { x: 0, y: 0, z: 0 }; f.b.impulse = { x: 0, z: 0 }; f.b.grounded = true; f.b.spawnProtectionUntil = 0;
+  const beforeDist = Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z);
+  // Spawn an incoming fireball headed straight at the Disasterpiece knight while gathering
+  f.room.projectiles.set('inc-fb', { id: 'inc-fb', ownerId: 'b', spell: 'fireball', position: { x: f.a.position.x, y: f.a.position.y + 1.2, z: f.a.position.z - 2.2 }, velocity: { x: 0, y: 0, z: 18 }, bornAt: f.now() });
+  assert.ok(tryUltimate(f.room, 'a', f.now(), { held: false }));
+  const pushed = Math.hypot(f.b.impulse.x, f.b.impulse.z) + Math.hypot(f.b.velocity.x, f.b.velocity.z);
+  assert.ok(pushed >= PIECE.shell.shove * 0.8, `shell applied outward shove: impulse=${JSON.stringify(f.b.impulse)} vel=${JSON.stringify(f.b.velocity)}`);
+  f.run(f.now() + 0.15);
+  assert.equal(f.types('pieceDeflected').length, 1, 'incoming projectile shattered by Elemental Shell');
+  assert.equal(f.room.projectiles.has('inc-fb'), false);
+  assert.ok(Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z) >= beforeDist, 'crowding foe pushed away');
+});

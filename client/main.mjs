@@ -4247,6 +4247,7 @@ function updateInspectionControls() {
       if(dance&&!dance.matches(':focus'))dance.value=config.dance??'each';
       if(behavior&&!behavior.matches(':focus'))behavior.value=config.behavior??'follow';
       if(enhanced&&!enhanced.matches(':focus'))enhanced.value=config.enhanced?'true':'false';
+      syncKnightConfigVisibility(config.selection??'cycle');
       for(const select of knightPanel.querySelectorAll('[data-knight-element]')){
         if(!select.matches(':focus'))select.value=String(config.stages?.[select.dataset.knightElement]??0);
       }
@@ -4488,6 +4489,15 @@ function saveKnightDrill(next){
   savedKnightDrill=next;
   try{localStorage.setItem(KNIGHT_DRILL_KEY,JSON.stringify(next));}catch{}
 }
+function syncKnightConfigVisibility(selection='cycle'){
+  if(!knightConfigPanel)return;
+  const showDance=selection==='vortex'||selection==='cycle';
+  const showEnhanced=selection!=='vortex';
+  const showInfusions=selection==='one_hit_of_wonders'||selection==='cycle';
+  for(const el of knightConfigPanel.querySelectorAll('[data-knight-section="dance"]'))el.hidden=!showDance;
+  for(const el of knightConfigPanel.querySelectorAll('[data-knight-section="enhanced"]'))el.hidden=!showEnhanced;
+  for(const el of knightConfigPanel.querySelectorAll('[data-knight-section="infusions"]'))el.hidden=!showInfusions;
+}
 function showKnightDrill(next){
   if(!knightConfigPanel)return;
   knightConfigPanel.querySelector('#practice-knight-ultimate').value=next.selection;
@@ -4497,6 +4507,7 @@ function showKnightDrill(next){
   knightConfigPanel.querySelector('#practice-knight-dance').value=next.dance;
   for(const select of knightConfigPanel.querySelectorAll('[data-knight-element]'))
     select.value=String(next.stages[select.dataset.knightElement]??0);
+  syncKnightConfigVisibility(next.selection);
 }
 function transmitKnightDrill(next){
   socket.send({type:'practiceUltimateKnightConfig',selection:next.selection});
@@ -4517,6 +4528,7 @@ knightConfigPanel?.addEventListener('change',event=>{
   const field=event.target;
   if(field?.id==='practice-knight-ultimate'){
     saveKnightDrill({...savedKnightDrill,selection:field.value});
+    syncKnightConfigVisibility(field.value);
     socket.send({type:'practiceUltimateKnightConfig',selection:field.value});
   }else if(field?.id==='practice-knight-dance'){
     saveKnightDrill({...savedKnightDrill,dance:field.value});

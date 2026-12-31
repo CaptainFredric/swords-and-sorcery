@@ -30,7 +30,7 @@ test('plates go down under whoever is on them, away from under whoever falls, an
 test('whoever goes through it looks up at the way in closing, and is never shown it for another fall', () => {
   assert.ok(!ABYSS_FILMS.includes('swallowed'));
   const fall = { eye: [0, 1.6, 0], yaw: 1, pitch: -0.4, speed: 5 }, at = (t) => abyssView('swallowed', t, fall, { wait: 3 });
-  assert.ok(at(0.2).position[1] < 1.6 && at(1).position[1] < -6 && at(2).position[1] < at(1).position[1]); assert.ok(at(1).pitch > 1.2); assert.equal(at(3).shut, 1);
+  assert.ok(at(0.2).position[1] < 1.6 && at(1).position[1] < -6 && at(2).position[1] < at(1).position[1]); assert.ok(at(1).pitch > 0.9 && at(1).pitch < 1.2); assert.equal(at(3).shut, 1);
   const shaft = new FallShaft(new THREE.Scene()); shaft.set({ x: 0, y: 0, z: 0 }, 1, 0.1); assert.equal(shaft.group.visible, false);
   shaft.set({ x: 0, y: 0, z: 0 }, -4, 0.8); assert.ok(shaft.group.visible); shaft.set(null); assert.equal(shaft.group.visible, false); shaft.dispose();
 });
