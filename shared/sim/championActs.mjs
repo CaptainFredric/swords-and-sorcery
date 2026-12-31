@@ -19,6 +19,6 @@ export function beginChampionAct(room, player, kind, nowSec, more = {}) {
 }
 
 /** What is told of him: which way he faced, his live Mantle HP, armed Exemplify state, what he has had the first of, and the one he is in. */
-export function championTold({ yaw, mantle, exemplifyArmed, spent, act }) {
-  return { yaw, ...(Number.isFinite(mantle) ? { mantle: Math.round(mantle * 10) / 10 } : {}), ...(exemplifyArmed ? { exemplifyArmed: true } : {}), ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}), ...(Number.isFinite(act.groundY) ? { groundY: cut(act.groundY), hoverY: cut(act.hoverY ?? act.groundY + 4.4) } : {}) } } : {}) };
+export function championTold({ volleyAt, yaw, mantle, exemplifyArmed, spent, act }) {
+  return { yaw, ...(volleyAt ? { volleyAt } : {}), ...(Number.isFinite(mantle) ? { mantle: Math.round(mantle * 10) / 10 } : {}), ...(exemplifyArmed ? { exemplifyArmed: true } : {}), ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}), ...(Number.isFinite(act.groundY) ? { groundY: cut(act.groundY), hoverY: cut(act.hoverY ?? act.groundY + 4.4) } : {}) } } : {}) };
 }

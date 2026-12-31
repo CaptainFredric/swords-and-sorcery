@@ -97,27 +97,39 @@ test('the hymn begins on time or part of the way in, goes with him, hushes the m
   assert.ok(existsSync(new URL('../assets/music/champion-hymn.m4a', import.meta.url)));
   const played = [], hushed = [], engine = { ctx: {}, running: true, now: 5, playBuffer: (_, o) => { played.push(o); return { place: (p) => played.push(p), stop: (s) => played.push({ stop: s }) }; }, hushMusic: (v) => hushed.push(v) };
   const hymn = new ChampionHymn(engine); hymn.buffer = { duration: 13.3 };
-  hymn.begin('a', 0.5, { mine: true }); hymn.update({ gain: 1, pan: 0 }); assert.equal(played.length, 0);
-  engine.now = 5.45; hymn.update({ gain: 1, pan: 0 }); assert.ok(Math.abs(played[0].delay - 0.05) < 1e-9 && played[0].offset === 0); assert.ok(hushed.at(-1) < 0.2);
-  hymn.begin('b', 0); assert.equal(hymn.now.id, 'a', 'mine before anyone else\'s'); hymn.end('b'); assert.ok(hymn.now); hymn.end('a'); assert.equal(hymn.now, null); assert.equal(hushed.at(-1), 1); assert.ok(played.at(-1).stop > 0);
+  hymn.begin('a', 0.5, { mine: true }); hymn.update({ gain: 1, pan: 0 }); assert.equal(played.length, 9);
+  engine.now = 5.45; hymn.update({ gain: 1, pan: 0 }); assert.ok(Math.abs(played[0].delay - 0.5) < 1e-9 && played[0].offset === 0); assert.ok(hushed.at(-1) < 0.2);
+  hymn.begin('b', 0); assert.equal(hymn.now.id, 'a', 'mine before anyone else\'s'); hymn.end('b'); assert.ok(hymn.now); hymn.end('a'); assert.equal(hymn.now, null); assert.equal(hushed.at(-1), 1); assert.equal(played.at(-1).stop, 0);
   // (the choir as the blade has passed: over by the time the hymn begins, and broken off it gives the music back)
   assert.equal(hymn.rise(), null, 'not read yet'); hymn.risen = { duration: 3.1 }; assert.equal(hymn.rise(null, CHAMPION.hymnAfter + 0.1), null); assert.ok(Math.abs(CHAMPION.passSec + CHAMPION.hymnAfter - CHAMPION.freeSec) < 1e-9, 'the hymn as he has himself back');
   assert.ok(existsSync(new URL('../assets/music/champion-rise.m4a', import.meta.url))); const up = hymn.rise(null, 0.3); assert.ok(played.at(-1).offset === 0.3 && hushed.at(-1) < 0.2); up.stop(0.1); assert.equal(hushed.at(-1), 1);
   const his = hymn.rise({ gain: 0.5, pan: 0.4 }); assert.ok(his && played.at(-1).gain < 0.5 && played.at(-1).pan === 0.4 && hushed.at(-1) === 1);
-  hymn.begin('b', -4); hymn.update({ gain: 0.5, pan: 0.2 }); const late = played.at(-2); assert.ok(Math.abs(late.offset - 4) < 1e-9 && late.gain < 0.6);
-  // (when extended, the hymn dynamically cycles the 16-bar moving variation 7.92..18.48s instead of droning one note;
-  //  once remaining time drops into the finale window, it steps on the next bar line into the rising staircase + lower resolve)
-  hymn.buffer = { duration: 31.8 }; engine.now = 10;
-  hymn.begin('loop', 0, { mine: true }); hymn.update({ gain: 1, pan: 0 }, { leftSec: 32 });
-  engine.now = 10 + CHAMPION_EXTEND.loopTo; hymn.update({ gain: 1, pan: 0 }, { leftSec: CHAMPION_EXTEND.finaleLen + 5 });
-  assert.equal(hymn.now.loops, 1); assert.equal(played.findLast((x) => x && 'offset' in x).offset, CHAMPION_EXTEND.loopFrom);
-  // time drops into finale window while mid-variation -> snap on next bar boundary to finaleStart
-  engine.now = hymn.now.due + CHAMPION_EXTEND.loopFrom + CHAMPION_EXTEND.barSec * 3 - 0.02;
-  hymn.update({ gain: 1, pan: 0 }, { leftSec: CHAMPION_EXTEND.finaleLen - 0.2 });
-  assert.equal(hymn.now.finaleEntered, true);
-  assert.equal(played.findLast((x) => x && 'offset' in x).offset, CHAMPION_EXTEND.finaleStart);
-  engine.now = hymn.now.due + CHAMPION_EXTEND.loopTo; hymn.update({ gain: 1, pan: 0 }, { leftSec: 0.5 });
-  assert.equal(hymn.now.loops, 1, 'stops looping when time is almost up so the natural ending plays');
+  played.length=0; hymn.begin('b', -4); hymn.update({ gain: 0.5, pan: 0.2 }); const late = played[0]; assert.ok(Math.abs(late.offset - 4) < 1e-9 && late.gain < 0.6);
+});
+
+test('random credits and debits only move whole phrases before the final climb', async () => {
+  const { changeHymn, PHRASE } = await import('../../shared/src/champion.mjs');
+  let seed = 17;
+  for (let i=0;i<60;i++) {
+    const state = { startedAt:-3, champion:{}, until:10*PHRASE };
+    const engine = { running:true, now:0, playBuffer:(_,opts)=>({ ...opts, stop() { this.cancelled=true; } }) };
+    const hymn = new ChampionHymn(engine); hymn.buffer={duration:31.8};
+    hymn.begin('a',0,{mine:true});
+    let locked;
+    for (;engine.now<state.until;engine.now+=.09) {
+      seed=seed*16807%2147483647;
+      if(seed%12===0) changeHymn(state,[.25,3.5,-3,3][(seed>>5)%4],engine.now);
+      hymn.update(null,{leftSec:state.until-engine.now});
+      if (locked) assert.equal(state.until,locked);
+      if (hymn.now.finaleEntered) locked=state.until;
+    }
+    assert.ok(locked);
+    const parts=[...hymn.now.parts.values()];
+    for (const p of parts) assert.ok(Math.abs(p.handle.at/PHRASE-Math.round(p.handle.at/PHRASE))<1e-6);
+    assert.equal(parts.filter(p=>p.ending).length,1);
+    assert.ok(Math.abs(parts.find(p=>p.ending).handle.at+5.28-locked)<.05);
+  }
+
 });
 
 test('with him the champion his Endhance is called what he is, and is ready when what his sword throws is', () => {
@@ -187,7 +199,7 @@ test('stationary landings hold into the next cut, wrap, and only settle on relea
     assert.deepEqual(pose(hit), pose(next));
     assert.deepEqual(pose(next + 0.32, { stop: index + 1 }), [0, 0, 0]);
   }
-  assert.deepEqual(pose(CHIVALRY_CYCLE), pose(0, { follows: true }));
+  assert.deepEqual(pose(0, { coil: .55 }), pose(0, { follows: true }));
   for (let t = 0; t < CHIVALRY_CYCLE; t += 0.01) {
     const { R, L } = championFooting(t, { follows: true });
     assert.ok(Math.abs(R.z) + Math.abs(L.z) > 0.05);

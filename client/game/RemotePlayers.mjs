@@ -45,7 +45,7 @@ import { endhancedNext } from '../../shared/src/greatSunder.mjs';
 import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
 import { CHAMPION, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
-import { actPose } from './championActs.mjs';
+import { actPose, flourish } from './championActs.mjs';
 import { ChampionLook } from './championView.mjs';
 import { spellInHand, spellSize } from './handSpell.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
@@ -1538,11 +1538,14 @@ export class RemotePlayers {
       const cut = plan.chivalryChain && plan.layers?.sword;
       // Short chains already have an idle upper body during the return step.
       const settling = !cut && state === 'idle' && chivalryChainPresentation(pb, serverNow)?.idle;
-      if ((settling || (cut && plan.layers.locomotion === cut)) && pb.grounded !== false) {
+      const age = serverNow - championOf(pb).volleyAt;
+      const coil = age >= 0 && age < .58 ? age : null;
+      if (coil !== null) flourish(plan, coil);
+      if ((settling || (coil !== null && state === 'idle') || (cut && plan.layers.locomotion === cut)) && pb.grounded !== false) {
         plan.planted = true;
         const stop = !pb.attackActive && !pb.attackNext ? pb.attackLanded : 0;
         const elapsed = serverNow - pb.attackStartedAt;
-        plan.footing = championFooting(stop ? elapsed : cut.at ?? cut.time, { follows: pb.attackFollows, stop });
+        plan.footing = championFooting(stop ? elapsed : cut?.at ?? cut?.time ?? 0, { follows: pb.attackFollows, stop: coil === null ? stop : 0, coil });
         plan.motion.crouch = (plan.motion.crouch ?? 0) + 0.16 * plan.footing.plant;
         for (const [bone, sign] of [['pelvis', 1], ['spine', -1]]) {
           plan.motion.extra.push({ bone, axis: [0,1,0], angle: sign * plan.footing.hips });

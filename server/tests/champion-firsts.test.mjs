@@ -199,7 +199,7 @@ test('two defeats refund one Exemplify cost even at the hymn extension cap', () 
   const before = f.a.ultimateState.until;
   tryUltimate(f.room, 'a', f.now());
   f.a.preparedSpells = []; beginAttack(f.room, 'a', f.now());
-  assert.equal(f.a.ultimateState.until, before - 3);
+  assert.ok(Math.abs(f.a.ultimateState.until - before + 2.64) < 1e-7);
   f.step(1);
   assert.ok(!f.b.alive && !f.c.alive);
   assert.equal(f.a.ultimateState.until, before);

@@ -2,7 +2,7 @@
 // the blade goes by, and a great low bell is rung with a high "haaa" on the same stroke; and then, as the world comes back,
 // the hymn, for as long as he is the champion (tools/audio/champion_hymn.py: bell, haa and counts; the tune, the rhythm and the voice it is led by are the user's own).
 import { appUrl } from '../../appUrl.mjs';
-import { CHAMPION, CHAMPION_EXTEND, CHAMPION_FIRSTS } from '../../../shared/src/champion.mjs';
+import { PHRASE, CHAMPION, CHAMPION_EXTEND, CHAMPION_FIRSTS } from '../../../shared/src/champion.mjs';
 import { chivalryStrikeRecipe } from './soundRecipes.mjs';
 
 const about = (rand, by) => 1 + (rand() * 2 - 1) * by;
@@ -82,6 +82,25 @@ export function boltSlamRecipe(rand = Math.random, { power = 0.5 } = {}) {
 const FILES = Object.freeze({ buffer: '/client/assets/music/champion-hymn.m4a', risen: '/client/assets/music/champion-rise.m4a', bell: '/client/assets/music/champion-bell.m4a' });
 export const HYMN = Object.freeze({ mine: 1.0, others: 0.9, rise: 0.95, bell: 1.0, under: 0.1, lets: 2.6, cut: 0.35 }); // (how loud; the rise beside it; how much of the music is left under it; seconds let go over as it ends (the hall goes on ringing), and if he falls)
 
+// Source bars 32–39 carry the climb. The downbeat of bar 40 is the
+// recorded resolution. Keep the whole release after that downbeat.
+export function hymnScore(phrases) {
+  const body = phrases - 2;
+  return Array.from({ length: body + 1 }, (_, i) => {
+    const ending = i === body;
+    const source = ending ? 8 : i < 7 ? i : 5 + ((i - 5) % 3);
+    return { at: i * PHRASE, offset: source * PHRASE, ending };
+  });
+}
+const fade = Float32Array.from({length: 65}, (_, i) => Math.sin(i * Math.PI / 128));
+const away = fade.slice().reverse();
+const envelope = (start, length, enter, exit) => ctx => {
+  const node = ctx.createGain(), span = CHAMPION_EXTEND.crossfade;
+  if (enter) node.gain.setValueCurveAtTime(fade, start, span);
+  if (exit) node.gain.setValueCurveAtTime(away, start + length, span);
+  return { input: node, output: node, nodes: [node] };
+};
+
 /** The hymn, of whoever is the champion (one at a time: the newest; my own before anyone's). */
 export class ChampionHymn {
   constructor(engine) { this.engine = engine; this.buffer = null; this.risen = null; this.bell = null; this.asked = null; this.now = null; }
@@ -105,51 +124,50 @@ export class ChampionHymn {
   /** It is to begin in `delay` seconds (less than none: it has been going so long). */
   begin(id, delay, { mine = false } = {}) {
     if (this.now && this.now.id !== id && this.now.mine && !mine) return;
-    this.end(id, HYMN.cut, true); this.ready(); this.now = { id, mine, due: (this.engine?.now ?? 0) + delay, handle: null };
+    this.end(id, HYMN.cut, true); this.ready(); this.now = { id, mine, due: (this.engine?.now ?? 0) + delay, parts: new Map() };
   }
-  /** Each frame: where he is from me ({ gain, pan }), and how many seconds remain so extended fights loop the final C6 bars seamlessly. */
+  // Queue the entire score on AudioContext time. A changed deadline only
+  // replaces unplayed phrases, never the part already sounding.
   update(place, { leftSec = null } = {}) {
-    const n = this.now; if (!n) return;
-    if (!n.handle && this.buffer && this.engine.running) {
-      const late = this.engine.now - n.due; if (late > this.buffer.duration - 1) { this.end(n.id); return; }
-      if (late < -0.2) return; // (set going a moment ahead, so that it is on time)
-      n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', delay: Math.max(0, -late), offset: Math.max(0, late), attack: late > 0.05 ? 0.12 : 0, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
-    }
-    let looped = false;
-    if (n.handle && this.buffer && this.engine.running && leftSec !== null && leftSec > 1.2) {
-      const pos = this.engine.now - n.due;
-      const { loopFrom, loopTo, finaleStart, finaleLen, barSec } = CHAMPION_EXTEND;
-      const onBar = pos - Math.floor(pos / barSec) * barSec >= barSec - 0.08;
-      // 1) Extended timer: keep riding the 16-bar moving variation (7.92..18.48s) — never repeat a single high note!
-      if (leftSec > finaleLen + 0.5 && pos >= loopTo - 0.08) {
-        const nextDue = this.engine.now - loopFrom;
-        const prev = n.handle;
-        n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', offset: loopFrom, attack: 0.08, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
-        prev.stop?.(0.08);
-        n.due = nextDue;
-        n.loops = (n.loops ?? 0) + 1;
-        n.finaleEntered = false;
-        looped = true;
-      } else if (!n.finaleEntered && leftSec <= finaleLen + 0.2 && pos >= 2 * barSec && pos < finaleStart - barSec && onBar) {
-        // 2) Shortened/winding down (e.g. Exemplify cost or ending after an extension): smoothly step on the bar line
-        //    into the rising staircase -> G5->A5->B5 -> lower C5 resolve right as Paragone finishes!
-        const nextDue = this.engine.now - finaleStart;
-        const prev = n.handle;
-        n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', offset: finaleStart, attack: 0.07, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
-        prev.stop?.(0.07);
-        n.due = nextDue;
-        n.finaleEntered = true;
-        looped = true;
+    const n = this.now;
+    if (!n || !this.buffer || !this.engine.running) return;
+    const now = this.engine.now, pos = now - n.due;
+    const mix = { gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 };
+    const count = Math.round((leftSec == null ? CHAMPION.activeSec - CHAMPION.hymnAfter : pos + leftSec) / PHRASE);
+    if (!n.finaleEntered && count >= 3 && count !== n.count) {
+      const score = hymnScore(count);
+      for (const [at, part] of n.parts) {
+        if (at <= pos || score.some(p => p.at === at && p.offset === part.offset)) continue;
+        part.handle.stop(0);
+        n.parts.delete(at);
       }
+      n.score = score;
+      n.count = count;
     }
-    if (!looped) n.handle?.place?.({ gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
+    for (const part of n.score ?? []) {
+      const { at, offset, ending } = part, late = Math.max(0, pos - at);
+      if (!ending && late >= PHRASE) continue;
+      if (ending && pos >= at) n.finaleEntered = true;
+      const old = n.parts.get(at);
+      if (old) { if (pos >= at) old.handle.place?.(mix); continue; }
+      const start = Math.max(now, n.due + at);
+      const duration = PHRASE - late;
+      const handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', at: start, delay: start - now,
+        offset: offset + late, ...mix, duration: ending ? null : duration + CHAMPION_EXTEND.crossfade,
+        release: 0, shape: envelope(start, duration, at > 0 && !late, !ending) });
+      if (handle) n.parts.set(at, { ...part, handle });
+    }
     this.engine.hushMusic?.(1 - (1 - HYMN.under) * (n.mine ? 1 : Math.min(1, (place?.gain ?? 0) * 1.4)));
   }
   #loud(place, n) { return n.mine ? HYMN.mine : HYMN.others * (place?.gain ?? 0); }
   /** He is not the champion any more. */
   end(id = null, fade = HYMN.lets, any = false) {
     if (!this.now || (!any && id !== null && this.now.id !== id)) return;
-    this.now.handle?.stop?.(fade); this.now = null; this.engine?.hushMusic?.(1);
+    for (const part of this.now.parts.values()) {
+      if (part.ending && fade === HYMN.lets && this.now.finaleEntered) continue;
+      part.handle.stop?.(this.now.due + part.at > this.engine.now ? 0 : fade);
+    }
+    this.now = null; this.engine?.hushMusic?.(1);
   }
 }
 

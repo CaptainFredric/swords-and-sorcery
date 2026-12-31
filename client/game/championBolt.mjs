@@ -16,7 +16,7 @@ const material = () => new THREE.ShaderMaterial({ ...LAID_OVER, side: THREE.Doub
       // vLie.x: metres along it from where he began; .y: -1..1 across it. It thins, and is torn into streaks, as it goes
       float along=vLie.x, torn=vn(vec2(along*.55-time*1.5,vLie.y*5.))*.6+vn(vec2(along*1.7-time*3.,vLie.y*13.))*.4, wide=1.-.55*gone, y=abs(vLie.y)/wide;
       float body=pow(max(0.,1.-y),1.4)*smoothstep(gone*.95-.25,gone*.95+.2,torn+.25), heart=exp(-y*y*26.)*(1.-smoothstep(.15,.8,gone));
-      float a=clamp(body*.62+heart*.85,0.,1.)*(1.-smoothstep(.55,1.,gone))*smoothstep(0.,1.1,along)*smoothstep(.5,2.2,vNear);
+      float a=clamp(body*.62+heart*.85,0.,1.)*(1.-smoothstep(.55,1.,gone))*smoothstep(0.,1.1,along)*smoothstep(1.1,3.4,vNear)*(1.-smoothstep(.6,1.,y));
       if(a<.006) discard; vec3 c=mix(violet,gold,clamp(heart*1.1+body*torn*.5,0.,1.)); gl_FragColor=vec4(c*a,a*.45);
     }` });
 

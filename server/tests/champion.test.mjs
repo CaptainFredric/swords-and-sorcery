@@ -101,7 +101,8 @@ test('Paragone extends and grows Mantle on enemy hits and defeats; Practice hold
   const baseUntil = f.a.ultimateState.until, baseMantle = championMantle(f.a);
   applyDamage(f.room, 'a', 'b', 20, 'sword', f.now());
   const afterHit = f.a.ultimateState.until;
-  assert.ok(afterHit > baseUntil && afterHit - baseUntil <= CHAMPION_EXTEND.hitBaseSec + 1e-6);
+  assert.equal(afterHit, baseUntil);
+  assert.ok(f.a.ultimateState.champion.balance > CHAMPION.activeSec - CHAMPION.hymnAfter);
   assert.equal(championMantle(f.a), baseMantle + CHAMPION_MANTLE.perHit);
   killPlayer(f.room, 'b', 'a', 'sword', f.now());
   const afterKill = f.a.ultimateState.until;

@@ -68,7 +68,7 @@ const SHOTS = Object.freeze({
   // The hand draws the charge up. Cut over the opposite shoulder for the fan.
   spell: [[0, -39, 2.95, 1.1, 1.41, -0.22, 47], [0.39, -31, 2.7, 1.42, 1.58, -0.25, 48], [0.39, 151, 3.1, 2.05, 1.28, -2.1, 57], [0.86, 157, 3.35, 2.55, 1.15, -3.8, 61]],
   // Run alongside the sword at ankle height, then rise above its wake.
-  dash: [[0, 65, 4.5, 0.32, 0.9, 0.1, 54], [0.34, 89, 4.75, 0.6, 0.9, 0.88, 58], [0.78, 116, 5, 1.86, 1, 0.5, 53]],
+  dash: [[0, 61, 2.85, 0.42, 0.9, 0.1, 54], [0.34, 99, 3.1, 0.68, 1, -0.36, 58], [0.78, 126, 3.5, 1.46, 1, 0.5, 53]],
   riposte: [[0, -54, 3.35, 0.72, 1.36, -0.22, 51], [0.42, -82, 4.4, 1.3, 1.22, -1.33, 53], [1, -95, 4.6, 1.4, 1.1, -1.8, 54]],
   whirl: [[0, 127, 4.6, 4.5, 1.1, 0, 57], [0.42, 145, 3.35, 7.3, 0.7, 0, 61], [1.25, 154, 3, 8, 0.55, 0, 62]],
   throw: [[0, -128, 3.75, 1.04, 1.28, -0.65, 52], [0.42, -147, 3.55, 1.66, 1.2, -2.6, 50], [1, -154, 3.45, 1.84, 1.18, -4, 49]],
@@ -116,4 +116,25 @@ export function clearActAngle(shot, base, yaw, reach) {
     if (clear) return point;
   }
   return null;
+}
+
+// Cross, return, sweep behind the shoulder, then lift through the high line.
+// Borrow only the arm solve so a moving champion keeps the locomotion clip.
+const FLOURISH = [
+  [0, [.56,1.35,-.22], [.95,.12,-.3], [0,1,0]],
+  [.092, [-.28,1.11,-.54], [-.93,-.2,-.34], [0,1,0]],
+  [.165, [-.4,1.33,-.4], [-.96,.13,-.25], [0,1,0]],
+  [.27, [.63,1.16,-.37], [.86,-.1,-.5], [0,1,0]],
+  [.33, [.5,1.28,.17], [.75,.12,.65], [0,1,0]],
+  [.41, [.49,1.23,-.4], [.1,.05,-1], [0,1,0]],
+  [.495, [-.21,.78,-.48], [-.62,-.48,-.63], [0,1,0]],
+  [.58, [.35,1.74,-.4], [.22,.91,-.35], [1,0,0]],
+];
+export function flourish(plan, age) {
+  const arms = { motion: {} };
+  layOver(arms, { ...actAt('dash',0), sword:swordAlong(FLOURISH,age) }, 1);
+  plan.motion.solve = arms.motion.solve;
+  const wave = Math.sin(age*Math.PI/.165);
+  plan.motion.extra.push({ bone:'spine', axis:[0,1,0], angle: wave*.68 },
+    { bone:'spine', axis:[0,0,1], angle: -.23*wave });
 }

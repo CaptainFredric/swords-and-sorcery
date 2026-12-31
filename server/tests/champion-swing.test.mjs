@@ -26,7 +26,7 @@ function champion({ endhanced = true } = {}) {
   return { room, a, b, step, events, now: () => now };
 }
 function play(presses, seconds, more = {}) {
-  const f = champion(more), arms = new LocalSwordChain(), mine = [], served = [], ages = []; arms.swift = true; arms.form = CHIVALRY_CHAIN; arms.oneTempo = true;
+  const f = champion(more), arms = new LocalSwordChain(), mine = [], served = [], ages = []; arms.swift = true; arms.hymnZero = T + CHAMPION.freeSec; arms.form = CHIVALRY_CHAIN; arms.oneTempo = true;
   const button = presses.flatMap(([down, up]) => [[down, true], [up, false]]), from = f.now(); let was = 0, key = null, seen = '';
   while (f.now() < from + seconds) {
     const now = f.now() + DT;
@@ -43,7 +43,9 @@ test('a strike is out at once, and the next not before its gap is over, held or 
   for (const presses of [[[0, 4]], Array.from({ length: 40 }, (_, i) => [i * 0.1, i * 0.1 + 0.05])]) {
     const { served } = play(presses, 4);
     assert.ok(served[0] <= 0.12, `first ${served[0]}`); assert.ok(served.length >= 6, String(served));
-    for (const gap of gaps(served)) assert.ok(gap > 0.53 && gap < 0.68, String(gaps(served)));
+    if (presses.length === 1) {
+      for (const t of served.slice(1)) assert.ok(Math.abs((t+.2)/.66-Math.round((t+.2)/.66)) < .04, String(served));
+    } else assert.ok(gaps(served).some(g => g < .51));
   }
   // (an ordinary Spells & Chivalry is as it was)
   const plain = play([[0, 4]], 4, { endhanced: false }).served; assert.ok(plain[0] > 0.38, String(plain[0]));
@@ -86,9 +88,9 @@ test('his Dash is a bolt: straight on, much further, and soon again', () => {
   assert.ok(CHAMPION_SWING.every > 0.5);
 });
 
-test('his base pace beats normal walk and sprint beats normal sprint (leaving Dash meaningful)', () => {
+test('his base pace beats normal walk and sprint matches normal sprint (leaving Dash meaningful)', () => {
   assert.ok(CHAMPION_MOVE.runSpeed > 7.5 && CHAMPION_MOVE.runSpeed < SPRINT.speed);
-  assert.ok(CHAMPION_MOVE.sprintSpeed > SPRINT.speed);
+  assert.ok(CHAMPION_MOVE.sprintSpeed === SPRINT.speed);
   const stride = (more, sprint) => {
     const f = champion(more), z0 = f.a.position.z, at = f.now();
     f.a.input = { forward: 1, right: 0, jump: false, crouch: false, sprint, yaw: 0, pitch: 0 };
@@ -99,7 +101,7 @@ test('his base pace beats normal walk and sprint beats normal sprint (leaving Da
   const champRun = stride({ endhanced: true }, false);
   const champSprint = stride({ endhanced: true }, true);
   assert.ok(champRun > plainRun * 1.15, `run ${champRun} vs ${plainRun}`);
-  assert.ok(champSprint > champRun * 1.25, `sprint ${champSprint} vs ${champRun}`);
+  assert.ok(champSprint > champRun * 1.15, `sprint ${champSprint} vs ${champRun}`);
 });
 
 test('his bolt Dash travels in any 3D direction in space, while ordinary Dash stays horizontal', () => {
@@ -128,4 +130,12 @@ test('his bolt Dash travels in any 3D direction in space, while ordinary Dash st
   assert.ok(tryDash(plain.room, 'a', { x: 0, y: 0.9, z: -0.4 }, pAt));
   assert.equal(plain.a.dashBolt, false);
   assert.equal(plain.a.dashDir.y, undefined);
+});
+
+test('the fourth bar is four independent cuts on the server clock', () => {
+  const {events} = play([[0,5.2]],5.2);
+  const arcs = events.filter(e=>e.type==='championFlurry');
+  assert.deepEqual(arcs.map(e=>e.index), [0,1,2,3,0,1,2,3]);
+  arcs.forEach(({at},i)=> assert.ok(Math.abs(at-T-CHAMPION.freeSec-(3+4*Math.floor(i/4))*.66-(i%4)*.165)<1e-6));
+  assert.ok(!play([[0,4]],4,{endhanced:false}).events.some(e=>e.type==='championFlurry'));
 });

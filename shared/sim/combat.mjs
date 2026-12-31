@@ -27,7 +27,7 @@ import {
   nextChainVariant, strikeKind,
   SPIN, STAB, strikeSpan,
   resolveSwordVsGuard, swordDamage, swordDamageFor, swordForce, SWORD_TEMPO, retimeChain,
-  swiftDue, swiftPace,
+  recovery, swiftDue, swiftPace,
 } from '../src/combat.mjs';
 import { STAGGER, addStagger, drainStagger, freshStagger, staggerShove } from '../src/stagger.mjs';
 import { brokenOff, cleanRust, guardCapacity as rustedGuardCapacity, lackingFor, rust, rustedBlade, rustedBlow, rustedSwing } from '../src/rust.mjs';
@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_BOLT_SLAM, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltSlamForce, boltSlamShare, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, hymnStart, CHAMPION_SWING, CHAMPION_BOLT_SLAM, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, changeHymn, EXEMPLIFY_COST_SEC, boltSlamForce, boltSlamShare, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -388,7 +388,7 @@ function startSwordChain(player, nowSec) {
   // (a champion's: each strike out at once, and a gap after it)
   player.attackSwift = player.attackVariant === CHIVALRY_CHAIN && Boolean(championOf(player));
   player.attackSettled = 0; player.attackCommitted = 1;
-  if (player.attackSwift) player.attackPace = swingPace(player);
+  if (player.attackSwift) { player.attackQuick = tapWaiting(player); player.attackPace = swingPace(player); }
   // (for the body that shows it: a Chivalry chain straight on from the last, its button never let go)
   player.attackFollows = player.attackVariant === CHIVALRY_CHAIN && player.attackRun?.variant === CHIVALRY_CHAIN && nowSec - player.attackRun.restartAt < 0.05;
   // (begun only because the button is held: endAttack may yet hear it was let go before)
@@ -407,7 +407,7 @@ function startSwordChain(player, nowSec) {
 }
 
 // whether the strike about to begin was asked for by a tap, already let go of
-const tapWaiting = (player) => Boolean(player.attackTap && !player.attackHeld && !player.attackSlam && !player.attackChivalry);
+const tapWaiting = (player) => Boolean(player.attackTap && !player.attackHeld && !player.attackSlam && (!player.attackChivalry || player.attackSwift));
 const swingPace = (player) => (player.attackSwift ? swiftPace((player.attackCommitted ?? 1) - 1, (player.attackSettled ?? 0) >= (player.attackCommitted ?? 1), player.attackBasePace ?? 1) : (player.attackBasePace ?? 1) * (player.attackQuick ? SWORD_TEMPO.quickPace : 1));
 
 // the strike beginning (or begun) at `at` is a quick cut, or a full one: the chain's clock goes on from there at its pace
@@ -433,7 +433,13 @@ const chainAt = (player) => ({ committed: player.attackCommitted ?? 1, landed: p
 // a champion's strike has gone by: what is left of its time is the gap
 function settleStrike(player, step) {
   player.attackSettled = step.strike + 1;
-  setTempo(player, false, player.attackStartedAt + (player.attackPace ?? 1) * step.at);
+  const at = player.attackStartedAt + player.attackPace * step.at;
+  const c = championOf(player);
+  if (!c) return setTempo(player, false, at);
+  const gap = recovery(step.strike, at, player.attackPace, hymnStart(player.ultimateState), player.attackQuick || tapWaiting(player));
+  if (step.strike === 2) c.volley = { at: gap.contact, index: 0 };
+  player.attackPace = gap.pace;
+  player.attackStartedAt = at - step.at * gap.pace;
 }
 
 // what was already asked for by `nowSec`, a press come between two ticks: it asks for what is after that
@@ -601,6 +607,7 @@ export function beginAttack(room, playerId, nowSec) {
 export function endAttack(room, playerId, nowSec, releasedAt = nowSec, { tap = false } = {}) {
   const player = room.players.get(playerId);
   if (!player) return;
+  if (player.attackSwift && player.attackActive) settleWaiting(player, releasedAt);
   player.attackHeld = false;
   player.attackTap = tap;
   player.limbHeld = false;
@@ -626,7 +633,7 @@ export function endAttack(room, playerId, nowSec, releasedAt = nowSec, { tap = f
     stopSwordChain(player, {}, room, nowSec);
     player.attackRun = run;
     room.events.push({ type: 'attackEnded', playerId, at: nowSec });
-  } else if (tap && player.attackActive && !player.attackQuick && !player.attackSlam && !player.attackChivalry && player.attackAskedAt === player.attackPressedAt
+  } else if (tap && player.attackActive && !player.attackQuick && !player.attackSlam && (!player.attackChivalry || player.attackSwift) && player.attackAskedAt === player.attackPressedAt
     && player.attackNextStrike < committed && (player.attackOpened ?? -1) < committed - 1) {
     // (the cut that press asked for, still on its way up: snapped from where it is, or from where it begins if that is later)
     setTempo(player, true, Math.max(releasedAt, began));
@@ -2530,7 +2537,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     // All hits of one move share a receipt, including projectiles arriving after the shot ends.
     const owner = room.players.get(creditAttackerId);
     if (exemplify?.costSec && creditAttackerId === exemplify.ownerId && championOf(owner)?.spentAt?.[exemplify.kind] === exemplify.at) {
-      owner.ultimateState.until += exemplify.costSec;
+      changeHymn(owner.ultimateState, exemplify.costSec, nowSec);
       exemplify.costSec = 0;
     }
     killPlayer(room, victimId, creditAttackerId, source, nowSec, killVariant, {
@@ -4704,8 +4711,7 @@ export function releaseOneHitCharge(room,playerId,nowSec,{cancel=false,yaw,pitch
 function triggerChampionExemplify(room, player, kind, nowSec, more = {}) {
   const champion = championOf(player), state = player.ultimateState;
   if (!champion || !state || !exemplifyArmed(player, nowSec) || champion.spent?.[kind]) return false;
-  const costSec = Math.min(EXEMPLIFY_COST_SEC, Math.max(0, state.until - nowSec - CHAMPION_FIRSTS[kind].free));
-  if (costSec > 0) state.until -= costSec;
+  const costSec = -changeHymn(state, -EXEMPLIFY_COST_SEC, nowSec);
   if (kind === 'attack') {
     stopSwordChain(player, {}, room, nowSec);
     return beginChampionAct(room, player, 'attack', nowSec, { costSec });
@@ -5533,11 +5539,46 @@ function crescentLimit(room, wake, from, to, now, world) {
   return limit;
 }
 
+function stepVolley(room, player, now, world) {
+  const c = championOf(player), v = c.volley, rules = CHAMPION_SWING;
+  if (now < v.at) return;
+  if (player.staggerUntil > now || championAct(player, now) || !swordInHand(player) || (!v.index && !player.attackQueued && !player.attackHeld)) {
+    if (!v.index) player.attackRestartAt = Math.min(player.attackRestartAt, now);
+    delete c.volley;
+    return;
+  }
+  if (!v.index) {
+    v.quick = tapWaiting(player);
+    player.attackQueued = false;
+    c.volleyAt = v.at;
+  }
+  while (v.index < rules.cuts && now + 1e-8 >= v.at + rules.interval * v.index) {
+    const index = v.index++, at = v.at + rules.interval * index;
+    const { yaw, pitch, position } = player;
+    const lean = Math.min(1, Math.max(-1, pitch / (Math.PI/2))) * CHAMPION.spinLeanDeg * Math.PI/180;
+    room.events.push({ type: 'championFlurry', playerId: player.id, point: { ...position }, yaw, lean, index, at });
+    for (const t of room.players.values()) {
+      if (!t.alive || t.id === player.id || areAllies(room, player.id, t.id) || t.spawnProtectionUntil > now || occupiedMachineId(t)) continue;
+      const x = t.position.x-position.x, z = t.position.z-position.z, y = t.position.y-position.y;
+      const side = x*Math.cos(yaw) - z*Math.sin(yaw);
+      const ahead = -x*Math.sin(yaw) - z*Math.cos(yaw);
+      const high = y*Math.cos(lean) - ahead*Math.sin(lean);
+      if (Math.hypot(x,y,z) > rules.reach || high < -1.6 || (index < 3 && high > 1.9)) continue;
+      if ((index === 0 && side < -.85) || (index === 1 && side > .85) || (index === 3 && ahead < -.6 && high < .8)) continue;
+      if (targetBlockedByWorld(player, transformFor(t, now), world)) continue;
+      const guarded = swordGuards(t, player, now);
+      if (!guarded) applyDamage(room, player.id, t.id, Math.round(rules.damage * (v.quick ? SWORD_TEMPO.damage/GAME.swordDamage : 1)), 'sword', now, null, { ultimate: true });
+      room.events.push({ type: 'championCut', volley: true, playerId: t.id, ownerId: player.id, guarded, point: {...t.position, y:t.position.y+1}, at });
+    }
+  }
+  if (v.index === rules.cuts) delete c.volley;
+}
+
 function launchCrescent(room, player, live, bornAt, world) {
   const { eye, frame } = bladeOrigin(transformFor(player, bornAt));
   const at = { ...eye, y: eye.y - 0.4 }, way = frame.forward;
   live.cut ??= new Set();
-  const wake = { crescent: true, ownerId: player.id, at, way, bornAt, reached: 0, cut: live.cut };
+  const wake = { crescent: true, quick: live.quick, ownerId: player.id, at, way, bornAt, reached: 0, cut: live.cut };
   wake.reach = crescentLimit(room, wake, 0, CHAMPION.slash.reach, null, world);
   (room.airWakes ??= []).push(wake);
   room.events.push({ type: 'championCrescent', playerId: player.id, point: at, way, at: bornAt, reach: wake.reach,
@@ -5564,7 +5605,7 @@ function stepCrescent(room, wake, now, world) {
     }
     if (wake.cut.has(target.id)) continue;
     wake.cut.add(target.id);
-    applyDamage(room, ownerId, target.id, CHAMPION.slash.damage, 'sword', now, null, { ultimate: true });
+    applyDamage(room, ownerId, target.id, wake.quick ? Math.round(CHAMPION.slash.damage * SWORD_TEMPO.damage / GAME.swordDamage) : CHAMPION.slash.damage, 'sword', now, null, { ultimate: true });
     room.events.push({ type: 'championCut', playerId: target.id, ownerId, point: body, at: now });
   }
   wake.reached = stop;
@@ -6313,6 +6354,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       startSwordChain(player, Math.min(nowSec, Math.max(nowSec - dt, legal)));
     }
     // a live strike sweeps on to the end of its stretch (the last one past the chain's own end)
+    if (championOf(player)?.volley) stepVolley(room, player, nowSec, world);
     if (player.attackSweep) sweepStrike(room, player, nowSec, world);
     if (player.bladeCast && nowSec + 1e-9 >= player.bladeCast.at) castFromBlade(room, player, nowSec, world);
     // a thrown fist lands
