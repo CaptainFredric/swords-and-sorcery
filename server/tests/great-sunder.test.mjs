@@ -235,7 +235,7 @@ test('a slam in the air throws a wake: it hurts who is ahead of him, half throug
   assert.ok(wakeMeets({ x: 0, y: 1, z: 0 }, AHEAD, 3, 5, { x: 1, y: 1, z: -4 })); assert.ok(!wakeMeets({ x: 0, y: 1, z: 0 }, AHEAD, 3, 5, { x: 0, y: 5, z: -4 }));
 });
 
-test('spin-around windup flings integrity-damaging rock projectiles outward for extra protection', () => {
+test('spin-around windup trails integrity-damaging rock projectiles behind the whirling blade', () => {
   const f = field();
   f.a.position = { x: 0, y: 0, z: -5 }; // open arena center (no walls nearby)
   f.b.position = { x: 0, y: 0, z: 12 }; // keep enemy on the floor before rock test
@@ -246,7 +246,26 @@ test('spin-around windup flings integrity-damaging rock projectiles outward for 
       f.beside(0, 4.5); f.b.grounded = true; f.b.velocity = { x: 0, y: 0, z: 0 }; f.b.health = 100;
     }
   });
-  assert.ok(f.types('sunderRock').length >= 6, `launched ${f.types('sunderRock').length} rock shards during spin`);
+  const rocks = f.types('sunderRock');
+  assert.ok(rocks.length >= 10, `launched ${rocks.length} rock shards along blade trail`);
+  // Single trailing shard per emit (no opposite-side phantom pair)
+  const times = new Set(rocks.map((r) => r.at.toFixed(4)));
+  assert.equal(times.size, rocks.length, 'each rock emits singly behind the blade, not in opposite pairs');
+  // Every shard spawns along the blade's angle and whips tangentially forward along the whirl
+  for (const r of rocks) {
+    const blade = turningBlade(r.angle, f.a.yaw);
+    const rx = r.point.x - f.a.position.x, rz = r.point.z - f.a.position.z, rLen = Math.hypot(rx, rz);
+    const bLen = Math.hypot(blade.x, blade.z);
+    const align = (rx / rLen) * (blade.x / bLen) + (rz / rLen) * (blade.z / bLen);
+    assert.ok(align > 0.99, `spawn aligned with turningBlade (${align.toFixed(4)})`);
+    const a = f.a.yaw - r.angle, tanX = Math.cos(a), tanZ = -Math.sin(a);
+    const vFlat = Math.hypot(r.velocity.x, r.velocity.z);
+    const tanDot = (r.velocity.x / vFlat) * tanX + (r.velocity.z / vFlat) * tanZ;
+    assert.ok(tanDot > 0.5, `velocity whips tangentially with blade whirl (tanDot=${tanDot.toFixed(3)})`);
+  }
+  // Origin rises from low ground drag to waist/chest height as the blade climbs
+  assert.ok(rocks[0].point.y < 0.6, `starts low on the drag (${rocks[0].point.y.toFixed(2)})`);
+  assert.ok(rocks.at(-1).point.y > 0.95, `climbs with the raised blade (${rocks.at(-1).point.y.toFixed(2)})`);
   assert.ok(f.types('sunderRockHit').some((e) => e.kind === 'player' && e.targetId === 'b'), 'rock shard struck enemy outside blade reach');
   assert.ok((f.b.rust?.health ?? 0) > 0, 'rock shard damaged enemy integrity');
 });

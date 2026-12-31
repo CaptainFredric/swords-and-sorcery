@@ -5274,19 +5274,31 @@ function stepGreatSunder(room, player, nowSec, world) {
     const legs = Math.max(1, Math.ceil((to - from) / 0.2));
     for (let i = 0; i < legs; i += 1) greatCut(room, player, eye, turningBlade(from + (to - from) * i / legs, great.yaw), turningBlade(from + (to - from) * (i + 1) / legs, great.yaw), GREAT_SUNDER.turn, turnDamage(from + (to - from) * i / legs), nowSec, world);
   }
-  // Fling paired integrity-damaging rock projectiles outward as the blade tears up the ground during the spin windup
+  // Trail integrity-damaging rock shards directly behind the whirling blade as it tears up the ground and climbs
   const R = GREAT_SUNDER.rocks;
-  if (since >= GREAT_SUNDER.turnSec && since < GREAT_SUNDER.blowSec && nowSec >= (great.nextRockAt ?? -Infinity)) {
+  if (since >= GREAT_SUNDER.turnSec && since < GREAT_SUNDER.blowSec && (great.angle ?? 0) < LAST_CUT - 1e-6 && nowSec >= (great.nextRockAt ?? -Infinity)) {
     great.nextRockAt = nowSec + R.everySec;
-    const spin = great.angle ?? 0, baseAngle = great.yaw - spin + Math.PI * 0.18;
-    for (const offset of [0, Math.PI]) {
-      const outAngle = baseAngle + offset;
-      const dir = { x: -Math.sin(outAngle), y: 0.08, z: -Math.cos(outAngle) };
-      const start = { x: player.position.x + dir.x * 1.15, y: player.position.y + 0.95, z: player.position.z + dir.z * 1.15 };
-      const rock = { id: `sr${++projectileCounter}`, ownerId: player.id, position: start, origin: { ...start }, velocity: { x: dir.x * R.speed, y: dir.y * R.speed, z: dir.z * R.speed }, bornAt: nowSec, traveled: 0 };
-      (room.sunderRocks ??= []).push(rock);
-      room.events.push({ type: 'sunderRock', id: rock.id, playerId: player.id, point: { ...start }, velocity: { ...rock.velocity }, at: nowSec });
-    }
+    const trailAngle = Math.max(0, (great.angle ?? 0) - R.trailLag);
+    const blade = turningBlade(trailAngle, great.yaw);
+    const a = great.yaw - trailAngle;
+    const radX = -Math.sin(a), radZ = -Math.cos(a);
+    const tanX = Math.cos(a), tanZ = -Math.sin(a);
+    const flatLen = Math.hypot(tanX * R.tangent + radX * R.radial, tanZ * R.tangent + radZ * R.radial) || 1;
+    const lift = Math.max(0, Math.min(1, 1 + blade.y / 0.52)); // 0 during low ground drag, 1 when blade is level
+    const dir = {
+      x: (tanX * R.tangent + radX * R.radial) / flatLen,
+      y: 0.14 - 0.1 * lift,
+      z: (tanZ * R.tangent + radZ * R.radial) / flatLen,
+    };
+    const bladeY = Math.max(0.32, Math.min(1.18, postureOf(player).eye + blade.y * 1.85));
+    const start = {
+      x: player.position.x + radX * R.bladeRadius,
+      y: player.position.y + bladeY,
+      z: player.position.z + radZ * R.bladeRadius,
+    };
+    const rock = { id: `sr${++projectileCounter}`, ownerId: player.id, position: start, origin: { ...start }, velocity: { x: dir.x * R.speed, y: dir.y * R.speed, z: dir.z * R.speed }, bornAt: nowSec, traveled: 0 };
+    (room.sunderRocks ??= []).push(rock);
+    room.events.push({ type: 'sunderRock', id: rock.id, playerId: player.id, point: { ...start }, velocity: { ...rock.velocity }, angle: trailAngle, at: nowSec });
   }
   if (since + 1e-9 < GREAT_SUNDER.blowSec) return;
   const f = forwardFromYaw(great.yaw), way = (y) => { const flat = Math.sqrt(1 - y * y); return { x: f.x * flat, y, z: f.z * flat }; };

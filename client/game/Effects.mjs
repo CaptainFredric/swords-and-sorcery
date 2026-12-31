@@ -666,20 +666,30 @@ export class Effects {
     for (let i = 0, n = this.#many(12); i < n; i += 1) { const a = i / n * Math.PI * 2; this.#dust({ x: point.x + Math.cos(a) * 1.2, y: point.y, z: point.z + Math.sin(a) * 1.2 }, { size: 1.2, rise: 1.5, life: 0.7 }); }
     this.sparks({ x: point.x, y: point.y + 0.1, z: point.z }, 0xff7a26, 12);
   }
-  /** A jagged rock shard flung outward during Great Sunder's spinning windup. */
+  /** A jagged rock shard trailing behind Great Sunder's whirling blade. */
   sunderRock(point, velocity) {
-    const geo = new THREE.DodecahedronGeometry(0.24, 0);
+    const geo = new THREE.DodecahedronGeometry(0.22, 0);
     const mat = new THREE.MeshBasicMaterial({ color: 0x6b5647 });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(point.x, point.y, point.z);
-    const ember = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xff6a24 }));
+    const ember = new THREE.Mesh(new THREE.DodecahedronGeometry(0.13, 0), new THREE.MeshBasicMaterial({ color: 0xff6a24 }));
     mesh.add(ember);
+    // Low torn-earth dust puff when the shard rips off near the ground
+    if (point.y < 1.05) this.#dust({ x: point.x, y: Math.max(0.05, point.y - 0.15), z: point.z }, { size: 0.9, rise: 0.65, life: 0.42 });
+    const flatSpeed = Math.hypot(velocity.x, velocity.z) || 1;
+    const tx = velocity.x / flatSpeed, tz = velocity.z / flatSpeed;
+    let puffed = false;
     this.#addTransient(mesh, {
-      life: 0.55,
+      life: 0.48,
       onEnd: () => { geo.dispose(); mat.dispose(); ember.geometry.dispose(); ember.material.dispose(); },
       tick: (age) => {
-        mesh.position.set(point.x + velocity.x * age, Math.max(0.25, point.y + velocity.y * age), point.z + velocity.z * age);
+        const x = point.x + velocity.x * age, y = Math.max(0.25, point.y + velocity.y * age), z = point.z + velocity.z * age;
+        mesh.position.set(x, y, z);
         mesh.rotation.set(age * 11, age * 8.5, age * 6);
+        if (!puffed && age >= 0.1) {
+          puffed = true;
+          this.#dust({ x: x - tx * 0.18, y: Math.max(0.08, y - 0.08), z: z - tz * 0.18 }, { size: 0.55, rise: 0.3, life: 0.28 });
+        }
       },
     });
   }
