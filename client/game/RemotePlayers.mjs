@@ -42,7 +42,8 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
-import { championAct, championOf, championScene } from '../../shared/src/champion.mjs';
+import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
+import { CHAMPION, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
 import { actPose } from './championActs.mjs';
 import { ChampionLook } from './championView.mjs';
@@ -1532,7 +1533,33 @@ export class RemotePlayers {
     d.crowned = crowned;
     // ...and the first of each thing he does then (championActs.mjs)
     const acting = inHand || state === 'dead' ? null : championAct(pb, serverNow);
-    if (acting) actPose(plan, acting);
+    if (acting) { actPose(plan, acting); shell.root.rotation.y = acting.yaw; }
+    if (championOf(pb) && !acting && !crowned) {
+      const cut = plan.chivalryChain && plan.layers?.sword;
+      // Short chains already have an idle upper body during the return step.
+      const settling = !cut && state === 'idle' && chivalryChainPresentation(pb, serverNow)?.idle;
+      if ((settling || (cut && plan.layers.locomotion === cut)) && pb.grounded !== false) {
+        plan.planted = true;
+        const stop = !pb.attackActive && !pb.attackNext ? pb.attackLanded : 0;
+        const elapsed = serverNow - pb.attackStartedAt;
+        plan.footing = championFooting(stop ? elapsed : cut.at ?? cut.time, { follows: pb.attackFollows, stop });
+        plan.motion.crouch = (plan.motion.crouch ?? 0) + 0.16 * plan.footing.plant;
+        for (const [bone, sign] of [['pelvis', 1], ['spine', -1]]) {
+          plan.motion.extra.push({ bone, axis: [0,1,0], angle: sign * plan.footing.hips });
+        }
+      }
+      if (cut && plan.turn) {
+        const limit = CHAMPION.spinLeanDeg * Math.PI / 180;
+        const t = cut.at ?? cut.time;
+        const weight = THREE.MathUtils.smoothstep(t, 1.32, 1.46) * (1 - THREE.MathUtils.smoothstep(t, 1.91, 2.06));
+        const lean = weight * THREE.MathUtils.clamp(shell.root.userData.pitch ?? 0, -limit, limit);
+        const angle = plan.turn, before = plan.motion.solve;
+        plan.motion.solve = bones => {
+          before?.(bones);
+          bones.rotate('spine', [Math.cos(angle), 0, Math.sin(angle)], lean);
+        };
+      }
+    }
     // a Disasterpiece: all of him in the scene of it, and his arms and back in each blow after
     if (piece && !inHand && state !== 'stagger') { piecePose(plan, piece); if (piece.scene) shell.root.rotation.y = piece.yaw + piece.turn; else if (piece.spin) shell.root.rotation.y += piece.spin; }
     if(pb.alive&&pb.operatingRamId)Object.assign(plan,{ramMounted:true,clip:'Idle',time:0,layers:null,concurrent:null});
@@ -1749,7 +1776,7 @@ export class RemotePlayers {
           shell.whirlBlade = createWhirlBlade(shell.visualInstance, { blade: VORTEX_BLADES.thirdPerson, trailParent: this.scene });
           shell.whirlBladeOf = shell.visualInstance;
         }
-        shell.whirlBlade.set(whirlActive, nowMs / 1000, { dt, interrupted: whirlInterrupted });
+        shell.whirlBlade.set(whirlActive && !pb.ultimateState?.champion, nowMs / 1000, { dt, interrupted: whirlInterrupted });
       }
       // Spells & Chivalry's strikes lit: the stab's lance, the slash's element, the spin's ribbon (chivalryBlade.mjs)
       const chivalryAt = plan.chivalryChain && plan.layers?.sword && pb.alive && !inDragOon && !mountedOther ? plan.layers.sword.at ?? plan.layers.sword.time : null;

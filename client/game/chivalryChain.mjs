@@ -118,3 +118,33 @@ export function chivalryChainPresentation(player, serverNow) {
   if (elapsed >= ends) return { clip: 'Idle', idle: true, time: 0, slot: landed - 1, turn: 0, blend: HOME_SEC, recovering: true };
   return shown(elapsed, landed - 1, { recovering: true });
 }
+
+// Ankle destinations are in stance space. Step one boot at a time, then
+// hold the landing through contact. The existing leg IK keeps the soles flat.
+const HOME = [0, 0, 0];
+// Right boot, left boot, pelvis yaw. The last landing also starts the
+// repeat. A fourth strike can add its landing here before the repeat.
+const LANDINGS = [
+  [-0.26, 0, -0.28],
+  [0.09, -0.28, 0.32],
+  [-0.12, 0.16, -0.43],
+];
+export function championFooting(time, { follows = false, stop = 0 } = {}) {
+  const slot = stop ? stop - 1 : time >= SWORD_CHAIN.starts[2] ? 2 : time >= SWORD_CHAIN.starts[1] ? 1 : 0;
+  const rest = SWORD_CHAIN.starts[slot + 1] ?? CHIVALRY_CLIP_SEC - HOME_SEC;
+  const returning = stop && time >= rest;
+  const from = returning ? LANDINGS[slot] : LANDINGS[slot - 1] ?? (follows ? LANDINGS.at(-1) : HOME);
+  const to = returning ? HOME : LANDINGS[slot];
+  const start = returning ? rest : SWORD_CHAIN.starts[slot];
+  const end = returning ? rest + HOME_SEC : SWORD_STRIKE_TIMES[slot] - 0.025;
+  const u = Math.max(0, Math.min(1, (time - start) / (end - start)));
+  const ease = t => t*t*(3-2*t);
+  const step = (index) => {
+    const first = returning ? Number(from[0] === 0) : slot % 2;
+    const t = Math.max(0, Math.min(1, 2*u - Number(index !== first)));
+    return { z: from[index] + (to[index] - from[index]) * ease(t),
+      lift: from[index] === to[index] ? 0 : 0.095 * Math.sin(Math.PI*t) ** 2 };
+  };
+  return { R: step(0), L: step(1), hips: from[2] + (to[2] - from[2]) * ease(u),
+    plant: Math.max(0, 1 - Math.abs(time - SWORD_STRIKE_TIMES[slot]) / 0.12) };
+}

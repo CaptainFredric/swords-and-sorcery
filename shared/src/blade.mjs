@@ -103,7 +103,8 @@ export function spinAngle(dt, spin = CHIVALRY_STRIKES[SPIN]) {
 export function spinDirection(angle, frame, spin = CHIVALRY_STRIKES[SPIN]) {
   const ahead = normalize({ x: -frame.right.z, y: 0, z: frame.right.x });
   const forward = dot(ahead, frame.forward) < 0 ? scale(ahead, -1) : ahead;
-  const lean = Math.max(-spin.leanDeg, Math.min(spin.leanDeg, Math.asin(Math.max(-1, Math.min(1, frame.forward.y))) / DEG));
+  const limit = frame.spinLeanDeg ?? spin.leanDeg;
+  const lean = Math.max(-limit, Math.min(limit, Math.asin(Math.max(-1, Math.min(1, frame.forward.y))) / DEG));
   const rise = (lean * Math.cos(angle) - spin.droopDeg) * DEG;
   const level = add(scale(forward, Math.cos(angle)), scale(frame.right, Math.sin(angle)));
   return normalize({ x: level.x * Math.cos(rise), y: Math.sin(rise), z: level.z * Math.cos(rise) });

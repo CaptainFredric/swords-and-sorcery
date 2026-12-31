@@ -50,7 +50,7 @@ export function championActRecipe(rand = Math.random, { kind = 'attack' } = {}) 
 }
 /** ...and what he lets go. */
 export const championArcRecipe = (rand = Math.random, { kind = 'attack' } = {}) => {
-  const size = kind === 'attack' ? 0.85 : 0.65, cut = chivalryStrikeRecipe(rand, { strike: kind === 'technique' ? 'spin' : 'slash', element: 'steel', champion: true });
+  const size = kind === 'attack' ? 0.85 : 0.65, cut = chivalryStrikeRecipe(rand, { strike: kind === 'technique' ? 'spin' : 'slash', element: 'steel', champion: true, arc: true });
   return { ...cut, layers: [...thum(rand, size), ...cut.layers.map((layer) => (layer.gain ? { ...layer, gain: layer.gain * 0.7 } : layer))], hall: 0.2 };
 };
 /** Heavy earth-shaking slam when Paragone Plunge hits the ground: deep sub-bass boom, cracked stone, rushing dust cloud. */

@@ -1,3 +1,5 @@
+import { championTechnique } from '../src/championTechnique.mjs';
+import { championOf } from '../src/champion.mjs';
 // Authored contact sampling for Castleward's production Sword Techniques.
 // The room adapter owns eligibility, terrain-aware movement, defenses, damage and replication.
 import { BLADE, aimFrame, occluded, segmentDistance, sweepBlade } from '../src/blade.mjs';
@@ -88,7 +90,9 @@ export function sweepTechniqueTrack(track, from, to, transformAt, bodiesAt, worl
 
 // free: he may do everything at once (Spells & Chivalry): a cut under way, a raised Guard or a gathering spell does not
 // hold his Technique back (what it breaks off is the caller's: swordTechniqueLive.mjs)
+
 export function beginSwordTechnique(player, contract, nowSec, { practice = false, free = false } = {}) {
+  if (championOf(player)) contract = championTechnique(contract);
   // (Sundering, his sword may be thrown out of whatever it was doing)
   const hurled=contract?.kind==='throw'&&sundering(player,nowSec)&&!player.pendingSpell;
   if(!contract || !player.alive || player.swordTechnique || !recastReady(player,'technique',nowSec,practice) ||

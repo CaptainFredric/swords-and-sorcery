@@ -221,6 +221,49 @@ export class ChampionSword {
   dispose() { this.group.removeFromParent(); this.loose.removeFromParent(); this.loose.geometry.dispose(); for (const mesh of this.meshes) mesh.material.dispose(); }
 }
 
+// The two broad faces have opposing local Z normals. Keep the near face
+// intact until its signed eye distance crosses zero. At that silhouette
+// the far face emerges finished, and the departing face can finish unseen.
+function rollingBlade(bone, sword, own, axis, span) {
+  const full = CHAMPION_SWORD.reach - CHAMPION_SWORD.pommel;
+  const edgeScale = span > 0 ? span / full : 1;
+  const origin = sword.group.position.clone();
+  const localEye = new THREE.Vector3();
+  let initialSide = 0, revealed = false, edge = 0;
+  return {
+    update(radians, eye) {
+      sword.group.position.copy(origin);
+      if (!radians) {
+        edge = 0;
+        initialSide = 0;
+        revealed = false;
+        return true;
+      }
+      bone.rotateOnAxis(axis, radians);
+      sword.group.updateWorldMatrix(true, false);
+      // A viewer joining after half a turn starts with both faces finished.
+      if (!initialSide && radians >= Math.PI) revealed = true;
+      if (eye && !revealed) {
+        const side = Math.sign(sword.group.worldToLocal(localEye.copy(eye)).z);
+        initialSide ||= side;
+        revealed = side !== initialSide;
+      }
+      if (revealed) {
+        // The far face unfolds from the ordinary tip, hinged at the pommel.
+        // Keep the extension through the second edge, even for a moving eye.
+        const opened = smooth((radians - edge) / 1.15);
+        const scale = edgeScale + (1 - edgeScale) * opened;
+        sword.group.scale.y *= scale;
+        sword.group.position.addScaledVector(axis, CHAMPION_SWORD.pommel * (1 - scale));
+      } else edge = radians;
+      for (const [mesh, mask] of own) mesh.layers.mask = revealed ? 0 : mask;
+      sword.group.visible &&= revealed;
+      sword.loose.visible = revealed;
+      return revealed;
+    },
+  };
+}
+
 /** That sword in a knight's hand in place of their own. Null for a model with no sword to put it in place of. */
 export function hangChampionSword(root, parent, options = {}) {
   const bone = root?.getObjectByName?.(LOOSE_BONE), shape = bone?.userData.sword, own = []; if (!shape) return null;
@@ -233,16 +276,29 @@ export function hangChampionSword(root, parent, options = {}) {
     for (let i = 0; i < position.count; i += 1) { v.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse); const at = v.dot(aim); least = Math.min(least, at); if (at > most + 0.01) { point.set(0, 0, 0); ends = 0; } most = Math.max(most, at); if (at > most - 0.01) { point.add(v); ends += 1; } } }
   if (ends) { point.divideScalar(ends); sword.group.position.copy(point).addScaledVector(aim, least - CHAMPION_SWORD.pommel - point.dot(aim)); }
   bone.add(sword.group);
+  const roll = rollingBlade(bone, sword, own, aim.clone(), most - least);
   for (const mesh of sword.meshes) mesh.layers.mask = own[0][1];
   let held = false, warming = false; sword.group.visible = sword.loose.visible = false;
   return {
     sword, get held() { return held; },
     /** Which of the two he has. */
-    take(on) { if (on === held) return; held = on; sword.group.visible = sword.loose.visible = on; for (const [mesh, mask] of own) mesh.layers.mask = on ? 0 : mask; if (!on) sword.live.length = 0; },
+    take(on) {
+      if (on === held) return;
+      held = on;
+      sword.group.visible = sword.loose.visible = on;
+      if (!on) { roll.update(0); sword.live.length = 0; }
+      for (const [mesh, mask] of own) mesh.layers.mask = on ? 0 : mask;
+    },
     /** Each frame. (Whoever puts his own sword out of sight for a while puts this out of sight) */
     set(state, dt) {
       if (!held) return; for (const [mesh] of own) mesh.layers.mask = 0; // (the arms in view are put on their own layer anew each frame)
-      if (warming) this.warm(false); sword.group.visible = own[0][0].visible; sword.group.scale.y = 1 + 0.5 * (state.drawn ?? 0); sword.set(state, dt);
+      if (warming) this.warm(false);
+      sword.group.visible = own[0][0].visible;
+      sword.group.scale.y = 1 + 0.5 * (state.drawn ?? 0);
+      if (!roll.update(state.roll ?? 0, state.eye)) return;
+      sword.set(state, dt);
+      // The mantle faces the camera, so it would hide the thin edge.
+      if (state.roll) sword.light.material.uniforms.level.value *= smooth((state.roll / Math.PI - 1.65) / 0.35);
     },
     /** Drawn, too small to see, before it is wanted: the first of anything drawn takes a moment. */
     warm(on) { if (on === warming || (on && held)) return; warming = on; sword.group.scale.copy(sword.size).multiplyScalar(on ? 1e-4 : 1); sword.group.visible = sword.loose.visible = on || held; if (on) sword.set({ level: 0.01 }, 0); },

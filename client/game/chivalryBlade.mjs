@@ -11,6 +11,7 @@
 //               blade (the dust it draws up: Effects.spinScour)
 // Each is there for its strike and gone. Only that knight's sword.
 import * as THREE from 'three';
+import { CHAMPION } from '../../shared/src/champion.mjs';
 import { spinHeading } from './chivalryChain.mjs';
 import { CHIVALRY_STRIKES, ELEMENTAL_SLASH, SPIN, STAB, SWORD_CHAIN, SWORD_STRIKE_TIMES } from '../../shared/src/combat.mjs';
 import { bladeSpell, elementalSlash, slashSpell } from '../../shared/src/chivalryElements.mjs';
@@ -242,7 +243,24 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
   const burst = new THREE.Sprite(new THREE.SpriteMaterial({ color: CHAMPION_LIGHT.base, map: typeof document === 'undefined' ? null : starTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   const burstHeart = new THREE.Sprite(burst.material.clone()); burstHeart.material.color.setHex(CHAMPION_LIGHT.tip);
   for (const each of [burst, burstHeart]) { each.name = 'ChivalryBurst'; each.visible = false; each.frustumCulled = false; each.renderOrder = 14; trailParent?.add?.(each); }
-  let struck = null, goneAt = -Infinity, waveAt = null;
+  // Solid, socket-bound extension. Unlike the lance it has no independent
+  // flight, glowing core, particles or tail.
+  const projection = new THREE.Mesh(shape.geometry.clone(), new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: `attribute vec3 look; varying vec3 bevel;
+      void main(){ bevel=look; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying vec3 bevel;
+      void main(){
+        vec3 violet = mix(vec3(.14,.012,.55),vec3(.54,.09,1.),bevel.x);
+        gl_FragColor=vec4(mix(violet,vec3(1.,.91,.61),smoothstep(.57,.79,bevel.x)),1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  projection.name = 'ParagonePoint';
+  projection.frustumCulled = false;
+  projection.visible = false;
+  trailParent?.add(projection);
+  let struck = null, goneAt = -Infinity, stabAt = null;
   const ribbons = [ribbon, wide, stand, trace];
   // what is thrown off the blade goes on through the world, wherever the knight turns after it
   const thrown = new THREE.Group(); thrown.name = 'ChivalryThrown'; thrown.visible = false; trailParent?.add?.(thrown);
@@ -298,7 +316,7 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
 
   return {
     ribbons: ribbons.map((each) => each.mesh), thrown,
-    lance, charge, steel: steelHot,
+    lance, projection, charge, steel: steelHot,
     /** The steel's tip as it is drawn, in the world: where a spell comes off it. */
     tip: (target = new THREE.Vector3()) => (socket ? socket.localToWorld(target.copy(line.tip)) : null),
     /** time: seconds into the chain (null: no chain), who: { spell, preparedSpells }, the knight's own; strikes: how many were struck, once let go;
@@ -307,7 +325,15 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
       const now = chivalryLights(time ?? NaN, strikes), champion = Boolean(who?.ultimateState?.champion), element = champion ? CHAMPION_LIGHT : ELEMENT_LIGHT[elementalSlash(slashSpell(who)).id];
       const gold = champion ? CHAMPION_LIGHT : CHIVALRY_GOLD, prowess = champion ? CHAMPION_LIGHT : PROWESS_LIGHT;
       // (a champion's chain hurries through the blow and lingers after it: what is thrown off it goes at its own speed)
-      if (now.wave === null) waveAt = null; else if (champion) { waveAt ??= timeSec; now.wave = timeSec - waveAt; if (now.wave > WAVE_SEC) now.wave = null; }
+      const stabbing = champion && time != null && time >= C1 - CHIVALRY_STRIKES[STAB].early && time < SWORD_CHAIN.starts[1];
+      if (!stabbing) stabAt = null;
+      else stabAt ??= timeSec;
+      if (champion) {
+        now.wave = null; // the travelling front arrives from the authority
+        now.lanceLight = 0;
+        if (now.ribbon === 'stab') now.ribbon = null;
+      }
+      projection.visible = Boolean(socket && projection.parent && stabbing && timeSec - stabAt < CHAMPION.projectionSec);
       if (champion && now.ribbon && now.ribbon !== struck) goneAt = timeSec; struck = now.ribbon; const since = champion ? timeSec - goneAt : Infinity;
       // (white-gold for as long as he is hit by it to see, then out through violet)
       if (champion && since < 0.55) { now.heat = Math.max(now.heat, 1 - smooth((since - 0.16) / 0.39)); now.gathered = 1; now.charge = Math.max(now.charge, 1 - smooth((since - 0.2) / 0.35)); }
@@ -343,18 +369,24 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
         steelHot.scale.set(1.08 + 0.95 * now.stretch, shape.long * (1 + longer * now.stretch), 1.5 + 0.7 * now.stretch);
       }
       lance.visible = Boolean(socket && lance.parent) && now.lanceLight > 0.01;
-      if (!lance.visible) return;
+      if (!lance.visible && !projection.visible) return;
       socket.localToWorld(_grip.copy(line.foot)); socket.localToWorld(_tip.copy(line.tip));
       // (all of it in the frame the lance hangs in: it leaves the guard along the steel, and bends the little there is
       // between the way the sword points and the aim)
       lance.parent.updateWorldMatrix(true, false); lance.parent.worldToLocal(_grip); lance.parent.worldToLocal(_tip);
       _way.copy(_tip).sub(_grip).normalize();
       if (end) lance.parent.worldToLocal(end(_from, CHIVALRY_STRIKES[STAB].reach)); else _from.copy(_grip).addScaledVector(_way, 2.6);
-      _from.sub(_tip).multiplyScalar(now.lance).add(_tip);
+      if (!champion) _from.sub(_tip).multiplyScalar(now.lance).add(_tip);
       socket.getWorldQuaternion(_q).multiply(shape.turn).premultiply(_aim.copy(lance.parent.getWorldQuaternion(_aim)).invert());
       // (it swells as it goes, and is drawn thin as it dies)
       // (from inside the helm it is turned to show its flat: along the aim it is seen so nearly end on)
       if (over && end) lance.parent.worldToLocal(end(_eye, 0)).sub(_tip).cross(_way).normalize(); else _eye.set(1, 0, 0).applyQuaternion(_q);
+      if (projection.visible) {
+        // Start inside the enhanced steel, ending precisely at the aim endpoint.
+        _tip.lerp(_grip, 0.18);
+        drawOut(shape, projection.geometry, { foot: _tip, along: _way, point: _from, across: _eye, broad: 1.85, thick: 1.6 });
+        return;
+      }
       const kick = Math.exp(-now.torn / 0.07), thin = 1 - 0.55 * smooth(now.lanceTail);
       drawOut(shape, lanceBody.geometry, { foot: _grip, along: _way, point: _from, across: _eye, broad: (over ? 4 : 3.2) * (1 + 0.45 * kick) * thin, thick: 2.2 * thin });
       const { uniforms } = lanceBody.material;
@@ -365,11 +397,11 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
       lanceHeart.scale.set(1 + 0.7 * kick, far * 1.02, 1 + 0.7 * kick); lanceHeart.material.opacity = 0.7 * now.lanceLight * (1 - now.lanceTail);
       glint.position.copy(_from); glint.scale.setScalar((over ? 0.4 : 0.5) * (0.6 + 0.9 * kick)); glint.material.opacity = 0.8 * now.lanceLight * now.lance;
     },
-    reset() { for (const each of ribbons) each.reset(); lance.visible = charge.visible = steelHot.visible = thrown.visible = burst.visible = burstHeart.visible = false; out.wave = null; shown = struck = waveAt = null; goneAt = -Infinity; },
+    reset() { for (const each of ribbons) each.reset(); projection.visible = lance.visible = charge.visible = steelHot.visible = thrown.visible = burst.visible = burstHeart.visible = false; out.wave = null; shown = struck = stabAt = null; goneAt = -Infinity; },
     dispose() {
       for (const each of ribbons) each.dispose(); thrown.removeFromParent();
       for (const group of [wave, gyre]) for (const mesh of group.children) { mesh.geometry.dispose(); mesh.material.dispose(); }
-      for (const each of [burst, burstHeart]) { each.removeFromParent(); each.material.dispose(); } lance.removeFromParent(); charge.removeFromParent(); steelHot.removeFromParent();
+      for (const each of [burst, burstHeart]) { each.removeFromParent(); each.material.dispose(); } projection.removeFromParent(); projection.geometry.dispose(); projection.material.dispose(); lance.removeFromParent(); charge.removeFromParent(); steelHot.removeFromParent();
       for (const mesh of [steelHot, lanceBody, lanceHeart, sheath, heart]) { mesh.geometry.dispose(); mesh.material.dispose(); }
       glint.material.dispose();
     },

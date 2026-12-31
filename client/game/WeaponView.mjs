@@ -59,7 +59,7 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
-import { championOf } from '../../shared/src/champion.mjs';
+import { CHAMPION, championOf } from '../../shared/src/champion.mjs';
 import { ChampionLook } from './championView.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
@@ -994,6 +994,10 @@ export class WeaponView {
     // toward the host's slower fighting facing; its existing IK and swing clips
     // stay local to that carriage, including both hands and their weapon.
     // A mounted cockpit is a different carriage; never inherit a prior yaw lag.
+    if (this.spinTilt) {
+      this.group.rotation.x -= this.spinTilt;
+      this.spinTilt = 0;
+    }
     if (mounted) this.resetBlusterFacing();
     else {
       this.blusterFacing = stepFirstPersonBluster(this.blusterFacing,
@@ -1101,6 +1105,13 @@ export class WeaponView {
       // (the spin takes the arms round with the body; the view and the aim stay: fpChivalry.mjs)
       if (!frozen) this.armsTurn = combo?.turn ?? 0;
       this.group.rotation.y += this.armsTurn ?? 0;
+      if (this.armsTurn && championOf(this.combatPlayer) && this.chivalryArms.swing) {
+        // The camera already pitches the view rig. Undo only the excess.
+        const limit = CHAMPION.spinLeanDeg * Math.PI / 180;
+        const excess = pitch - THREE.MathUtils.clamp(pitch, -limit, limit);
+        this.spinTilt = -excess;
+        this.group.rotation.x += this.spinTilt;
+      }
       // (placed at once: the arm solver works from where the rig is, and a frame behind it the blade was laid 15 degrees off)
       this.productionOffset.updateWorldMatrix(true, false);
       // the arms still being brought out (or not out yet): over whatever else has them
@@ -1284,7 +1295,7 @@ export class WeaponView {
           this.whirlBlade = createWhirlBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.group });
           this.whirlBladeOf = this.productionInstance;
         }
-        this.whirlBlade.set(whirlActive, timeSec, { dt, interrupted: whirlInterrupted });
+        this.whirlBlade.set(whirlActive && !championOf(this.combatPlayer), timeSec, { dt, interrupted: whirlInterrupted });
       }
       // Spells & Chivalry's strikes lit (chivalryBlade.mjs), left hanging in the view: the arms go round under them. The
       // lance is out in the world, so whoever and whatever it meets hides the rest of it
@@ -1297,7 +1308,7 @@ export class WeaponView {
           this.chivalryBlade?.dispose();
           this.chivalryBlade = createChivalryBlade(this.productionInstance, { blade: VORTEX_BLADES.firstPerson, trailParent: this.hung, over: true, end: (v, reach) => this.hung.localToWorld(v.set(0, 0, -reach)) });
           this.chivalryBladeOf = this.productionInstance;
-          for (const mesh of [...this.chivalryBlade.ribbons, this.chivalryBlade.charge, this.chivalryBlade.steel]) onViewLayer(mesh);
+          for (const mesh of [...this.chivalryBlade.ribbons, this.chivalryBlade.projection, this.chivalryBlade.charge, this.chivalryBlade.steel]) onViewLayer(mesh);
         }
         this.chivalryBlade.set(chivalryAt, this.combatPlayer, timeSec, { dt, strikes: this.chivalryArms.struck, weather, share: weather === 'life' ? thirst : 1 });
       }
@@ -1305,6 +1316,7 @@ export class WeaponView {
       const mayBe = this.combatPlayer?.alive !== false && this.combatPlayer?.ultimate === 'chivalry' && (this.combatPlayer.spell === 'endhance' || endhancedNext(this.combatPlayer));
       if (championOf(this.combatPlayer) || mayBe || this.championLook) {
         if (this.championLookOf !== this.productionInstance) { this.championLook?.dispose(); this.championLook = new ChampionLook(this.productionInstance, this.hung, { firstPerson: true }); this.championLookOf = this.productionInstance; }
+        onViewLayer(this.championLook.techTrail.mesh);
         this.championLook.set(this.combatPlayer, swordNow, dt, null, { ready: mayBe, hot: this.chivalryBlade?.steel });
       }
       // an ordinary cut: the streak its blade leaves across the view, hanging in it as the arms carry on

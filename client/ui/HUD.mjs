@@ -250,7 +250,6 @@ export function scorchedShare(player) {
 
 export class HUD {
   #exemplifyArmedNow = null;
-  #plungeSmokeTimer = null;
   constructor() {
     this.root = document.querySelector('#hud');
     this.healthValue = document.querySelector('#health-value');
@@ -440,11 +439,6 @@ export class HUD {
     `;
     this.guardBlock.append(this.flightChargeRail);
     this.root.append(this.statusStack);
-    this.plungeSmokeEl = document.createElement('div');
-    this.plungeSmokeEl.id = 'plunge-smoke';
-    this.plungeSmokeEl.className = 'plunge-smoke';
-    this.plungeSmokeEl.setAttribute('aria-hidden', 'true');
-    this.root.append(this.plungeSmokeEl);
     this.afflictionPanel = new AfflictionPanel(this.root);
     this.trialPanel = document.createElement('div');
     this.trialPanel.className = 'renown-trial-hud';
@@ -1177,17 +1171,6 @@ export class HUD {
       : this.preparedSelector
       ? highlighted ? `${view.phase === 'startup' ? 'RELEASE TO PRESELECT' : highlighted.available ? 'RELEASE TO CAST' : 'RELEASE TO CHOOSE · UNAVAILABLE'} · ESC TO CANCEL` : 'RELEASE TO CANCEL'
       : view.phase === 'startup' ? 'HOLD Q TO PRESELECT' : 'TAP Q TO CAST · HOLD Q TO CHOOSE';
-  }
-
-  /** Brief billowing smoke veil over the viewport as Paragone Plunge slams down, clearing to reveal 1P/3P. */
-  plungeSmoke(power = 1) {
-    if (!this.plungeSmokeEl) return;
-    this.plungeSmokeEl.style.setProperty('--smoke-power', String(Math.max(0.85, Math.min(1.25, power))));
-    this.plungeSmokeEl.classList.remove('billow');
-    void this.plungeSmokeEl.offsetWidth;
-    this.plungeSmokeEl.classList.add('billow');
-    clearTimeout(this.#plungeSmokeTimer);
-    this.#plungeSmokeTimer = setTimeout(() => this.plungeSmokeEl?.classList.remove('billow'), 1200);
   }
 
   /** Flash the Exemplify time cost slice in crimson-violet whenever a power move is spent. */

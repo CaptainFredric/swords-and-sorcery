@@ -186,22 +186,13 @@ body:not(.touch-ui) .health-armour.champion .health-fill,
 }
 .health-armour.champion.struck .armour-plate { --steel-hi: #fffce6; --steel-mid: #ffd978; --steel-lo: #b87e1c; }
 .prepared-spells.champion.exemplify-armed em { color: #ffe29a; }
-/* Paragone Plunge impact: full-screen billowing smoke & dust veil that surges in on impact and parts cleanly */
-.plunge-smoke {
-  position: fixed; inset: 0; z-index: 26; pointer-events: none; opacity: 0;
-  background:
-    radial-gradient(ellipse 75% 65% at 50% 62%, rgba(212, 200, 186, .96), rgba(146, 134, 126, .9) 42%, rgba(88, 70, 108, .72) 76%, rgba(44, 30, 58, .48) 100%),
-    radial-gradient(ellipse 55% 45% at 24% 84%, rgba(232, 214, 178, .85), transparent 72%),
-    radial-gradient(ellipse 55% 45% at 78% 78%, rgba(164, 118, 214, .65), transparent 70%);
-}
-.plunge-smoke.billow {
-  animation: plunge-smoke-veil 1.15s cubic-bezier(.16, .84, .32, 1) forwards;
-}
-@keyframes plunge-smoke-veil {
-  0% { opacity: 0; transform: scale(1.12); filter: blur(12px); }
-  10% { opacity: calc(.88 * var(--smoke-power, 1)); transform: scale(1.0); filter: blur(4px); }
-  30% { opacity: calc(.86 * var(--smoke-power, 1)); transform: scale(1.02); filter: blur(6px); }
-  100% { opacity: 0; transform: scale(1.16); filter: blur(18px); }
+/* Light spilling over the upper matte before the camera finds the star. */
+.plunge-glint .cinema-bars i:first-child::after {
+  content: ''; position: absolute; left: 50%; top: 100%; width: 26vw; height: 18vh;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(ellipse 3% 50%, #fff7d9, transparent),
+              radial-gradient(ellipse 47% 6%, #fff, transparent),
+              radial-gradient(ellipse at center, #ffd578bf, #a453ff3b 34%, transparent 68%);
 }
 
 .health-track::after {

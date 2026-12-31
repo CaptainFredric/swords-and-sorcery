@@ -9,7 +9,8 @@ export function beginChampionAct(room, player, kind, nowSec, more = {}) {
   const champion = championOf(player), rules = CHAMPION_FIRSTS[kind], until = nowSec + rules.free;
   champion.exemplifyArmed = false;
   champion.spent = { ...champion.spent, [kind]: true };
-  champion.act = { kind, at: nowSec, until, yaw: player.yaw, from: { ...player.position }, let: false, cut: [], ...more };
+  (champion.spentAt ??= {})[kind] = nowSec;
+  champion.act = { receipt: { ownerId: player.id, kind, at: nowSec, costSec: more.costSec }, kind, at: nowSec, until, yaw: player.yaw, from: { ...player.position }, let: false, cut: [], ...more };
   // (it is his to watch, and not to be killed in)
   player.spawnProtectionUntil = Math.max(player.spawnProtectionUntil ?? -Infinity, until);
   if (rules.rooted) { player.guarding = false; player.attackRestartAt = until; player.sprinting = false; player.sprintBlend = 0; }

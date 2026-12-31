@@ -3,22 +3,25 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { CHAMPION_FIRSTS, CHAMPION, CHAMPION_EXTEND } from '../../shared/src/champion.mjs';
-import { BEHIND, PASS, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
+import { segmentAabbHit } from '../../shared/src/collision.mjs';
+import { BEHIND, PASS, FLIP, passRoll, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
 import { ChampionLook, championShare, roundOut } from './championView.mjs';
 import { CHAMPION_SWORD, hangChampionSword } from './championBlade.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
-import { actAt, actCamera } from './championActs.mjs';
+import { championFooting, CHIVALRY_CYCLE } from './chivalryChain.mjs';
+import { whirlCameraWanted } from './vortexCamera.mjs';
+import { actAt, actCamera, clearActAngle, exemplifyShot } from './championActs.mjs';
 import { preparedSpellView } from './preparedSpellSelector.mjs';
 import { ChampionHymn, ChampionSilence, SILENCE, silenceAt, tollAt } from './sound/championSound.mjs';
 
 const at = (nowSec, more = {}) => ({ alive: true, ultimate: 'chivalry', preparedSpells: ['fireball', 'frostfire', 'gale'], spell: 'endhance', ultimateState: { id: 'chivalry', phase: 'active', startedAt: 0, commitAt: CHAMPION.passSec, until: CHAMPION.passSec + CHAMPION.activeSec, champion: { yaw: 0 } }, ...more });
 
-test('he stands with the point down for as long as it takes to say it, lifts the blade level past his eyes at the bell, and never jumps', () => {
-  const sword = (t) => performanceAt(t).sword; for (const t of [0.5, 0.8, 1.1]) assert.ok(sword(t).aim[1] < -0.98, `at ${t}`);
-  const bell = sword(CHAMPION.passSec); assert.ok(Math.abs(bell.aim[1]) < 0.08 && bell.aim[0] < -0.95 && bell.wrist[1] > 1.6 && bell.wrist[1] < 1.8);
+test('he stands with the point down for as long as it takes to say it, lifts the blade diagonally past his eyes at the bell, and never jumps', () => {
+  const sword = (t) => performanceAt(t).sword; for (const t of [0.5, 0.8, 0.86]) assert.ok(sword(t).aim[1] < -0.98, `at ${t}`);
+  const bell = sword(CHAMPION.passSec); assert.ok(bell.aim[1] > 0.5 && bell.aim[2] < -0.3 && Math.abs(bell.wrist[1] - bell.wrist[0] * bell.aim[1] / bell.aim[0] - 1.68) < 0.05);
   let last = sword(0).wrist; for (let t = 1 / 60; t < CHAMPION.freeSec; t += 1 / 60) { const w = sword(t).wrist; assert.ok(Math.hypot(...w.map((v, i) => v - last[i])) < 0.09, `at ${t.toFixed(2)}`); last = w; }
   // (up, and only up, while it changes him)
-  for (let t = PASS.from + 0.24; t < PASS.to; t += 1 / 60) assert.ok(sword(t + 1 / 60).wrist[1] >= sword(t).wrist[1] - 1e-6, `rising at ${t.toFixed(2)}`);
+  for (let t = PASS.from + 0.32; t < PASS.to; t += 1 / 60) assert.ok(sword(t + 1 / 60).wrist[1] >= sword(t).wrist[1] - 1e-6, `rising at ${t.toFixed(2)}`);
 });
 
 test('the camera goes round him to where the player has him in one motion: one way, never still, never in him', () => {
@@ -56,6 +59,20 @@ test('his sword is his own while he is the champion: hung where the other was, t
   hung.take(true); hung.set({ level: 1 }, 1 / 60); assert.ok(sword.group.visible && own.layers.mask === 0); assert.ok(Math.abs(sword.group.position.x - 0.05) < 1e-6, 'along the line the other lies on'); assert.ok(Math.abs(sword.group.position.y + CHAMPION_SWORD.pommel + 0.25) < 1e-6, 'pommel by pommel');
   own.layers.set(1); hung.set({ level: 1 }, 1 / 60); assert.equal(own.layers.mask, 0, 'however often it is put back on show'); own.visible = false; hung.set({ level: 1 }, 1 / 60); assert.ok(!sword.group.visible, 'put away, it is put away'); own.visible = true;
   for (let i = 0; i < 60; i += 1) hung.set({ level: 1, blaze: 1 }, 1 / 60); assert.ok(sword.live.length > 4 && sword.live.length <= 30, 'letters leave it');
+  for (const eye of [new THREE.Vector3(0.3, 1, 4), new THREE.Vector3(-4, 1, 2)]) {
+    hung.take(false);
+    hung.take(true);
+    let crossed = false;
+    for (let i = 1; i <= 60; i++) {
+      bone.quaternion.identity();
+      hung.set({ roll: i * Math.PI / 30, eye }, 1 / 60);
+      crossed ||= sword.group.worldToLocal(eye.clone()).z <= 0;
+      assert.equal(sword.group.visible, crossed);
+      assert.equal(own.layers.mask, crossed ? 0 : 2);
+      assert.equal(sword.loose.visible, crossed);
+    }
+    assert.ok(crossed);
+  }
   hung.take(false); assert.ok(!sword.group.visible && own.layers.mask === 2); hung.take(true); hung.dispose(); assert.ok(own.layers.mask === 2 && !bone.children.length && !world.children.length);
   assert.equal(hangChampionSword(new THREE.Group(), world), null);
 });
@@ -128,4 +145,70 @@ test('as he begins all else falls silent, near him, until just after the bell; a
   engine.now = 10 + CHAMPION.passSec + SILENCE.holds - 0.05; silence.update(); assert.equal(said.length, 1); engine.now += 0.1; silence.update(); assert.deepEqual(said.at(-1), [1, SILENCE.returns]); silence.update(); assert.equal(said.length, 2);
   silence.begin('him', 5); silence.end('another'); assert.equal(said.length, 3); silence.end('him'); assert.deepEqual(said.at(-1), [1, SILENCE.broken], 'stopped, it is broken at once');
   silence.begin('far', 400); assert.equal(said.length, 4); assert.ok(!silence.over('x'));
+});
+
+test('the ordinary blade clears the visor before flipping at maximum height', () => {
+  assert.equal(passRoll(CHAMPION.passSec), 0);
+  assert.equal(passRoll(FLIP.from), 0);
+  const edge = FLIP.from + (FLIP.to - FLIP.from) * 0.2875;
+  assert.ok(Math.abs(passRoll(edge) - Math.PI / 2) < 1e-6);
+  assert.ok(performanceAt(edge).sword.wrist[1] > 1.87);
+  assert.equal(passRoll(FLIP.to), 2 * Math.PI);
+  assert.ok(Math.abs(passRoll((FLIP.from + FLIP.to) / 2) - Math.PI) < 1e-6);
+});
+
+test('every Exemplify shot has a clear alternate against a wall and under a low ceiling', () => {
+  const feet = { x: 0, y: 0, z: 0 };
+  for (const [kind, rules] of Object.entries(CHAMPION_FIRSTS)) {
+    for (const calm of [false, true]) for (let since = 0; since < rules.free; since += 1/30) {
+      const shot = actCamera({ kind, since }, { calm });
+      const [x,,z] = shot.at;
+      const wall = Math.abs(x) > Math.abs(z)
+        ? { center: [Math.sign(x)*0.8, 1, 0], size: [0.2, 4, 12] }
+        : { center: [0, 1, Math.sign(z)*0.8], size: [12, 4, 0.2] };
+      const solids = [wall, { center: [0, 1.65, 0], size: [12, 0.2, 12] }];
+      const reach = (a,b) => Math.min(...solids.map(box => segmentAabbHit(a,b,box)?.t ?? 1));
+      const result = clearActAngle(shot, feet, 0, reach);
+      assert.ok(result && Math.hypot(result[0], result[2]) > 1.5 && result[1] < 1.55, kind);
+      assert.equal(reach([0,1.3,0], result), 1);
+    }
+  }
+});
+
+test('stationary landings hold into the next cut, wrap, and only settle on release', () => {
+  const pose = (t, options) => {
+    const { R, L, hips } = championFooting(t, options);
+    return [R.z, L.z, hips].map(x => Math.round(x * 1000) || 0);
+  };
+  for (const [index, [hit, next]] of [[0.4, 0.72], [1.1, 1.44], [1.8, CHIVALRY_CYCLE]].entries()) {
+    const [right, left, hips] = pose(hit);
+    assert.equal(Math.sign(right - left), index === 1 ? 1 : -1);
+    assert.equal(Math.sign(hips), Math.sign(right - left));
+    assert.deepEqual(pose(hit), pose(next));
+    assert.deepEqual(pose(next + 0.32, { stop: index + 1 }), [0, 0, 0]);
+  }
+  assert.deepEqual(pose(CHIVALRY_CYCLE), pose(0, { follows: true }));
+  for (let t = 0; t < CHIVALRY_CYCLE; t += 0.01) {
+    const { R, L } = championFooting(t, { follows: true });
+    assert.ok(Math.abs(R.z) + Math.abs(L.z) > 0.05);
+    assert.ok(Math.min(R.lift, L.lift) < 1e-8);
+  }
+});
+
+test('Technique shots hold yaw into live contact, cut once, and leave ordinary Whirl in chase', () => {
+  const positions = new Set();
+  for (const id of ['rigid_riposte', 'whirl_wind', 'to_the_point']) {
+    const player = at(5, { swordTechnique: { id, exemplified: true, startedAt: 5, initialStartedAt: 5 } });
+    const shot = exemplifyShot(player, 5.2, null, { kind: 'technique', yaw: 1 });
+    assert.equal(shot.yaw, 1);
+    const fixed = actCamera(shot, { calm: true });
+    assert.deepEqual(fixed, actCamera({ ...shot, since: 0 }, { calm: true }));
+    positions.add(String(fixed.at));
+    if (id === 'whirl_wind') assert.ok(fixed.at[1] > 6);
+    assert.equal(exemplifyShot(player, 6, null, shot), null);
+    player.swordTechnique.exemplified = false;
+    assert.equal(exemplifyShot(player, 5.2, null, shot), null);
+    assert.equal(whirlCameraWanted(player, 5.2), id === 'whirl_wind');
+  }
+  assert.equal(positions.size, 3);
 });

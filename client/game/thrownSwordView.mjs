@@ -3,6 +3,7 @@ import { SWORD_THROW, throwDraw } from '../../shared/src/thrownSword.mjs';
 import { LOOSE_BONE } from './looseSword.mjs';
 import { fistPose } from './gauntletJab.mjs';
 import { starTexture } from './softTextures.mjs';
+import { bladeLength, techniqueScale } from '../../shared/src/championTechnique.mjs';
 import { championOf } from '../../shared/src/champion.mjs';
 import { CHAMPION_SWORD, ChampionSword } from './championBlade.mjs';
 import { SHIVER, createSunderHeft, heavySteel } from './sunderHeft.mjs';
@@ -155,7 +156,7 @@ export class LooseSwords {
     const weight = body.sunder ? { uHeft: { value: 1 }, uShiver: { value: 0 }, uShiverAt: { value: 0 } } : null, steels = [];
     const frame = weight && { matrix: new THREE.Matrix4().makeTranslation(0, 0, -this.shape.reach), aim: [0, 0, -1], wide: [1, 0, 0], reach: this.shape.reach, book: this.shape.reach - this.shape.blade };
     // (the champion of Stabborn's is his own)
-    const great = champion ? new ChampionSword(this.scene) : null; if (great) { great.group.rotation.x = -Math.PI / 2; great.group.position.z = CHAMPION_SWORD.reach; group.add(great.group); }
+    const great = champion ? new ChampionSword(this.scene) : null; if (great) { great.group.rotation.x = -Math.PI / 2; great.group.position.z = bladeLength * techniqueScale; great.group.scale.y = great.group.position.z / CHAMPION_SWORD.reach; group.add(great.group); }
     for (const { geometry, material } of great ? [] : this.shape.parts) {
       if (weight) steels.push(heavySteel(material.clone(), frame, weight));
       const mesh = new THREE.Mesh(geometry, weight ? steels.at(-1) : material);
@@ -168,7 +169,7 @@ export class LooseSwords {
     glint.scale.setScalar(0.62);
     group.add(glint);
     // the air it leaves behind it
-    const wake = new THREE.Mesh(this.streak ??= new THREE.CylinderGeometry(0.035, 0.002, 2.6, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1.6), new THREE.MeshBasicMaterial({ color: 0xe8f3ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    const wake = new THREE.Mesh(this.streak ??= new THREE.CylinderGeometry(0.035, 0.002, 2.6, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, 1.6), new THREE.MeshBasicMaterial({ color: champion ? 0x993aff : 0xe8f3ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     group.add(wake);
     const heft = weight ? createSunderHeft({ length: this.shape.blade }) : null;
     if (heft) { group.add(heft.group); heft.update(true, now - 1); }
@@ -179,7 +180,7 @@ export class LooseSwords {
   #place(sword, body, ahead, now, dt, bodyOf) {
     const { group, at } = sword, v = body.velocity;
     const moving = body.mode === 'flying' || body.mode === 'falling' || body.mode === 'homeward';
-    sword.wake.material.opacity = body.mode === 'flying' ? 0.2 : body.mode === 'homeward' ? 0.13 : 0;
+    sword.wake.material.opacity = body.mode === 'flying' ? (sword.great ? 0.8 : 0.2) : body.mode === 'homeward' ? 0.13 : 0;
     if (body.mode === 'lodged') {
       // (fast in the one who has it: it goes where his chest goes)
       const root = bodyOf(body.hostId), chest = root?.getObjectByName('chest');

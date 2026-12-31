@@ -22,3 +22,7 @@ body.cinema:not(.touch-ui) #hud > .ultimate-name[data-name="sunder"] { left: 34p
 body.cinema:not(.touch-ui) #hud > .ultimate-name[data-name="disasterpiece"] { bottom: calc(var(--bar, 86px) - 18px); }
 /* (and on a phone, where the name takes the foot of the picture, what is said goes to the head of it) */
 body.cinema.touch-ui #hud > .ultimate-name[data-name="disasterpiece"]:not([hidden]) ~ .subtitle { bottom: auto; top: calc(var(--bar, 20px) + 5px); }
+
+body.cinema.exemplifying :is(#hud > *, .touch-controls) { transition: none !important; }
+body.exemplifying .cinema-bars { z-index: 10; }
+body.exemplifying .cinema-bars i { background: black; }

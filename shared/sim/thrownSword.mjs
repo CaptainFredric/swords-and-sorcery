@@ -1,3 +1,5 @@
+import { extraSteel } from '../src/championTechnique.mjs';
+import { championOf } from '../src/champion.mjs';
 // The thrown sword as the room runs it (the rules and figures: shared/src/thrownSword.mjs): drawn back, let go, in
 // flight, standing in something or somebody, lying, lost, earned and back in the hand.
 import { EARNING_BLOWS, SWORD_THROW, swordInHand, throwDraw, throwForce, throwWay } from '../src/thrownSword.mjs';
@@ -47,6 +49,7 @@ export function stepSwordThrow(room, player, nowSec, world) {
   action.endsAt = nowSec + SWORD_THROW.recovery;
 }
 
+
 function letGo(room, player, draw, nowSec, world) {
   const free = combatActionPolicy({ ...player, swordTechnique: null }, nowSec).concurrent;
   const force = throwForce(free ? 1 : draw), look = lookOf(player);
@@ -54,9 +57,10 @@ function letGo(room, player, draw, nowSec, world) {
   // it leaves from over the shoulder, and meets the crosshair's line where the crosshair meets something
   const far = Math.max(2.5, lookedAt(room, player, eye, look, world, nowSec));
   const from = { x: eye.x + look.x * 0.45, y: eye.y + 0.02 + look.y * 0.45, z: eye.z + look.z * 0.45 };
-  const way = throwWay(look, far, force);
+  const way = championOf(player) ? look : throwWay(look, far, force);
   player.looseSword = { state: 'out', body: {
-    id: nowSec, mode: 'flying', position: from, velocity: { x: way.x * force.speed, y: way.y * force.speed, z: way.z * force.speed },
+    id: nowSec, mode: 'flying',
+    ...(championOf(player) ? { extraSteel, exemplify: player.swordTechnique?.exemplify } : {}), position: from, velocity: { x: way.x * force.speed, y: way.y * force.speed, z: way.z * force.speed },
     way, from: { ...eye }, bornAt: nowSec, struck: [], force, draw, ...(free ? { homing: true } : {}), ...(sundering(player, nowSec) ? { sunder: true } : {}),
   } };
   player.fists = null;
@@ -172,6 +176,17 @@ function stepSword(room, player, body, dt, nowSec, world) {
   body.velocity.y -= (flying ? (body.homing ? 0 : body.force.gravity) : 18) * dt;
   const before = { ...body.position };
   const after = { x: before.x + body.velocity.x * dt, y: before.y + body.velocity.y * dt, z: before.z + body.velocity.z * dt };
+  // The server tracks the tip. Sweep the additional length on release too,
+  // so a nearby body or wall cannot be skipped by the longer sword.
+  if (flying && body.extraSteel && !body.extended) {
+    for (const axis of ['x','y','z']) after[axis] += body.way[axis] * body.extraSteel;
+    body.extended = true;
+  }
+  const limit = SWORD_THROW.chivalry.range + (body.extraSteel ?? 0);
+  const travel = body.extraSteel && flying ? Math.hypot(after.x-body.from.x, after.y-body.from.y, after.z-body.from.z) : 0;
+  if (travel >= limit) {
+    for (const axis of ['x','y','z']) after[axis] = body.from[axis] + (after[axis]-body.from[axis]) * limit/travel;
+  }
   const met = flying ? firstMet(room, player, before, after, world, nowSec, { radius: SWORD_THROW.radius, struck: body.struck }) : worldMet(before, after, world);
   if (flying) body.way = unit(body.velocity);
   if (met) {
@@ -195,7 +210,7 @@ function stepSword(room, player, body, dt, nowSec, world) {
     return stand(room, player, body, met, nowSec, world);
   }
   body.position = after;
-  if (body.homing && Math.hypot(after.x - body.from.x, after.y - body.from.y, after.z - body.from.z) > SWORD_THROW.chivalry.range) return void goHome(body, nowSec);
+  if (body.homing && (travel >= limit || Math.hypot(after.x - body.from.x, after.y - body.from.y, after.z - body.from.z) > limit)) return void goHome(body, nowSec);
   if (after.y < abyss) {
     if (body.homing) return void goHome(body, nowSec);
     lose(room, player, nowSec);
@@ -276,7 +291,7 @@ function strike(room, player, body, met, nowSec, world) {
   const healthWas = target.health;
   const near = Math.hypot(target.position.x - body.from.x, target.position.z - body.from.z) <= SWORD_THROW.close;
   applyDamage(room, player.id, target.id, armour.amount, 'sword_throw', nowSec, { x: way.x / flat * SWORD_THROW.shove, y: SWORD_THROW.lift, z: way.z / flat * SWORD_THROW.shove },
-    { steel: armour.strength, turned: Math.max(0, force.damage - armour.amount), rawDamage: force.damage, ultimate });
+    { steel: armour.strength, turned: Math.max(0, force.damage - armour.amount), rawDamage: force.damage, ultimate, exemplify: body.exemplify });
   if (target.alive && near) interruptHitActions(room, target, player.id, nowSec, 'sword_throw');
   staggerBy(room, target, heavy, nowSec, player.id);
   room.events.push({ type: 'swordStruck', playerId: player.id, targetId: target.id, point: { ...met.point }, damage: force.damage, turned: null, close: near, lodged: !body.homing && target.alive, at: nowSec });
