@@ -44,6 +44,14 @@ const AWAY = hand([-0.5, -0.12, 0.06], [-0.8, -0.3, 0.4], [0.3, -0.6, 0.7]), HIL
 
 /** What he is doing, that far into it (as championFilm.mjs performanceAt). */
 export function actAt(kind, since, technique) {
+  if (kind==='guard') {
+    const theta = since*16;
+    const pose = actAt('dash',.16);
+    pose.sword.wrist = [.54*Math.cos(theta),1.25+.22*Math.sin(theta),-.34];
+    pose.sword.aim = [Math.cos(theta),.3*Math.cos(theta),-Math.sin(theta)];
+    pose.twist = Math.sin(theta)*1.2;
+    return pose;
+  }
   const track = kind === 'technique' ? SWORD[technique] ?? SWORD.technique : SWORD[kind];
   const sword = swordAlong(track, since), still = { twist: 0, ahead: 0, bow: 0, tall: 0, wide: 0, trail: 0, crouch: 0, fist: 0, other: REST, sword };
   if (kind === 'jump') {
@@ -98,6 +106,10 @@ export function exemplifyShot(player, now, act, previous) {
 }
 
 export function actCamera(act, { calm = false } = {}) {
+  if (act.kind === 'guard') {
+    const rise=calm ? 1 : smooth(act.since/.46);
+    return {at:[0,4+10*rise,5-4.95*rise],look:[0,0,0],fov:60,from:1};
+  }
   if (act.kind === 'jump') {
     const t = clamp01(act.since/CHAMPION_FIRSTS.jump.free);
     const height = CHAMPION_FIRSTS.jump.height;
@@ -120,7 +132,7 @@ export function actCamera(act, { calm = false } = {}) {
 export function clearActAngle(shot, base, yaw, reach) {
   const heart = [base.x, base.y + (shot.groundAnchored ? 0.35 : 1.3), base.z];
   const [x, y, z] = shot.at, low = shot.groundAnchored ? y : Math.min(y, 1.15);
-  const angles = [shot.at, [-x, low, -z], [2.2, low, 0], [-2.2, low, 0], [0, low, 1.7], [0, low, -1.7]];
+  const angles = [shot.at, [-x, low, Math.abs(z)<1.6 ? -2.4 : -z], [2.2, low, 0], [-2.2, low, 0], [0, low, 1.7], [0, low, -1.7]];
   for (const angle of angles) {
     const point = inWorld(angle, base, yaw);
     if (reach(heart, point) < 1) continue;

@@ -2656,6 +2656,11 @@ export class GameRuntime {
       if (event.type === 'championCrescent') this.effects.championArcs.begin(event, this.socket.serverNow() - event.at);
       if (event.type === 'crescentStopped') this.effects.championArcs.stop(event);
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
+      if (event.type === 'championBurst') {
+        this.arcs.draw({...event,index:2,ground:true,radius:CHAMPION_FIRSTS.guard.radius});
+        this.effects.drivenBack(event.point, CHAMPION_FIRSTS.guard.radius, {size:.7});
+        this.#play(championArcRecipe(),event.point,.85);
+      }
       if (event.type === 'championFlurry') {
         this.arcs.draw(event);
         const source = event.playerId === me ? null : event.point;
@@ -4027,6 +4032,7 @@ export class GameRuntime {
   // the champion's hymn goes with him, and no further than he does
   #hymnHeard() {
     this.championSilence.update(); this.#championWords();
+    this.arcs?.fields(this.latestSnapshot?.players ?? [],this.socket.serverNow());
     this.arcs?.update(this.socket.serverNow());
     this.championPlungeVfx?.update(this.lastDt ?? 1 / 60, this.socket.serverNow());
     // Practice hold-to-cancel works for ANY active or startup ultimate (not just Paragone!).

@@ -1,3 +1,4 @@
+import { CHAMPION_FIRSTS } from '../../shared/src/champion.mjs';
 import * as THREE from 'three';
 import { swingRecipe } from './sound/soundRecipes.mjs';
 
@@ -39,6 +40,33 @@ export class ChampionArcs {
     this.scene.add(root);
     this.live.push({root,at,ground});
   }
+  fields(players,now) {
+    const r=CHAMPION_FIRSTS.guard;
+    this.shields ??= new Map();
+    const seen=new Set();
+    for (const p of players) {
+      const a=p.ultimateState?.champion?.act;
+      if (a?.kind!=='guard' || !p.alive || now>=a.until) continue;
+      seen.add(p.id);
+      if (!this.shields.has(p.id)) {
+        const mesh=buckler(r.radius);
+        mesh.position.copy(a.from);
+        mesh.rotation.y=a.yaw;
+        this.scene.add(mesh);
+        this.shields.set(p.id,mesh);
+      }
+      const mesh=this.shields.get(p.id), n=Math.floor((now-a.at)*16);
+      if (n===mesh.userData.tick || now-a.at>r.steer) continue;
+      mesh.userData.tick=n;
+      const phi=n*2.4;
+      this.draw({point:{x:a.from.x+2.65*Math.sin(phi),y:a.from.y-.3,z:a.from.z+2.65*Math.cos(phi)},index:n%4,at:now,yaw:phi,radius:1.85});
+    }
+    for (const [id,mesh] of this.shields) if(!seen.has(id)) {
+      mesh.removeFromParent();
+      for(const part of mesh.children){part.geometry.dispose();part.material.dispose();}
+      this.shields.delete(id);
+    }
+  }
   update(now) {
     this.live=this.live.filter(({root,at,ground})=>{
       const u=Math.max(0,(now-at)/(ground?.58:.21));
@@ -52,4 +80,24 @@ export class ChampionArcs {
       return u<1;
     });
   }
+}
+
+// A boss, four reinforced ribs and a heater shield in the centre of the buckler.
+export function buckler(radius) {
+  const group = new THREE.Group();
+  const line = (points, color, width, closed=false) => {
+    const path = new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x*radius,.075,z*radius)), closed);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(path,64,width,5,closed),new THREE.MeshBasicMaterial({color})));
+  };
+  for(const r of [1,.94,.56,.13]) line(Array.from({length:40},(_,i)=>[r*Math.cos(i*Math.PI/20),r*Math.sin(i*Math.PI/20)]),r===.94||r===.13?0xffdb62:0xa34aff,r===1?.082:.04,true);
+  line([[-.36,-.31],[0,-.44],[.36,-.31],[.3,.11],[0,.45],[-.3,.11]],0xffdc70,.065,true);
+  for(let i=0;i<16;i++) {
+    const a=i*Math.PI/8;
+    line([.58,i%4?.71:.91].map(r=>[r*Math.sin(a),r*Math.cos(a)]),0xffdc65,.036);
+  }
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(radius,80),new THREE.MeshBasicMaterial({color:0x681ccd,transparent:true,opacity:.26,depthWrite:false}));
+  disc.rotation.x=-Math.PI/2;
+  disc.position.y=.045;
+  group.add(disc);
+  return group;
 }
