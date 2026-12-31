@@ -19,23 +19,40 @@ export const CHAMPION = Object.freeze({
 // the gap. And he does not dodge: he goes where he is looking, as a bolt, a long way and soon again.
 export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: 0.6 });
 export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (times an ordinary Dash's distance, in the same time; seconds)
-// Pace while actively fighting as the champion: base stride matches normal Sprint (11 m/s, faster than Blister Ballet's 9.3 m/s),
-// and sprinting surges faster still.
-export const CHAMPION_MOVE = Object.freeze({ runSpeed: 11, sprintSpeed: 15.2 });
+// Pace while actively fighting as the champion: faster stride than normal walk (7.5 m/s) and faster sprint than normal
+// sprint (11 m/s), keeping the bolt Dash meaningful.
+export const CHAMPION_MOVE = Object.freeze({ runSpeed: 9.2, sprintSpeed: 13.4 });
 // Vertical cap for 3D bolt dashes so upward bolts vault cleanly over fights without launching into orbit.
 // `upSpeed`: max upward velocity during the 0.18s bolt; `exitUp`: max upward velocity kept the instant it ends;
 // `fallGravity`: subtle buoyant fall gravity share while airborne as the champion (still grounded, just a hint of grace).
 export const CHAMPION_AIR = Object.freeze({ upSpeed: 17, exitUp: 5.5, fallGravity: 0.8 });
-// Option 2 shatter-out: reaching 0 HP breaks Paragone instead of killing the knight.
-// Earlier breaks keep more HP (up to earlyHp right after transforming), tapering down to lateHp near the end of the hymn.
-export const CHAMPION_SHATTER = Object.freeze({ earlyHp: 50, lateHp: 15, graceSec: 0.55, staggerSec: 0.45 });
+// Extra Mantle HP (purple/gold shield): starts lower so passive champions can be broken early, grows through active combat.
+// When Mantle reaches 0, Paragone ends early ('PARAGONER') leaving base HP intact.
+export const CHAMPION_MANTLE = Object.freeze({ start: 50, max: 120, perHit: 8, perKill: 24, shatterGraceSec: 0.4, shatterStaggerSec: 0.45 });
+export function championMantle(player) {
+  const champion = championOf(player);
+  return champion ? Math.max(0, champion.mantle ?? CHAMPION_MANTLE.start) : 0;
+}
+export function growChampionMantle(player, kind) {
+  const champion = championOf(player);
+  if (!champion || player?.ultimateState?.phase !== 'active') return 0;
+  const gain = kind === 'kill' ? CHAMPION_MANTLE.perKill : CHAMPION_MANTLE.perHit;
+  const before = Math.max(0, champion.mantle ?? CHAMPION_MANTLE.start);
+  const after = Math.min(CHAMPION_MANTLE.max, before + gain);
+  champion.mantle = after;
+  return after - before;
+}
+// Option 2 fallback shatter-out curve (legacy/edge-case helper).
+export const CHAMPION_SHATTER = Object.freeze({ earlyHp: 50, lateHp: 15, graceSec: 0.4, staggerSec: 0.45 });
 export function championShatterHp(player, nowSec) {
   const until = player?.ultimateState?.until ?? nowSec;
   const left = Math.max(0, Math.min(1, (until - nowSec) / CHAMPION.activeSec));
   return Math.round(CHAMPION_SHATTER.lateHp + (CHAMPION_SHATTER.earlyHp - CHAMPION_SHATTER.lateHp) * left);
 }
+// Time cost paid out of the remaining hymn when triggering any Exemplify power move.
+export const EXEMPLIFY_COST_SEC = 3.0;
 // Diminishing-returns extensions when Paragone lands hits or defeats while active;
-// while extended past the base song, ChampionHymn loops the final triumphant C6 window (25.08..27.72s).
+// while extended past the base song, ChampionHymn loops the final triumphant C6 window (26.40..29.04s).
 export const CHAMPION_EXTEND = Object.freeze({
   maxExtraSec: 10,
   killSec: Object.freeze([3.5, 2.2, 1.4, 0.8, 0.5]),
@@ -44,8 +61,8 @@ export const CHAMPION_EXTEND = Object.freeze({
   loopFrom: 26.40,
   loopTo: 29.04,
 });
-export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique']);
-/** Whether the champion is past the bell and immune to modern-day negative afflictions. */
+export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique', 'plunge']);
+/** Whether the champion is past the bell and immune to modern-day soft debuffs (non-soft stagger/rust still affect him). */
 export const championImmune = (player, nowSec) => Boolean(championOf(player))
   && player?.ultimateState?.phase === 'active'
   && nowSec >= player.ultimateState.startedAt + CHAMPION.passSec
@@ -56,6 +73,7 @@ export function nextExemplify(player, nowSec) {
   if (!champion || player?.ultimateState?.phase !== 'active') return null;
   if (nowSec < player.ultimateState.startedAt + CHAMPION.freeSec || nowSec >= player.ultimateState.until) return null;
   if (championAct(player, nowSec)) return null;
+  if (!player.grounded && !champion.spent?.plunge) return 'plunge';
   return EXEMPLIFY_ORDER.find((kind) => !champion.spent?.[kind]) ?? null;
 }
 /** Extend an active champion's remaining hymn time with diminishing returns; returns seconds actually added. */
@@ -115,6 +133,8 @@ export const CHAMPION_FIRSTS = Object.freeze({
     // (a thrust and a throw go one way; a Whirl goes every way)
     arc: Object.freeze({ reach: 12, speed: 34, spread: 14, high: 1.7, damage: 22, guarded: 0.4, shove: 6, lift: 2, stagger: 30, from: 0 }),
     round: Object.freeze({ reach: 6.5, speed: 20, spread: 180, high: 1.7, damage: 22, guarded: 0.4, shove: 7, lift: 2.6, stagger: 30, from: 0 }) }),
+  plunge: Object.freeze({ blow: 0.62, twinkle: 0.40, drop: 0.62, free: 0.96, rooted: true, minHeight: 4.4,
+    impact: Object.freeze({ radius: 5.5, coreRadius: 2.3, damage: 26, edgeDamage: 14, guarded: 0.4, shove: 9.5, lift: 3.4, stagger: 100, height: 2.4 }) }),
 });
 /** What he is in the middle of, of those: { kind, since, at, until, yaw, ... } or null. */
 export function championAct(player, nowSec) {

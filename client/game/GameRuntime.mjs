@@ -188,7 +188,8 @@ import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera
 import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
 import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
 import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MOVE, boltsNow, championAct, championOf, championRooted, championScene } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, EXEMPLIFY_COST_SEC, boltsNow, championAct, championOf, championRooted, championScene } from '../../shared/src/champion.mjs';
+import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { actCamera } from './championActs.mjs';
 import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, tollAt } from './sound/championSound.mjs';
@@ -343,7 +344,7 @@ export class GameRuntime {
     this.edgeRest = new EdgeRestView(this.scene);
     this.findLabels = new FindLabels(this.hud.root);
     this.eyelids = new Eyelids(this.hud.root);
-    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map(); this.championSilence = new ChampionSilence(sound); this.championWords = new ChampionWords({ lines: VOICE_LINE_LIST.filter((line) => line.triggers['championMoves'] > 0).map((line) => line.id) });
+    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map(); this.championSilence = new ChampionSilence(sound); this.championWords = new ChampionWords({ lines: VOICE_LINE_LIST.filter((line) => line.triggers['championMoves'] > 0).map((line) => line.id) }); this.championPlungeVfx = new ChampionPlungeVfx(this.scene);
     this.hud.onWatch = (what) => (what === 'enough' ? this.watchedEnough() : this.watchNext(what === 'before' ? -1 : 1));
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
@@ -871,6 +872,10 @@ export class GameRuntime {
       const me = this.localAuth;
       // (in the Practice Yard the key readies it too: only one already under way, or its recovery, says no)
       const now = this.socket.serverNow();
+      if (me?.alive && championOf(me) && this.#inPractice()) {
+        this.champCancelAt = this.socket.serverNow() + 0.65;
+        return;
+      }
       if (me?.alive && pieceOf(me)) { // (in a Disasterpiece it is the next slam)
         if (!pieceScene(me, now) && !limbsFree(me, now)) this.#play(deniedRecipe(), null, 0.4);
         return;
@@ -2605,7 +2610,16 @@ export class GameRuntime {
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
       if (event.type === 'airWake') this.#airWake(event);
-      if (event.type === 'championAct') { const mine = event.playerId === me; this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8); }
+      if (event.type === 'championAct') {
+        const mine = event.playerId === me;
+        this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8);
+        if (event.kind === 'plunge') this.championPlungeVfx?.beginAct(event);
+        if (mine && event.costSec > 0) this.hud.flashExemplifyCost?.(event.costSec);
+      }
+      if (event.type === 'championPlungeImpact') {
+        this.championPlungeVfx?.impact(event);
+        if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.14);
+      }
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
@@ -2643,6 +2657,7 @@ export class GameRuntime {
       if (event.type === 'ultimateEnded' && event.great) this.#play(bladeShedRecipe(Math.random, { glass: true }), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.75 : 0.6);
       if (event.type === 'ultimateEnded') this.ultimateLines.end(event.playerId);
       if (event.type === 'ultimateEnded') this.championWords.end(event.playerId);
+      if (event.type === 'ultimateEnded') this.championPlungeVfx?.clear(event.playerId);
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
       // (a great one: the first word as the sword is planted, the second with the blow that comes of it)
       if (event.type === 'tremor' && event.part === 'plant') { this.scenes.sunderBegan(event.playerId); this.scenes.groundSlam(event.playerId, event.at, GREAT_SUNDER.blowSec - GREAT_SUNDER.plantSec); }
@@ -3883,8 +3898,10 @@ export class GameRuntime {
   #performAct(doing, wide, motion) {
     if (!doing || this.inspectionFree || this.inspectionSplit) return;
     const yaw = this.input.yaw, here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm, { free } = CHAMPION_FIRSTS[doing.kind];
-    const stood = shot.from > 0 ? { x: THREE.MathUtils.lerp(here.x, doing.from.x, shot.from), y: THREE.MathUtils.lerp(here.y, doing.from.y, shot.from), z: THREE.MathUtils.lerp(here.z, doing.from.z, shot.from) } : here, heart = [stood.x, stood.y + 1.3, stood.z];
-    film.position.fromArray(inWorld(shot.at, stood, yaw)); film.up.set(0, 1, 0); film.lookAt(_heart.fromArray(inWorld(shot.look, here, yaw)));
+    const base = shot.groundAnchored ? { x: here.x, y: Number.isFinite(doing.groundY) ? doing.groundY : here.y, z: here.z }
+      : shot.from > 0 ? { x: THREE.MathUtils.lerp(here.x, doing.from.x, shot.from), y: THREE.MathUtils.lerp(here.y, doing.from.y, shot.from), z: THREE.MathUtils.lerp(here.z, doing.from.z, shot.from) } : here;
+    const heart = [base.x, (shot.groundAnchored ? here.y : base.y) + 1.3, base.z];
+    film.position.fromArray(inWorld(shot.at, base, yaw)); film.up.set(0, 1, 0); film.lookAt(_heart.fromArray(inWorld(shot.look, base, yaw)));
     const clear = this.#reach(heart, film.position.toArray()); if (clear < 1) film.position.lerpVectors(_heart.fromArray(heart), film.position, Math.max(0.12, clear - 0.05));
     const share = doing.kind === 'technique' ? 1 : 1 - THREE.MathUtils.smoothstep(doing.since, free - 0.22, free);
     this.camera.position.lerp(film.position, share); this.camera.quaternion.slerp(film.quaternion, share); this.#setFov(THREE.MathUtils.lerp(wide, fovBetween(shot.fov, this.cinema.share), share));
@@ -3930,6 +3947,7 @@ export class GameRuntime {
   // the champion's hymn goes with him, and no further than he does
   #hymnHeard() {
     this.championSilence.update(); this.#championWords();
+    this.championPlungeVfx?.update(this.lastDt ?? 1 / 60, this.socket.serverNow());
     const players = this.latestSnapshot?.players ?? []; if (!(this.hymn.buffer && this.hymn.risen && this.hymn.bell) && players.some((p) => p.ultimate === 'chivalry' && (p.endhanced || p.spell === 'endhance'))) this.hymn.ready();
     const id = this.hymn.now?.id; if (!id) return;
     const he = id === this.playerId ? this.localAuth : players.find((p) => p.id === id);
@@ -3937,6 +3955,12 @@ export class GameRuntime {
     const at = id === this.playerId ? null : this.#bodyPosition(id);
     const leftSec = Math.max(0, (he.ultimateState?.until ?? 0) - this.socket.serverNow());
     this.hymn.update(at ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, at) : { gain: 1, pan: 0 }, { leftSec });
+    if (this.champCancelAt && this.input.ultimateSources?.size > 0 && this.socket.serverNow() >= this.champCancelAt) {
+      this.champCancelAt = null;
+      this.socket.send?.({ type: 'ultimateCancel' });
+    } else if (this.champCancelAt && !(this.input.ultimateSources?.size > 0)) {
+      this.champCancelAt = null;
+    }
   }
 
   #pieceHeard(kind, player, { step, element, full, seconds }) {
@@ -7380,7 +7404,7 @@ export class GameRuntime {
   dispose() {
     this.disposed = true;
     this.looseShields.dispose();
-    this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end();
+    this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
     this.lifeStream.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);

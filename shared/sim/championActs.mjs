@@ -4,7 +4,7 @@ import { CHAMPION_FIRSTS, championOf } from '../src/champion.mjs';
 
 const cut = (v) => Math.round(v * 1000) / 1000, point = ({ x, y, z }) => ({ x: cut(x), y: cut(y ?? 0), z: cut(z) });
 
-/** more: { spell } its spell, { technique } which kind, { way } where a Dash goes. */
+/** more: { spell } its spell, { technique } which kind, { way } where a Dash goes, { groundY, hoverY, costSec } for Plunge/cost. */
 export function beginChampionAct(room, player, kind, nowSec, more = {}) {
   const champion = championOf(player), rules = CHAMPION_FIRSTS[kind], until = nowSec + rules.free;
   champion.spent = { ...champion.spent, [kind]: true };
@@ -12,11 +12,11 @@ export function beginChampionAct(room, player, kind, nowSec, more = {}) {
   // (it is his to watch, and not to be killed in)
   player.spawnProtectionUntil = Math.max(player.spawnProtectionUntil ?? -Infinity, until);
   if (rules.rooted) { player.guarding = false; player.attackRestartAt = until; player.sprinting = false; player.sprintBlend = 0; }
-  room.events.push({ type: 'championAct', playerId: player.id, kind, ...(more.spell ? { spell: more.spell } : {}), ...(more.technique ? { technique: more.technique } : {}), at: nowSec });
+  room.events.push({ type: 'championAct', playerId: player.id, kind, ...(more.spell ? { spell: more.spell } : {}), ...(more.technique ? { technique: more.technique } : {}), ...(Number.isFinite(more.costSec) ? { costSec: more.costSec } : {}), ...(Number.isFinite(more.groundY) ? { groundY: cut(more.groundY), hoverY: cut(more.hoverY ?? more.groundY + 4.4) } : {}), from: point(player.position), at: nowSec });
   return true;
 }
 
-/** What is told of him: which way he faced, what he has had the first of, and the one he is in. */
-export function championTold({ yaw, spent, act }) {
-  return { yaw, ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}) } } : {}) };
+/** What is told of him: which way he faced, his live Mantle HP, what he has had the first of, and the one he is in. */
+export function championTold({ yaw, mantle, spent, act }) {
+  return { yaw, ...(Number.isFinite(mantle) ? { mantle: Math.round(mantle * 10) / 10 } : {}), ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}), ...(Number.isFinite(act.groundY) ? { groundY: cut(act.groundY), hoverY: cut(act.hoverY ?? act.groundY + 4.4) } : {}) } } : {}) };
 }

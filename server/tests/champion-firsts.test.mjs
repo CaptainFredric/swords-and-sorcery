@@ -5,7 +5,7 @@ import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { beginAttack, castPreparedSpell, endAttack, setGuard, stepRoom, tryCastSpell, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
 import { requestSwordTechnique } from '../../shared/sim/swordTechniqueLive.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, championAct, championRooted, nextExemplify } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, championAct, championMantle, championRooted, nextExemplify } from '../../shared/src/champion.mjs';
 
 const T = 10, DT = 1 / 60;
 // a the champion, facing -z; the rest where they are put
@@ -39,7 +39,7 @@ test('ordinary actions never auto-hijack into a scene; pressing Ultimate trigger
 
 test('nothing reaches him during an Exemplify scene, and nothing holds anybody else up', () => {
   const f = yard({ b: [0, 1.8, 0] }); assert.ok(tryUltimate(f.room, 'a', f.now())); beginAttack(f.room, 'b', f.now()); f.step(0.7);
-  assert.equal(f.a.health, 100); assert.ok(f.b.attackActive || f.of('swordSwing').some((e) => e.playerId === 'b')); f.step(1.4); assert.ok(f.a.health < 100, 'and after it he is as anyone');
+  assert.equal(f.a.health, 100); assert.ok(f.b.attackActive || f.of('swordSwing').some((e) => e.playerId === 'b')); f.step(1.4); assert.ok(championMantle(f.a) < CHAMPION_MANTLE.start, 'and after it hits wear down his Mantle HP');
 });
 
 test('a Guard square to it takes most of it, and one that is not does not', () => {
@@ -68,11 +68,32 @@ test('Exemplify Spell fires three abreast, and nobody takes more than one; ordin
 test('Exemplify Technique begins from the scene, with a cut going out the way it goes', () => {
   const f = yard({ b: [0, -5], c: [0, 5] }); skipTo(f.a, ['attack', 'dash', 'spell']);
   assert.equal(nextExemplify(f.a, f.now()), 'technique');
-  assert.ok(tryUltimate(f.room, 'a', f.now())); assert.equal(f.a.swordTechnique ?? null, null); f.step(0.5);
+  const before = f.a.ultimateState.until;
+  assert.ok(tryUltimate(f.room, 'a', f.now()));
+  assert.ok(f.a.ultimateState.until < before, 'Exemplify spends hymn time');
+  assert.equal(f.a.swordTechnique ?? null, null); f.step(0.5);
   assert.equal(f.a.swordTechnique?.id, 'whirl_wind'); f.step(0.5); assert.deepEqual(f.of('championCut').map((e) => e.playerId).sort(), ['b', 'c'], 'a Whirl goes every way'); assert.equal(f.of('championArc')[0].spread, CHAMPION_FIRSTS.technique.round.spread);
   f.step(4); assert.equal(f.a.swordTechnique ?? null, null, 'let go of, it ends');
+  assert.equal(nextExemplify(f.a, f.now()), 'plunge');
+});
+
+test('Exemplify Plunge hovers, slams down, damages/knocks back nearby, staggers core, and emits ground emblem', () => {
+  const f = yard({ b: [0, -1.2], c: [0, -4.0], d: [0, -10] });
+  skipTo(f.a, ['attack', 'dash', 'spell', 'technique']);
+  assert.equal(nextExemplify(f.a, f.now()), 'plunge');
+  const untilBefore = f.a.ultimateState.until;
+  assert.ok(tryUltimate(f.room, 'a', f.now()));
+  assert.ok(f.a.ultimateState.until < untilBefore, 'Plunge Exemplify spends hymn time');
+  assert.equal(championAct(f.a, f.now()).kind, 'plunge');
+  f.step(0.2); assert.ok(f.a.position.y >= 4.0, `hover y=${f.a.position.y}`);
+  f.step(0.8); assert.equal(f.a.grounded, true);
+  assert.equal(f.of('championPlungeImpact').length, 1);
+  assert.ok(f.b.health < 80, `core dmg b=${f.b.health}`);
+  assert.ok(f.c.health < 90 && f.c.health > f.b.health, `edge dmg c=${f.c.health}`);
+  assert.equal(f.d.health, 100, 'far enemy untouched');
+  assert.ok(f.b.staggerUntil > f.now(), 'core enemy staggered briefly');
   assert.equal(nextExemplify(f.a, f.now()), null);
-  assert.equal(tryUltimate(f.room, 'a', f.now()), false, 'no more Exemplifies left');
+  assert.equal(tryUltimate(f.room, 'a', f.now()), false);
 });
 
 test('a strike of his once begun is stopped by nobody: parried, it goes on into whoever is beside them', () => {

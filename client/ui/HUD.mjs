@@ -35,7 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_BOLT, boltsNow, championOf, endhanceSaid, nextExemplify } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT, CHAMPION_MANTLE, EXEMPLIFY_COST_SEC, boltsNow, championMantle, championOf, endhanceSaid, nextExemplify } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -587,8 +587,9 @@ export class HUD {
     // (a Siege round opens on its draft, which names the arena: the full-screen arena gate would hide its first seconds)
     globalThis.document?.body?.classList.toggle('siege-drafting', choosing);
     this.afflictionPanel.update(local, serverNow);
-    const hp = Math.max(0, Math.min(100, local.health));
-    say(this.healthValue, String(Math.ceil(hp)));
+    const champ = championOf(local);
+    const hp = champ ? Math.max(0, Math.min(100, (championMantle(local) / CHAMPION_MANTLE.max) * 100)) : Math.max(0, Math.min(100, local.health));
+    say(this.healthValue, champ ? String(Math.ceil(championMantle(local))) : String(Math.ceil(hp)));
     this.healthFill.style.width = `${hp}%`;
     // Health that cannot come back in this life, whatever took it: that much of the bar itself is burnt out, cracked
     // and molten (as the ground is that Flight Like Hell has flown over), and it flares as more of it goes.
@@ -1132,6 +1133,8 @@ export class HUD {
     // (docked, the R tile beside it has the seconds; the blade under its name burns down with them)
     this.preparedTimer.textContent = view.phase === 'active' && !docked ? `${view.left.toFixed(1)}s` : '';
     this.preparedPanel.style.setProperty('--chivalry-left', `${Math.min(100, view.left / activeSec * 100)}%`);
+    this.preparedPanel.style.setProperty('--exemplify-cost', `${Math.min(100, EXEMPLIFY_COST_SEC / activeSec * 100)}%`);
+    this.preparedPanel.classList.toggle('exemplify-ready', Boolean(view.champion && view.phase === 'active' && view.left > 0.8));
     // how to use them, while that is worth saying: preparing, choosing, and the first moments of it
     const fresh = view.phase === 'active' && view.left > activeSec - PREPARED_HINT_SEC;
     this.preparedPanel.classList.toggle('rising', view.phase === 'startup');
@@ -1158,6 +1161,15 @@ export class HUD {
       : this.preparedSelector
       ? highlighted ? `${view.phase === 'startup' ? 'RELEASE TO PRESELECT' : highlighted.available ? 'RELEASE TO CAST' : 'RELEASE TO CHOOSE · UNAVAILABLE'} · ESC TO CANCEL` : 'RELEASE TO CANCEL'
       : view.phase === 'startup' ? 'HOLD Q TO PRESELECT' : 'TAP Q TO CAST · HOLD Q TO CHOOSE';
+  }
+
+  /** Flash the Exemplify time cost slice in crimson-violet whenever a power move is spent. */
+  flashExemplifyCost() {
+    if (!this.preparedPanel) return;
+    this.preparedPanel.classList.remove('cost-spent');
+    void this.preparedPanel.offsetWidth;
+    this.preparedPanel.classList.add('cost-spent');
+    setTimeout(() => this.preparedPanel?.classList.remove('cost-spent'), 520);
   }
 
   /** A swing in Spells & Chivalry has readied a cooling spell: its tiles flash. */

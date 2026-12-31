@@ -86,9 +86,9 @@ test('his Dash is a bolt: straight on, much further, and soon again', () => {
   assert.ok(CHAMPION_SWING.every > 0.5);
 });
 
-test('his base pace matches sprint (faster than Blister Ballet) and his sprint surges faster still', () => {
-  assert.ok(CHAMPION_MOVE.runSpeed >= SPRINT.speed && CHAMPION_MOVE.runSpeed > ULTIMATES.vortex.speed);
-  assert.ok(CHAMPION_MOVE.sprintSpeed > CHAMPION_MOVE.runSpeed);
+test('his base pace beats normal walk and sprint beats normal sprint (leaving Dash meaningful)', () => {
+  assert.ok(CHAMPION_MOVE.runSpeed > 7.5 && CHAMPION_MOVE.runSpeed < SPRINT.speed);
+  assert.ok(CHAMPION_MOVE.sprintSpeed > SPRINT.speed);
   const stride = (more, sprint) => {
     const f = champion(more), z0 = f.a.position.z, at = f.now();
     f.a.input = { forward: 1, right: 0, jump: false, crouch: false, sprint, yaw: 0, pitch: 0 };
@@ -98,7 +98,7 @@ test('his base pace matches sprint (faster than Blister Ballet) and his sprint s
   const plainRun = stride({ endhanced: false }, false);
   const champRun = stride({ endhanced: true }, false);
   const champSprint = stride({ endhanced: true }, true);
-  assert.ok(champRun > plainRun * 1.35, `run ${champRun} vs ${plainRun}`);
+  assert.ok(champRun > plainRun * 1.15, `run ${champRun} vs ${plainRun}`);
   assert.ok(champSprint > champRun * 1.25, `sprint ${champSprint} vs ${champRun}`);
 });
 

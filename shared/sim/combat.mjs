@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MOVE, CHAMPION_SHATTER, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championShatterHp, CHAMPION_FIRSTS, extendChampion, nextExemplify, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championShatterHp, CHAMPION_FIRSTS, extendChampion, growChampionMantle, nextExemplify, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -2193,9 +2193,8 @@ function interruptOrdinaryActions(room, player, nowSec) {
   stopSwordChain(player, {}, room, nowSec);
 }
 
-/** Sunder's rust on `target` (rust.mjs), and word of it for those who see it. */
+/** Sunder's rust on `target` (rust.mjs), and word of it for those who see it. (Paragone is NOT immune to Rust!) */
 export function rustKnight(room, target, by, blow, nowSec) {
-  if (championImmune(target, nowSec)) return;
   const lost = rust(target, blow, { guardWhole: guardProfile(target.knightClass).capacity });
   if (!lost) return;
   const cut = (value) => Math.round(value * 10) / 10;
@@ -2215,8 +2214,8 @@ export function staggerBy(room, player, amount, nowSec, by = null) {
   // (a Steel-infused Disaster's wind-up is braced in plate: ordinary blows do not shake it loose)
   if (oneHitSteelBraced(player, nowSec)) return false;
   // (nor is anyone shaken out of a great Sunder once the sword is in the ground)
-  // (nor a champion once the bell has passed — modern chaff does not stick)
-  if (greatCommitted(player, nowSec) || championCommitted(player, nowSec) || championImmune(player, nowSec) || unstoppable(player, nowSec)) return false;
+  // (nor a champion out of a committed swing/Exemplify; non-soft stagger/parries still affect him between swings!)
+  if (greatCommitted(player, nowSec) || championCommitted(player, nowSec) || unstoppable(player, nowSec)) return false;
   if (!addStagger(player.stagger, amount * (bracing ? bracing.startupStagger : 1), nowSec)) return false;
   player.staggerUntil = Math.max(player.staggerUntil ?? -Infinity, nowSec + STAGGER.breakSec);
   interruptOrdinaryActions(room, player, nowSec);
@@ -2364,7 +2363,21 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   // the Practice Yard's PLOT ARMOR: the blow still lands (its shove, its stagger, the guard it drains), the health does
   // not move. (A fall into the abyss is not a blow: killPlayer, as ever.)
   if (victim.plotArmor && room.mode === GAME_MODES.PRACTICE && !bypassImmunity) finalAmount = 0;
-  const taken = Math.min(victim.health, finalAmount);
+  // Paragone Mantle HP shield: absorbs incoming damage first (leaving real base HP intact).
+  // When Mantle drops to 0, Paragone breaks early ('PARAGONER')!
+  const mantleChamp = !bypassImmunity && victim.alive && source !== 'abyss' && source !== 'fall' && source !== 'void' && source !== 'self' && source !== 'forfeit'
+    && victim.ultimateState?.phase === 'active' ? championOf(victim) : null;
+  let mantleAbsorbed = 0;
+  if (mantleChamp && finalAmount > 0 && Number.isFinite(mantleChamp.mantle)) {
+    const beforeMantle = Math.max(0, mantleChamp.mantle);
+    mantleAbsorbed = Math.min(beforeMantle, finalAmount);
+    mantleChamp.mantle = Math.max(0, beforeMantle - finalAmount);
+    finalAmount = 0;
+    if (mantleChamp.mantle <= 0) {
+      shatterChampion(room, victim, creditAttackerId, source, nowSec, { keepBaseHp: true });
+    }
+  }
+  const taken = mantleAbsorbed + Math.min(victim.health, finalAmount);
   victim.health = Math.max(0, victim.health - finalAmount);
   if (taken > 0) {
     victim.damageTakenThisLife = (victim.damageTakenThisLife || 0) + taken;
@@ -2410,11 +2423,14 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     {ultimate,victimGains:!valkyriePenalty});
   if (!ongoing && !internalHazard) takeProwess(room, room.players.get(creditAttackerId), victim, taken, hadProwess, nowSec);
   if (!ongoing && !internalHazard) takeStamina(room, room.players.get(creditAttackerId), victim, taken, nowSec);
-  // Active Paragone extends slightly on enemy hits (diminishing returns, shared cap).
+  // Active Paragone extends slightly and grows Mantle HP on enemy hits (diminishing returns, shared cap).
   if (!ongoing && !internalHazard && taken > 0 && creditAttackerId && creditAttackerId !== victimId && !areAllies(room, creditAttackerId, victimId)) {
     const attacker = room.players.get(creditAttackerId);
-    const added = attacker ? extendChampion(attacker, 'hit', nowSec) : 0;
-    if (added > 0) room.events.push({ type: 'championExtended', playerId: attacker.id, kind: 'hit', added, until: attacker.ultimateState.until, at: nowSec });
+    if (attacker) {
+      growChampionMantle(attacker, 'hit');
+      const added = extendChampion(attacker, 'hit', nowSec);
+      if (added > 0) room.events.push({ type: 'championExtended', playerId: attacker.id, kind: 'hit', added, until: attacker.ultimateState.until, at: nowSec });
+    }
   }
   if(valkyriePenalty&&taken>0&&!keepsProwess(victim)){
     const before=victim.prowess??0;
@@ -2467,15 +2483,16 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   return true;
 }
 
-// Option 2 shatter-out: lethal damage breaks Paragone instead of killing the knight, leaving proportionally more HP
-// the earlier in the hymn it broke (50 HP at start -> 15 HP at end). Abyss/void kills bypass applyDamage entirely.
-function shatterChampion(room, victim, attackerId, source, nowSec) {
+// Paragone shatter-out: Mantle break (or fallback 0 HP) breaks Paragone instead of killing the knight.
+function shatterChampion(room, victim, attackerId, source, nowSec, { keepBaseHp = false } = {}) {
   if (!victim?.alive || !championOf(victim) || victim.ultimateState?.phase !== 'active') return false;
   if (source === 'abyss' || source === 'fall' || source === 'void' || source === 'self' || source === 'forfeit') return false;
   const maxHp = (victim.dragOonMaxHealthLoss ?? 0) > 0 || (victim.rust?.health ?? 0) > 0
     ? Math.max(1, victim.maxHealth ?? GAME.maxHealth)
     : GAME.maxHealth;
-  const surviveHp = Math.min(maxHp, Math.max(1, championShatterHp(victim, nowSec)));
+  const surviveHp = keepBaseHp
+    ? Math.min(maxHp, Math.max(1, victim.health))
+    : Math.min(maxHp, Math.max(1, championShatterHp(victim, nowSec)));
   victim.health = surviveHp;
   victim.ultimateState = null;
   victim.championMove = null;
@@ -2487,10 +2504,28 @@ function shatterChampion(room, victim, attackerId, source, nowSec) {
     if (!victim.input?.guard) setGuard(room, victim.id, false, nowSec);
   }
   stopSwordChain(victim, { keepSweep: false }, room, nowSec);
-  victim.spawnProtectionUntil = Math.max(victim.spawnProtectionUntil ?? -Infinity, nowSec + CHAMPION_SHATTER.graceSec);
-  victim.staggerUntil = Math.max(victim.staggerUntil ?? -Infinity, nowSec + CHAMPION_SHATTER.staggerSec);
+  victim.spawnProtectionUntil = Math.max(victim.spawnProtectionUntil ?? -Infinity, nowSec + CHAMPION_MANTLE.shatterGraceSec);
+  victim.staggerUntil = Math.max(victim.staggerUntil ?? -Infinity, nowSec + CHAMPION_MANTLE.shatterStaggerSec);
   room.events.push({ type: 'ultimateEnded', playerId: victim.id, ultimate: 'chivalry', champion: true, shattered: true, at: nowSec });
   room.events.push({ type: 'championShattered', playerId: victim.id, by: attackerId ?? null, source, health: surviveHp, at: nowSec });
+  return true;
+}
+
+/** Practice hold-to-cancel: ends active Paragone cleanly without hurting or staggering the player. */
+export function cancelChampion(room, playerId, nowSec) {
+  const player = room.players.get(playerId);
+  if (!player || !championOf(player) || !inPractice(room)) return false;
+  player.ultimateState = null;
+  player.championMove = null;
+  player.dashBolt = false;
+  player.chivalryProjectileReadyAt = 0;
+  player.guardBrokenUntil = -Infinity;
+  if (player.guardAuto) {
+    player.guardAuto = false;
+    if (!player.input?.guard) setGuard(room, player.id, false, nowSec);
+  }
+  stopSwordChain(player, { keepSweep: false }, room, nowSec);
+  room.events.push({ type: 'ultimateEnded', playerId: player.id, ultimate: 'chivalry', champion: true, cancelled: true, at: nowSec });
   return true;
 }
 
@@ -2568,8 +2603,9 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     displacementSource: victim.lastKnockbackSource ?? null, displacementBy: victim.lastKnockbackBy ?? null,
     displacementAt: victim.lastKnockbackAt });
   assessPerryDefeat(room, victim, credited, nowSec);
-  // Active Paragone extends more strongly on enemy defeats (diminishing returns, shared cap).
+  // Active Paragone extends more strongly and grows Mantle HP on enemy defeats (diminishing returns, shared cap).
   if (credited && credited !== victimId && killer && !areAllies(room, credited, victimId)) {
+    growChampionMantle(killer, 'kill');
     const added = extendChampion(killer, 'kill', nowSec);
     if (added > 0) room.events.push({ type: 'championExtended', playerId: killer.id, kind: 'kill', added, until: killer.ultimateState.until, at: nowSec });
   }
@@ -4595,13 +4631,16 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   if (flashFrozen(player, nowSec)) return false;
   // (in a Disasterpiece the key is the next of them)
   if (pieceOf(player)) return pieceStrike(room, player, nowSec, { held });
-  // (as the champion of Stabborn, pressing Ultimate/Endhance again triggers Exemplify — the next unspent opening move)
+  // (as the champion of Stabborn, pressing Ultimate/Endhance again triggers Exemplify — spending hymn time!)
   if (championOf(player)) {
     const kind = nextExemplify(player, nowSec);
     if (!kind) return false;
+    const state = player.ultimateState;
+    const costSec = Math.min(EXEMPLIFY_COST_SEC, Math.max(0, (state.until - nowSec) - 0.3));
+    if (costSec > 0) state.until -= costSec;
     if (kind === 'attack') {
       stopSwordChain(player, {}, room, nowSec);
-      return beginChampionAct(room, player, 'attack', nowSec);
+      return beginChampionAct(room, player, 'attack', nowSec, { costSec });
     }
     if (kind === 'dash') {
       const dir = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
@@ -4610,17 +4649,24 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
       player.dashCarry = CHAMPION_FIRSTS.dash.carry;
       player.dashUntil = nowSec + MOVEMENT.dashDuration;
       room.events.push({ type: 'dash', playerId, direction: dir, bolt: true, at: nowSec });
-      return beginChampionAct(room, player, 'dash', nowSec, { way: { ...dir } });
+      return beginChampionAct(room, player, 'dash', nowSec, { way: { ...dir }, costSec });
     }
     if (kind === 'spell') {
       const spellId = bladeSpell(player) ?? (spellFor(player.spell).kind === 'pledge' ? 'fireball' : player.spell) ?? 'fireball';
       stopSwordChain(player, {}, room, nowSec);
-      return beginChampionAct(room, player, 'spell', nowSec, { spell: spellId });
+      return beginChampionAct(room, player, 'spell', nowSec, { spell: spellId, costSec });
     }
     if (kind === 'technique') {
       const tech = SWORD_TECHNIQUE_CONTRACTS[player.technique]?.kind ?? 'whirl';
       stopSwordChain(player, {}, room, nowSec);
-      return beginChampionAct(room, player, 'technique', nowSec, { technique: tech });
+      return beginChampionAct(room, player, 'technique', nowSec, { technique: tech, costSec });
+    }
+    if (kind === 'plunge') {
+      const groundY = surfaceHeightAt(player.position.x, player.position.z, player.position.y + 0.5, room.world) ?? 0;
+      const hoverY = Math.max(player.position.y, groundY + CHAMPION_FIRSTS.plunge.minHeight);
+      stopSwordChain(player, {}, room, nowSec);
+      player.velocity.y = 0; player.grounded = false;
+      return beginChampionAct(room, player, 'plunge', nowSec, { groundY, hoverY, costSec });
     }
     return false;
   }
@@ -4662,7 +4708,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   player.ultimateState = { id: ultimate.id, phase: 'startup', startedAt: nowSec, commitAt,
     until: null,
     ...(great?{great:{yaw:player.yaw}}:{}),
-    ...(champion?{champion:{yaw:player.yaw}}:{}),
+    ...(champion?{champion:{yaw:player.yaw,mantle:CHAMPION_MANTLE.start}}:{}),
     ...(piece?{piece:{yaw:player.yaw,tiers:plannedTiers,slams:pieceSlams(plannedTiers),used:0,bornAt:nowSec}}:{}),
     ...(isDisaster?{preparedTiers:plannedTiers}:{}),
     // (the Ballet is danced in the element of the spell in hand, or in fire by choice)
@@ -5215,6 +5261,48 @@ function throwWake(room, player, spared, nowSec) {
 function stepChampionAct(room, player, nowSec, world) {
   const act = championOf(player)?.act; if (!act || !player.alive) return;
   const rules = CHAMPION_FIRSTS[act.kind];
+  if (act.kind === 'plunge') {
+    const since = nowSec - act.at;
+    const groundY = Number.isFinite(act.groundY) ? act.groundY : 0;
+    const hoverY = Number.isFinite(act.hoverY) ? act.hoverY : groundY + rules.minHeight;
+    if (since < rules.twinkle) {
+      player.position.y = hoverY;
+      player.velocity.x = 0; player.velocity.y = 0; player.velocity.z = 0;
+      player.grounded = false;
+      return;
+    }
+    if (since < rules.drop) {
+      const t = (since - rules.twinkle) / Math.max(0.01, rules.drop - rules.twinkle);
+      player.position.y = hoverY + (groundY - hoverY) * (t * t);
+      player.velocity.x = 0; player.velocity.y = 0; player.velocity.z = 0;
+      player.grounded = false;
+      return;
+    }
+    player.position.y = groundY;
+    player.velocity.x = 0; player.velocity.y = 0; player.velocity.z = 0;
+    player.grounded = true;
+    if (act.let) return;
+    act.let = true;
+    const imp = rules.impact;
+    const point = { x: player.position.x, y: groundY, z: player.position.z };
+    for (const target of room.players.values()) {
+      if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id)) continue;
+      const dx = target.position.x - point.x, dz = target.position.z - point.z, dist = Math.hypot(dx, dz);
+      if (dist > imp.radius || Math.abs(target.position.y - groundY) > imp.height) continue;
+      if (dist > 0.6 && findSwordWorldHit([point.x, groundY + 1.0, point.z], [dx / dist, 0, dz / dist], dist, world?.solids ?? [])) continue;
+      const core = dist <= imp.coreRadius;
+      const share = core ? 1 : 1 - (dist - imp.coreRadius) / Math.max(0.1, imp.radius - imp.coreRadius);
+      const raw = Math.round(imp.edgeDamage + (imp.damage - imp.edgeDamage) * Math.max(0, share));
+      const guarded = swordGuards(target, player, nowSec) || whirlWards(target, point, nowSec);
+      const hurt = guarded ? Math.round(raw * imp.guarded) : raw;
+      const way = dist > 1e-4 ? { x: dx / dist, z: dz / dist } : forwardFromYaw(player.yaw);
+      const push = { x: way.x * imp.shove * (0.55 + 0.45 * share), y: imp.lift * (0.6 + 0.4 * share), z: way.z * imp.shove * (0.55 + 0.45 * share) };
+      applyDamage(room, player.id, target.id, hurt, 'champion_plunge', nowSec, push, { ultimate: true, guarded });
+      if (core && target.alive && !guarded) staggerBy(room, target, imp.stagger, nowSec, player.id);
+    }
+    room.events.push({ type: 'championPlungeImpact', playerId: player.id, point, radius: imp.radius, coreRadius: imp.coreRadius, until: player.ultimateState?.until ?? nowSec, at: nowSec });
+    return;
+  }
   if (rules.path) { cutThrough(room, player, act, rules.path, nowSec, world); return; }
   if (act.let || nowSec + 1e-9 < act.at + rules.blow) return;
   act.let = true;

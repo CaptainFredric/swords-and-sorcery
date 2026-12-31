@@ -185,6 +185,18 @@ body:not(.touch-ui) .health-armour.champion .health-fill,
   text-shadow: 0 0 6px rgba(232, 178, 56, .6), 0 1px 2px rgba(0, 0, 0, .9);
 }
 .health-armour.champion.struck .armour-plate { --steel-hi: #fffce6; --steel-mid: #ffd978; --steel-lo: #b87e1c; }
+/* Dynamic purple/red Exemplify time-cost preview on the Paragone bar */
+.prepared-spells.champion.exemplify-ready::after {
+  content: ""; position: absolute; left: 0; right: auto; bottom: 0; height: 3px;
+  width: min(var(--chivalry-left, 100%), var(--exemplify-cost, 10%));
+  margin-left: max(0%, calc(var(--chivalry-left, 100%) - var(--exemplify-cost, 10%)));
+  background: linear-gradient(90deg, #a240ff, #ff3b5c);
+  box-shadow: 0 0 8px rgba(255, 59, 92, .7);
+  pointer-events: none; transition: opacity .15s linear;
+}
+.prepared-spells.champion.cost-spent {
+  box-shadow: 0 0 18px rgba(255, 54, 96, .65), inset 0 0 10px rgba(176, 62, 255, .45);
+}
 
 .health-track::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;

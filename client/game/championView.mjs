@@ -12,7 +12,7 @@ import { hangChampionSword } from './championBlade.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 export const CHAMPION_GOLD = 0xffbe3c;
-const GOLD = new THREE.Color(CHAMPION_GOLD), VIOLET = new THREE.Color(CHAMPION_LIGHT.base), PALE = new THREE.Color(0xfff0be), VISOR = { color: new THREE.Color(0.1, 0.02, 0.2), emissive: new THREE.Color(0.34, 0.05, 0.62) };
+const GOLD = new THREE.Color(CHAMPION_GOLD), VIOLET = new THREE.Color(CHAMPION_LIGHT.base), PALE = new THREE.Color(0xfff0be), PORCELAIN = new THREE.Color(0xf2ede4), VISOR = { color: new THREE.Color(0.1, 0.02, 0.2), emissive: new THREE.Color(0.34, 0.05, 0.62) };
 // (what hangs in the air behind the blade as it is lifted: gold off the steel, and violet as it cools)
 export const PASS_LIGHT = Object.freeze({ tip: 0xffd873, base: 0xffa81e, wake: 0x7a22ee });
 const WAKE = Object.freeze({ points: 26, staySec: 0.44, minStep: 0.14, half: 0.46, sprintHalf: 0.68 });
@@ -200,6 +200,16 @@ export class ChampionLook {
     this.instance = instance; this.firstPerson = firstPerson; this.time = 0; this.due = 0; this.level = 0; this.live = []; this.meshes = []; this.bones = {}; this.drawn = 0;
     this.plate = gildMaterial(firstPerson ? 0.0025 : 0.01); this.steel = gildMaterial(firstPerson ? 0.002 : 0.006); this.aura = gildMaterial(firstPerson ? 0.01 : 0.06, true);
     const found = []; instance.root.traverse((o) => { if (o.isBone) this.bones[o.name.replace('.', '')] ??= o; if (o.isMesh && !/^(Tabard|WhiteFlag|PalmRune|InnerSkeleton|Visor|PieceGlow|Champion)/i.test(o.name) && (o.isSkinnedMesh || /^HeroSword/i.test(o.name)) && !o.material?.isShaderMaterial) found.push(o); });
+    // Snapshot armor materials so we can polish them to porcelain-alabaster while Paragone is active and restore after.
+    const seenMats = new Set(); this.porcelain = [];
+    for (const mesh of found) {
+      if (/^HeroSword/i.test(mesh.name)) continue;
+      for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        if (!mat || seenMats.has(mat) || !mat.isMeshStandardMaterial || /visor|tabard|cloth/i.test(mat.name ?? '')) continue;
+        seenMats.add(mat);
+        this.porcelain.push({ mat, color: mat.color.clone(), roughness: mat.roughness, metalness: mat.metalness });
+      }
+    }
     for (const mesh of found) for (const material of /^HeroSword/i.test(mesh.name) ? [this.steel] : [this.plate, this.aura]) {
       let gild; roundOut(mesh.geometry);
       if (mesh.isSkinnedMesh) { gild = new THREE.SkinnedMesh(mesh.geometry, material); gild.bindMode = mesh.bindMode; gild.bind(mesh.skeleton, mesh.bindMatrix); } else gild = new THREE.Mesh(mesh.geometry, material);
@@ -247,6 +257,11 @@ export class ChampionLook {
       const burns = hot?.visible && this.sword ? hot.material.uniforms.heat.value : 0, drawn = burns ? Math.max(0, hot.scale.y / (hot.userData.long || hot.scale.y) - 1) : 0; if (burns) hot.visible = false;
       this.sword?.set({ drawn, level: 1, blaze: Math.max(0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
     for (const mesh of this.meshes) mesh.visible = mesh.material === this.steel ? (seen || kindled > 0) && !(changed && this.sword) : seen;
+    for (const p of this.porcelain ?? []) {
+      p.mat.color.lerpColors(p.color, PORCELAIN, level * 0.88);
+      p.mat.roughness = THREE.MathUtils.lerp(p.roughness, 0.2, level);
+      p.mat.metalness = THREE.MathUtils.lerp(p.metalness, 0.14, level);
+    }
     this.instance.setChampion?.(level, this.wipe);
     if (this.firstPerson) return;
     // (his visor when the blade is past his face)
@@ -281,9 +296,135 @@ export class ChampionLook {
   }
   dispose() {
     for (const mesh of this.meshes) mesh.removeFromParent(); this.plate.dispose(); this.steel.dispose(); this.aura.dispose(); this.instance.setChampion?.(0, null);
+    for (const p of this.porcelain ?? []) { p.mat.color.copy(p.color); p.mat.roughness = p.roughness; p.mat.metalness = p.metalness; }
     for (const v of this.visor ?? []) { v.material.color.copy(v.color); if (v.emissive) v.material.emissive.copy(v.emissive); }
     this.sword?.dispose(); this.stones?.dispose(); this.wake?.dispose();
     if (this.halo) { this.halo.removeFromParent(); this.halo.geometry.dispose(); this.halo.material.dispose(); } this.motes?.dispose(); this.trail?.dispose();
   }
 }
 const _v4 = new THREE.Vector4();
+
+// Shared procedural canvas texture for the persistent royal purple-and-gold Plunge emblem decal.
+let emblemTex = null;
+function makeEmblemTexture() {
+  if (emblemTex || typeof document === 'undefined') return emblemTex;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'); if (!g) return null;
+  const cx = 128, cy = 128;
+  const rad = g.createRadialGradient(cx, cy, 8, cx, cy, 124);
+  rad.addColorStop(0, 'rgba(255,214,108,0.55)');
+  rad.addColorStop(0.32, 'rgba(138,44,238,0.45)');
+  rad.addColorStop(0.75, 'rgba(104,24,198,0.22)');
+  rad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = rad; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(255,220,120,0.92)'; g.lineWidth = 4;
+  g.beginPath(); g.arc(cx, cy, 102, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = 'rgba(176,102,255,0.85)'; g.lineWidth = 3;
+  g.beginPath(); g.arc(cx, cy, 78, 0, Math.PI * 2); g.stroke();
+  // 8-point royal star crest inside
+  g.strokeStyle = 'rgba(255,228,148,0.95)'; g.lineWidth = 3;
+  for (let i = 0; i < 8; i += 1) {
+    const a = i * Math.PI / 4, r1 = i % 2 ? 32 : 22, r2 = i % 2 ? 78 : 102;
+    g.beginPath(); g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); g.stroke();
+  }
+  emblemTex = new THREE.CanvasTexture(c); emblemTex.colorSpace = THREE.SRGBColorSpace;
+  return emblemTex;
+}
+
+/** Visuals for the Paragone Plunge Exemplify: hover twinkle, descending purple-gold beam, dust plumes, and persistent ground emblem. */
+export class ChampionPlungeVfx {
+  constructor(parent) {
+    this.parent = parent;
+    this.beams = [];
+    this.dust = [];
+    this.emblems = new Map();
+    this.puffGeo = new THREE.DodecahedronGeometry(0.45, 0);
+  }
+  beginAct(event) {
+    if (!event?.from || !Number.isFinite(event.groundY)) return;
+    const x = event.from.x, z = event.from.z, groundY = event.groundY, hoverY = event.hoverY ?? groundY + 4.4;
+    const group = new THREE.Group();
+    const star = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.55, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffe49e, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    star.position.set(x, hoverY + 1.0, z);
+    const beamH = Math.max(1, hoverY - groundY + 3.5);
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.95, beamH, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x9c42ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    beam.position.set(x, groundY + beamH * 0.5, z);
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.42, beamH, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffd873, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    core.position.copy(beam.position);
+    group.add(star, beam, core);
+    this.parent.add(group);
+    this.beams.push({ group, star, beam, core, age: 0, ttl: 0.92 });
+  }
+  impact(event) {
+    const p = event?.point; if (!p) return;
+    // Layered dust & smoke plume (grounded warm-grey puffs + subtle purple/gold sparks)
+    for (let i = 0; i < 18; i += 1) {
+      const a = (i / 18) * Math.PI * 2 + Math.random() * 0.35;
+      const spd = 2.6 + Math.random() * 4.2;
+      const mat = new THREE.MeshBasicMaterial({ color: i % 5 === 0 ? 0xa674e8 : i % 4 === 0 ? 0xd8b878 : 0x8e867c, transparent: true, opacity: 0.62, depthWrite: false });
+      const mesh = new THREE.Mesh(this.puffGeo, mat);
+      mesh.position.set(p.x + Math.cos(a) * 0.5, p.y + 0.28, p.z + Math.sin(a) * 0.5);
+      this.parent.add(mesh);
+      this.dust.push({ mesh, vx: Math.cos(a) * spd, vy: 1.4 + Math.random() * 2.2, vz: Math.sin(a) * spd, age: 0, ttl: 0.75 + Math.random() * 0.55, s0: 0.6 + Math.random() * 0.6 });
+    }
+    // Persistent ground emblem lasting until the player's Paragone ends
+    this.clear(event.playerId);
+    const radius = event.radius ?? 5.5;
+    const mat = new THREE.MeshBasicMaterial({ map: makeEmblemTexture(), color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(p.x, p.y + 0.04, p.z);
+    mesh.renderOrder = 4;
+    this.parent.add(mesh);
+    this.emblems.set(event.playerId, { mesh, until: event.until ?? Infinity, age: 0 });
+  }
+  update(dt, nowSec) {
+    this.beams = this.beams.filter((b) => {
+      b.age += dt; if (b.age >= b.ttl) { b.group.removeFromParent(); b.star.geometry.dispose(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); return false; }
+      const tw = b.age < 0.42 ? Math.sin(b.age / 0.42 * Math.PI) : 0;
+      b.star.scale.setScalar(0.5 + tw * 1.6); b.star.rotation.y += dt * 5; b.star.material.opacity = tw * 0.9;
+      const bt = clamp01((b.age - 0.36) / 0.08) * (1 - clamp01((b.age - 0.58) / 0.28));
+      b.beam.material.opacity = bt * 0.58; b.core.material.opacity = bt * 0.72;
+      const pinch = 1 + 0.4 * clamp01((b.age - 0.62) / 0.2);
+      b.beam.scale.set(pinch, 1, pinch); b.core.scale.set(pinch * 0.85, 1, pinch * 0.85);
+      return true;
+    });
+    this.dust = this.dust.filter((d) => {
+      d.age += dt; if (d.age >= d.ttl) { d.mesh.removeFromParent(); d.mesh.material.dispose(); return false; }
+      const k = d.age / d.ttl;
+      d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
+      d.vx *= 0.93; d.vz *= 0.93; d.vy *= 0.95;
+      d.mesh.scale.setScalar(d.s0 * (1 + k * 2.1));
+      d.mesh.material.opacity = (1 - k) * 0.58;
+      return true;
+    });
+    for (const [id, em] of [...this.emblems.entries()]) {
+      em.age += dt;
+      if (nowSec >= em.until) { this.clear(id); continue; }
+      const left = em.until - nowSec;
+      const fade = left < 0.8 ? clamp01(left / 0.8) : 1;
+      em.mesh.material.opacity = (0.72 + 0.14 * Math.sin(em.age * 2.6)) * fade;
+      em.mesh.rotation.z += dt * 0.08;
+    }
+  }
+  clear(playerId) {
+    const em = this.emblems.get(playerId); if (!em) return;
+    em.mesh.removeFromParent(); em.mesh.geometry.dispose(); em.mesh.material.dispose();
+    this.emblems.delete(playerId);
+  }
+  dispose() {
+    for (const id of [...this.emblems.keys()]) this.clear(id);
+    for (const b of this.beams) { b.group.removeFromParent(); b.star.geometry.dispose(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); }
+    for (const d of this.dust) { d.mesh.removeFromParent(); d.mesh.material.dispose(); }
+    this.beams = []; this.dust = []; this.puffGeo.dispose();
+  }
+}
