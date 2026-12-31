@@ -175,6 +175,54 @@ test('...he who gets off it in time does not fall, hopping on the spot does not 
   assert.ok(end.a.alive);
 });
 
+test('subsequent normal-attack shockwaves during enhanced Sunder also swallow enemies who stand on them too long', () => {
+  const f = field();
+  tryUltimate(f.room, 'a', 10);
+  // Wait for the initial slam to finish and move ahead (keeping arena floor elevation) so we stand strictly on a follow-up shockwave
+  f.run(10 + GREAT_SUNDER.freeSec + 0.2, () => { f.b.health = 100; f.b.stagger = null; f.beside(60, 0); });
+  f.a.yaw = f.a.input.yaw = 0; // facing -z
+  const firstCount = (f.room.ruptures ?? []).length;
+  assert.ok(beginAttack(f.room, 'a', f.now()));
+  f.run(f.now() + 1.2, () => { f.b.health = 100; f.b.stagger = null; f.beside(60, 0); });
+  const allPits = (f.room.ruptures ?? []).filter((r) => r.pit);
+  assert.ok(allPits.length > firstCount, `subsequent shockwave carries a live pit (${allPits.length} vs ${firstCount})`);
+  const after = allPits[1];
+  // Remove the initial pit from the room so ONLY the follow-up shockwave can swallow him here!
+  f.room.ruptures = [after];
+  const origin = after.origin;
+  // Let the follow-up shockwave finish running out & settling before stepping onto it
+  f.run(after.bornAt + 1.0, () => { f.b.health = 100; f.b.staggerUntil = 0; f.beside(60, 0); });
+  after.caught = ['b']; // isolate settled pit fall-through from the initial rupture jolt
+  // Check standing strictly on the follow-up shockwave after it has settled
+  const from = f.now(), holds = GREAT_SUNDER.abyss.holds;
+  f.run(from + holds - 0.5, () => {
+    f.b.health = 100; f.b.staggerUntil = 0;
+    f.b.position = { x: origin.x, y: origin.y, z: origin.z - 4 };
+    f.b.velocity = { x: 0, y: 0, z: 0 };
+    f.b.grounded = true;
+  });
+  assert.ok(f.b.alive, 'still standing just before threshold');
+  assert.ok(f.b.sinking > 0.55, `sinking=${f.b.sinking}`);
+  f.run(from + holds + 0.2, () => {
+    f.b.health = 100; f.b.staggerUntil = 0;
+    f.b.position = { x: origin.x, y: origin.y, z: origin.z - 4 };
+    f.b.velocity = { x: 0, y: 0, z: 0 };
+    f.b.grounded = true;
+  });
+  assert.equal(f.b.alive, false, 'swallowed by subsequent attack shockwave');
+  assert.equal(f.b.swallowed, true);
+  assert.ok(f.types('swallowed').length >= 1);
+  assert.equal(f.types('death')[0].source, 'abyss');
+  assert.equal(f.types('death')[0].killerId, 'a');
+  // Verify multiple live pits close with a single abyssClosed event when Great Sunder ends
+  const f2 = field();
+  tryUltimate(f2.room, 'a', 10);
+  f2.run(10 + GREAT_SUNDER.freeSec + 0.2, () => f2.beside(60, 0));
+  assert.ok(beginAttack(f2.room, 'a', f2.now()));
+  f2.run(BLOW + 10.5, () => f2.beside(60, 0));
+  assert.equal(f2.types('abyssClosed').length, 1, 'emits one abyssClosed per owner');
+});
+
 test('a slam in the air throws a wake: it hurts who is ahead of him, half through a guard, and nobody behind', () => {
   const swing = (dx, dz, guarding = false) => {
     const f = field(); tryUltimate(f.room, 'a', 10); f.run(BLOW + 1.5, () => { f.b.health = 100; f.beside(60, 0); });

@@ -343,6 +343,7 @@ function resetAtSpawn(player, spawn, nowSec, room) {
   player.deathByRust = false;
   player.deathByAscension = null;
   player.swallowed = false;
+  player.pitLoads = {};
   player.sinking = 0;
   player.lastDamageAt = -Infinity;
   player.coreRegenPausedUntil = -Infinity;
@@ -5169,8 +5170,8 @@ export function groundStrike(room, player, strikeIndex, met, nowSec, world, { th
   const web = great ? planWeb(world, point, { x: f.x, z: f.z }, rules) : null;
   // (Full Steel holds the ground open exactly as long as it holds the field it broke)
   const speed = great ? rules.speed : RUPTURE.speed, running = ruptureReach({ fissures, web }) / speed;
-  // (the first of a great Sunder's stays broken for as long as his Sunder lasts, and will not bear an enemy for long)
-  const pit = part === 'first' && web ? { until: player.ultimateState.until, load: {}, aloft: {} } : null;
+  // (the initial and every subsequent shockwave of a great Sunder stay broken for as long as his Sunder lasts, and will not bear an enemy for long)
+  const pit = part && web ? { until: player.ultimateState.until, load: {}, aloft: {} } : null;
   const lastsSec = pit ? Math.max(RUPTURE.lastsSec, pit.until - nowSec - running) : oneHit?.steel === 2 ? Math.max(RUPTURE.lastsSec, fieldSeconds(oneHit.tiers) - running) : RUPTURE.lastsSec;
   const rupture = { lastsSec, id: `r${++ruptureCounter}`, ownerId: player.id, origin: point, fissures, ...(great ? { speed } : {}), ...(web ? { web } : {}), ...(pit ? { pit } : {}), bornAt: nowSec, reached: 0, caught: [], ...(through ? { through } : {}), ...(oneHit ? { oneHit } : {}), ...(rusts ? { rusts } : {}) };
   (room.ruptures ??= []).push(rupture);
@@ -5439,23 +5440,45 @@ function stepWakes(room, nowSec, world) {
   room.airWakes = room.airWakes.filter((wake) => !wake.over);
 }
 
-// The ground a great Sunder's first slam broke, sinking under whoever stands on it, and in the end letting them through.
+// The ground a great Sunder's initial and subsequent shockwaves broke, sinking under whoever stands on any of them,
+// and in the end letting them through.
 const ON_WEB = Object.freeze({ ...RUPTURE, width: RUPTURE.tornWidth, airborne: 0.05 });
 function stepAbyss(room, dt, nowSec) {
   const pits = (room.ruptures ?? []).filter((rupture) => rupture.pit);
+  const byOwner = new Map();
+  for (const rupture of pits) {
+    let list = byOwner.get(rupture.ownerId);
+    if (!list) byOwner.set(rupture.ownerId, list = []);
+    list.push(rupture);
+  }
   for (const target of room.players.values()) {
     let most = 0;
-    for (const rupture of pits) {
-      const { pit } = rupture, { load, aloft } = pit;
-      if (!target.alive || target.id === rupture.ownerId || nowSec < target.spawnProtectionUntil || areAllies(room, rupture.ownerId, target.id) || occupiedMachineId(target) || target.hellpingCapturedBy || target.hellpingCarriedBy) { delete load[target.id]; delete aloft[target.id]; continue; }
-      if (!(nowSec >= rupture.bornAt + GREAT_SUNDER.abyss.settles)) continue;
-      const on = target.grounded && webHit(rupture.origin, rupture.web, 0, rupture.reached, target.position, ON_WEB), over = !target.grounded && webHit(rupture.origin, rupture.web, 0, rupture.reached, target.position, OVER_WEB);
-      load[target.id] = sinking(load[target.id] ?? 0, dt, { on, over, landed: on && aloft[target.id] });
-      aloft[target.id] = over;
-      if (load[target.id] < GREAT_SUNDER.abyss.holds) { most = Math.max(most, load[target.id] / GREAT_SUNDER.abyss.holds); continue; }
+    const loads = target.pitLoads ??= {};
+    for (const ownerId of Object.keys(loads)) if (!byOwner.has(ownerId)) delete loads[ownerId];
+    for (const [ownerId, ownerPits] of byOwner.entries()) {
+      if (!target.alive || target.id === ownerId || nowSec < target.spawnProtectionUntil || areAllies(room, ownerId, target.id) || occupiedMachineId(target) || target.hellpingCapturedBy || target.hellpingCarriedBy) {
+        delete loads[ownerId];
+        for (const r of ownerPits) { delete r.pit.load[target.id]; delete r.pit.aloft[target.id]; }
+        continue;
+      }
+      let on = false, over = false, landed = false, anyReady = false;
+      for (const rupture of ownerPits) {
+        if (!(nowSec >= rupture.bornAt + GREAT_SUNDER.abyss.settles)) continue;
+        anyReady = true;
+        const rOn = target.grounded && webHit(rupture.origin, rupture.web, 0, rupture.reached, target.position, ON_WEB);
+        const rOver = !target.grounded && webHit(rupture.origin, rupture.web, 0, rupture.reached, target.position, OVER_WEB);
+        if (rOn) { on = true; if (rupture.pit.aloft[target.id]) landed = true; }
+        if (rOver) over = true;
+        rupture.pit.aloft[target.id] = rOver;
+      }
+      if (!anyReady) continue;
+      const next = sinking(loads[ownerId] ?? 0, dt, { on, over, landed });
+      loads[ownerId] = next;
+      for (const r of ownerPits) r.pit.load[target.id] = next;
+      if (next < GREAT_SUNDER.abyss.holds) { most = Math.max(most, next / GREAT_SUNDER.abyss.holds); continue; }
       target.swallowed = true;
-      room.events.push({ type: 'swallowed', playerId: target.id, ownerId: rupture.ownerId, point: { ...target.position }, at: nowSec });
-      killPlayer(room, target.id, rupture.ownerId, 'abyss', nowSec);
+      room.events.push({ type: 'swallowed', playerId: target.id, ownerId, point: { ...target.position }, at: nowSec });
+      killPlayer(room, target.id, ownerId, 'abyss', nowSec);
       break;
     }
     target.sinking = target.alive ? Math.round(most * 20) / 20 : 0;
@@ -5477,13 +5500,13 @@ const OVER_WEB = Object.freeze({ ...RUPTURE, airborne: GREAT_SUNDER.first.web.ov
 function stepRuptures(room, nowSec) {
   if (!room.ruptures?.length) return;
   // (one landing is one hurt, however many slams broke it while they were up; who is down is asked before any of it throws them up again)
-  const landed = new Set(), down = new Set([...room.players.values()].filter((p) => p.grounded).map((p) => p.id));
+  const landed = new Set(), down = new Set([...room.players.values()].filter((p) => p.grounded).map((p) => p.id)), closedOwners = new Set();
   for (const rupture of [...room.ruptures]) {
     const longest = ruptureReach(rupture);
     const reached = Math.min(longest, (nowSec - rupture.bornAt) * (rupture.speed ?? RUPTURE.speed));
     // (one that stays broken a long while breaks nobody afresh at its edge: only those it already has over it)
     const still = Boolean(rupture.pit) && rupture.stoppedAt !== undefined;
-    if (rupture.pit) { const his = room.players.get(rupture.ownerId)?.ultimateState; if (!his?.great || his.until !== rupture.pit.until || nowSec >= rupture.pit.until) { rupture.pit = null; rupture.lastsSec = 0; rupture.stoppedAt ??= nowSec; room.events.push({ type: 'abyssClosed', ownerId: rupture.ownerId, at: nowSec }); } }
+    if (rupture.pit) { const his = room.players.get(rupture.ownerId)?.ultimateState; if (!his?.great || his.until !== rupture.pit.until || nowSec >= rupture.pit.until) { rupture.pit = null; rupture.lastsSec = 0; rupture.stoppedAt ??= nowSec; if (!closedOwners.has(rupture.ownerId)) { closedOwners.add(rupture.ownerId); room.events.push({ type: 'abyssClosed', ownerId: rupture.ownerId, at: nowSec }); } } }
     for (const target of room.players.values()) {
       if (still && !rupture.over?.includes(target.id)) continue;
       if (target.id === rupture.ownerId || !target.alive || rupture.caught.includes(target.id) || target.spawnProtectionUntil > nowSec || areAllies(room, rupture.ownerId, target.id)) continue;

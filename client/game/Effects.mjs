@@ -643,18 +643,24 @@ export class Effects {
     this.metAbyss = true; const all = this.warmAbyss, group = new THREE.Group(); group.position.y = -400; all.traverse((o) => { o.visible = true; }); group.add(all); let frames = 0;
     this.#addTransient(group, { life: 3, essential: true, tick: () => { if ((frames += 1) > 5) group.visible = false; } });
   }
-  /** Ground a great Sunder broke that will not bear everyone: who is on it now (WebbedGround.tread), by whose it is. */
-  tread(ownerId, feet) { this.pits?.get(ownerId)?.webbed.tread(feet); }
-  /** ...its time over, and all of it falling in. */
+  /** Ground a great Sunder broke that will not bear everyone: who is on any of its shockwaves now (WebbedGround.tread), by whose it is. */
+  tread(ownerId, feet) { const set = this.pits?.get(ownerId); if (set) for (const pit of set) pit.webbed.tread(feet); }
+  /** ...its time over, and all of its shockwaves falling in. */
   caveIn(ownerId) {
-    const pit = this.pits?.get(ownerId); if (!pit) return null;
-    for (const other of this.webs) if (Math.hypot(other.group.position.x - pit.at.x, other.group.position.z - pit.at.z) < pit.webbed.longest) { other.close(); other.trenches.activeSec = Math.min(other.trenches.activeSec, other.age ?? 0); }
-    for (let i = 0, n = this.#many(18); i < n; i += 1) { const a = i * 2.4, r = 1.5 + 6 * Math.sqrt((i + 0.5) / n); this.#dust({ x: pit.at.x + Math.cos(a) * r, y: pit.at.y, z: pit.at.z + Math.sin(a) * r }, { size: 1.5, rise: 1.2, life: 0.9 }); }
-    return pit.at;
+    const set = this.pits?.get(ownerId); if (!set?.size) return null;
+    let firstAt = null;
+    for (const pit of set) {
+      firstAt ??= pit.at;
+      pit.webbed.close();
+      pit.trenches.activeSec = Math.min(pit.trenches.activeSec, pit.webbed.age ?? 0);
+      for (const other of this.webs) if (Math.hypot(other.group.position.x - pit.at.x, other.group.position.z - pit.at.z) < pit.webbed.longest) { other.close(); other.trenches.activeSec = Math.min(other.trenches.activeSec, other.age ?? 0); }
+      for (let i = 0, n = this.#many(12); i < n; i += 1) { const a = i * 2.4, r = 1.5 + 5 * Math.sqrt((i + 0.5) / n); this.#dust({ x: pit.at.x + Math.cos(a) * r, y: pit.at.y, z: pit.at.z + Math.sin(a) * r }, { size: 1.5, rise: 1.2, life: 0.9 }); }
+    }
+    return firstAt;
   }
   /** ...and letting somebody through, at `point`. */
   swallow(ownerId, point) {
-    this.pits?.get(ownerId)?.webbed.letGo(point.x, point.z);
+    const set = this.pits?.get(ownerId); if (set) for (const pit of set) pit.webbed.letGo(point.x, point.z);
     const hole = new SwallowingHole(point);
     this.#addTransient(hole.group, { life: hole.life, essential: true, onEnd: () => hole.dispose(), tick: (age) => hole.update(age) });
     for (let i = 0, n = this.#many(12); i < n; i += 1) { const a = i / n * Math.PI * 2; this.#dust({ x: point.x + Math.cos(a) * 1.2, y: point.y, z: point.z + Math.sin(a) * 1.2 }, { size: 1.2, rise: 1.5, life: 0.7 }); }
@@ -693,9 +699,10 @@ export class Effects {
       // (a great one: the ground between them too, with dust going up all along the breaking edge of it)
       const webbed = new WebbedGround(at, web, fissures, { speed, lastsSec, steel: steel >= 1, floor, pit: Boolean(pit) });
       webbed.trenches = trenches; (this.webs ??= new Set()).add(webbed);
-      if (pit) (this.pits ??= new Map()).set(pit, { webbed, trenches, at });
+      const entry = pit ? { webbed, trenches, at } : null;
+      if (entry) { this.pits ??= new Map(); let set = this.pits.get(pit); if (!set) this.pits.set(pit, set = new Set()); set.add(entry); }
       let puffAt = 0;
-      this.#addTransient(webbed.group, { life: webbed.life, essential: true, onEnd: () => { webbed.dispose(); this.webs.delete(webbed); if (this.pits?.get(pit)?.webbed === webbed) this.pits.delete(pit); }, tick: (age) => {
+      this.#addTransient(webbed.group, { life: webbed.life, essential: true, onEnd: () => { webbed.dispose(); this.webs.delete(webbed); if (entry) { const set = this.pits?.get(pit); set?.delete(entry); if (set && !set.size) this.pits.delete(pit); } }, tick: (age) => {
         webbed.update(age);
         const d = age * speed; if (d > webbed.longest || age < puffAt) return;
         puffAt = age + 0.05;
