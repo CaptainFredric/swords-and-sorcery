@@ -599,6 +599,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
       // (in a tornado's grip: how much of it is left to fight off, 0 to 1)
       ...(p.tornadoGrip && nowSec < p.tornadoGrip.until ? { tornadoGrip: p.tornadoGrip.share } : {}),
+      ...(p.championWatch && nowSec < p.championWatch.until ? { championWatch: { ownerId: p.championWatch.ownerId, until: p.championWatch.until } } : {}),
       oneHitFrozenUntil: p.oneHitFrozenUntil ?? -Infinity,
       ultimate: p.ultimate ?? null,
       ...(disasterWaves.has(p.id)?{oneHitWaveId:disasterWaves.get(p.id)}:{}),

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { beginAttack, endAttack, setGuard, staggerBy, stepRoom, tryCastSpell, tryDash, tryUltimate, releaseOneHitCharge } from '../../shared/sim/combat.mjs';
+import { applyDamage, beginAttack, endAttack, setGuard, staggerBy, stepRoom, tryCastSpell, tryDash, tryUltimate, releaseOneHitCharge } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { swordInHand } from '../../shared/src/thrownSword.mjs';
 import { proofRefusal } from '../../shared/src/greatSunder.mjs';
@@ -180,4 +180,11 @@ test('Disasterpiece Elemental Shell shoves crowding foes and deflects incoming p
   assert.equal(f.types('pieceDeflected').length, 1, 'incoming projectile shattered by Elemental Shell');
   assert.equal(f.room.projectiles.has('inc-fb'), false);
   assert.ok(Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z) >= beforeDist, 'crowding foe pushed away');
+});
+
+test('Disasterpiece startup stance grants reduced damage (still killable & interruptible)', () => {
+  const f = field({ fire: 2, frost: 2 }); f.begin(); f.run(10.4);
+  const before = f.a.health;
+  applyDamage(f.room, 'b', 'a', 40, 'sword', f.now());
+  assert.equal(before - f.a.health, Math.round(40 * PIECE.startupResist), 'startup resists burst damage without invulnerability');
 });

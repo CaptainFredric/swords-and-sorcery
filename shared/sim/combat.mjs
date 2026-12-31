@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -549,7 +549,7 @@ export function beginAttack(room, playerId, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || player.swordTechnique) return false;
   if (player.operatingBallistaId || player.operatingRamId || player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf) return false;
-  if (flashFrozen(player, nowSec)) return false;
+  if (flashFrozen(player, nowSec) || watchingChampion(room, player, nowSec)) return false;
   // (coming down on his sword: the press is kept for when he is up again)
   if (player.plunge) { player.attackHeld = true; return false; }
   // (in a Disasterpiece it is whichever limb is alight)
@@ -567,7 +567,7 @@ export function beginAttack(room, playerId, nowSec) {
   settleWaiting(player, nowSec);
   player.attackHeld = true;
   // (a champion's own scenes: the press is kept for when he is out of them)
-  if (championRooted(player, nowSec)) return false;
+  if (championRooted(player, nowSec) || watchingChampion(room, player, nowSec)) return false;
   // (free-choice armed Exemplify: pressing Attack while armed performs the Attack Exemplify scene!)
   if (exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.attack) return triggerChampionExemplify(room, player, 'attack', nowSec);
   player.attackTap = false;
@@ -739,7 +739,7 @@ function practising(room, player) {
 
 export function tryDash(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
-  if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) || championRooted(player, nowSec) || pieceScene(player, nowSec) ||
+  if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) || championRooted(player, nowSec) || watchingChampion(room, player, nowSec) || pieceScene(player, nowSec) ||
     (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active' && !pieceOf(player))) return false;
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
   if (flashFrozen(player, nowSec) || brokenOff(player, 'dash')) return false;
@@ -802,7 +802,7 @@ function dragOonCastOrigin(room, player) {
 export function tryCastSpell(room, playerId, direction, nowSec) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive || nowSec < player.staggerUntil) return false;
-  if (flashFrozen(player, nowSec)) return false;
+  if (flashFrozen(player, nowSec) || watchingChampion(room, player, nowSec)) return false;
   // (Edge of Victory: a hand with no spell yet found has none to cast)
   if (player.spell === null) return false;
   const practice = practising(room, player);
@@ -825,7 +825,7 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   if (player.pendingSpell && nowSec >= player.castEndsAt && !ultimateStartup(player, nowSec)) spawnSpell(room, player, nowSec, room.world);
   // (free-choice armed Exemplify: pressing Spell while armed performs the Spell Exemplify scene!)
   if (!seatedOp && exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.spell) return triggerChampionExemplify(room, player, 'spell', nowSec, { spell: spell.id });
-  if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
+  if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec) || watchingChampion(room, player, nowSec)) return false;
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
   if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
   if (spell.kind === 'bargain') return letLifeLoose(room, player, spell, nowSec);
@@ -1166,7 +1166,7 @@ export function tryGauntletStrike(room, playerId, nowSec, pressedAt = nowSec, { 
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
   if (nowSec < player.staggerUntil || player.pendingSpell || player.gauntlet || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
-  if (flashFrozen(player, nowSec)) return false;
+  if (flashFrozen(player, nowSec) || watchingChampion(room, player, nowSec)) return false;
   // (that hand has a shield on it: the key hardens the shield)
   // (the shield's own key with it out of his hand is a fist, whatever stands set down over there)
   const sheathed = bare ? null : sheatheShield(room, player, nowSec);
@@ -2377,6 +2377,14 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   const inDenial = !bypassImmunity && valkyrieFlames.allied && finalAmount > 0 && finalAmount >= victim.health;
   if (!bypassImmunity && valkyrieFlames.allied && finalAmount > 0)
     finalAmount = Math.min(finalAmount, Math.max(0, victim.health - 1));
+  // Startup armor for Enhanced ultimates (Disasterpiece stance & Paragone draw before the bell):
+  // still killable & staggerable, just harder to burst straight through!
+  if (!bypassImmunity && finalAmount > 0 && victim.alive && source !== 'abyss' && source !== 'fall' && source !== 'void' && source !== 'self' && source !== 'forfeit') {
+    const pIntro = pieceScene(victim, nowSec);
+    const cIntro = championScene(victim, nowSec);
+    if (pIntro && pIntro.since < pIntro.beats.back) finalAmount = Math.max(1, Math.round(finalAmount * PIECE.startupResist));
+    else if (cIntro && cIntro.since < CHAMPION.passSec) finalAmount = Math.max(1, Math.round(finalAmount * CHAMPION.startupResist));
+  }
   // the Practice Yard's PLOT ARMOR: the blow still lands (its shove, its stagger, the guard it drains), the health does
   // not move. (A fall into the abyss is not a blow: killPlayer, as ever.)
   if (victim.plotArmor && room.mode === GAME_MODES.PRACTICE && !bypassImmunity) finalAmount = 0;
@@ -2540,6 +2548,7 @@ export function cancelUltimate(room, playerId, nowSec) {
   player.ultimateState = null;
   player.championMove = null;
   player.dashBolt = false;
+  clearChampionWatchers(room, player.id);
   player.chivalryProjectileReadyAt = 0;
   player.guardBrokenUntil = -Infinity;
   player.oneHitFrozenUntil = -Infinity;
@@ -2651,6 +2660,8 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   }
   victim.alive = false;
   victim.deathAt = nowSec;
+  clearChampionWatchers(room, victimId);
+  victim.championWatch = null;
   interruptSwordTechnique(victim,nowSec);
   victim.health = 0;
   if (victim.operatingBallistaId || victim.operatingFightFlightId || victim.operatingRamId || victim.operatingDragOonId || victim.aboardDragOonId || victim.operatingMedescisionId || victim.medescisionPatientOf) {
@@ -3364,7 +3375,8 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
         room.projectiles.delete(projectile.id); deflected = true; break;
       }
       const cState = championOf(guard);
-      if (cState && nowSec < (cState.aegisUntil ?? -Infinity) && dist <= CHAMPION.aegis.reach) {
+      const cIntro = championScene(guard, nowSec);
+      if (cState && (nowSec < (cState.aegisUntil ?? -Infinity) || (cIntro && cIntro.since < CHAMPION.passSec)) && dist <= CHAMPION.aegis.reach) {
         room.events.push({ type: 'championAegisDeflect', playerId: guard.id, projectileId: projectile.id, spell: projectile.spell, point: { ...after }, at: nowSec });
         room.projectiles.delete(projectile.id); deflected = true; break;
       }
@@ -4721,7 +4733,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   // (Edge of Victory: none until one is found)
   if (player.ultimate === null) return false;
   if (nowSec < player.staggerUntil || nowSec < (player.ultimateLockedUntil ?? -Infinity)) return false;
-  if (flashFrozen(player, nowSec)) return false;
+  if (flashFrozen(player, nowSec) || watchingChampion(room, player, nowSec)) return false;
   // (in a Disasterpiece the key is the next of them)
   if (pieceOf(player)) return pieceStrike(room, player, nowSec, { held });
   // (as the champion of Stabborn, pressing Ultimate/Endhance arms/disarms free-choice Exemplify: whichever unspent move is pressed next fires!)
@@ -4823,6 +4835,19 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   }
   room.events.push({ type: 'ultimateStart', playerId, ultimate: ultimate.id, commitAt: player.ultimateState.commitAt, ...(hop ? { hop } : {}), ...(player.ultimateState.preparedTiers ? { preparedTiers: { ...player.ultimateState.preparedTiers } } : {}), at: nowSec, ...(great ? { great: true } : {}), ...(champion ? { champion: true } : {}), ...(piece ? { piece: true } : {}) });
   recordChallengeFact(room, { type: 'ultimateStart', playerId, ultimate: ultimate.id, at: nowSec });
+  // Forced cutscene gaze: enemies close enough when Paragone begins are locked into watching his transformation
+  if (champion) {
+    const G = CHAMPION.gaze, targets = [], until = nowSec + CHAMPION.freeSec;
+    for (const target of room.players.values()) {
+      if (target.id === playerId || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, playerId, target.id) || occupiedMachineId(target)) continue;
+      const dist = Math.hypot(target.position.x - player.position.x, target.position.z - player.position.z);
+      if (dist > G.reach || Math.abs(target.position.y - player.position.y) > G.height) continue;
+      target.championWatch = { ownerId: playerId, until };
+      target.attackHeld = false; target.attackQueued = false; target.guarding = false; target.sprinting = false;
+      targets.push(target.id);
+    }
+    if (targets.length) room.events.push({ type: 'championGaze', playerId, targets, until, at: nowSec });
+  }
   if(teleport&&released)releaseOneHitCharge(room,playerId,nowSec);
   return true;
 }
@@ -4933,10 +4958,25 @@ function stepUltimate(room, player, nowSec, world=room.world, dt=0) {
   }
 }
 
+function clearChampionWatchers(room, ownerId) {
+  for (const p of room.players.values()) if (p.championWatch?.ownerId === ownerId) p.championWatch = null;
+}
+function watchingChampion(room, player, nowSec) {
+  const watch = player?.championWatch;
+  if (!watch) return false;
+  const owner = room.players.get(watch.ownerId);
+  if (!owner?.alive || nowSec >= watch.until || !championScene(owner, nowSec)) {
+    player.championWatch = null;
+    return false;
+  }
+  return true;
+}
+
 // an ultimate still in its startup is broken off: the charge kept, a short lockout before it can be tried again
 function interruptUltimate(room, player, nowSec, by = null, source = null) {
   const state = player.ultimateState;
   if (!state || state.phase !== 'startup') return false;
+  clearChampionWatchers(room, player.id);
   const ultimate = ultimateFor(state.id);
   recordChallengeFact(room, {
     type: 'ultimateInterrupted', victimId: player.id, phase: state.phase, commitAt: state.commitAt,
@@ -5936,8 +5976,9 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.ultimateState.phase==='active'&&player.ultimateState.oneHit?.form==='plunge';
     player.shakenNow=nowSec;
     const frozen=nowSec < (player.oneHitFrozenUntil??-Infinity);
+    const awed = watchingChampion(room, player, nowSec);
     // (his head on a pillow, he is not going anywhere: stirring is what ends it, edgeFinds.mjs)
-    const input = frozen || player.resting || greatScene(player, nowSec) || championRooted(player, nowSec) || pieceScene(player, nowSec) ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
+    const input = frozen || awed || player.resting || greatScene(player, nowSec) || championRooted(player, nowSec) || pieceScene(player, nowSec) ? { forward:0,right:0,jump:false,sprint:false,yaw:player.yaw,pitch:player.pitch }
       : staggered
       ? { forward: 0, right: 0, jump: false, crouch: Boolean(player.input?.crouch), yaw: player.yaw, pitch: player.pitch }
       : plunging

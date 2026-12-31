@@ -35,6 +35,8 @@ export const PIECE = Object.freeze({
   flare: Object.freeze({ at: 0.3, reach: 2.7, height: 1.6, half: 6, full: 8, lift: 2.2 }),
   // protective elemental shell pulsing during follow-up gathers: shoves crowding foes and deflects incoming spells
   shell: Object.freeze({ reach: 3.5, height: 1.8, shove: 7.5, lift: 2.2, deflectRadius: 3.8 }),
+  // Beginning-of-ultimate protection: reduced HP damage during the startup stance before he begins to run (still killable & staggerable!)
+  startupResist: 0.55,
   auraSec: 5,             // what is round him lasts this long from each slam
   limbBackSec: 0.45,      // and a limb that lands (not on a guard) brings this much of it back: it still runs down, but slower while he is hitting
   endSec: 1.1,            // the last one's own time

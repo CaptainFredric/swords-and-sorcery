@@ -2634,6 +2634,9 @@ export class GameRuntime {
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
+      if (event.type === 'championGaze' && event.targets?.includes(me)) {
+        this.hud.flashText?.('WITNESS HIM', 'gold', Math.max(900, Math.round((event.until - event.at) * 1000)));
+      }
       if (event.type === 'championAegis') { this.effects.drivenBack(event.point, event.reach ?? CHAMPION.aegis.reach, { size: 0.45 }); if (event.targets?.includes(me)) this.cameraKick = Math.max(this.cameraKick, 0.12); }
       if (event.type === 'championAegisDeflect') { this.effects.sparks(event.point, 0xffd873, 14); this.#play(steelCallRecipe(), event.playerId === me ? null : event.point, 0.55); }
       if (event.type === 'pieceDeflected') { this.effects.sparks(event.point, 0x9cf0ff, 12); this.#play(steelCallRecipe(), event.playerId === me ? null : event.point, 0.5); }
@@ -3887,11 +3890,18 @@ export class GameRuntime {
   }
 
   // my own Disasterpiece: before its backdrop until he comes through the glass, and then from over him as he comes down
+  #watchedChampion(now) {
+    const watch = this.localAuth?.championWatch;
+    if (!watch || now >= watch.until || !this.localAuth?.alive) return null;
+    const owner = this.latestSnapshot?.players?.find((p) => p.id === watch.ownerId);
+    const scene = owner && championScene(owner, now);
+    return scene ? { owner, scene } : null;
+  }
   /** My own Endhanced ultimate is watched between two bars, with nothing else on the glass, until I have my hands back. */
   #cinema(dt) {
     const mine = this.localAuth?.alive && this.playing && !this.inspectionFree && !this.inspectionSplit ? this.localAuth : null, now = this.socket.serverNow();
-    const piece = mine && pieceScene(mine, now), great = mine && !piece && greatScene(mine, now), crowned = mine && championScene(mine, now), doing = mine && championAct(mine, now);
-    const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : doing && (doing.kind === 'technique' || doing.since < CHAMPION_FIRSTS[doing.kind].free - 0.2));
+    const piece = mine && pieceScene(mine, now), great = mine && !piece && greatScene(mine, now), crowned = mine && championScene(mine, now), doing = mine && championAct(mine, now), watching = mine && !crowned && this.#watchedChampion(now);
+    const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : watching ? watching.scene.since < CHAMPION.freeSec - 0.2 : doing && (doing.kind === 'technique' || doing.since < CHAMPION_FIRSTS[doing.kind].free - 0.2));
     // (what a blow did is told when it has landed: until then no numbers either)
     this.numbersAside = Boolean(piece ? piece.since < piece.beats.blow : great && great.since < GREAT_SUNDER.blowSec);
     const lit = piece && piece.since < piece.beats.cut ? pieceLights(piece.beats, piece.since) : null;
@@ -3901,9 +3911,10 @@ export class GameRuntime {
   }
 
   // my own becoming the champion: from my right side as the sword goes by, and round behind me
-  #performChampion(crowned, wide, motion) {
+  // (also pulls in nearby forced watchers to witness his transformation!)
+  #performChampion(crowned, wide, motion, feetOverride = null) {
     if (!crowned || this.inspectionFree || this.inspectionSplit) return;
-    const { since, yaw } = crowned, feet = this.localState.position, shot = championCamera(since, { calm: motion < 0.5 }), film = this.championFilm, heart = [feet.x, feet.y + 1.3, feet.z];
+    const { since, yaw } = crowned, feet = feetOverride ?? this.localState.position, shot = championCamera(since, { calm: motion < 0.5 }), film = this.championFilm, heart = [feet.x, feet.y + 1.3, feet.z];
     film.position.fromArray(inWorld(shot.at, feet, yaw)); film.up.set(0, 1, 0); film.lookAt(_heart.fromArray(inWorld(shot.look, feet, yaw)));
     const clear = this.#reach(heart, film.position.toArray()); if (clear < 1) film.position.lerpVectors(_heart.fromArray(heart), film.position, Math.max(0.12, clear - 0.05));
     const share = 1 - THREE.MathUtils.smoothstep(since, CHAMPION.freeSec - 0.35, CHAMPION.freeSec);
@@ -6307,7 +6318,8 @@ export class GameRuntime {
       const reeling = (this.localAuth.staggerUntil ?? -Infinity) > serverNow;
       const act = pieceScene(this.localAuth, serverNow), crowned = championScene(this.localAuth, serverNow), performing = greatScene(this.localAuth, serverNow) ?? act ?? crowned;
       const doing = championAct(this.localAuth, serverNow), rooted = championRooted(this.localAuth, serverNow);
-      const moveInput = reeling || performing || rooted
+      const watching = !crowned && this.#watchedChampion(serverNow);
+      const moveInput = reeling || performing || rooted || watching
         ? { ...wanted, forward: 0, right: 0, jump: false, sprint: false }
         : plunging
           ? { ...wanted, forward:0,right:0,jump:false,sprint:false,yaw:this.localAuth.yaw,pitch:this.localAuth.pitch }
@@ -6605,7 +6617,10 @@ export class GameRuntime {
       const wide = this.view.fov + (view.fov - FP_MOTION.baseFov) * motion;
       this.#setFov(filmed > 0 ? wide + (fovBetween(this.greatSunder.fov, this.cinema.share * SUNDER_DRAWN_IN) - wide) * filmed : wide);
       this.#performPiece(act, serverNow, wide, motion);
-      this.#performChampion(crowned, wide, motion); this.#performAct(doing, wide, motion);
+      const watched = !crowned ? this.#watchedChampion(serverNow) : null;
+      if (watched) this.#performChampion(watched.scene, wide, motion, watched.owner.position);
+      else this.#performChampion(crowned, wide, motion);
+      this.#performAct(doing, wide, motion);
       this.remotePlayers.filmedFrom = (crowned || doing) && !this.inspectionFree ? (this.filmedAt ??= new THREE.Vector3()).copy(this.camera.position) : null; // (kept: the camera is put back behind me before I am next drawn)
     } else if (this.localAuth && this.localState && this.deathCam && this.localAuth.alive === false) {
       // (going to dust, my own body stays drawn from one frame to the next: the death's view has it)

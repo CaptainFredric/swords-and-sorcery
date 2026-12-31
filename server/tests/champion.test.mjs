@@ -146,3 +146,29 @@ test('Mantle cap stays restrained (<=85), drains continuously when idle after gr
   assert.ok(championOf(prac.a), 'keeps Paragone form even past lethal damage in Practice');
   assert.equal(prac.a.alive, true);
 });
+
+test('Paragone startup: reduced damage, Royal Aegis deflects projectiles, close foes forced to watch, far foes can still interrupt', () => {
+  const f = field();
+  const far = f.room.addPlayer({ id: 'c', name: 'c' }, 0);
+  Object.assign(far, { alive: true, health: 100, spawnProtectionUntil: 0, staggerUntil: 0, guarding: false, grounded: true, guardStamina: 100 });
+  Object.assign(f.b, { position: { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 6 } }); // inside 14m awe radius
+  Object.assign(far, { position: { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 20 } }); // outside 14m awe radius
+  assert.ok(tryUltimate(f.room, 'a', 10));
+  assert.ok(f.b.championWatch, 'close enemy forced to watch transformation');
+  assert.ok(!far.championWatch, 'far enemy stays free');
+  assert.ok(serializeSnapshot(f.room, 10.1).players.find((p) => p.id === 'b').championWatch, 'sent on wire snapshot');
+  assert.equal(beginAttack(f.room, 'b', 10.1), false, 'awed enemy cannot attack during cutscene');
+  // Startup armor reduces HP damage (55%) before the bell, still killable!
+  applyDamage(f.room, 'c', 'a', 40, 'fireball', 10.2);
+  assert.equal(f.a.health, 100 - Math.round(40 * CHAMPION.startupResist));
+  // Royal Aegis deflects incoming projectiles during draw
+  f.room.projectiles.set('draw-fb', { id: 'draw-fb', ownerId: 'c', spell: 'fireball', position: { x: f.a.position.x, y: f.a.position.y + 1.2, z: f.a.position.z - 2.0 }, velocity: { x: 0, y: 0, z: 18 }, bornAt: 10.2 });
+  f.run(10.4);
+  assert.ok(f.types('championAegisDeflect').length >= 1, 'Royal Aegis deflected projectile during draw');
+  assert.equal(f.room.projectiles.has('draw-fb'), false);
+  // Stagger from outside 14m interrupts before the bell AND immediately frees forced watcher
+  staggerBy(f.room, f.a, 100, 10.5, 'c');
+  f.run(10.6);
+  assert.equal(championOf(f.a), null);
+  assert.equal(f.b.championWatch, null, 'interrupting Paragone immediately frees forced watchers');
+});

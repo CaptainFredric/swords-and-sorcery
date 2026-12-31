@@ -13,6 +13,10 @@ export const CHAMPION = Object.freeze({
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
   // Royal Aegis wave triggered when arming Exemplify (with cooldown): deflects nearby incoming projectiles cleanly without knocking away your own melee targets
   aegis: Object.freeze({ reach: 4.2, deflectSec: 0.85, cooldownSec: 4.0 }),
+  // Beginning-of-ultimate protection: reduced HP damage during the draw before the bell (still killable & staggerable!)
+  startupResist: 0.55,
+  // Forced-cutscene awe radius: enemies close enough when Paragone begins are locked into watching his transformation
+  gaze: Object.freeze({ reach: 14, height: 6 }),
 });
 
 // How he fights: a strike is out the moment it is asked for, and then there is a gap, so that they cannot simply be
