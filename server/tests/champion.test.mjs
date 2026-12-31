@@ -154,6 +154,7 @@ test('Paragone startup: reduced damage, Royal Aegis deflects projectiles, close 
   Object.assign(f.b, { position: { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 6 } }); // inside 14m awe radius
   Object.assign(far, { position: { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 20 } }); // outside 14m awe radius
   assert.ok(tryUltimate(f.room, 'a', 10));
+  assert.ok(f.room.events.some((e) => e.type === 'championAegis' && e.startup && e.duration === CHAMPION.passSec), 'startup emits visible Royal Aegis dome event');
   assert.ok(f.b.championWatch, 'close enemy forced to watch transformation');
   assert.ok(!far.championWatch, 'far enemy stays free');
   assert.ok(serializeSnapshot(f.room, 10.1).players.find((p) => p.id === 'b').championWatch, 'sent on wire snapshot');
@@ -161,11 +162,15 @@ test('Paragone startup: reduced damage, Royal Aegis deflects projectiles, close 
   // Startup armor reduces HP damage (55%) before the bell, still killable!
   applyDamage(f.room, 'c', 'a', 40, 'fireball', 10.2);
   assert.equal(f.a.health, 100 - Math.round(40 * CHAMPION.startupResist));
-  // Royal Aegis deflects incoming projectiles during draw
+  // Royal Aegis deflects incoming projectiles AND Great Sunder rock shards during draw
   f.room.projectiles.set('draw-fb', { id: 'draw-fb', ownerId: 'c', spell: 'fireball', position: { x: f.a.position.x, y: f.a.position.y + 1.2, z: f.a.position.z - 2.0 }, velocity: { x: 0, y: 0, z: 18 }, bornAt: 10.2 });
+  f.room.sunderRocks = [{ id: 'sr-champ', ownerId: 'c', position: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.2 }, origin: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.2 }, velocity: { x: 0, y: 0, z: 19 }, bornAt: 10.2, traveled: 2.5 }];
   f.run(10.4);
-  assert.ok(f.types('championAegisDeflect').length >= 1, 'Royal Aegis deflected projectile during draw');
+  const deflects = f.types('championAegisDeflect');
+  assert.ok(deflects.some((e) => e.projectileId === 'draw-fb' && e.ownerPos), 'Royal Aegis deflected projectile during draw with ownerPos');
+  assert.ok(deflects.some((e) => e.projectileId === 'sr-champ' && e.rock), 'Royal Aegis shattered incoming Sunder rock during draw');
   assert.equal(f.room.projectiles.has('draw-fb'), false);
+  assert.equal(f.room.sunderRocks.length, 0);
   // Stagger from outside 14m interrupts before the bell AND immediately frees forced watcher
   staggerBy(f.room, f.a, 100, 10.5, 'c');
   f.run(10.6);
