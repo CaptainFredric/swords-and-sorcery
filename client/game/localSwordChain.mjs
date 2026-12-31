@@ -5,7 +5,7 @@
 // arms play its recovery to the end of the cycle, where a held (or pressed again) button carries straight on into the
 // next chain. (What the arms do once a chain ends is fpSlash.mjs's recoveryPose.) Pure: times in, the chain out.
 
-import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, retimeChain, strikeKind, strikeSpan, SWORD_TEMPO, swiftDue, swiftPace } from '../../shared/src/combat.mjs';
+import { MELEE_CONTACT, SWORD_CHAIN, SWORD_STRIKE_TIMES, nextChainStep, nextChainVariant, retimeChain, strikeKind, strikeSpan, SWORD_TEMPO, recovery, swiftDue, swiftPace } from '../../shared/src/combat.mjs';
 
 // the heavy third strike lands, and a new chain may start this much later (fpSlash COMBO_CYCLE: 1.8 + 0.28)
 export const CHAIN_CYCLE = SWORD_STRIKE_TIMES[SWORD_STRIKE_TIMES.length - 1] + SWORD_CHAIN.restart;
@@ -79,7 +79,7 @@ export class LocalSwordChain {
   // the strike beginning (or begun) at `at` is a quick cut or a full one: the chain's clock goes on from there at its pace
   #tempo(chain, quick, at) {
     chain.quick = quick;
-    Object.assign(chain, retimeChain(chain, at, chain.base * (quick ? SWORD_TEMPO.quickPace : 1)));
+    Object.assign(chain, retimeChain(chain, at, chain.swift ? chain.pace : chain.base * (quick ? SWORD_TEMPO.quickPace : 1)));
   }
 
   /**
@@ -139,7 +139,7 @@ export class LocalSwordChain {
         if (this.queued) chain.askedAt = this.pressedAt;
         this.queued = false;
         const quick = this.tap && !this.held && !chain.full;
-        if (chain.swift) { this.#swiftly(chain, next.strike, false, next.at); elapsed = chainAge(chain, now); } else if (quick !== chain.quick) {
+        if (chain.swift) { chain.quick = quick; this.#swiftly(chain, next.strike, false, next.at); elapsed = chainAge(chain, now); } else if (quick !== chain.quick) {
           this.#tempo(chain, quick, chain.startedAt + chain.pace * next.at);
           elapsed = chainAge(chain, now);
         }
@@ -150,6 +150,11 @@ export class LocalSwordChain {
         this.run = { variant: chain.variant, restartAt: this.restartAt };
         return null;
       }
+    }
+    if (chain.volley && now >= chain.volley) {
+      if (!this.held && !this.queued) { this.chain = null; this.restartAt = chain.volley; return null; }
+      this.queued = false;
+      chain.volley = null;
     }
     if (chain.landed >= SWORD_STRIKE_TIMES.length && elapsed >= CHAIN_CYCLE) {
       // the heavy strike's recovery is over: straight on into the next chain, or back to rest
@@ -166,7 +171,7 @@ export class LocalSwordChain {
   }
 
   #start(at) {
-    const full = Boolean(this.oneTempo), quick = this.tap && !this.held && !full;
+    const full = Boolean(this.oneTempo && !this.swift), quick = this.tap && !this.held && !full;
     this.chain = { key: at, askedAt: this.pressedAt, startedAt: at, base: this.pace, pace: this.pace * (quick ? SWORD_TEMPO.quickPace : 1), quick, full, committed: 1, landed: 0, variant: this.form ?? (this.plain ? 0 : nextChainVariant(this.run, at)) };
     if (this.swift && this.form !== null) Object.assign(this.chain, { swift: true, settled: 0, pace: swiftPace(0, false, this.pace) });
     this.run = null;
@@ -174,7 +179,12 @@ export class LocalSwordChain {
   }
 
   // a champion's strike begins, or has gone by, `at` on the chain's clock
-  #swiftly(chain, strike, settled, at) { Object.assign(chain, retimeChain(chain, chain.startedAt + chain.pace * at, swiftPace(strike, settled, chain.base))); }
+  #swiftly(chain, strike, settled, at) {
+    const time = chain.startedAt + chain.pace * at;
+    const gap = settled && recovery(strike, time, chain.pace, this.hymnZero ?? 0, chain.quick || (this.tap && !this.held));
+    if (strike === 2 && gap) chain.volley = gap.contact;
+    Object.assign(chain, retimeChain(chain, time, gap ? gap.pace : swiftPace(strike, false, chain.base)));
+  }
 
   /** Correct the form of the chain under way to the server's word for it (it is the server's to say). */
   adopt(variant) {

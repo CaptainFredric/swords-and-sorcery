@@ -9,7 +9,7 @@ import { GAME_MODES } from '../src/modes.mjs';
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
 import { sundering } from '../src/ultimates.mjs';
 import { brokenOff } from '../src/rust.mjs';
-import { EXEMPLIFY_COST_SEC, championOf, championRooted, exemplifyArmed } from '../src/champion.mjs';
+import { changeHymn, EXEMPLIFY_COST_SEC, championOf, championRooted, exemplifyArmed } from '../src/champion.mjs';
 import { recastReady } from '../src/practiceRecast.mjs';
 import { beginChampionAct } from './championActs.mjs';
 
@@ -41,8 +41,7 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
   // (free-choice armed Exemplify: pressing Technique while armed performs the Technique Exemplify scene!)
   if(!options.first&&exemplifyArmed(player,nowSec)&&!championOf(player)?.spent?.technique){
     const state=player.ultimateState;
-    const costSec=Math.min(EXEMPLIFY_COST_SEC,Math.max(0,(state.until-nowSec)-0.3));
-    if(costSec>0)state.until-=costSec;
+    const costSec=-changeHymn(state,-EXEMPLIFY_COST_SEC,nowSec);
     options.cutIn?.(player);
     player.swordTechniqueHeld=true;
     return beginChampionAct(room,player,'technique',nowSec,{technique:contract.kind,costSec});

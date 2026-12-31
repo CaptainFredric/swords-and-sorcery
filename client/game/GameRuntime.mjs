@@ -49,6 +49,8 @@ import { MedescisionSound } from './sound/MedescisionSound.mjs';
 import { getBiByeOperatorTransform } from '../../shared/sim/biByeLlista.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { heldActions } from '../../shared/src/heldActions.mjs';
+import { flurrySound } from './sound/flurrySound.mjs';
+import { ChampionArcs, arcSound } from './championArcs.mjs';
 import * as THREE from 'three';
 import { aimFrame } from '../../shared/src/blade.mjs';
 import { OneHitLiveEffects } from './OneHitLiveEffects.mjs';
@@ -344,7 +346,7 @@ export class GameRuntime {
     this.edgeRest = new EdgeRestView(this.scene);
     this.findLabels = new FindLabels(this.hud.root);
     this.eyelids = new Eyelids(this.hud.root);
-    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map(); this.championSilence = new ChampionSilence(sound); this.championWords = new ChampionWords({ lines: VOICE_LINE_LIST.filter((line) => line.triggers['championMoves'] > 0).map((line) => line.id) }); this.championPlungeVfx = new ChampionPlungeVfx(this.scene);
+    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map(); this.championSilence = new ChampionSilence(sound); this.championWords = new ChampionWords({ lines: VOICE_LINE_LIST.filter((line) => line.triggers['championMoves'] > 0).map((line) => line.id) }); this.arcs = new ChampionArcs(this.scene); this.championPlungeVfx = new ChampionPlungeVfx(this.scene);
     this.hud.onWatch = (what) => (what === 'enough' ? this.watchedEnough() : this.watchNext(what === 'before' ? -1 : 1));
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
@@ -2581,6 +2583,11 @@ export class GameRuntime {
       }
       // a Vortex run out: the spin winding down
       if (event.type === 'championShattered') {
+        this.hymn.end(event.playerId, 0.08);
+        this.#play({ layers: [65.4, 98, 138.6].map((freq, i) => ({
+          type: 'tone', wave: i ? 'triangle' : 'sine', freq, at: i * 0.045, attack: 0.004, decay: 0.5, gain: 0.19,
+        })).concat({ type: 'ring', partials: [73, 148, 221].map(freq => ({ freq, gain: 0.1, decay: 0.85 })) }) },
+        event.playerId === me ? null : this.#bodyPosition(event.playerId), 0.5);
         if (event.playerId === me) this.hud.flashText('PARAGONER', 'danger', 1600);
         this.#sayMoment(event.playerId, ['championShattered'], { force: true });
       }
@@ -2648,6 +2655,25 @@ export class GameRuntime {
       if (event.type === 'championCrescent') this.effects.championArcs.begin(event, this.socket.serverNow() - event.at);
       if (event.type === 'crescentStopped') this.effects.championArcs.stop(event);
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
+      if (event.type === 'championFlurry') {
+        this.arcs.draw(event);
+        const source = event.playerId === me ? null : event.point;
+        if (!Number.isFinite(event.volleyAt)) this.#play(arcSound(event.index), source, .68);
+        else {
+          this.flurrySounds ??= new Map();
+          const last = this.flurrySounds.get(event.playerId);
+          if (!last || event.volleyAt > last.at) {
+            const lag = this.socket.serverNow() - event.at;
+            const handle = this.#play(flurrySound(event.index, lag), source, .93, Math.max(0,-lag));
+            this.flurrySounds.set(event.playerId, { at:event.volleyAt, handle });
+          }
+        }
+      }
+      if (event.type === 'championFlurryStopped' || event.type === 'ultimateEnded') {
+        this.flurrySounds?.get(event.playerId)?.handle?.stop(.025);
+        this.flurrySounds?.delete(event.playerId);
+      }
+      if (event.volley && event.type === 'championCut') this.#play(wallClangRecipe(), event.point, .55);
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
       if (event.type === 'championGaze' && event.targets?.includes(me)) {
@@ -2689,7 +2715,7 @@ export class GameRuntime {
       if (event.type === 'ultimateEnded' && event.great) this.#play(bladeShedRecipe(Math.random, { glass: true }), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.75 : 0.6);
       if (event.type === 'ultimateEnded') this.ultimateLines.end(event.playerId);
       if (event.type === 'ultimateEnded') this.championWords.end(event.playerId);
-      if (event.type === 'ultimateEnded' && event.champion && !event.shattered && !event.cancelled) this.#sayMoment(event.playerId, ['championEnded']);
+      if (event.type === 'ultimateEnded' && event.champion && !event.shattered && !event.cancelled) setTimeout(() => { if (this.playing) this.#sayMoment(event.playerId, ['championEnded']); }, 1200);
       if (event.type === 'ultimateEnded') this.championPlungeVfx?.clear(event.playerId);
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
       // (a great one: the first word as the sword is planted, the second with the blow that comes of it)
@@ -4000,6 +4026,7 @@ export class GameRuntime {
   // the champion's hymn goes with him, and no further than he does
   #hymnHeard() {
     this.championSilence.update(); this.#championWords();
+    this.arcs?.update(this.socket.serverNow());
     this.championPlungeVfx?.update(this.lastDt ?? 1 / 60, this.socket.serverNow());
     // Practice hold-to-cancel works for ANY active or startup ultimate (not just Paragone!).
     if (this.champCancelAt && this.input.ultimateSources?.size > 0 && this.socket.serverNow() >= this.champCancelAt) {

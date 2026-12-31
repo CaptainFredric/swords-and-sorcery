@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { flurrySound, flurrySlash } from './flurrySound.mjs';
+import { BAR, CHAMPION_SWING } from '../../../shared/src/champion.mjs';
+
+test('four different steel and air attacks fit the fourth bar with space before the stab',()=>{
+  const {layers} = flurrySound();
+  const cuts = Array.from({length:4},(_,i)=>flurrySlash(i));
+  assert.equal(new Set(cuts.map(c=>JSON.stringify(c))).size,4);
+  assert.deepEqual(layers.filter(l=>l.type==='tone').map(l=>l.at),cuts.map((_,i)=>i*BAR/4+.009));
+  for(const [i,cut] of cuts.entries()) {
+    assert.ok(cut.some(l=>l.type==='noise'));
+    assert.ok(cut.every(l=>(l.at??0)+l.attack+l.decay<CHAMPION_SWING.interval));
+    const blade=cut.find(l=>l.type==='tone');
+    assert.equal(blade.slideTo>blade.freq,i===3);
+  }
+});
+
+test('joining mid-bar starts on the cut received, with no replay or stacked attacks',()=>{
+  const attacks=flurrySound(1,.25).layers.filter(l=>l.type==='tone');
+  assert.equal(attacks.length,3);
+  assert.equal(attacks[0].at,.009);
+  assert.ok(attacks[1].at-attacks[0].at>.13);
+  assert.ok(Math.abs(attacks[2].at-attacks[1].at-BAR/4)<1e-8);
+});

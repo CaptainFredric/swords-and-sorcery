@@ -5,13 +5,15 @@
 // As it passes, whoever is close is thrown clear of him, unhurt. Then he fights as in any Spells & Chivalry, for longer.
 //
 // Current tuning (provisional).
+export const BAR = 0.66, PHRASE = 4 * BAR;
+export const hymnStart = state => state.startedAt + CHAMPION.passSec + CHAMPION.hymnAfter;
 export const CHAMPION = Object.freeze({
   spinLeanDeg: 50,
   projectionSec: 0.15,
   slash: Object.freeze({ reach: 9, damage: 14, speed: 24, spread: 17, high: 0.95 }),
   passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
   freeSec: 3.0,            // his hands and feet are his own again
-  activeSec: 28.4,         // from the blade's passing to the end of the hymn (12-8-8 + rising bridge + G5-A5-B5 climb + C resolve)
+  activeSec: 1 + 10 * PHRASE, // one second from bell to downbeat
   hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
   // Beginning-of-ultimate protection: reduced HP damage during the draw before the bell (still killable & staggerable!)
@@ -24,11 +26,11 @@ export const CHAMPION = Object.freeze({
 // spammed. `paces`: each strike of the chain as a share of an ordinary one's time, from its beginning until it has gone
 // by (combat.mjs swiftPace); `every`: from the beginning of one to the beginning of the next, whatever is left over being
 // the gap. And he does not dodge: he goes where he is looking, as a bolt, a long way and soon again.
-export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: 0.6 });
+export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: BAR, tap: 0.48, cuts: 4, reach: 2.8, damage: 8, interval: BAR / 4 });
 export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (times an ordinary Dash's distance, in the same time; seconds)
-// Pace while actively fighting as the champion: faster stride than normal walk (7.5 m/s) and faster sprint than normal
+// Pace while actively fighting as the champion: faster stride than normal walk (7.5 m/s) and ordinary
 // sprint (11 m/s), keeping the bolt Dash meaningful.
-export const CHAMPION_MOVE = Object.freeze({ runSpeed: 9.2, sprintSpeed: 13.4 });
+export const CHAMPION_MOVE = Object.freeze({ runSpeed: 9.2, sprintSpeed: 11 });
 // Vertical cap for 3D bolt dashes so upward bolts vault cleanly over fights without launching into orbit.
 // `upSpeed`: max upward velocity during the 0.18s bolt; `exitUp`: max upward velocity kept the instant it ends;
 // `fallGravity`: subtle buoyant fall gravity share while airborne as the champion (still grounded, just a hint of grace).
@@ -107,21 +109,24 @@ export function championShatterHp(player, nowSec) {
 }
 // Time cost paid out of the remaining hymn when triggering any Exemplify power move.
 export const EXEMPLIFY_COST_SEC = 3.0;
-// Diminishing-returns extensions when Paragone lands hits or defeats while active;
-// while extended, ChampionHymn dynamically rides the 16-bar moving variation (7.92..18.48s)
-// instead of repeating a single high note, then resolves into the rising finale (18.48s..end)
-// as remaining time matches finaleLen.
+// Keep fractional credit, but expose only complete phrases to the match.
 export const CHAMPION_EXTEND = Object.freeze({
-  maxExtraSec: 10,
+  maxExtraSec: 2 * PHRASE,
   killSec: Object.freeze([3.5, 2.2, 1.4, 0.8, 0.5]),
-  hitBaseSec: 0.25,
-  hitDecay: 0.85,
-  loopFrom: 7.92,
-  loopTo: 18.48,
-  finaleStart: 18.48,
-  finaleLen: 9.92,
-  barSec: 0.66,
+  hitBaseSec: 0.25, hitDecay: 0.85,
+  finaleStart: 32 * BAR, finaleLen: 8 * BAR, barSec: BAR, crossfade: 0.04,
 });
+export function changeHymn(state, seconds, now) {
+  const c = state.champion, zero = hymnStart(state);
+  if (now >= state.until - CHAMPION_EXTEND.finaleLen - 1e-8) return 0;
+  const next = Math.ceil((now - zero + 0.12) / PHRASE) + 2;
+  const balance = c.balance ?? state.until - zero;
+  const adjusted = Math.max(Math.min(balance, next * PHRASE), balance + seconds);
+  c.balance = adjusted;
+  state.until = zero + Math.round(adjusted / PHRASE) * PHRASE;
+  return adjusted - balance;
+}
+
 export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique', 'plunge']);
 /** Whether the champion is past the bell and immune to modern-day soft debuffs (non-soft stagger/rust still affect him). */
 export const championImmune = (player, nowSec) => Boolean(championOf(player))
@@ -158,6 +163,7 @@ export function plungeHoverY(groundY, curY, velY = 0, rand = Math.random) {
 export function extendChampion(player, kind, nowSec) {
   const champion = championOf(player);
   if (!champion || player?.ultimateState?.phase !== 'active' || nowSec >= player.ultimateState.until) return 0;
+  if (nowSec >= player.ultimateState.until - CHAMPION_EXTEND.finaleLen - 1e-8) return 0;
   const used = champion.extended ?? 0;
   const room = CHAMPION_EXTEND.maxExtraSec - used;
   if (room <= 1e-4) return 0;
@@ -172,8 +178,7 @@ export function extendChampion(player, kind, nowSec) {
   }
   const added = Math.min(room, want);
   champion.extended = used + added;
-  player.ultimateState.until += added;
-  return added;
+  return changeHymn(player.ultimateState, added, nowSec);
 }
 
 // Nothing stops a strike of his once it is begun: parried or blocked, it goes on through to whoever else is in its way, and

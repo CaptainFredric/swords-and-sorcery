@@ -128,16 +128,17 @@ const LANDINGS = [
   [-0.26, 0, -0.28],
   [0.09, -0.28, 0.32],
   [-0.12, 0.16, -0.43],
+  [0.23, -0.24, 0.55],
 ];
-export function championFooting(time, { follows = false, stop = 0 } = {}) {
-  const slot = stop ? stop - 1 : time >= SWORD_CHAIN.starts[2] ? 2 : time >= SWORD_CHAIN.starts[1] ? 1 : 0;
+export function championFooting(time, { follows = false, stop = 0, coil = null } = {}) {
+  const slot = coil !== null ? 3 : stop ? stop - 1 : time >= SWORD_CHAIN.starts[2] ? 2 : time >= SWORD_CHAIN.starts[1] ? 1 : 0;
   const rest = SWORD_CHAIN.starts[slot + 1] ?? CHIVALRY_CLIP_SEC - HOME_SEC;
   const returning = stop && time >= rest;
   const from = returning ? LANDINGS[slot] : LANDINGS[slot - 1] ?? (follows ? LANDINGS.at(-1) : HOME);
   const to = returning ? HOME : LANDINGS[slot];
-  const start = returning ? rest : SWORD_CHAIN.starts[slot];
-  const end = returning ? rest + HOME_SEC : SWORD_STRIKE_TIMES[slot] - 0.025;
-  const u = Math.max(0, Math.min(1, (time - start) / (end - start)));
+  const start = slot === 3 ? 0 : returning ? rest : SWORD_CHAIN.starts[slot];
+  const end = slot === 3 ? .5 : returning ? rest + HOME_SEC : SWORD_STRIKE_TIMES[slot] - 0.025;
+  const u = Math.max(0, Math.min(1, ((coil ?? time) - start) / (end - start)));
   const ease = t => t*t*(3-2*t);
   const step = (index) => {
     const first = returning ? Number(from[0] === 0) : slot % 2;
@@ -146,5 +147,5 @@ export function championFooting(time, { follows = false, stop = 0 } = {}) {
       lift: from[index] === to[index] ? 0 : 0.095 * Math.sin(Math.PI*t) ** 2 };
   };
   return { R: step(0), L: step(1), hips: from[2] + (to[2] - from[2]) * ease(u),
-    plant: Math.max(0, 1 - Math.abs(time - SWORD_STRIKE_TIMES[slot]) / 0.12) };
+    plant: Math.max(0, 1 - Math.abs(slot === 3 ? coil - .5 : time - SWORD_STRIKE_TIMES[slot]) / 0.12) };
 }

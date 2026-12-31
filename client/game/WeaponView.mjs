@@ -59,7 +59,7 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, championOf } from '../../shared/src/champion.mjs';
+import { CHAMPION, hymnStart, championOf } from '../../shared/src/champion.mjs';
 import { ChampionLook } from './championView.mjs';
 import { createChivalryBlade } from './chivalryBlade.mjs';
 import { createCutTrail, cutDrawn } from './cutTrail.mjs';
@@ -1016,6 +1016,7 @@ export class WeaponView {
     this.swordChain.oneTempo = Boolean(this.sunderActive || this.concurrent);
     this.swordChain.form = this.concurrent && !this.sunderActive && !this.flightCockpit && !mounted ? CHIVALRY_CHAIN : null;
     this.swordChain.swift = Boolean(championOf(this.combatPlayer));
+    if (this.swordChain.swift) this.swordChain.hymnZero = hymnStart(this.combatPlayer.ultimateState) + this.combatLocalNow - this.combatServerNow;
     const chain = this.swordChain.step(timeSec);
     if (chain) { this.attackStartedAt = chain.startedAt; this.attackKey = chain.key; }
     // (a knight lacking integrity swings more slowly, and a quick cut is quicker: his chain's own clock, for whatever is posed by it)
@@ -1104,6 +1105,8 @@ export class WeaponView {
       const combo = vortexPose || techniquePose || (ownChain && sourceCombo === ownChain) ? sourceCombo : guardedSwordPose(sourceCombo, this.concurrentGuardBlend, defended);
       // (the spin takes the arms round with the body; the view and the aim stay: fpChivalry.mjs)
       if (!frozen) this.armsTurn = combo?.turn ?? 0;
+      const volleyAge = this.combatServerNow - championOf(this.combatPlayer)?.volleyAt;
+      if (volleyAge >= 0 && volleyAge < .58) this.armsTurn = .93*Math.sin(volleyAge*Math.PI/.165);
       this.group.rotation.y += this.armsTurn ?? 0;
       if (this.armsTurn && championOf(this.combatPlayer) && this.chivalryArms.swing) {
         // The camera already pitches the view rig. Undo only the excess.
