@@ -595,7 +595,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       oneHitField: p.oneHitField ? { ...p.oneHitField } : null,
       practiceOneHit: p.id === recipientId || !recipientId ? (p.practiceOneHit ? { enabled: Boolean(p.practiceOneHit.enabled), stages: { ...p.practiceOneHit.stages } } : null) : null,
       ultimateKnight: p.ultimateKnight ? {selection:p.ultimateKnight.selection,
-        behavior:p.ultimateKnight.behavior,dance:p.ultimateKnight.dance??'each',stages:{...p.ultimateKnight.stages}}:null,
+        behavior:p.ultimateKnight.behavior,dance:p.ultimateKnight.dance??'each',enhanced:Boolean(p.ultimateKnight.enhanced),stages:{...p.ultimateKnight.stages}}:null,
       oneHitFrostSlow: p.oneHitFrostSlow ? { ...p.oneHitFrostSlow } : null,
       // (in a tornado's grip: how much of it is left to fight off, 0 to 1)
       ...(p.tornadoGrip && nowSec < p.tornadoGrip.until ? { tornadoGrip: p.tornadoGrip.share } : {}),

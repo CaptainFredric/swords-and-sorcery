@@ -2,7 +2,11 @@ import { PROWESS } from '../src/prowess.mjs';
 import { normalizeInfusions,emptyInfusions,ONE_HIT_PRESETS } from '../src/oneHitInfusions.mjs';
 import { postureOf } from '../src/body.mjs';
 import { activeUltimate } from '../src/ultimates.mjs';
+import { ENDHANCED, greatScene } from '../src/greatSunder.mjs';
+import { CHAMPION, championOf, exemplifyArmed, exemplifyAvailable } from '../src/champion.mjs';
+import { pieceLeft, pieceOf, pieceScene } from '../src/disasterpiece.mjs';
 import { beginAttack, endAttack, setGuard, castPreparedSpell, tryDash,tryUltimate,releaseOneHitCharge } from './combat.mjs';
+import { requestSwordTechnique } from './swordTechniqueLive.mjs';
 import { wayToward } from './botNav.mjs';
 
 export const KNIGHT_ULTIMATES = Object.freeze(['cycle','sunder','vortex','chivalry','one_hit_of_wonders']);
@@ -26,19 +30,23 @@ export function setupUltimateKnight(actor,nowSec,previous=null){
   const behavior=KNIGHT_BEHAVIORS.includes(previous?.behavior)?previous.behavior:'stay';
   const stages=normalizeInfusions(previous?.stages??emptyInfusions());
   const dance=previous?.dance in KNIGHT_DANCES?previous.dance:'each';
+  const enhanced=Boolean(previous?.enhanced);
   actor.ultimate=actor.startingUltimate=choice==='cycle'?CYCLE[0]:choice;
   actor.spell=actor.startingSpell=PREPARED[0];
+  actor.technique=actor.startingTechnique='whirl_wind';
   actor.preparedSpells=[...PREPARED];
   actor.startingPreparedSpells=[...PREPARED];
   actor.prowess=PROWESS.full;
+  actor.endhanced=enhanced&&ENDHANCED.includes(actor.ultimate);
+  if(actor.endhanced)actor.spell='endhance';
   actor.ultimateKnight={cycle:0,tracked:null,committed:null,refillAt:nowSec,
     demonstration:null,castSlot:-1,dashSlot:-1,spellIndex:0,navigation:{},
-    nextSwordAt:nowSec+6,swordReleaseAt:null,
+    nextSwordAt:nowSec+6,swordReleaseAt:null,nextExemplifyAt:nowSec+4.5,exemplifyPick:0,nextPieceAt:nowSec+1.6,
     nextTurnAt:nowSec,
-    selection:choice,behavior,stages,dance,danced:previous?.danced??0,anchor:{...actor.position}};
+    selection:choice,behavior,stages,dance,enhanced,danced:previous?.danced??0,anchor:{...actor.position}};
   actor.practiceOneHit={enabled:true,stages:{...stages}};
 }
-/** Apply independent Ult selection, Stay/Follow, five infusion sliders or
+/** Apply independent Ult selection, Enhanced toggle, Stay/Follow, five infusion sliders or
  * presets. Untrusted network values cannot alter a non-Practice opponent. */
 export function configureUltimateKnight(room,requesterId,message,nowSec){
   if(room?.mode!=='PRACTICE'||room.state!=='PLAYING')return false;
@@ -58,6 +66,10 @@ export function configureUltimateKnight(room,requesterId,message,nowSec){
       demo.anchor={...actor.position};
     demo.behavior=message.behavior;
     actor.ai=null;
+  }
+  if(message.enhanced!==undefined){
+    if(typeof message.enhanced!=='boolean')return false;
+    demo.enhanced=message.enhanced;
   }
   if(message.dance!==undefined){
     if(message.dance!=='each'&&!Object.hasOwn(KNIGHT_DANCES,message.dance))return false;
@@ -80,10 +92,14 @@ export function configureUltimateKnight(room,requesterId,message,nowSec){
   if(!actor.ultimateState){
     actor.ultimate=demo.selection==='cycle'?CYCLE[demo.cycle]:demo.selection;
     actor.oneHitInfusions={...demo.stages};
+    const useEnhanced=Boolean(demo.enhanced)&&ENDHANCED.includes(actor.ultimate);
+    actor.endhanced=useEnhanced;
+    if(useEnhanced)actor.spell='endhance';
+    else if(actor.spell==='endhance')actor.spell=PREPARED[0];
     actor.prowess=PROWESS.full;
   }
   room.events.push({type:'practiceUltimateKnightConfigured',playerId:actor.id,
-    selection:demo.selection,behavior:demo.behavior,dance:demo.dance,stages:{...demo.stages},at:nowSec});
+    selection:demo.selection,behavior:demo.behavior,dance:demo.dance,enhanced:Boolean(demo.enhanced),stages:{...demo.stages},at:nowSec});
   return true;
 }
 
@@ -93,6 +109,8 @@ function reconcile(actor, nowSec) {
   const tracked = demo.tracked;
   if (tracked?.phase === 'active' && demo.committed !== tracked) {
     demo.committed = tracked;
+    demo.nextExemplifyAt = nowSec + 4.2;
+    demo.nextPieceAt = nowSec + 1.8;
     if(tracked.id==='vortex')demo.danced=((demo.danced??0)+1)%DANCE_TURN.length;
     if(demo.selection==='cycle')demo.cycle=(demo.cycle+1)%CYCLE.length;
   }
@@ -130,6 +148,28 @@ function demonstrateChivalry(room, actor, nowSec, world) {
   const distance = Math.hypot(dx, dz); const length = Math.hypot(dx, dy, dz) || 1;
   const direction = { x: dx / length, y: dy / length, z: dz / length };
   const aimYaw=Math.atan2(-dx,-dz),aimPitch=Math.asin(direction.y);
+  // As Paragone (Enhanced Spells & Chivalry), periodically arm & unleash real Exemplify moves
+  // so players can actually see and fight against his wave cut, bolt dash, triple volley, whirlwind, and plunge!
+  if (championOf(actor) && nowSec >= state.startedAt + CHAMPION.freeSec + 1.0) {
+    const leftSec = (state.until ?? nowSec) - nowSec;
+    if (exemplifyArmed(actor, nowSec)) {
+      const open = exemplifyAvailable(actor, nowSec).filter((k) => k !== 'plunge' && (demo.behavior !== 'stay' || k !== 'dash'));
+      const pick = open[(demo.exemplifyPick ?? 0) % Math.max(1, open.length)];
+      demo.exemplifyPick = (demo.exemplifyPick ?? 0) + 1;
+      demo.nextExemplifyAt = nowSec + 4.2;
+      if (pick === 'attack') { beginAttack(room, actor.id, nowSec); return; }
+      if (pick === 'dash') { tryDash(room, actor.id, { x: direction.x, z: direction.z }, nowSec); return; }
+      if (pick === 'spell') { castPreparedSpell(room, actor.id, PREPARED[demo.spellIndex++ % PREPARED.length], direction, nowSec); return; }
+      if (pick === 'technique') { requestSwordTechnique(room, actor.id, true, nowSec); return; }
+    } else if (leftSec > 5.0 && nowSec >= (demo.nextExemplifyAt ?? Infinity)) {
+      const open = exemplifyAvailable(actor, nowSec).filter((k) => k !== 'plunge' && (demo.behavior !== 'stay' || k !== 'dash'));
+      if (open.length > 0) {
+        actor.input = { forward: 0, right: 0, jump: false, attack: false, guard: false, yaw: aimYaw, pitch: aimPitch };
+        tryUltimate(room, actor.id, nowSec);
+        return;
+      }
+    }
+  }
   // Never teleport the body's facing or pitch on every teaching-AI
   // tick. The combat movement step owns rotation, Guard arc, and Blustered
   // slowdown, while a cast uses its explicit physical target vector.
@@ -184,6 +224,11 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
       actor.spell=KNIGHT_DANCES[demo.dance]??KNIGHT_DANCES[DANCE_TURN[(demo.danced??0)%DANCE_TURN.length]];
     if(actor.ultimate==='one_hit_of_wonders')
       actor.practiceOneHit={enabled:true,stages:{...demo.stages}};
+    // Apply Enhanced (Endhance) state before the next Ultimate fires (for supported ultimates).
+    const useEnhanced=Boolean(demo.enhanced)&&ENDHANCED.includes(actor.ultimate);
+    actor.endhanced=useEnhanced;
+    if(useEnhanced)actor.spell='endhance';
+    else if(actor.spell==='endhance')actor.spell=PREPARED[0];
   }
   // A held Lightning drill MUST release its actual player-controlled
   // action. Previously Half Lightning was never released (waiting the full
@@ -202,6 +247,13 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
     if((teleport||partial||ground)&&nowSec>=releaseAt)
       releaseOneHitCharge(room,actor.id,nowSec,
         {yaw:actor.input?.yaw??actor.yaw,pitch:actor.input?.pitch??actor.pitch});
+  }
+  // In a Disasterpiece (Enhanced One Hit of Wonders), unleash each earned Disaster slam on a readable cadence
+  // so players can actually watch and fight against every configured element.
+  if(pieceOf(actor)&&state.phase==='active'&&!pieceScene(actor,nowSec)&&pieceLeft(actor)>0&&
+     nowSec>=(demo.nextPieceAt??0)){
+    demo.nextPieceAt=nowSec+1.8;
+    tryUltimate(room,actor.id,nowSec,{held:false});
   }
   if(demo.behavior==='stay'&&!actor.ultimateState&&
      actor.prowess>=PROWESS.full&&nowSec>=demo.refillAt)
@@ -248,8 +300,8 @@ export function stepUltimateKnight(room, actor, nowSec, world = room.world, { ra
     // The occasional sword is permitted only against a reachable live body:
     // its physical hit can hurt, drain Guard, or trigger the caster's own
     // Shocking Conduct. Never swing at empty space simply to animate.
-    // Sunder All That Rusts enhances the knight's own blade, so it swings freely while active.
-    const sunderActive = actor.ultimateState?.id === 'sunder' && actor.ultimateState?.phase === 'active';
+    // Sunder All That Rusts (and its Enhanced Great Sunder form) enhances the knight's own blade, so it swings freely once out of its intro scene.
+    const sunderActive = actor.ultimateState?.id === 'sunder' && actor.ultimateState?.phase === 'active' && !greatScene(actor, nowSec);
     const canSwingUltimate = !actor.ultimateState || sunderActive;
     if(demo.swordReleaseAt!=null&&nowSec>=demo.swordReleaseAt){
       endAttack(room,actor.id,nowSec);demo.swordReleaseAt=null;

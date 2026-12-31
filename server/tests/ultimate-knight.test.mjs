@@ -310,3 +310,60 @@ test('he dances the Ballet in each element, and steers it: the Gale one ends in 
   assert.equal(configureUltimateKnight(f.room, f.human.id, { dance: 'frost' }, 60), true); assert.equal(configureUltimateKnight(f.room, f.human.id, { dance: 'tar' }, 60), false);
   assert.equal(serializeSnapshot(f.room, 60, f.human.id).players.find((p) => p.id === f.knight.id).ultimateKnight.dance, 'frost');
 });
+
+test('enhanced mode lets players face Great Sunder, Paragone (with Exemplify), and Disasterpiece — while Vortex stays normal', () => {
+  // 1) Config, validation, snapshot wire & recall persistence
+  const f = fixture();
+  assert.equal(configureUltimateKnight(f.room, f.human.id, { enhanced: 'yes' }, 0), false);
+  assert.equal(configureUltimateKnight(f.room, f.human.id, { enhanced: true, selection: 'sunder' }, 0), true);
+  assert.equal(serializeSnapshot(f.room, 0, f.human.id).players.find((p) => p.id === f.knight.id).ultimateKnight.enhanced, true);
+  assert.equal(spawnPracticeDummy(f.room, 'ULTIMATE_KNIGHT', 0.5, f.human.id), f.knight);
+  assert.equal(f.knight.ultimateKnight.enhanced, true, 'recall preserves enhanced mode');
+
+  // 2) Enhanced Sunder -> genuine Great Sunder (with swallowing pits on follow-up shockwaves!)
+  let sawGreat = false;
+  for (let i = 0; i < 200; i++) {
+    for (const e of frame(f, 0.5 + i / 30)) if (e.type === 'ultimateActive' && e.great) sawGreat = true;
+    if (sawGreat) break;
+  }
+  assert.equal(sawGreat, true, 'Ultimate Knight launched Great Sunder');
+
+  // 3) Enhanced Spells & Chivalry -> genuine Paragone + triggers Exemplify moves
+  const c = fixture();
+  configureUltimateKnight(c.room, c.human.id, { enhanced: true, selection: 'chivalry', behavior: 'stay' }, 0);
+  let sawChamp = false, sawAct = false;
+  for (let i = 0; i < 420; i++) {
+    const now = i / 30;
+    c.human.position = { x: c.knight.position.x, y: c.knight.position.y, z: c.knight.position.z - 5 };
+    c.human.health = 100; c.human.alive = true;
+    for (const e of frame(c, now)) {
+      if (e.type === 'ultimateActive' && e.champion) sawChamp = true;
+      if (e.type === 'championAct') sawAct = true;
+    }
+    if (sawChamp && sawAct) break;
+  }
+  assert.equal(sawChamp, true, 'Ultimate Knight launched Paragone');
+  assert.equal(sawAct, true, 'Paragone dummy armed & unleashed Exemplify move');
+
+  // 4) Enhanced One Hit of Wonders -> genuine Disasterpiece unleashing multiple element slams
+  const d = fixture();
+  configureUltimateKnight(d.room, d.human.id, { enhanced: true, selection: 'one_hit_of_wonders', preset: 'partial' }, 0);
+  let sawPiece = false, pieceGathers = 0;
+  for (let i = 0; i < 540; i++) {
+    const now = i / 30;
+    d.human.health = 100; d.human.alive = true;
+    for (const e of frame(d, now)) {
+      if (e.type === 'ultimateStart' && e.piece) sawPiece = true;
+      if (e.type === 'pieceGather') pieceGathers += 1;
+    }
+    if (sawPiece && pieceGathers >= 2) break;
+  }
+  assert.equal(sawPiece, true, 'Ultimate Knight launched Disasterpiece');
+  assert.ok(pieceGathers >= 2, `Disasterpiece dummy unleashed follow-up slams (${pieceGathers})`);
+
+  // 5) Vortex has no enhanced form yet -> gracefully runs normal without endhanced flag
+  const v = fixture();
+  configureUltimateKnight(v.room, v.human.id, { enhanced: true, selection: 'vortex' }, 0);
+  frame(v, 0);
+  assert.equal(v.knight.endhanced, false);
+});

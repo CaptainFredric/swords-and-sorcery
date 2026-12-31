@@ -4241,10 +4241,12 @@ function updateInspectionControls() {
       const config=knight.ultimateKnight??{};
       const selection=knightPanel.querySelector('#practice-knight-ultimate');
       const behavior=knightPanel.querySelector('#practice-knight-behavior');
+      const enhanced=knightPanel.querySelector('#practice-knight-enhanced');
       if(selection&&!selection.matches(':focus'))selection.value=config.selection??'cycle';
       const dance=knightPanel.querySelector('#practice-knight-dance');
       if(dance&&!dance.matches(':focus'))dance.value=config.dance??'each';
       if(behavior&&!behavior.matches(':focus'))behavior.value=config.behavior??'follow';
+      if(enhanced&&!enhanced.matches(':focus'))enhanced.value=config.enhanced?'true':'false';
       for(const select of knightPanel.querySelectorAll('[data-knight-element]')){
         if(!select.matches(':focus'))select.value=String(config.stages?.[select.dataset.knightElement]??0);
       }
@@ -4460,7 +4462,7 @@ $('#practice-spellblade').addEventListener('click', () => socket.practiceSpawnDu
 const KNIGHT_DRILL_KEY='ss-practice-ultimate-knight-drill-v1';
 const knightElements=['fire','frost','gale','lightning','steel'];
 const knightConfigPanel=$('#practice-ultimate-knight-config');
-const knightDrillDefaults=()=>({selection:'cycle',dance:'each',behavior:'stay',behaviorExplicit:false,
+const knightDrillDefaults=()=>({selection:'cycle',dance:'each',behavior:'stay',behaviorExplicit:false,enhanced:false,
   stages:Object.fromEntries(knightElements.map(id=>[id,0]))});
 function readSavedKnightDrill(){
   let raw=null;
@@ -4469,6 +4471,7 @@ function readSavedKnightDrill(){
   if(['cycle','sunder','vortex','chivalry','one_hit_of_wonders'].includes(raw?.selection))
     result.selection=raw.selection;
   if(['fire','frost','gale'].includes(raw?.dance))result.dance=raw.dance;
+  result.enhanced=raw?.enhanced===true;
   // Old v1 saves carried Follow as an implicit default even when the
   // user never selected it. Migrate that implicit state to the new Stay
   // default, but preserve any explicit Follow choice made after the update.
@@ -4489,6 +4492,8 @@ function showKnightDrill(next){
   if(!knightConfigPanel)return;
   knightConfigPanel.querySelector('#practice-knight-ultimate').value=next.selection;
   knightConfigPanel.querySelector('#practice-knight-behavior').value=next.behavior;
+  const enh=knightConfigPanel.querySelector('#practice-knight-enhanced');
+  if(enh)enh.value=next.enhanced?'true':'false';
   knightConfigPanel.querySelector('#practice-knight-dance').value=next.dance;
   for(const select of knightConfigPanel.querySelectorAll('[data-knight-element]'))
     select.value=String(next.stages[select.dataset.knightElement]??0);
@@ -4496,6 +4501,7 @@ function showKnightDrill(next){
 function transmitKnightDrill(next){
   socket.send({type:'practiceUltimateKnightConfig',selection:next.selection});
   socket.send({type:'practiceUltimateKnightConfig',behavior:next.behavior});
+  socket.send({type:'practiceUltimateKnightConfig',enhanced:Boolean(next.enhanced)});
   socket.send({type:'practiceUltimateKnightConfig',dance:next.dance});
   for(const element of knightElements)
     socket.send({type:'practiceUltimateKnightConfig',element,tier:next.stages[element]});
@@ -4518,6 +4524,10 @@ knightConfigPanel?.addEventListener('change',event=>{
   }else if(field?.id==='practice-knight-behavior'){
     saveKnightDrill({...savedKnightDrill,behavior:field.value,behaviorExplicit:true});
     socket.send({type:'practiceUltimateKnightConfig',behavior:field.value});
+  }else if(field?.id==='practice-knight-enhanced'){
+    const enhanced=field.value==='true';
+    saveKnightDrill({...savedKnightDrill,enhanced});
+    socket.send({type:'practiceUltimateKnightConfig',enhanced});
   }else if(field?.dataset?.knightElement){
     const element=field.dataset.knightElement,tier=Number(field.value);
     saveKnightDrill({...savedKnightDrill,stages:{...savedKnightDrill.stages,[element]:tier}});
