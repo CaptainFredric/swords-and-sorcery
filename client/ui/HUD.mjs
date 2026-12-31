@@ -1126,7 +1126,7 @@ export class HUD {
       this.preparedOrder = order;
     }
     const activeSec = view.champion ? CHAMPION.activeSec : ultimateFor('chivalry').activeSec;
-    this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : 'Spells & Chivalry';
+    this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : view.champion ? 'Paragone' : 'Spells & Chivalry';
     // (docked, the R tile beside it has the seconds; the blade under its name burns down with them)
     this.preparedTimer.textContent = view.phase === 'active' && !docked ? `${view.left.toFixed(1)}s` : '';
     this.preparedPanel.style.setProperty('--chivalry-left', `${Math.min(100, view.left / activeSec * 100)}%`);
