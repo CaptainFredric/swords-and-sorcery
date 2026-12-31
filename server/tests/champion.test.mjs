@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { applyDamage, beginAttack, killPlayer, setGuard, staggerBy, stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
+import { applyDamage, beginAttack, killPlayer, rustKnight, setGuard, staggerBy, stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
-import { CHAMPION, CHAMPION_SHATTER, championOf, championScene, championShatterHp } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_EXTEND, CHAMPION_SHATTER, championImmune, championOf, championScene, championShatterHp } from '../../shared/src/champion.mjs';
 
 function field(more = {}) {
   const room = new Room({ code: 'CHAMP', mode: GAME_MODES.DUEL }); room.state = 'PLAYING';
@@ -77,4 +77,40 @@ test('reaching 0 HP shatters Paragone instead of killing him, keeping more HP wh
   const fall = field(); tryUltimate(fall.room, 'a', 10); fall.run(10 + CHAMPION.freeSec + 0.2);
   killPlayer(fall.room, 'a', null, 'abyss', fall.now());
   assert.equal(fall.a.alive, false);
+});
+
+test('past the bell he is immune to modern negative afflictions, while keeping positive Steel intact', () => {
+  const f = field(); tryUltimate(f.room, 'a', 10); f.run(10 + CHAMPION.freeSec + 0.2);
+  assert.ok(championImmune(f.a, f.now()));
+  f.a.burn = { attackerId: 'b', perLick: 5, licksLeft: 3, interval: 0.2, nextAt: f.now() };
+  f.a.chill = { until: f.now() + 5, speed: 0.6 };
+  f.a.shaken = { at: f.now(), severity: 1 };
+  f.a.leftUnspeared = { ownerId: 'b' };
+  f.a.steel = { calledAt: f.now(), strength: 1 };
+  assert.equal(staggerBy(f.room, f.a, 999, f.now(), 'b'), false);
+  rustKnight(f.room, f.a, 'b', { part: 'sword', taken: 20 }, f.now());
+  f.run(f.now() + 0.2);
+  assert.equal(f.a.burn, null);
+  assert.equal(f.a.chill, null);
+  assert.equal(f.a.shaken, null);
+  assert.equal(f.a.leftUnspeared, null);
+  assert.ok(f.a.steel, 'positive Steel buff remains');
+});
+
+test('Paragone extends with diminishing returns on enemy hits and defeats, capped at maxExtraSec', () => {
+  const f = field(); f.b.position = { x: f.a.position.x + 8, y: f.a.position.y, z: f.a.position.z };
+  tryUltimate(f.room, 'a', 10); f.run(10 + CHAMPION.freeSec + 0.2);
+  f.b.alive = true; f.b.health = 100; f.b.spawnProtectionUntil = 0;
+  const baseUntil = f.a.ultimateState.until;
+  applyDamage(f.room, 'a', 'b', 20, 'sword', f.now());
+  const afterHit = f.a.ultimateState.until;
+  assert.ok(afterHit > baseUntil && afterHit - baseUntil <= CHAMPION_EXTEND.hitBaseSec + 1e-6, `base=${baseUntil} afterHit=${afterHit} bHp=${f.b.health}`);
+  killPlayer(f.room, 'b', 'a', 'sword', f.now());
+  const afterKill = f.a.ultimateState.until;
+  assert.ok(afterKill > afterHit && afterKill - afterHit <= CHAMPION_EXTEND.killSec[0] + 1e-6);
+  for (let i = 0; i < 12; i += 1) {
+    f.b.alive = true; f.b.health = 100;
+    killPlayer(f.room, 'b', 'a', 'sword', f.now());
+  }
+  assert.ok(f.a.ultimateState.until - baseUntil <= CHAMPION_EXTEND.maxExtraSec + 1e-6);
 });

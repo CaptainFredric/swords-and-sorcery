@@ -2,7 +2,7 @@
 // the blade goes by, and a great low bell is rung with a high "haaa" on the same stroke; and then, as the world comes back,
 // the hymn, for as long as he is the champion (tools/audio/champion_hymn.py: bell, haa and counts; the tune, the rhythm and the voice it is led by are the user's own).
 import { appUrl } from '../../appUrl.mjs';
-import { CHAMPION, CHAMPION_FIRSTS } from '../../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_EXTEND, CHAMPION_FIRSTS } from '../../../shared/src/champion.mjs';
 import { chivalryStrikeRecipe } from './soundRecipes.mjs';
 
 const about = (rand, by) => 1 + (rand() * 2 - 1) * by;
@@ -82,13 +82,24 @@ export class ChampionHymn {
     if (this.now && this.now.id !== id && this.now.mine && !mine) return;
     this.end(id, HYMN.cut, true); this.ready(); this.now = { id, mine, due: (this.engine?.now ?? 0) + delay, handle: null };
   }
-  /** Each frame: where he is from me ({ gain, pan }), so that it goes with him. */
-  update(place) {
+  /** Each frame: where he is from me ({ gain, pan }), and how many seconds remain so extended fights loop the final C6 bars seamlessly. */
+  update(place, { leftSec = null } = {}) {
     const n = this.now; if (!n) return;
     if (!n.handle && this.buffer && this.engine.running) {
       const late = this.engine.now - n.due; if (late > this.buffer.duration - 1) { this.end(n.id); return; }
       if (late < -0.2) return; // (set going a moment ahead, so that it is on time)
       n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', delay: Math.max(0, -late), offset: Math.max(0, late), attack: late > 0.05 ? 0.12 : 0, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
+    }
+    if (n.handle && this.buffer && this.engine.running && leftSec !== null && leftSec > 1.2) {
+      const pos = this.engine.now - n.due;
+      if (pos >= CHAMPION_EXTEND.loopTo - 0.08) {
+        const nextDue = this.engine.now - CHAMPION_EXTEND.loopFrom;
+        const prev = n.handle;
+        n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', offset: CHAMPION_EXTEND.loopFrom, attack: 0.08, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
+        prev.stop?.(0.08);
+        n.due = nextDue;
+        n.loops = (n.loops ?? 0) + 1;
+      }
     }
     n.handle?.place?.({ gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
     this.engine.hushMusic?.(1 - (1 - HYMN.under) * (n.mine ? 1 : Math.min(1, (place?.gain ?? 0) * 1.4)));

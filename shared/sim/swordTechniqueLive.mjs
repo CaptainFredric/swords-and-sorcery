@@ -9,7 +9,7 @@ import { GAME_MODES } from '../src/modes.mjs';
 import { combatActionPolicy } from '../src/combatActionPolicy.mjs';
 import { sundering } from '../src/ultimates.mjs';
 import { brokenOff } from '../src/rust.mjs';
-import { championRooted, firstLeft } from '../src/champion.mjs';
+import { championRooted } from '../src/champion.mjs';
 import { recastReady } from '../src/practiceRecast.mjs';
 import { beginChampionAct } from './championActs.mjs';
 
@@ -38,11 +38,7 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
   // his other hand goes on gathering.
   const free=combatActionPolicy(player,nowSec).concurrent;
   if(championRooted(player,nowSec)&&!options.first)return false;
-  // (a champion's first: the sword whirled up, and then this, asked for again: combat.mjs stepChampionAct)
-  if(!options.first&&firstLeft(player,'technique',nowSec)&&recastReady(player,'technique',nowSec,practiceWhirl(room,player))){
-    options.cutIn?.(player);player.swordTechniqueHeld=true;
-    return beginChampionAct(room,player,'technique',nowSec,{technique:contract.kind});
-  }
+  // (Opening-move cinematics are now explicitly triggered via Exemplify on the Ultimate/Endhance button.)
   const action=beginSwordTechnique(player,contract,nowSec,{practice:practiceWhirl(room,player),free});
   if(!action)return false;
   if(free||(contract.kind==='throw'&&sundering(player,nowSec)))options.cutIn?.(player);

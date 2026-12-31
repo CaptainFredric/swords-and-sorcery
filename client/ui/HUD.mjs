@@ -35,7 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_BOLT, boltsNow, championOf, endhanceSaid, firstLeft } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT, boltsNow, championOf, endhanceSaid, nextExemplify } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -698,8 +698,9 @@ export class HUD {
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
     this.#technique(local, snapshot, serverNow, practice);
-    // (as the champion of Stabborn, the first of each is still to come: its tile says so in his own light)
-    for (const [tile, kind] of [[this.spell, 'spell'], [this.dash, 'dash'], [this.technique, 'technique']]) tile?.classList.toggle('first', !inFlight && firstLeft(local, kind, serverNow));
+    // (as the champion of Stabborn, pressing Ultimate/Endhance again triggers the next unspent Exemplify opening move)
+    for (const tile of [this.spell, this.dash, this.technique]) tile?.classList.remove('first');
+    this.ultimate?.classList.toggle('first', Boolean(nextExemplify(local, serverNow)));
     this.#keys(inFlight);
     this.#ultimate(local, serverNow, practice);
     showRust(local, { tiles: { technique: this.technique, spell: this.spell, dash: inFlight ? null : this.dash }, glass: this.glass ??= new CrackedGlass(this.root), guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });

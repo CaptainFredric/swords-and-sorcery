@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MOVE, CHAMPION_SHATTER, boltsNow, championOf, championAct, championCommitted, championRooted, championShatterHp, CHAMPION_FIRSTS, firstLeft, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MOVE, CHAMPION_SHATTER, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championShatterHp, CHAMPION_FIRSTS, extendChampion, nextExemplify, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -565,12 +565,8 @@ export function beginAttack(room, playerId, nowSec) {
   if (!swordInHand(player)) return tryGauntletStrike(room, playerId, nowSec, nowSec, { bare: true });
   settleWaiting(player, nowSec);
   player.attackHeld = true;
-  // (a champion's own scenes: the press is kept for when he is out of them; and the first strike of all is one)
+  // (a champion's own scenes: the press is kept for when he is out of them; Exemplify fires from Ultimate/Endhance)
   if (championRooted(player, nowSec)) return false;
-  if (firstLeft(player, 'attack', nowSec) && !occupiedMachineId(player)) {
-    stopSwordChain(player, {}, room, nowSec); player.attackHeld = true; player.attackPressedAt = nowSec; player.attackTap = false;
-    return beginChampionAct(room, player, 'attack', nowSec);
-  }
   player.attackTap = false;
   player.attackPressedAt = nowSec;
   // a fresh press: a chain begins, or (mid-chain, or still recovering from one) its next strike is asked for; one
@@ -754,7 +750,6 @@ export function tryDash(room, playerId, direction, nowSec) {
   const ok = tryStartDash(player, direction, nowSec, plan);
   player.dashReadyAt = running;
   if (!ok) return false;
-  if (plan.bolt && firstLeft(player, 'dash', nowSec)) beginChampionAct(room, player, 'dash', nowSec, { way: { ...player.dashDir } });
   player.dashStartedAt = nowSec;
   recordUse(player, 'dash', nowSec, plan.cooldown ?? MOVEMENT.dashCooldown, practice);
   // Sheathed in Steel, the dash is a ram, as strong as the plate is now and for all of it (steelRam.mjs); whom it was
@@ -824,11 +819,6 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
   }
   if (player.pendingSpell && nowSec >= player.castEndsAt && !ultimateStartup(player, nowSec)) spawnSpell(room, player, nowSec, room.world);
   if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
-  if (firstLeft(player, 'spell', nowSec) && !occupiedMachineId(player) && (!spell.kind || ['ward', 'cone', 'line'].includes(spell.kind))) {
-    recordSpellUse(player, spell, nowSec, practice);
-    stopSwordChain(player, {}, room, nowSec);
-    return beginChampionAct(room, player, 'spell', nowSec, { spell: spell.id });
-  }
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
   if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
   if (spell.kind === 'bargain') return letLifeLoose(room, player, spell, nowSec);
@@ -2205,6 +2195,7 @@ function interruptOrdinaryActions(room, player, nowSec) {
 
 /** Sunder's rust on `target` (rust.mjs), and word of it for those who see it. */
 export function rustKnight(room, target, by, blow, nowSec) {
+  if (championImmune(target, nowSec)) return;
   const lost = rust(target, blow, { guardWhole: guardProfile(target.knightClass).capacity });
   if (!lost) return;
   const cut = (value) => Math.round(value * 10) / 10;
@@ -2224,8 +2215,8 @@ export function staggerBy(room, player, amount, nowSec, by = null) {
   // (a Steel-infused Disaster's wind-up is braced in plate: ordinary blows do not shake it loose)
   if (oneHitSteelBraced(player, nowSec)) return false;
   // (nor is anyone shaken out of a great Sunder once the sword is in the ground)
-  // (nor a champion out of a strike)
-  if (greatCommitted(player, nowSec) || championCommitted(player, nowSec) || unstoppable(player, nowSec)) return false;
+  // (nor a champion once the bell has passed — modern chaff does not stick)
+  if (greatCommitted(player, nowSec) || championCommitted(player, nowSec) || championImmune(player, nowSec) || unstoppable(player, nowSec)) return false;
   if (!addStagger(player.stagger, amount * (bracing ? bracing.startupStagger : 1), nowSec)) return false;
   player.staggerUntil = Math.max(player.staggerUntil ?? -Infinity, nowSec + STAGGER.breakSec);
   interruptOrdinaryActions(room, player, nowSec);
@@ -2419,6 +2410,12 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     {ultimate,victimGains:!valkyriePenalty});
   if (!ongoing && !internalHazard) takeProwess(room, room.players.get(creditAttackerId), victim, taken, hadProwess, nowSec);
   if (!ongoing && !internalHazard) takeStamina(room, room.players.get(creditAttackerId), victim, taken, nowSec);
+  // Active Paragone extends slightly on enemy hits (diminishing returns, shared cap).
+  if (!ongoing && !internalHazard && taken > 0 && creditAttackerId && creditAttackerId !== victimId && !areAllies(room, creditAttackerId, victimId)) {
+    const attacker = room.players.get(creditAttackerId);
+    const added = attacker ? extendChampion(attacker, 'hit', nowSec) : 0;
+    if (added > 0) room.events.push({ type: 'championExtended', playerId: attacker.id, kind: 'hit', added, until: attacker.ultimateState.until, at: nowSec });
+  }
   if(valkyriePenalty&&taken>0&&!keepsProwess(victim)){
     const before=victim.prowess??0;
     victim.prowess=Math.max(0,before-taken);
@@ -2571,6 +2568,11 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
     displacementSource: victim.lastKnockbackSource ?? null, displacementBy: victim.lastKnockbackBy ?? null,
     displacementAt: victim.lastKnockbackAt });
   assessPerryDefeat(room, victim, credited, nowSec);
+  // Active Paragone extends more strongly on enemy defeats (diminishing returns, shared cap).
+  if (credited && credited !== victimId && killer && !areAllies(room, credited, victimId)) {
+    const added = extendChampion(killer, 'kill', nowSec);
+    if (added > 0) room.events.push({ type: 'championExtended', playerId: killer.id, kind: 'kill', added, until: killer.ultimateState.until, at: nowSec });
+  }
   if (victim.ultimateState?.phase === 'startup' && !Number.isFinite(victim.ultimateInterruptionAt)) {
     victim.ultimateInterruptionBy = credited;
     victim.ultimateInterruptionAt = nowSec;
@@ -3163,6 +3165,18 @@ function coreflagrationParry(room, projectile, defender, nowSec) {
 
 // burns lick at their victims (credited to whoever threw the fire); chills thaw on their own
 function stepAfflictions(room, player, nowSec) {
+  // Paragone is a relic of an older war: modern negative afflictions slide off him (positive buffs like Steel remain).
+  if (championImmune(player, nowSec)) {
+    player.burn = null;
+    player.chill = null;
+    player.oneHitFrostSlow = null;
+    player.oneHitTrailHold = null;
+    player.shaken = null;
+    player.blustered = null;
+    player.electricalBacklash = null;
+    player.leftUnspeared = null;
+    if (Number.isFinite(player.oneHitFrozenUntil)) player.oneHitFrozenUntil = -Infinity;
+  }
   const burn = player.burn;
   if (burn && nowSec >= burn.nextAt) {
     burn.licksLeft -= 1;
@@ -4581,6 +4595,35 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   if (flashFrozen(player, nowSec)) return false;
   // (in a Disasterpiece the key is the next of them)
   if (pieceOf(player)) return pieceStrike(room, player, nowSec, { held });
+  // (as the champion of Stabborn, pressing Ultimate/Endhance again triggers Exemplify — the next unspent opening move)
+  if (championOf(player)) {
+    const kind = nextExemplify(player, nowSec);
+    if (!kind) return false;
+    if (kind === 'attack') {
+      stopSwordChain(player, {}, room, nowSec);
+      return beginChampionAct(room, player, 'attack', nowSec);
+    }
+    if (kind === 'dash') {
+      const dir = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
+      player.dashDir = dir;
+      player.dashBolt = true;
+      player.dashCarry = CHAMPION_FIRSTS.dash.carry;
+      player.dashUntil = nowSec + MOVEMENT.dashDuration;
+      room.events.push({ type: 'dash', playerId, direction: dir, bolt: true, at: nowSec });
+      return beginChampionAct(room, player, 'dash', nowSec, { way: { ...dir } });
+    }
+    if (kind === 'spell') {
+      const spellId = bladeSpell(player) ?? (spellFor(player.spell).kind === 'pledge' ? 'fireball' : player.spell) ?? 'fireball';
+      stopSwordChain(player, {}, room, nowSec);
+      return beginChampionAct(room, player, 'spell', nowSec, { spell: spellId });
+    }
+    if (kind === 'technique') {
+      const tech = SWORD_TECHNIQUE_CONTRACTS[player.technique]?.kind ?? 'whirl';
+      stopSwordChain(player, {}, room, nowSec);
+      return beginChampionAct(room, player, 'technique', nowSec, { technique: tech });
+    }
+    return false;
+  }
   if (player.ultimateState) return false;
   // (nor in the moment after a Vortex, while both hands are still its)
   if (nowSec < (player.recoverUntil ?? -Infinity)) return false;
@@ -4735,6 +4778,10 @@ function stepUltimate(room, player, nowSec, world=room.world) {
   }
   // (a champion's Guard goes up when his arms are his own: not while he is still passing the sword over)
   if (state.champion && !state.raised && player.alive && nowSec >= state.startedAt + CHAMPION.freeSec) { state.raised = true; setGuard(room, player.id, true, nowSec, { auto: true }); }
+  // QoL: auto-fire the next earned Disasterpiece slam just before the timer expires so players never lose it to the clock.
+  if (state.piece && player.alive && pieceLeft(player) > 0 && nowSec >= state.until - 0.15 && !pieceScene(player, nowSec)) {
+    if (pieceStrike(room, player, nowSec, { held: false })) return;
+  }
   if (!player.alive || nowSec >= state.until) {
     player.ultimateState = null;
     if (ultimate.id === 'chivalry') {

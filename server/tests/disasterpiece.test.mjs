@@ -82,11 +82,13 @@ test('with nothing, one; with three elements, four, wherever he likes, each with
   f.run(f.now() + PIECE.endSec + 0.3); assert.ok(swordInHand(f.a)); assert.equal(f.a.ultimateState, null);
 });
 
-test('between them he guards with his fists and dashes; what is round him runs out, and with it whatever he had left', () => {
+test('between them he guards with his fists and dashes; nearing expiration it auto-fires any remaining slam, then ends cleanly', () => {
   const f = field({ fire: 1, frost: 1 }); f.begin(); f.run(f.blow + 0.1); assert.ok(!setGuard(f.room, 'a', true, f.now()), 'not in the scene');
   f.run(f.blow + 0.4); assert.ok(setGuard(f.room, 'a', true, f.now())); assert.ok(f.a.guarding); assert.ok(f.press()); assert.ok(!f.a.guarding); f.run(f.now() + 0.5);
-  assert.ok(tryDash(f.room, 'a', 'forward', f.now())); const last = f.a.ultimateState.piece.auraAt; f.run(last + PIECE.auraSec - 0.1); assert.equal(pieceLeft(f.a), 1); f.run(last + PIECE.auraSec + 0.1);
-  assert.equal(f.a.ultimateState, null); assert.ok(swordInHand(f.a));
+  assert.ok(tryDash(f.room, 'a', 'forward', f.now())); const last = f.a.ultimateState.piece.auraAt; f.run(last + PIECE.auraSec - 0.25); assert.equal(pieceLeft(f.a), 1);
+  // QoL: when the timer is about to run out with a slam still remaining, it automatically triggers instead of being lost.
+  f.run(last + PIECE.auraSec + 0.05); assert.ok(f.a.ultimateState?.phase === 'startup' || pieceLeft(f.a) === 0);
+  f.run(last + PIECE.auraSec + PIECE.slamSec + PIECE.endSec + 1.0); assert.equal(f.a.ultimateState, null); assert.ok(swordInHand(f.a));
 });
 
 test('each kills: it is a whole Disaster every time, on whoever is there', () => {
@@ -152,7 +154,7 @@ test('out of a dash it is the lightning boot; in the air it goes round', () => {
 
 test('with Steel in him he is sheathed in it: Full, all through; Half, made good by every slam; and without, not', () => {
   const at = (f) => steelStrength(f.a.steel, f.now());
-  const f = field({ steel: 2 }); f.begin(); f.run(10.5); assert.equal(at(f), 0); f.run(f.blow + 4); assert.equal(at(f), 1); f.run(f.blow + PIECE.auraSec + 2); assert.equal(at(f), 0);
+  const f = field({ steel: 2 }); f.begin(); f.run(10.5); assert.equal(at(f), 0); f.run(f.blow + 4); assert.equal(at(f), 1); f.run(f.blow + PIECE.auraSec + 4); assert.equal(at(f), 0);
   const half = field({ steel: 1 }); half.begin(); half.run(half.blow + 0.5); assert.equal(at(half), 1); half.run(half.blow + 3); assert.ok(at(half) > 0.1 && at(half) < 0.8); half.press(); half.run(half.now() + 0.5); assert.equal(at(half), 1);
   const bare = field({ fire: 2 }); bare.begin(); bare.run(bare.blow + 1); assert.equal(at(bare), 0);
 });

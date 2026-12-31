@@ -34,6 +34,51 @@ export function championShatterHp(player, nowSec) {
   const left = Math.max(0, Math.min(1, (until - nowSec) / CHAMPION.activeSec));
   return Math.round(CHAMPION_SHATTER.lateHp + (CHAMPION_SHATTER.earlyHp - CHAMPION_SHATTER.lateHp) * left);
 }
+// Diminishing-returns extensions when Paragone lands hits or defeats while active;
+// while extended past the base song, ChampionHymn loops the final triumphant C6 window (25.08..27.72s).
+export const CHAMPION_EXTEND = Object.freeze({
+  maxExtraSec: 10,
+  killSec: Object.freeze([3.5, 2.2, 1.4, 0.8, 0.5]),
+  hitBaseSec: 0.25,
+  hitDecay: 0.85,
+  loopFrom: 25.08,
+  loopTo: 27.72,
+});
+export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique']);
+/** Whether the champion is past the bell and immune to modern-day negative afflictions. */
+export const championImmune = (player, nowSec) => Boolean(championOf(player))
+  && player?.ultimateState?.phase === 'active'
+  && nowSec >= player.ultimateState.startedAt + CHAMPION.passSec
+  && nowSec < player.ultimateState.until;
+/** The next unspent Exemplify opening move available on the Ultimate/Endhance button, or null. */
+export function nextExemplify(player, nowSec) {
+  const champion = championOf(player);
+  if (!champion || player?.ultimateState?.phase !== 'active') return null;
+  if (nowSec < player.ultimateState.startedAt + CHAMPION.freeSec || nowSec >= player.ultimateState.until) return null;
+  if (championAct(player, nowSec)) return null;
+  return EXEMPLIFY_ORDER.find((kind) => !champion.spent?.[kind]) ?? null;
+}
+/** Extend an active champion's remaining hymn time with diminishing returns; returns seconds actually added. */
+export function extendChampion(player, kind, nowSec) {
+  const champion = championOf(player);
+  if (!champion || player?.ultimateState?.phase !== 'active' || nowSec >= player.ultimateState.until) return 0;
+  const used = champion.extended ?? 0;
+  const room = CHAMPION_EXTEND.maxExtraSec - used;
+  if (room <= 1e-4) return 0;
+  let want = 0;
+  if (kind === 'kill') {
+    const idx = Math.min(CHAMPION_EXTEND.killSec.length - 1, champion.killExtends ?? 0);
+    want = CHAMPION_EXTEND.killSec[idx];
+    champion.killExtends = (champion.killExtends ?? 0) + 1;
+  } else {
+    want = CHAMPION_EXTEND.hitBaseSec * Math.pow(CHAMPION_EXTEND.hitDecay, champion.hitExtends ?? 0);
+    champion.hitExtends = (champion.hitExtends ?? 0) + 1;
+  }
+  const added = Math.min(room, want);
+  champion.extended = used + added;
+  player.ultimateState.until += added;
+  return added;
+}
 
 // Nothing stops a strike of his once it is begun: parried or blocked, it goes on through to whoever else is in its way, and
 // he is not shaken out of it. And a Guard has to be square to him to be any use: this much of a circle, before them.

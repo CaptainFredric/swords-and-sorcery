@@ -188,7 +188,7 @@ import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera
 import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
 import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
 import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MOVE, boltsNow, championAct, championOf, championRooted, championScene, firstLeft } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MOVE, boltsNow, championAct, championOf, championRooted, championScene } from '../../shared/src/champion.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { actCamera } from './championActs.mjs';
 import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, tollAt } from './sound/championSound.mjs';
@@ -784,8 +784,7 @@ export class GameRuntime {
       }
       const spell = spellFor(intendedSpell);
       if (spell.kind === 'shield') { this.#useShieldLocal(now); return; }
-      // (his first spell as the champion of Stabborn is a scene, and the host's to begin; after it, with Endhance in hand it is his sword's)
-      if (championOf(this.localAuth) && firstLeft(this.localAuth, 'spell', now)) return;
+      // (opening-move cinematics are explicitly triggered via Exemplify on Ultimate/Endhance, so casting stays instant)
       // Endhance: a full measure kept by is the host's to say (endhanced); what stops it is said at once. (One kept by
       // already, the key is the gauntlet's)
       if (spell.kind === 'pledge') {
@@ -2569,7 +2568,7 @@ export class GameRuntime {
       }
       // a Vortex run out: the spin winding down
       if (event.type === 'championShattered' && event.playerId === me) {
-        this.hud.flashText('PARAGONE SHATTERED', 'danger', 1600);
+        this.hud.flashText('PARAGONER', 'danger', 1600);
       }
       if (event.type === 'ultimateEnded' && event.ultimate === 'vortex') {
         this.#play(vortexEndRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.6);
@@ -3935,7 +3934,9 @@ export class GameRuntime {
     const id = this.hymn.now?.id; if (!id) return;
     const he = id === this.playerId ? this.localAuth : players.find((p) => p.id === id);
     if (!this.playing || !he || he.alive === false) { this.hymn.end(id, HYMN.cut); return; }
-    const at = id === this.playerId ? null : this.#bodyPosition(id); this.hymn.update(at ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, at) : { gain: 1, pan: 0 });
+    const at = id === this.playerId ? null : this.#bodyPosition(id);
+    const leftSec = Math.max(0, (he.ultimateState?.until ?? 0) - this.socket.serverNow());
+    this.hymn.update(at ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, at) : { gain: 1, pan: 0 }, { leftSec });
   }
 
   #pieceHeard(kind, player, { step, element, full, seconds }) {

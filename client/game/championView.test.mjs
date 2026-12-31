@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
-import { CHAMPION_FIRSTS, CHAMPION } from '../../shared/src/champion.mjs';
+import { CHAMPION_FIRSTS, CHAMPION, CHAMPION_EXTEND } from '../../shared/src/champion.mjs';
 import { BEHIND, PASS, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
 import { ChampionLook, championShare, roundOut } from './championView.mjs';
 import { CHAMPION_SWORD, hangChampionSword } from './championBlade.mjs';
@@ -88,6 +88,13 @@ test('the hymn begins on time or part of the way in, goes with him, hushes the m
   assert.ok(existsSync(new URL('../assets/music/champion-rise.m4a', import.meta.url))); const up = hymn.rise(null, 0.3); assert.ok(played.at(-1).offset === 0.3 && hushed.at(-1) < 0.2); up.stop(0.1); assert.equal(hushed.at(-1), 1);
   const his = hymn.rise({ gain: 0.5, pan: 0.4 }); assert.ok(his && played.at(-1).gain < 0.5 && played.at(-1).pan === 0.4 && hushed.at(-1) === 1);
   hymn.begin('b', -4); hymn.update({ gain: 0.5, pan: 0.2 }); const late = played.at(-2); assert.ok(Math.abs(late.offset - 4) < 1e-9 && late.gain < 0.6);
+  // (when extended past the final C6 peak with time still remaining, the hymn loops the last triumphant bars seamlessly)
+  hymn.buffer = { duration: 33.6 }; engine.now = 10;
+  hymn.begin('loop', 0, { mine: true }); hymn.update({ gain: 1, pan: 0 }, { leftSec: 12 });
+  engine.now = 10 + CHAMPION_EXTEND.loopTo; hymn.update({ gain: 1, pan: 0 }, { leftSec: 5 });
+  assert.equal(hymn.now.loops, 1); assert.equal(played.findLast((x) => x && 'offset' in x).offset, CHAMPION_EXTEND.loopFrom);
+  engine.now = hymn.now.due + CHAMPION_EXTEND.loopTo; hymn.update({ gain: 1, pan: 0 }, { leftSec: 0.5 });
+  assert.equal(hymn.now.loops, 1, 'stops looping when time is almost up so the natural ending plays');
 });
 
 test('with him the champion his Endhance is called what he is, and is ready when what his sword throws is', () => {
