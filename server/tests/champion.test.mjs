@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { applyDamage, beginAttack, cancelChampion, killPlayer, rustKnight, setGuard, staggerBy, stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
+import { applyDamage, beginAttack, cancelChampion, killPlayer, rustKnight, setGuard, staggerBy, stepRoom, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
-import { CHAMPION, CHAMPION_EXTEND, CHAMPION_MANTLE, championImmune, championMantle, championOf, championScene } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT_SLAM, CHAMPION_EXTEND, CHAMPION_FIRSTS, CHAMPION_MANTLE, boltSlamForce, championImmune, championMantle, championOf, championScene } from '../../shared/src/champion.mjs';
 
 function field(more = {}) {
   const room = new Room({ code: 'CHAMP', mode: GAME_MODES.DUEL }); room.state = 'PLAYING';
@@ -16,7 +16,7 @@ function field(more = {}) {
   Object.assign(a, { spell: 'endhance', spellReadyAt: 0, ultimate: 'chivalry', preparedSpells: ['fireball', 'frostfire', 'gale'], prowess: 100, endhanced: true, yaw: 0 }, more);
   b.position = { x: a.position.x + 60, y: a.position.y, z: a.position.z };
   const said = []; let now = 10;
-  const run = (until, input = {}) => { while (now < until - 1e-9) { now += 1 / 60; for (const p of [a, b]) p.input = { ...p.input, forward: 0, right: 0, jump: false, sprint: false, yaw: p.yaw, pitch: 0, ...(p === a ? input : {}) }; said.push(...(stepRoom(room, 1 / 60, now) ?? []), ...room.events.splice(0)); } };
+  const run = (until, input = {}) => { while (now < until - 1e-9) { now += 1 / 60; for (const p of [a, b]) p.input = { ...p.input, forward: 0, right: 0, jump: false, sprint: false, yaw: p.yaw, pitch: 0, ...(p === a ? input : {}) }; stepRoom(room, 1 / 60, now); said.push(...room.events.splice(0)); } };
   return { room, a, b, run, types: (type) => said.filter((e) => e.type === type), now: () => now };
 }
 
@@ -169,4 +169,64 @@ test('Paragone startup: reduced damage, close foes forced to watch, far foes can
   f.run(10.6);
   assert.equal(championOf(f.a), null);
   assert.equal(f.b.championWatch, null, 'interrupting Paragone immediately frees forced watchers');
+});
+
+test('Paragone downward bolt creates a mild velocity-scaled slam wave capped below Plunge', () => {
+  assert.equal(boltSlamForce(CHAMPION_BOLT_SLAM.minDownSpeed - 0.1), null, 'shallow dives do not trigger');
+  const gentle = boltSlamForce(16);
+  const steep = boltSlamForce(50);
+  assert.ok(gentle && steep);
+  assert.ok(steep.power > gentle.power && steep.radius > gentle.radius && steep.damage > gentle.damage && steep.shove > gentle.shove);
+  assert.ok(steep.radius < CHAMPION_FIRSTS.plunge.impact.radius, 'smaller than Plunge Exemplify');
+  assert.ok(steep.damage < CHAMPION_FIRSTS.plunge.impact.damage, 'weaker than Plunge Exemplify');
+  assert.ok(steep.stagger < CHAMPION_FIRSTS.plunge.impact.stagger, 'much softer stagger than Plunge Exemplify');
+
+  // Horizontal bolt does not trigger a slam wave
+  const horiz = field();
+  tryUltimate(horiz.room, 'a', 10);
+  horiz.run(10 + CHAMPION.freeSec + 0.1);
+  assert.ok(tryDash(horiz.room, 'a', { x: 0, y: 0, z: -1 }, horiz.now()));
+  horiz.run(horiz.now() + 0.35);
+  assert.equal(horiz.types('championBoltSlam').length, 0, 'horizontal bolt should not slam');
+
+  // Steep downward bolt from the air hits an enemy once, scaling milder than Plunge, and keeps Paragone un-locked
+  const steepRoom = field();
+  tryUltimate(steepRoom.room, 'a', 10);
+  steepRoom.run(10 + CHAMPION.freeSec + 0.1);
+  // Consume the Exemplify dash first? No, Exemplify only triggers when armed; regular dash is a bolt
+  const groundY = steepRoom.a.position.y;
+  steepRoom.a.position.y = groundY + 4.0;
+  steepRoom.a.grounded = false;
+  Object.assign(steepRoom.b, { alive: true, health: 100, spawnProtectionUntil: 0, position: { x: steepRoom.a.position.x + 1.5, y: groundY, z: steepRoom.a.position.z } });
+  assert.ok(tryDash(steepRoom.room, 'a', { x: 0, y: -1, z: 0 }, steepRoom.now()));
+  steepRoom.run(steepRoom.now() + 0.35);
+  const slams = steepRoom.types('championBoltSlam');
+  assert.equal(slams.length, 1, 'single downward bolt slams once');
+  assert.ok(slams[0].power > 0.8, 'steep bolt produces strong relative power');
+  assert.ok(slams[0].struck.includes('b'), 'nearby foe is caught by slam wave');
+  assert.ok(steepRoom.b.health < 100 && steepRoom.b.health >= 100 - CHAMPION_BOLT_SLAM.damage[1], 'damage stays mild and capped');
+
+  // Shallow downward bolt produces a noticeably smaller, weaker wave than a steep bolt
+  const shallowRoom = field();
+  tryUltimate(shallowRoom.room, 'a', 10);
+  shallowRoom.run(10 + CHAMPION.freeSec + 0.1);
+  shallowRoom.a.position.y = shallowRoom.a.position.y + 1.5;
+  shallowRoom.a.grounded = false;
+  assert.ok(tryDash(shallowRoom.room, 'a', { x: 0, y: -0.3, z: -0.95 }, shallowRoom.now()));
+  shallowRoom.run(shallowRoom.now() + 0.35);
+  const shallowSlams = shallowRoom.types('championBoltSlam');
+  assert.equal(shallowSlams.length, 1, 'shallow airborne dive still slams on landing');
+  assert.ok(shallowSlams[0].radius < slams[0].radius, 'shallow bolt wave is smaller than steep bolt wave');
+  assert.ok(shallowSlams[0].power < slams[0].power, 'shallow bolt power is lower than steep bolt power');
+
+  // Post-bolt dive grace: a downward bolt that ends just above ground still triggers when gravity finishes the drop
+  const graceRoom = field();
+  tryUltimate(graceRoom.room, 'a', 10);
+  graceRoom.run(10 + CHAMPION.freeSec + 0.1);
+  graceRoom.a.position.y = graceRoom.a.position.y + 11.0;
+  graceRoom.a.grounded = false;
+  assert.ok(tryDash(graceRoom.room, 'a', { x: 0, y: -1, z: 0 }, graceRoom.now()));
+  graceRoom.run(graceRoom.now() + 0.45);
+  const graceSlams = graceRoom.types('championBoltSlam');
+  assert.equal(graceSlams.length, 1, 'downward bolt ending slightly airborne still slams on touchdown');
 });

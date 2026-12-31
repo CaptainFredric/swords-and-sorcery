@@ -67,6 +67,18 @@ export function plungeSlamRecipe(rand = Math.random, { power = 1 } = {}) {
   ], reverb: 0.18, hall: 0.32 };
 }
 
+/** Milder ground-slam pulse when Paragone bolts downward into the ground, scaled by impact velocity (`power` 0..1). */
+export function boltSlamRecipe(rand = Math.random, { power = 0.5 } = {}) {
+  const p = Math.max(0, Math.min(1, power));
+  const lvl = 0.35 + 0.65 * p;
+  return { layers: [
+    ...thum(rand, 0.34 + 0.32 * p),
+    { type: 'tone', wave: 'sine', freq: 92 * about(rand, 0.04), slideTo: 34, attack: 0.003, decay: 0.24 + 0.16 * p, gain: 0.55 * lvl },
+    { type: 'noise', filter: 'lowpass', freq: 980, sweepTo: 160, q: 0.65, attack: 0.003, decay: 0.22 + 0.18 * p, gain: 0.42 * lvl },
+    { type: 'noise', filter: 'bandpass', freq: 420 * about(rand, 0.08), sweepTo: 180, q: 0.8, attack: 0.02, decay: 0.28 + 0.16 * p, gain: 0.24 * lvl, at: 0.02 },
+  ], reverb: 0.14, hall: 0.14 };
+}
+
 const FILES = Object.freeze({ buffer: '/client/assets/music/champion-hymn.m4a', risen: '/client/assets/music/champion-rise.m4a', bell: '/client/assets/music/champion-bell.m4a' });
 export const HYMN = Object.freeze({ mine: 1.0, others: 0.9, rise: 0.95, bell: 1.0, under: 0.1, lets: 2.6, cut: 0.35 }); // (how loud; the rise beside it; how much of the music is left under it; seconds let go over as it ends (the hall goes on ringing), and if he falls)
 

@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT_SLAM, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltSlamForce, boltSlamShare, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -767,6 +767,39 @@ export function tryDash(room, playerId, direction, nowSec) {
   const toward = ram > 0 ? chargeTarget(player.position, player.dashDir, rammable(room, player, nowSec)) : null;
   room.events.push({ type: 'dash', playerId, direction, ...(player.dashFlip ? { flip: true } : {}), ...(ram > 0 ? { ram: round2(ram) } : {}), ...(plan.bash ? { bash: true } : {}), ...(plan.bolt ? { bolt: true } : {}), ...(toward ? { toward } : {}), at: nowSec });
   return true;
+}
+
+function resolveBoltSlam(room, player, info, nowSec, world) {
+  const force = boltSlamForce(info?.downSpeed);
+  if (!force) return;
+  const point = { ...player.position };
+  const struck = [];
+  for (const target of room.players.values()) {
+    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id)) continue;
+    const dx = target.position.x - point.x, dz = target.position.z - point.z, dist = Math.hypot(dx, dz);
+    const share = boltSlamShare(dist, force.radius);
+    if (!share || Math.abs(target.position.y - point.y) > CHAMPION_BOLT_SLAM.height) continue;
+    const chest = { x: target.position.x, y: target.position.y + 1.0, z: target.position.z };
+    if (oneHitWorldContact({ x: point.x, y: point.y + 0.8, z: point.z }, chest, world)) continue;
+    struck.push(target.id);
+    const guarded = swordGuards(target, player, nowSec) || whirlWards(target, point, nowSec);
+    const raw = Math.round(force.damage * share);
+    const hurt = guarded ? Math.round(raw * CHAMPION_BOLT_SLAM.guarded) : raw;
+    const way = dist > 1e-4 ? { x: dx / dist, z: dz / dist } : forwardFromYaw(player.yaw);
+    const push = { x: way.x * force.shove * share, y: force.lift * share, z: way.z * force.shove * share };
+    applyDamage(room, player.id, target.id, hurt, 'champion_bolt_slam', nowSec, push, { ultimate: true, guarded });
+    if (target.alive && !guarded) staggerBy(room, target, force.stagger * share, nowSec, player.id);
+  }
+  room.events.push({
+    type: 'championBoltSlam',
+    playerId: player.id,
+    point,
+    power: Math.round(force.power * 100) / 100,
+    radius: Math.round(force.radius * 100) / 100,
+    downSpeed: Math.round(info.downSpeed * 100) / 100,
+    struck,
+    at: nowSec,
+  });
 }
 
 const round2 = (value) => Math.round(value * 100) / 100;
@@ -6186,6 +6219,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.dashReadyAt = moved.dashReadyAt;
       player.dashDir = moved.dashDir;
       player.dashBolt = Boolean(moved.dashBolt);
+      player.boltDive = moved.boltDive ?? null;
+      player.boltSlamAt = moved.boltSlamAt ?? null;
       player.sprintBlend = moved.sprintBlend;
       player.impulse = moved.impulse;
       if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
@@ -6198,6 +6233,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         setDownRestlessLadder(room,player,nowSec);
       resolveWorldImpact(room,player,from,moved,nowSec);
       if (moved.plungeLanded) landPlunge(room, player, moved.plungeLanded.drop, nowSec, world);
+      if (moved.boltSlam && championOf(player)) resolveBoltSlam(room, player, moved.boltSlam, nowSec, world);
     }
     if (room.mode === GAME_MODES.EDGE_OF_VICTORY && !player.operatingRamId && !player.operatingFightFlightId && !player.operatingBallistaId && !player.operatingDragOonId && !player.aboardDragOonId)
       edgeConstrainActor(room, player, from, nowSec, effectiveWorld);

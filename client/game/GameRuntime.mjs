@@ -192,7 +192,7 @@ import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, EXEMPLIFY_CO
 import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { exemplifyShot, actCamera, clearActAngle } from './championActs.mjs';
-import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
+import { ChampionHymn, ChampionSilence, HYMN, boltSlamRecipe, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
@@ -2634,6 +2634,15 @@ export class GameRuntime {
         this.#play(plungeSlamRecipe(Math.random, { power }), mine ? null : event.point, mine ? 1.0 : 0.85);
         if (mine) {
           this.cameraKick = Math.max(this.cameraKick, 0.28 + 0.12 * dropBonus);
+        }
+      }
+      if (event.type === 'championBoltSlam') {
+        const power = Math.max(0, Math.min(1, event.power ?? 0.5));
+        const mine = event.playerId === me;
+        this.championPlungeVfx?.boltSlam(event);
+        this.#play(boltSlamRecipe(Math.random, { power }), mine ? null : event.point, mine ? 0.72 + 0.2 * power : 0.6 + 0.18 * power);
+        if (mine) {
+          this.cameraKick = Math.max(this.cameraKick, 0.06 + 0.1 * power);
         }
       }
       if (event.type === 'championCrescent') this.effects.championArcs.begin(event, this.socket.serverNow() - event.at);

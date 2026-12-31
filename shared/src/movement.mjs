@@ -4,7 +4,7 @@ import { EDGE_LEFT, edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
 import { SHIELD_SLIDE } from './shield.mjs';
 import { PLUNGE } from './plunge.mjs';
-import { CHAMPION_AIR } from './champion.mjs';
+import { CHAMPION_AIR, CHAMPION_BOLT_SLAM } from './champion.mjs';
 
 export const MOVEMENT = Object.freeze({
   runSpeed: 7.5,
@@ -224,6 +224,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   const crouchPressed = Boolean(input.crouch) && !state.crouchHeld;
   state.crouchHeld = Boolean(input.crouch);
   state.plungeLanded = null;
+  state.boltSlam = null;
   // (a ride begun off a held Jump goes on by itself: Crouch, Guard, or pulling back, steps off it)
   if (state.slide?.own && (crouchPressed || input.guard || (input.forward ?? 0) < -0.3)) {
     state.slide = null;
@@ -358,8 +359,12 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   }
   // Once a 3D upward bolt ends, bleed excess launch speed so a single dash vaults cleanly instead of rocketing upward.
   const wasInDash = (previous.dashUntil ?? -Infinity) > nowSec - dt;
-  if (!inDash && wasInDash && previous.dashBolt && state.velocity.y > CHAMPION_AIR.exitUp) {
-    state.velocity.y = CHAMPION_AIR.exitUp;
+  if (!inDash && wasInDash && previous.dashBolt) {
+    if (state.velocity.y > CHAMPION_AIR.exitUp) {
+      state.velocity.y = CHAMPION_AIR.exitUp;
+    } else if (!state.grounded && Number.isFinite(previous.dashDir?.y) && previous.dashDir.y < CHAMPION_BOLT_SLAM.minDirY && state.boltSlamAt !== previous.dashUntil) {
+      state.boltDive = { speed: Math.max(0, -state.velocity.y), until: nowSec + CHAMPION_BOLT_SLAM.diveGraceSec, dashUntil: previous.dashUntil };
+    }
   }
   if (!inDash && state.dashBolt) state.dashBolt = false;
   if (state.plunge) {
@@ -434,7 +439,9 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   const downhillContact = previous.grounded && !jumpPressed && state.velocity.y <= 0
     && ground !== null && beforeY >= ground
     && beforeY - ground <= 0.65;
+  let impactDownSpeed = 0;
   if (ground !== null && (state.position.y <= ground || downhillContact) && state.velocity.y <= 0) {
+    impactDownSpeed = -state.velocity.y;
     state.position.y = ground;
     state.velocity.y = 0;
     state.grounded = true;
@@ -465,6 +472,22 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   if (state.grounded && state.plunge) {
     state.plungeLanded = { at: nowSec, drop: Math.max(0, state.plunge.from - state.position.y) };
     state.plunge = null;
+  }
+  if (state.boltDive && nowSec > state.boltDive.until) state.boltDive = null;
+  if (state.grounded) {
+    const midBoltDown = inDash && state.dashBolt && Number.isFinite(state.dashDir?.y) && state.dashDir.y < CHAMPION_BOLT_SLAM.minDirY;
+    if (midBoltDown && state.boltSlamAt !== state.dashUntil && impactDownSpeed >= CHAMPION_BOLT_SLAM.minDownSpeed) {
+      state.boltSlam = { downSpeed: impactDownSpeed, dirY: state.dashDir.y };
+      state.boltSlamAt = state.dashUntil;
+      state.boltDive = null;
+    } else if (!previous.grounded && state.boltDive && state.boltSlamAt !== state.boltDive.dashUntil) {
+      const diveSpeed = Math.max(impactDownSpeed, state.boltDive.speed * 0.75);
+      if (diveSpeed >= CHAMPION_BOLT_SLAM.minDownSpeed) {
+        state.boltSlam = { downSpeed: diveSpeed, dirY: null };
+        state.boltSlamAt = state.boltDive.dashUntil;
+      }
+      state.boltDive = null;
+    }
   }
   if (state.grounded && !previous.grounded) {
     const pace = Math.hypot(state.velocity.x, state.velocity.z);

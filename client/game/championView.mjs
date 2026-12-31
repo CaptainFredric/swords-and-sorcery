@@ -456,6 +456,38 @@ export class ChampionPlungeVfx {
     this.parent.add(mesh);
     this.emblems.set(event.playerId, { mesh, until: event.until ?? Infinity, age: 0 });
   }
+  /** Lighter expanding ring + low dust burst for a downward Paragone bolt hitting the ground (no beam or emblem). */
+  boltSlam(event) {
+    const p = event?.point; if (!p) return;
+    const radius = event.radius ?? 2.6;
+    const power = clamp01(event.power ?? 0.5);
+    const ringOp = 0.46 + 0.34 * power;
+    for (const [color, speed, op] of [[0xffe296, 1.0, ringOp], [0x9c42ff, 0.82, ringOp * 0.78]]) {
+      const rMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+      const ring = new THREE.Mesh(this.ringGeo, rMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(p.x, p.y + 0.06, p.z);
+      ring.scale.setScalar(0.35);
+      ring.renderOrder = 6;
+      this.parent.add(ring);
+      this.rings.push({ mesh: ring, age: 0, ttl: (0.32 + 0.14 * power) / speed, target: radius * (speed > 0.9 ? 1.05 : 0.88), op });
+    }
+    if (!this.smoke) return;
+    const count = Math.round(10 + 12 * power);
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.25;
+      const reach = radius * (0.62 + Math.random() * 0.35);
+      const color = i % 3 === 0 ? 0xffcb49 : i % 2 === 0 ? 0xba82ff : 0x782ed0;
+      const mat = new THREE.SpriteMaterial({ map: this.smoke, color, rotation: a, depthWrite: false });
+      const mesh = new THREE.Sprite(mat);
+      mesh.renderOrder = 8;
+      this.parent.add(mesh);
+      this.dust.push({ mesh, origin: p, angle: a, at: event.at, age: 0,
+        dx: Math.cos(a) * reach, dz: Math.sin(a) * reach,
+        rise: (0.35 + Math.random() * 0.55) * (0.7 + 0.6 * power),
+        ttl: 0.28 + Math.random() * 0.16, size: (0.75 + 0.65 * power) * (0.75 + Math.random() * 0.4) });
+    }
+  }
   update(dt, nowSec) {
     this.beams = this.beams.filter((b) => {
       b.age = Number.isFinite(b.at) ? nowSec - b.at : b.age + dt; if (b.age >= b.ttl) { b.group.removeFromParent(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); return false; }

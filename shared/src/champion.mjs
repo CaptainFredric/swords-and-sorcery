@@ -33,6 +33,43 @@ export const CHAMPION_MOVE = Object.freeze({ runSpeed: 9.2, sprintSpeed: 13.4 })
 // `upSpeed`: max upward velocity during the 0.18s bolt; `exitUp`: max upward velocity kept the instant it ends;
 // `fallGravity`: subtle buoyant fall gravity share while airborne as the champion (still grounded, just a hint of grace).
 export const CHAMPION_AIR = Object.freeze({ upSpeed: 17, exitUp: 5.5, fallGravity: 0.8 });
+// Velocity-scaled ground slam wave when Paragone bolts downward into the ground (deliberately milder than Plunge or Disaster).
+export const CHAMPION_BOLT_SLAM = Object.freeze({
+  minDownSpeed: 10,             // m/s downward (~11 deg dive at 52.8 m/s bolt speed)
+  fullDownSpeed: 50,            // m/s downward (near-vertical bolt)
+  minDirY: -0.15,               // must be aiming noticeably downward
+  diveGraceSec: 0.55,           // short window if bolt finishes just above the ground
+  damage: Object.freeze([5, 12]),
+  radius: Object.freeze([2.0, 3.8]),
+  core: 0.9,                    // full wave strength inside this radius (m)
+  edge: 0.55,                   // share remaining at the rim
+  height: 1.6,                  // vertical band above/below the impact point
+  guarded: 0.45,                // damage multiplier against raised Guard
+  shove: Object.freeze([2.5, 5.5]),
+  lift: Object.freeze([0.9, 2.2]),
+  stagger: Object.freeze([8, 20]),
+});
+const lerpPair = ([a, b], t) => a + (b - a) * t;
+/** Scaled impact parameters for a downward bolt landing at `downSpeed` m/s, or null if too shallow. */
+export function boltSlamForce(downSpeed) {
+  const speed = Number(downSpeed) || 0;
+  if (speed < CHAMPION_BOLT_SLAM.minDownSpeed) return null;
+  const t = Math.max(0, Math.min(1, (speed - CHAMPION_BOLT_SLAM.minDownSpeed) / (CHAMPION_BOLT_SLAM.fullDownSpeed - CHAMPION_BOLT_SLAM.minDownSpeed)));
+  const power = Math.sqrt(t);
+  return {
+    power,
+    radius: lerpPair(CHAMPION_BOLT_SLAM.radius, power),
+    damage: lerpPair(CHAMPION_BOLT_SLAM.damage, power),
+    shove: lerpPair(CHAMPION_BOLT_SLAM.shove, power),
+    lift: lerpPair(CHAMPION_BOLT_SLAM.lift, power),
+    stagger: lerpPair(CHAMPION_BOLT_SLAM.stagger, power),
+  };
+}
+/** Distance falloff for the bolt slam wave: 1 inside `core`, down to `edge` at `radius`, 0 beyond. */
+export function boltSlamShare(far, radius) {
+  if (far > radius) return 0;
+  return 1 - (1 - CHAMPION_BOLT_SLAM.edge) * Math.max(0, Math.min(1, (far - CHAMPION_BOLT_SLAM.core) / Math.max(1e-3, radius - CHAMPION_BOLT_SLAM.core)));
+}
 // Extra Mantle HP (purple/gold shield): starts at 45, capped at 85 (no runaway 120 overheal), grows modestly in combat,
 // and drains continuously whenever not fighting after the first few moments. In Practice Mode, Paragone keeps his form past 0!
 export const CHAMPION_MANTLE = Object.freeze({
