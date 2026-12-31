@@ -166,31 +166,6 @@ test('a limb that meets nobody, or a guard, brings back nothing of what is round
   assert.ok(f.types('limbHit').at(-1)?.guarded); assert.equal(pieceEnds(piece), first);
 });
 
-test('Disasterpiece Elemental Shell shoves crowding foes and deflects incoming projectiles during follow-up gather', () => {
-  const f = field({ fire: 2, frost: 2 }); f.begin(); f.run(f.blow + 0.8);
-  f.b.position = { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 2.2 };
-  f.b.velocity = { x: 0, y: 0, z: 0 }; f.b.impulse = { x: 0, z: 0 }; f.b.grounded = true; f.b.spawnProtectionUntil = 0;
-  const beforeDist = Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z);
-  // Spawn an incoming fireball headed straight at the Disasterpiece knight while gathering
-  f.room.projectiles.set('inc-fb', { id: 'inc-fb', ownerId: 'b', spell: 'fireball', position: { x: f.a.position.x, y: f.a.position.y + 1.2, z: f.a.position.z - 2.2 }, velocity: { x: 0, y: 0, z: 18 }, bornAt: f.now() });
-  assert.ok(tryUltimate(f.room, 'a', f.now(), { held: false }));
-  const gather = f.room.events.find((e) => e.type === 'pieceGather');
-  assert.ok(gather?.point && gather.reach === PIECE.shell.deflectRadius && gather.shellSec > 0 && gather.tiers?.fire === 2, 'pieceGather carries shell visual metadata');
-  const pushed = Math.hypot(f.b.impulse.x, f.b.impulse.z) + Math.hypot(f.b.velocity.x, f.b.velocity.z);
-  assert.ok(pushed >= PIECE.shell.shove * 0.8, `shell applied outward shove: impulse=${JSON.stringify(f.b.impulse)} vel=${JSON.stringify(f.b.velocity)}`);
-  f.run(f.now() + 0.15);
-  const deflected = f.types('pieceDeflected');
-  assert.equal(deflected.length, 1, 'incoming projectile shattered by Elemental Shell');
-  assert.ok(deflected[0].tiers?.fire === 2 && deflected[0].ownerPos, 'pieceDeflected carries element palette and owner position');
-  assert.equal(f.room.projectiles.has('inc-fb'), false);
-  assert.ok(Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z) >= beforeDist, 'crowding foe pushed away');
-  // Also shatters incoming Great Sunder rock shards while the shell is active
-  f.room.sunderRocks = [{ id: 'sr-test', ownerId: 'b', position: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.0 }, origin: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.0 }, velocity: { x: 0, y: 0, z: 19 }, bornAt: f.now(), traveled: 2.5 }];
-  f.run(f.now() + 0.08);
-  assert.ok(f.types('pieceDeflected').some((e) => e.rock && e.projectileId === 'sr-test'), 'Elemental Shell shatters incoming Sunder rock');
-  assert.equal(f.room.sunderRocks.length, 0);
-});
-
 test('Disasterpiece startup stance grants reduced damage (still killable & interruptible)', () => {
   const f = field({ fire: 2, frost: 2 }); f.begin(); f.run(10.4);
   const before = f.a.health;

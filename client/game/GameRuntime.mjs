@@ -2044,25 +2044,11 @@ export class GameRuntime {
           'sunder',1300);
       }
       if(event.type==='oneHitCommitted'&&event.piece===1&&event.playerId===this.playerId&&event.left)this.hud.flashText(`${event.left} MORE`,'gold',1500,this.touch?'ULTIMATE - SLAM   ·   ATTACK - LIMBS':this.localAuth?.ultimateState?.piece?.tiers.lightning===2?`HOLD ${this.hud.pieceKeys().ultimate} TO TELEPORT`:null);
-      if(event.type==='pieceFlare'){
-        this.oneHitEffects.elements.flare(event);
-        if(event.point){
-          const look=event.element&&event.element!=='all'?ELEMENT_LOOKS[event.element]:null;
-          const colors=event.element==='all'?[ELEMENT_LOOKS.fire.body,ELEMENT_LOOKS.frost.body]:look?[look.body,look.light??look.body]:[0x9cf0ff];
-          this.effects.elementalShell?.(event.point,PIECE.flare.reach,{duration:0.32,colors});
-        }
-      }
+      if(event.type==='pieceFlare')this.oneHitEffects.elements.flare(event);
       if(event.type==='limbStrike')this.#limbThrown(event);
       if(event.type==='limbHit')this.#limbHit(event);
       if(event.type==='endhanced')this.#endhanced(event);
-      if(event.type==='pieceGather'){
-        this.#play(pieceGatherRecipe(Math.random,{seconds:event.commitAt?Math.max(.12,event.commitAt-event.at):PIECE.slamSec}),event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),event.playerId===this.playerId?.8:.65);
-        const at=event.point??this.#bodyPosition(event.playerId);
-        if(at){
-          const colors=PIECE.order.filter(el=>(event.tiers?.[el]??0)>0).map(el=>ELEMENT_LOOKS[el].body);
-          this.effects.elementalShell?.(at,event.reach??PIECE.shell.deflectRadius,{duration:event.shellSec??PIECE.slamSec+0.14,colors:colors.length?colors:[0x9cf0ff]});
-        }
-      }
+      if(event.type==='pieceGather')this.#play(pieceGatherRecipe(Math.random,{seconds:event.commitAt?Math.max(.12,event.commitAt-event.at):PIECE.slamSec}),event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),event.playerId===this.playerId?.8:.65);
       if(event.type==='oneHitCommitted'&&!event.piece&&event.playerId===this.playerId){
         // Especially important for Full Lightning: the sword must come down
         // on arrival rather than playing a second startup after the teleport.
@@ -2577,8 +2563,8 @@ export class GameRuntime {
         const from = event.playerId === me ? null : this.#bodyPosition(event.playerId), late = this.socket.serverNow() - event.at, away = this.#howFar(from);
         const toll = this.hymn.toll(from && { gain: tollAt(away), pan: spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from).pan }, late); this.#play(championPassRecipe(), from, (from ? 0.85 : 1) * (toll ? 0.55 : 1), 0, 'lone');
         this.championSilence.update(late); this.championWords.begin(event.playerId, event.at, this.ultimateLines.voiceOf(event.playerId));
-        // (and what he began to say before it, he ends after it)
-        if (this.ultimateLines.voiceOf(event.playerId) === 'championFought') this.#say('championFought', event.playerId, { force: true, part: 1, delay: Math.max(0, 0.6 - late), lone: true });
+        // (and what he began to say before it, he ends as the camera returns to him)
+        if (this.ultimateLines.voiceOf(event.playerId) === 'championFought') this.#say('championFought', event.playerId, { force: true, part: 1, delay: Math.max(0, CHAMPION.freeSec - CHAMPION.passSec - 0.1 - late), lone: true });
         if (from || event.playerId === me) this.hymn.rise(from ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from) : null, this.socket.serverNow() - event.at);
         this.hymn.begin(event.playerId, event.at + CHAMPION.hymnAfter - this.socket.serverNow(), { mine: event.playerId === me });
         this.championDrawn.delete(event.playerId);
@@ -2651,24 +2637,6 @@ export class GameRuntime {
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
       if (event.type === 'championGaze' && event.targets?.includes(me)) {
         this.hud.flashText?.('WITNESS HIM', 'gold', Math.max(900, Math.round((event.until - event.at) * 1000)));
-      }
-      if (event.type === 'championAegis') {
-        this.effects.royalAegis?.(event.point, event.reach ?? CHAMPION.aegis.reach, { duration: event.duration ?? CHAMPION.aegis.deflectSec, startup: Boolean(event.startup) });
-        if (event.targets?.includes(me)) this.cameraKick = Math.max(this.cameraKick, 0.12);
-      }
-      if (event.type === 'championAegisDeflect') {
-        const at = event.ownerPos ?? this.#bodyPosition(event.playerId);
-        this.effects.sparks(event.point, 0xffd873, 14);
-        this.effects.wardRipple?.(event.point, at, 0xffd873);
-        this.#play(steelCallRecipe(), event.playerId === me ? null : event.point, 0.55);
-      }
-      if (event.type === 'pieceDeflected') {
-        const at = event.ownerPos ?? this.#bodyPosition(event.playerId);
-        const colors = PIECE.order.filter((el) => (event.tiers?.[el] ?? 0) > 0).map((el) => ELEMENT_LOOKS[el].body);
-        const tint = colors[0] ?? 0x9cf0ff;
-        this.effects.sparks(event.point, tint, 12);
-        this.effects.wardRipple?.(event.point, at, tint);
-        this.#play(steelCallRecipe(), event.playerId === me ? null : event.point, 0.5);
       }
       if (event.type === 'sunderRock') { this.effects.sunderRock?.(event.point, event.velocity); }
       if (event.type === 'sunderRockHit') { this.effects.sparks(event.point, 0xff7a26, 10); if (event.targetId === me) this.cameraKick = Math.max(this.cameraKick, 0.08); }

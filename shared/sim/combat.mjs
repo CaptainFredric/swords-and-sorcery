@@ -939,17 +939,7 @@ function pieceStrike(room, player, nowSec, { held = false } = {}) {
   const carried = held && piece.tiers.lightning === 2, sec = player.grounded || !(piece.tiers.gale === 2) ? PIECE.slamSec : PIECE.clapSec;
   player.ultimateState = { id: state.id, phase: 'startup', startedAt: nowSec, commitAt: nowSec + (carried ? 3600000 : sec), until: null, preparedTiers: { ...piece.tiers }, piece, ...(carried ? { teleportHoldAt: nowSec } : {}) };
   player.sprinting = false; player.sprintBlend = 0;
-  // Protective elemental shell pulse during follow-up gathers: shoves crowding foes and deflects incoming projectiles
-  const S = PIECE.shell;
-  piece.shellUntil = nowSec + (carried ? PIECE.slamSec + 0.5 : sec + 0.14);
-  for (const target of room.players.values()) {
-    if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id) || occupiedMachineId(target)) continue;
-    const x = target.position.x - player.position.x, z = target.position.z - player.position.z, far = Math.hypot(x, z);
-    if (far > S.reach || Math.abs(target.position.y - player.position.y) > S.height) continue;
-    const f = forwardFromYaw(player.yaw), way = far > 1e-6 ? { x: x / far, z: z / far } : { x: f.x, z: f.z };
-    shoveBody(target, { x: way.x * S.shove, y: S.lift, z: way.z * S.shove });
-  }
-  room.events.push({ type: 'pieceGather', playerId: player.id, point: { ...player.position }, reach: S.deflectRadius, shellSec: carried ? PIECE.slamSec + 0.5 : sec + 0.14, tiers: { ...piece.tiers }, held: carried, commitAt: carried ? null : nowSec + sec, left: pieceLeft(player), at: nowSec });
+  room.events.push({ type: 'pieceGather', playerId: player.id, held: carried, commitAt: carried ? null : nowSec + sec, left: pieceLeft(player), at: nowSec });
   return true;
 }
 // ...and let go of: held a moment only, it is where he stands; longer, and Full Lightning takes him where he looks
@@ -3374,25 +3364,6 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
       const t=C<=0?0:Math.max(0,Math.min(1,(-B-Math.sqrt(Math.max(0,B*B-4*A*C)))/(2*A||1)));
       hits.push({t,point:[before.x+d.x*t,before.y+d.y*t,before.z+d.z*t],kind:'player',player:target});
     }
-    // Protective countermeasures: Disasterpiece Elemental Shell & Paragone Royal Aegis shatter/deflect incoming enemy projectiles
-    let deflected = false;
-    for (const guard of room.players.values()) {
-      if (!guard.alive || guard.id === projectile.ownerId || areAllies(room, projectile.ownerId, guard.id)) continue;
-      const center = playerCenter(guard);
-      const dist = Math.hypot(after.x - center.x, after.y - center.y, after.z - center.z);
-      const pState = pieceOf(guard);
-      if (pState && (nowSec < (pState.shellUntil ?? -Infinity) || Boolean(pieceScene(guard, nowSec))) && dist <= PIECE.shell.deflectRadius) {
-        room.events.push({ type: 'pieceDeflected', playerId: guard.id, projectileId: projectile.id, spell: projectile.spell, tiers: { ...pState.tiers }, ownerPos: { ...guard.position }, point: { ...after }, at: nowSec });
-        room.projectiles.delete(projectile.id); deflected = true; break;
-      }
-      const cState = championOf(guard);
-      const cIntro = championScene(guard, nowSec);
-      if (cState && (nowSec < (cState.aegisUntil ?? -Infinity) || (cIntro && cIntro.since < CHAMPION.passSec)) && dist <= CHAMPION.aegis.reach) {
-        room.events.push({ type: 'championAegisDeflect', playerId: guard.id, projectileId: projectile.id, spell: projectile.spell, ownerPos: { ...guard.position }, point: { ...after }, at: nowSec });
-        room.projectiles.delete(projectile.id); deflected = true; break;
-      }
-    }
-    if (deflected) continue;
     hits.sort((a,b)=>a.t-b.t);
     if(hits.length){
       const hit=hits[0],point={x:hit.point[0],y:hit.point[1],z:hit.point[2]};
@@ -4753,13 +4724,6 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
     if (!open.length) return false;
     const champion = championOf(player);
     champion.exemplifyArmed = !champion.exemplifyArmed;
-    // Royal Aegis: arming Exemplify grants a brief projectile deflection wave (on cooldown) without knocking away your own melee targets
-    if (champion.exemplifyArmed && nowSec >= (champion.aegisReadyAt ?? -Infinity)) {
-      const A = CHAMPION.aegis;
-      champion.aegisUntil = nowSec + A.deflectSec;
-      champion.aegisReadyAt = nowSec + A.cooldownSec;
-      room.events.push({ type: 'championAegis', playerId, point: { ...player.position }, reach: A.reach, duration: A.deflectSec, targets: [], at: nowSec });
-    }
     room.events.push({ type: 'championExemplifyArmed', playerId, armed: champion.exemplifyArmed, available: open, at: nowSec });
     return true;
   }
@@ -4846,9 +4810,8 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   }
   room.events.push({ type: 'ultimateStart', playerId, ultimate: ultimate.id, commitAt: player.ultimateState.commitAt, ...(hop ? { hop } : {}), ...(player.ultimateState.preparedTiers ? { preparedTiers: { ...player.ultimateState.preparedTiers } } : {}), at: nowSec, ...(great ? { great: true } : {}), ...(champion ? { champion: true } : {}), ...(piece ? { piece: true } : {}) });
   recordChallengeFact(room, { type: 'ultimateStart', playerId, ultimate: ultimate.id, at: nowSec });
-  // Royal Aegis startup shimmer & forced cutscene gaze: enemies close enough when Paragone begins are locked into watching his transformation
+  // Forced cutscene gaze: enemies close enough when Paragone begins are locked into watching his transformation
   if (champion) {
-    room.events.push({ type: 'championAegis', playerId, point: { ...player.position }, reach: CHAMPION.aegis.reach, duration: CHAMPION.passSec, startup: true, targets: [], at: nowSec });
     const G = CHAMPION.gaze, targets = [], until = nowSec + CHAMPION.freeSec;
     for (const target of room.players.values()) {
       if (target.id === playerId || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, playerId, target.id) || occupiedMachineId(target)) continue;
@@ -5630,25 +5593,6 @@ function stepSunderRocks(room, dt, nowSec, world) {
     if (rock.traveled > R.range || nowSec - rock.bornAt > 1.2) continue;
     const wall = segmentAabbHit ? (world.solids ?? []).some((box) => segmentAabbHit([before.x, before.y, before.z], [after.x, after.y, after.z], box)) : false;
     if (wall) { room.events.push({ type: 'sunderRockHit', id: rock.id, playerId: rock.ownerId, point: after, kind: 'world', at: nowSec }); continue; }
-    // Elemental Shell & Royal Aegis shatter incoming Great Sunder rock shards too
-    let deflected = false;
-    for (const guard of room.players.values()) {
-      if (!guard.alive || guard.id === rock.ownerId || areAllies(room, rock.ownerId, guard.id)) continue;
-      const center = playerCenter(guard);
-      const dist = Math.hypot(after.x - center.x, after.y - center.y, after.z - center.z);
-      const pState = pieceOf(guard);
-      if (pState && (nowSec < (pState.shellUntil ?? -Infinity) || Boolean(pieceScene(guard, nowSec))) && dist <= PIECE.shell.deflectRadius) {
-        room.events.push({ type: 'pieceDeflected', playerId: guard.id, projectileId: rock.id, spell: 'sunder_rock', rock: true, tiers: { ...pState.tiers }, ownerPos: { ...guard.position }, point: after, at: nowSec });
-        deflected = true; break;
-      }
-      const cState = championOf(guard);
-      const cIntro = championScene(guard, nowSec);
-      if (cState && (nowSec < (cState.aegisUntil ?? -Infinity) || (cIntro && cIntro.since < CHAMPION.passSec)) && dist <= CHAMPION.aegis.reach) {
-        room.events.push({ type: 'championAegisDeflect', playerId: guard.id, projectileId: rock.id, spell: 'sunder_rock', rock: true, ownerPos: { ...guard.position }, point: after, at: nowSec });
-        deflected = true; break;
-      }
-    }
-    if (deflected) continue;
     if (rock.traveled < (R.minRange ?? 0)) { rock.position = after; keep.push(rock); continue; }
     let struck = false;
     for (const target of room.players.values()) {

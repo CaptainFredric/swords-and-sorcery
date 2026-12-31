@@ -61,7 +61,7 @@ export function disasterArt({ great = false } = {}) {
     const [x, y] = at(MIDDLE[e], 33), [ox, oy] = at(MIDDLE[e], 46, 0, 0);
     return `<g class="pane ${e}" style="--ox:${ox.toFixed(1)}px;--oy:${oy.toFixed(1)}px"><g class="alive"><path class="glass" d="${pane(MIDDLE[e])}"/>${facets(MIDDLE[e])}${GROUNDS[e]}<g class="mark" transform="translate(${p([x, y])}) scale(.95)"><g>${GLYPHS[e]}</g></g></g></g>`;
   }).join('');
-  return `<svg class="disaster-art${great ? ' greater' : ''}" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${panes}`
+  return `<svg class="disaster-art${great ? ' greater' : ''}" viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${panes}`
     + `<path class="lead" d="${seams}"/><path class="lead gilt" d="${seams}"/><rect class="unearned" width="100" height="100"/><path class="earned" d="M0 0H100"/>`
     + `<g class="hub"><path class="rays" d="${spots(10, (i) => `M50 48L${p(at(i * 36 + 14, 74, 50, 48))}L${p(at(i * 36 + 22, 74, 50, 48))}z`)}"/>`
     + (great ? HELM : '<path class="edge" d="M50 27a3.800 3.800 0 0 1 2 7v5.500h9.500v4.500H54v26L50 77l-4-7V44h-7.500v-4.500H48V34a3.800 3.800 0 0 1 2-7z"/><path class="sword" d="M50 27a3.800 3.800 0 0 1 2 7v5.500h9.500v4.500H54v26L50 77l-4-7V44h-7.500v-4.500H48V34a3.800 3.800 0 0 1 2-7z"/><path class="fuller" d="M50 45v24"/>') + '</g></svg>';

@@ -33,8 +33,6 @@ export const PIECE = Object.freeze({
   // taking his stance, and as each element lights, whoever is crowding him is thrown off: a shove and nothing else. (He can
   // be hurt in it, and from further off he can be stopped; he is not to be stopped by standing on his toes)
   flare: Object.freeze({ at: 0.3, reach: 2.7, height: 1.6, half: 6, full: 8, lift: 2.2 }),
-  // protective elemental shell pulsing during follow-up gathers: shoves crowding foes and deflects incoming spells
-  shell: Object.freeze({ reach: 3.5, height: 1.8, shove: 7.5, lift: 2.2, deflectRadius: 3.8 }),
   // Beginning-of-ultimate protection: reduced HP damage during the startup stance before he begins to run (still killable & staggerable!)
   startupResist: 0.55,
   auraSec: 5,             // what is round him lasts this long from each slam

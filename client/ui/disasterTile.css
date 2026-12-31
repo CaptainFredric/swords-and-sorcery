@@ -63,7 +63,7 @@
 @keyframes plate-gleams { 0%, 70%, 100% { fill: #e3eaf1; } 82% { fill: #fff; } }
 
 /* over the frame, once an element is whole */
-.disaster-aura { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: none; filter: none; }
+.disaster-aura { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; max-width: 100%; max-height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: none; filter: none; }
 .disaster-aura .spill { opacity: 0; transition: opacity .5s; }
 [data-fire="2"] > .disaster-aura .fire, [data-frost="2"] > .disaster-aura .frost, [data-gale="2"] > .disaster-aura .gale, [data-lightning="2"] > .disaster-aura .lightning, [data-steel="2"] > .disaster-aura .steel { opacity: 1; }
 .disaster-aura .fire circle { fill: #ff8a2e; opacity: 0; }
@@ -96,8 +96,9 @@
 @keyframes masterpiece { to { transform: rotate(360deg); } }
 
 /* the desktop tile: the picture fills its face, and what spills from it is not cut off */
-body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) { overflow: visible; }
-body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) .ability-icon { overflow: hidden; border-radius: 3px 3px 0 0; background: none; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) { position: relative; overflow: visible; }
+body:not(.touch-ui) .abilities .ability.ultimate[data-slams]:not([data-gathered]) { overflow: hidden; }
+body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) .ability-icon { overflow: hidden; border-radius: 3px 3px 0 0; background: none; max-width: 100%; max-height: 100%; }
 body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) .ability-icon svg { width: 100%; height: 100%; aspect-ratio: auto; margin: 0; opacity: 1; stroke-width: initial; filter: none; }
 body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) em { overflow: hidden; border-radius: 0 0 3px 3px; }
 body:not(.touch-ui) .abilities .ability.ultimate:is([data-gathered], [data-slams]) :is(b, strong) { z-index: 7; }
@@ -108,7 +109,8 @@ body:not(.touch-ui) .abilities .ability.ultimate:is(.ready, .active):is([data-ga
 body:not(.touch-ui) .abilities .ability.ultimate[data-picture="finished"] { border-color: #ffdf94; box-shadow: 0 0 0 1px #17120e, 0 0 18px rgba(255, 214, 120, .6); }
 
 /* the phone's button */
-.touch-btn.touch-ultimate:is([data-gathered], [data-slams]) { overflow: visible; }
+.touch-btn.touch-ultimate:is([data-gathered], [data-slams]) { position: absolute; overflow: visible; }
+.touch-btn.touch-ultimate[data-slams]:not([data-gathered]) { overflow: hidden; }
 .touch-btn.touch-ultimate:is([data-gathered], [data-slams])::after { display: none; }
 .touch-btn.touch-ultimate:is([data-gathered], [data-slams]) .touch-face svg.disaster-art { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; stroke-width: initial; }
 .touch-btn.touch-ultimate:is([data-gathered], [data-slams]) > .disaster-aura { width: 100%; height: 100%; stroke-width: initial; }

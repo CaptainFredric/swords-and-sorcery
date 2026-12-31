@@ -1676,8 +1676,8 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   {
     id: 'championFought',
     text: 'I have fought. Now, I fight.',
-    // (the one before the bell and the other after it)
-    parts: ['I have fought.', 'Now, I fight.'],
+    // ("I have fought. Now," before the bell/transformation, then "I fight." as control/camera returns)
+    parts: ['I have fought. Now,', 'I fight.'],
     trigger: 'championInvoked',
     priority: 'high', rarity: 1, cooldown: 0,
     section: 'Battle & Abilities',

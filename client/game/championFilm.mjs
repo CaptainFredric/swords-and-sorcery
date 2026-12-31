@@ -46,17 +46,24 @@ const SWORD = [
   [2.74, [0.52, 1.04, -0.28], [0.52, -0.2, -0.83], [-0.1, -0.98, 0.18]],
   [freeSec, [0.42, 0.98, -0.24], [0.25, 0.1, -0.96], [0, -0.99, -0.1]],
 ];
+const meet = (p, q) => (p * q <= 0 ? 0 : (2 * p * q) / (p + q));
 /** Where the sword is at `t` along such a list: { wrist, aim, roll }. */
 export function swordAlong(keys, t) {
   let i = 0; while (i + 2 < keys.length && keys[i + 1][0] <= t) i += 1;
-  const a = keys[i], b = keys[i + 1], u = clamp01((t - a[0]) / (b[0] - a[0])), before = keys[Math.max(0, i - 1)], after = keys[Math.min(keys.length - 1, i + 2)];
-  // (one line through all of them, with no stop at any)
-  const through = (k) => a[k].map((_, n) => {
-    const d = b[0] - a[0], slope = (p, q) => (q[0] > p[0] ? (q[k][n] - p[k][n]) / (q[0] - p[0]) : 0), m0 = slope(before, b) * d * (i === 0 ? 0 : 1), m1 = slope(a, after) * d * (i + 2 >= keys.length ? 0 : 1), u2 = u * u, u3 = u2 * u;
-    return (2 * u3 - 3 * u2 + 1) * a[k][n] + (u3 - 2 * u2 + u) * m0 + (3 * u2 - 2 * u3) * b[k][n] + (u3 - u2) * m1;
+  const a = keys[i], b = keys[i + 1], d = b[0] - a[0], u = clamp01((t - a[0]) / d), u2 = u * u, u3 = u2 * u;
+  const rate = (p, q, k, n) => (q[0] > p[0] ? (q[k][n] - p[k][n]) / (q[0] - p[0]) : 0);
+  // Monotone Hermite tangents prevent overshoot/wobble across unequal keyframe gaps.
+  const through = (k) => a[k].map((from, n) => {
+    const here = rate(a, b, k, n), before = i > 0 ? rate(keys[i - 1], a, k, n) : here, after = i + 2 < keys.length ? rate(b, keys[i + 2], k, n) : 0;
+    const m0 = (i > 0 ? meet(before, here) : here * 0.6) * d, m1 = (i + 2 < keys.length ? meet(here, after) : 0) * d;
+    return (2 * u3 - 3 * u2 + 1) * from + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * b[k][n] + (u3 - u2) * m1;
   });
-  return { wrist: through(1), aim: unit(through(2)), roll: unit(through(3)) };
+  const aim = unit(through(2)), rawRoll = through(3), rd = rawRoll[0] * aim[0] + rawRoll[1] * aim[1] + rawRoll[2] * aim[2];
+  const roll = unit(rawRoll.map((v, n) => v - rd * aim[n]));
+  return { wrist: through(1), aim, roll };
 }
+// Exact roll locks the blade's edge continuously along the curve so solveArm never flips 180° mid-raise.
+const CHAMPION_SWORD_ARM = Object.freeze({ ...THIRD_PERSON_SWORD_ARM, exactRoll: true });
 // his other hand: at his side; upon the one that holds the sword; under the flat of the blade as it is lifted; and shut before his chest
 export const REST = hand([-0.36, -0.42, -0.1], [-0.05, -1, -0.15], [0.9, 0, 0.4]), OUT = hand([-0.46, -0.3, -0.2], [-0.35, -0.8, -0.4], [0.8, -0.2, 0.4]), HEART = hand([-0.1, -0.12, -0.3], [0.85, 0.35, -0.1], [0, 0.1, 1]), UPON = hand([-0.08, -0.12, -0.4], [0.8, -0.5, -0.2], [0, -0.2, 1]);
 const OTHER = Object.freeze({ shoulder: 'upper_arm.L', elbow: 'forearm.L', wrist: 'hand.L', grip: 'hand.L', aim: [0, 1, 0], roll: [0, 0, 1], pole: [-0.75, -0.6, 0.25], exactRoll: true });
@@ -72,7 +79,7 @@ export function performanceAt(since) {
     weight: smooth(since / 0.22), sword, other, fist: 0.75 * still,
     // (his head goes down and he breathes once; then up, and to his whole height, with the blade)
     twist: 0.12 * lifts - 0.34 * smooth((since - 2.2) / 0.2) * (1 - smooth((since - 2.4) / 0.3)), ahead: 0, bow: 0.44 * still + 0.03 * still * Math.sin(since * 3), tall: 0.05 * lifts, wide: 0.13 * smooth(since / 0.4), trail: 0,
-    crouch: 0.05 * still + 0.12 * smooth((since - 1.24) / 0.3) * (1 - smooth((since - 1.6) / 0.4)) + 0.13 * Math.sin(Math.PI * clamp01((since - 2.4) / 0.6)) * down,
+    crouch: 0.05 * still + 0.06 * smooth((since - 1.24) / 0.32) * (1 - smooth((since - 1.66) / 0.48)) + 0.13 * Math.sin(Math.PI * clamp01((since - 2.4) / 0.6)) * down,
   };
 }
 /** That laid over whatever his body was to do (a plan for SpellbladeAnimator.apply). left: seconds until his body is his own. */
@@ -88,7 +95,7 @@ export function layOver(plan, p, w, time = 0.4) {
     extra: [turn('spine', Y, p.twist * 0.5), turn('chest', Y, p.twist * 0.5), turn('head', Y, -p.twist * 0.8 + p.ahead), turn('head', X, -p.bow + p.tall * 1.1), turn('chest', X, -p.bow * 0.3 + p.tall), turn('thigh.L', Z, -p.wide), turn('thigh.R', Z, p.wide), turn('foot.L', Z, p.wide * 0.9), turn('foot.R', Z, -p.wide * 0.9),
       turn('thigh.L', X, -0.42 * p.trail), turn('shin.L', X, 1.15 * p.trail), turn('foot.L', X, 0.5 * p.trail), turn('foot.R', X, 0.22 * p.trail),
       ...spellHandTurns({ fist: p.fist * w })],
-    solve: w > 0.01 ? (bones) => { const c = bones.position('chest'); solveArm(bones, THIRD_PERSON_SWORD_ARM, p.sword, w); solveArm(bones, OTHER, { wrist: p.other.at.map((v, i) => v + c[i]), aim: p.other.aim, roll: p.other.roll }, w); } : null,
+    solve: w > 0.01 ? (bones) => { const c = bones.position('chest'); solveArm(bones, CHAMPION_SWORD_ARM, p.sword, w); solveArm(bones, OTHER, { wrist: p.other.at.map((v, i) => v + c[i]), aim: p.other.aim, roll: p.other.roll }, w); } : null,
   });
 }
 
