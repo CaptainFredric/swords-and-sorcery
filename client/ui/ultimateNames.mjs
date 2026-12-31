@@ -8,10 +8,12 @@
 //     PIECE for steel. Each takes on its element as he does, half of it or the whole; it cracks as he runs, and he comes
 //     through it. It keeps his time, not its own.
 //   Spells & Chivalry, Endhanced: the champion's sword stood upright, the book that is its guard falling open, and the name
-//     written over the two pages of it. Not until he has himself back: his scene is his.
+//     written over the two pages of it. It is up in the silence, and gone on the bell.
 //   Spells & Chivalry: a banner on its pole. It is thrown open, waves, is cracked like a whip from the pole to its tails
 //     as if to be had straight for once, and waves regardless.
 // Drawn on one small canvas for a second and a half (the banner, two; the book, nearly three) and then cleared; what each looks like at a given moment is settled by `at(seconds)` alone.
+
+import { CHAMPION } from '../../shared/src/champion.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -425,6 +427,14 @@ function banner(width, make, dpr, measure, { dye: dyes, seam, roll: rolled, shad
 // blade comes up out of the spine, and the name is written across its two pages in light that dries to ink. Then the
 // words lift off, the book is shut, and it is gone up along its own blade.
 const TOME = { opens: 0.06, open: 0.4, rises: 0.3, risen: 0.58, writes: 0.44, written: 0.98, lifts: 2.3, shuts: 2.5, shut: 2.68, ends: 2.92 };
+/** Where the book is in its own film, `since` seconds into his scene: open and written as he stands in the silence, and shut
+ *  and gone on the stroke of the bell, so that nothing is left to read when his hands are the player's again. */
+const TOLD = [[0.12, 0], [0.86, TOME.written], [1.58, TOME.lifts], [CHAMPION.passSec, TOME.ends]];
+export function tomeTime(since) {
+  if (since < TOLD[0][0]) return -1;
+  for (let n = 1; n < TOLD.length; n += 1) { const [a, from] = TOLD[n - 1], [b, to] = TOLD[n]; if (since < b) return mix(from, to, (since - a) / (b - a)); }
+  return TOME.ends;
+}
 function tome(width, make, dpr, measure) {
   const family = '"IM Fell English SC", Georgia, serif', r = scatter(67), pw = width * 0.462, ph = width * 0.27, middle = width / 2, long = width * 0.43, top = long * 0.97, grip = width * 0.135, height = top + ph + grip, rim = width * 0.016;
   const sheet = (w, h, draw) => { const c = make(Math.ceil(w * dpr), Math.ceil(h * dpr)), g = c.getContext('2d'); g.scale(dpr, dpr); draw(g); return { c, w, h }; };
@@ -550,7 +560,7 @@ export function createUltimateName(root) {
     yield() { if (!host.hidden) host.classList.add('yielding'); },
     /** Cut the letters ahead of time, so that the moment itself costs nothing. */
     ready(id, element = 'fire') { if (hasNameArt(id)) film(id, element); },
-    show(id, { element = 'fire', hint = '', scene = null, may = null } = {}) {
+    show(id, { element = 'fire', hint = '', scene = null, clock = null } = {}) {
       if (!hasNameArt(id) || (id === 'disasterpiece' && !scene)) return false;
       clear(); host.dataset.name = id; name.textContent = NAMES[id]; small.textContent = hint; host.hidden = false;
       const reel = film(id, element), [side, above, below] = ROOM[id] ?? [0.62, 0.6, 0.2].map((k) => Math.round(k * reel.width)), still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -565,19 +575,11 @@ export function createUltimateName(root) {
         };
         step(); return true;
       }
-      // (not over a scene of his: `may` says whether it can be seen now, or null once there is nothing left to name. Come upon
-      // by another before it has been read, it is begun again after it)
-      if (may) {
-        const asked = performance.now(); let began = null, seen = false, read = false; host.hidden = true;
-        const step = () => {
-          const now = performance.now(), can = may(); if (can === null && (seen || now - asked > 700)) { clear(); return; }
-          if (can !== null) seen = true;
-          if (!can) { if (read) { clear(); return; } began = null; host.hidden = true; }
-          else {
-            if (began === null) { began = now; host.hidden = false; host.classList.remove('leaving', 'yielding'); }
-            const t = (now - began) / 1000, ends = still ? 1.6 : reel.seconds; read ||= t > 1.5; if (t >= ends) { clear(); return; }
-            paint(still ? 1.7 : t); host.classList.toggle('leaving', t > ends - (still ? 0.26 : 0.12));
-          }
+      // (his scene's clock: seconds since it was begun, or null when he is no longer in it)
+      if (clock) {
+        const asked = performance.now(); let begun = false; host.hidden = true; const step = () => {
+          const since = clock(), t = since === null ? null : tomeTime(since); if (since === null ? begun || performance.now() - asked > 700 : t >= reel.seconds) { clear(); return; }
+          if (since !== null) { begun = true; host.hidden = t < 0; if (t >= 0) paint(still ? 1.7 : t); }
           frame = requestAnimationFrame(step);
         };
         step(); return true;
