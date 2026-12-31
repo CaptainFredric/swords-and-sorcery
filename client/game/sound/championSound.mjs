@@ -90,6 +90,7 @@ export class ChampionHymn {
       if (late < -0.2) return; // (set going a moment ahead, so that it is on time)
       n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', delay: Math.max(0, -late), offset: Math.max(0, late), attack: late > 0.05 ? 0.12 : 0, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
     }
+    let looped = false;
     if (n.handle && this.buffer && this.engine.running && leftSec !== null && leftSec > 1.2) {
       const pos = this.engine.now - n.due;
       if (pos >= CHAMPION_EXTEND.loopTo - 0.08) {
@@ -99,9 +100,10 @@ export class ChampionHymn {
         prev.stop?.(0.08);
         n.due = nextDue;
         n.loops = (n.loops ?? 0) + 1;
+        looped = true;
       }
     }
-    n.handle?.place?.({ gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
+    if (!looped) n.handle?.place?.({ gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
     this.engine.hushMusic?.(1 - (1 - HYMN.under) * (n.mine ? 1 : Math.min(1, (place?.gain ?? 0) * 1.4)));
   }
   #loud(place, n) { return n.mine ? HYMN.mine : HYMN.others * (place?.gain ?? 0); }
