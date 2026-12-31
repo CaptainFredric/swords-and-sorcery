@@ -665,6 +665,10 @@ export function setGuard(room, playerId, guarding, nowSec, { auto = false } = {}
   if (guarding && ((player.guardStamina <= 0 && !shieldInHand(player)) || nowSec < player.staggerUntil || nowSec < (player.guardBrokenUntil ?? -Infinity)
     || ultimateStartup(player, nowSec) || vortexing(player, nowSec) || greatScene(player, nowSec) || championRooted(player, nowSec) || pieceScene(player, nowSec) ||
       (player.ultimateState?.id==='one_hit_of_wonders' && player.ultimateState.phase==='active' && !pieceOf(player)))) return false;
+  if (guarding && !auto && exemplifyArmed(player,nowSec) && !championOf(player).spent?.guard && player.guardStamina > 0) {
+    player.guardHeld = false;
+    return triggerChampionExemplify(room,player,'guard',nowSec);
+  }
   if (player.guarding === Boolean(guarding)) return true;
   // (thought better of: a throw still being drawn back is put down for the Guard, and costs nothing)
   if (guarding && player.swordTechnique?.contract?.kind === 'throw' && player.swordTechnique.phase !== 'recovery' && !combatActionPolicy(player, nowSec).concurrent) {
@@ -2334,6 +2338,18 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   if (!internalHazard && !allyHarm && attackerId && areAllies(room, attackerId, victimId)) return false;
   const victim = room.players.get(victimId);
   if (!victim || !victim.alive || (!bypassImmunity && victim.spawnProtectionUntil > nowSec)) return false;
+  if (!ultimate && !exemplify && ['sword','gauntlet','punch'].includes(source) && attackerId && attackerId !== victimId) {
+    for (const knight of room.players.values()) {
+      if (knight === victim || !areAllies(room,knight,victim)) continue;
+      const field = shieldField(knight,nowSec);
+      if (!field || !insideShield(field,victim.position)) continue;
+      knight.guardStamina = Math.max(0,knight.guardStamina-CHAMPION_FIRSTS.guard.blockCost);
+      knight.lastGuardDrainAt = nowSec;
+      shieldCut(room,knight,victim.position,nowSec);
+      if (!knight.guardStamina) field.until = nowSec;
+      return false;
+    }
+  }
   // Medescision's operator, inside the area its Spearer of Bad News barrage is attacking: guarded there, parried at its point
   const victimCarriage = victim.operatingMedescisionId && attackerId && !internalHazard ? medescisionById(room, victim.operatingMedescisionId) : null;
   if (victimCarriage) {
@@ -3366,6 +3382,19 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     } : rawAfter;
     const hits = [];
     const a=[before.x,before.y,before.z],b=[after.x,after.y,after.z];
+    if (!projectile.ultimate && !projectile.machineId && !room.getMachineForPlayer?.(projectile.ownerId)) {
+      for (const defender of room.players.values()) {
+        const field=shieldField(defender,nowSec);
+        if (!field || areAllies(room,defender.id,projectile.ownerId)) continue;
+        const dx=after.x-before.x, dz=after.z-before.z, x=before.x-field.from.x, z=before.z-field.from.z;
+        const l=dx*dx+dz*dz, dot=x*dx+z*dz, c=x*x+z*z-CHAMPION_FIRSTS.guard.radius**2;
+        const t=c<=0 ? 0 : (-dot-Math.sqrt(dot*dot-l*c))/l;
+        if (!(t>=0 && t<=1)) continue;
+        const y=before.y+(after.y-before.y)*t;
+        if (Math.abs(y-field.from.y-1)>CHAMPION_FIRSTS.guard.height-1) continue;
+        hits.push({kind:'intercept',defender,t,point:[before.x+dx*t,y,before.z+dz*t]});
+      }
+    }
     for (const box of world.solids ?? []) {
       if (String(box.id??'').startsWith('bibye-')) continue;
       const hit=segmentAabbHit(a,b,box);if(hit)hits.push({...hit,box,kind:'world'});
@@ -3407,6 +3436,11 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
     hits.sort((a,b)=>a.t-b.t);
     if(hits.length){
       const hit=hits[0],point={x:hit.point[0],y:hit.point[1],z:hit.point[2]};
+      if (hit.kind==='intercept') {
+        room.projectiles.delete(projectile.id);
+        shieldCut(room,hit.defender,{...point,y:point.y-1},nowSec);
+        continue;
+      }
       if (projectile.spell === 'coreflagration' && hit.kind === 'player' && coreflagrationParry(room, projectile, hit.player, nowSec)) { projectile.position = { ...point }; continue; }
       if(hit.kind==='world'&&hit.box&&String(hit.box.id??'').startsWith('siege-ladder-'))damageRestlessLadder(room,hit.box.id.split('-').slice(2,4).join('-'),shotFrom(projectile).directDamage??30,projectile.ownerId,nowSec);
        if(hit.kind==='world'&&hit.box)damageStructureSolid(room,hit.box,projectile.spell==='coreflagration'?spellFor(projectile.spell).core.initialDamage:shotFrom(projectile).directDamage,projectile.ownerId,projectile.spell,nowSec,{point});
@@ -4712,6 +4746,11 @@ function triggerChampionExemplify(room, player, kind, nowSec, more = {}) {
   const champion = championOf(player), state = player.ultimateState;
   if (!champion || !state || !exemplifyArmed(player, nowSec) || champion.spent?.[kind]) return false;
   const costSec = -changeHymn(state, -EXEMPLIFY_COST[kind], nowSec);
+  if (kind === 'guard') {
+    stopSwordChain(player, {}, room, nowSec);
+    player.guarding = false;
+    return beginChampionAct(room,player,kind,nowSec,{costSec,nextPulse:nowSec});
+  }
   if (kind === 'jump') {
     const rules = CHAMPION_FIRSTS.jump;
     stopSwordChain(player, {}, room, nowSec);
@@ -5424,10 +5463,52 @@ function throwWake(room, player, spared, nowSec) {
   room.events.push({ type: 'airWake', playerId: player.id, at: nowSec, point: { ...wake.at }, way: { ...wake.way } });
 }
 // What a champion's first of a thing lets go (CHAMPION_FIRSTS): at its blow, and all the way for his Dash.
+function shieldField(p,now) {
+  const act=championOf(p)?.act;
+  return p.alive && act?.kind==='guard' && now<Math.min(act.until,act.at+CHAMPION_FIRSTS.guard.steer) ? act : null;
+}
+function insideShield(act,p) {
+  return Math.hypot(p.x-act.from.x,p.z-act.from.z)<=CHAMPION_FIRSTS.guard.radius && Math.abs(p.y-act.from.y)<CHAMPION_FIRSTS.guard.height;
+}
+function shieldCut(room,player,point,at) {
+  room.events.push({type:'championFlurry',playerId:player.id,point:{...point},index:1,radius:1.1,at});
+}
+function stepShield(room,p,act,now,world) {
+  const r=CHAMPION_FIRSTS.guard, age=now-act.at;
+  if (now>=act.until || !p.guardStamina) { act.until=Math.min(now,act.until); return; }
+  const distance=Math.hypot(p.position.x-act.from.x,p.position.z-act.from.z);
+  if (age>=r.steer || distance>r.radius) {
+    act.returnDistance ??= age>=r.steer ? distance : undefined;
+    const limit=age<r.steer ? r.radius : act.returnDistance*Math.max(0,1-(age-r.steer)/r.jet);
+    const share=Math.min(1,limit/(distance||1));
+    const want={x:act.from.x+(p.position.x-act.from.x)*share,y:p.position.y,z:act.from.z+(p.position.z-act.from.z)*share};
+    if(!targetBlockedByWorld(p,{position:want},world)) p.position=resolvePlayerWorld(want,MOVEMENT.playerRadius,world.solids??[],postureOf(p).height);
+  }
+  const burst=age>=r.steer+r.jet;
+  if (burst) {
+    if (act.let) return;
+    act.let=true;
+    room.events.push({type:'championBurst',playerId:p.id,point:act.from,at:now});
+  } else if (age>=r.steer || now+1e-8<act.nextPulse) return;
+  else act.nextPulse+=r.interval;
+  for(const t of room.players.values()) {
+    if (!t.alive || areAllies(room,p,t) || !insideShield(act,t.position) || occupiedMachineId(t) || t.spawnProtectionUntil>now) continue;
+    if (targetBlockedByWorld({position:act.from},transformFor(t,now),world)) continue;
+    if (!burst) applyDamage(room,p.id,t.id,r.damage,'sword',now,null,{ultimate:true,exemplify:act.receipt});
+    else {
+      const dx=t.position.x-act.from.x,dz=t.position.z-act.from.z, d=Math.hypot(dx,dz)||1;
+      t.impulse={x:r.push*dx/d,z:r.push*dz/d};
+      t.velocity.y=Math.max(t.velocity.y,3);
+      t.grounded=false;
+    }
+  }
+}
+
 function stepChampionAct(room, player, nowSec, world) {
   const act = championOf(player)?.act; if (!act || !player.alive) return;
   if (nowSec >= act.until && act.let) return;
   const rules = CHAMPION_FIRSTS[act.kind];
+  if (act.kind === 'guard') return stepShield(room,player,act,nowSec,world);
   if (act.kind === 'jump') return;
   if (act.kind === 'plunge') {
     const since = nowSec - act.at;

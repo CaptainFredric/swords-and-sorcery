@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { beginAttack, cancelUltimate, castPreparedSpell, endAttack, setGuard, stepRoom, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
+import { applyDamage, beginAttack, cancelUltimate, castPreparedSpell, endAttack, setGuard, stepRoom, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
 import { requestSwordTechnique } from '../../shared/sim/swordTechniqueLive.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, championAct, championMantle, championRooted, exemplifyArmed, exemplifyAvailable, nextExemplify, plungeHoverY } from '../../shared/src/champion.mjs';
@@ -25,7 +25,7 @@ function yard(places = {}, more = {}) {
 
 test('ordinary actions never auto-hijack; Ultimate arms/disarms free-choice Exemplify and Attack fires on demand', () => {
   const f = yard({ b: [0, -4], c: [2, -9], d: [0, 8] });
-  assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge', 'jump']);
+  assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge', 'jump', 'guard']);
   assert.equal(exemplifyArmed(f.a, f.now()), false);
   // Unarmed ordinary Attack stays instant
   beginAttack(f.room, 'a', f.now()); assert.equal(championAct(f.a, f.now()), null, 'ordinary Attack stays instant');
@@ -239,4 +239,44 @@ test('one Jump launches once, holds at twelve metres and Crouch buys its own Plu
   f.step();
   assert.deepEqual(f.of('championAct').map(e=>[e.kind,e.costSec]),[['jump',1.5],['plunge',3]]);
   assert.equal(f.a.ultimateState.champion.act.hoverY,12);
+});
+
+test('Guard pays for allies, leaves the caster vulnerable and breaks without bursting', () => {
+  const f=yard({b:[1,0],c:[2,0]});
+  f.a.team=f.b.team='red'; f.c.team='blue';
+  tryUltimate(f.room,'a',f.now()); setGuard(f.room,'a',true,f.now());
+  f.a.guardStamina=30;
+  applyDamage(f.room,'c','b',10,'sword',f.now());
+  assert.equal(f.b.health,100);
+  assert.equal(f.a.guardStamina,12);
+  const mantle=championMantle(f.a);
+  applyDamage(f.room,'c','a',15,'siege',f.now(),null,{ultimate:true});
+  assert.ok(championMantle(f.a)<mantle);
+  applyDamage(f.room,'c','b',10,'sword',f.now());
+  assert.equal(f.a.guardStamina,0);
+  f.step(3);
+  assert.equal(f.of('championBurst').length,0);
+});
+
+test('Guard draws five pulses, returns and pushes once', () => {
+  const f=yard({b:[1,0]});
+  tryUltimate(f.room,'a',f.now()); setGuard(f.room,'a',true,f.now());
+  f.a.input.forward=1;
+  f.step(2.3);
+  assert.equal(f.b.health,80);
+  f.a.input.forward=0;
+  f.step(.5);
+  assert.ok(Math.abs(f.a.position.z)<.1);
+  assert.equal(f.of('championBurst').length,1);
+});
+
+test('the active shield cuts incoming spells but leaves an ultimate projectile alone', () => {
+  const f=yard();
+  tryUltimate(f.room,'a',f.now()); setGuard(f.room,'a',true,f.now());
+  for (const ultimate of [false,true]) {
+    const id=String(ultimate);
+    f.room.projectiles.set(id,{id,ownerId:'b',spell:'fireball',ultimate,bornAt:f.now(),position:{x:0,y:1,z:-5.1},velocity:{x:0,y:0,z:16}});
+  }
+  f.step();
+  assert.deepEqual([...f.room.projectiles.keys()],['true']);
 });

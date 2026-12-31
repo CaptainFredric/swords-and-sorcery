@@ -128,7 +128,7 @@ export function changeHymn(state, seconds, now) {
   return adjusted - balance;
 }
 
-export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique', 'plunge', 'jump']);
+export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique', 'plunge', 'jump', 'guard']);
 /** Whether the champion is past the bell and immune to modern-day soft debuffs (non-soft stagger/rust still affect him). */
 export const championImmune = (player, nowSec) => Boolean(championOf(player))
   && player?.ultimateState?.phase === 'active'
@@ -210,6 +210,7 @@ export function championScene(player, nowSec, rules = CHAMPION) {
 //   technique  the sword whirled up first; and as he begins it a cut goes out from him the way the Technique goes
 // blow: when it is let go; free: when he has himself back; rooted: whether he stands to do it.
 export const CHAMPION_FIRSTS = Object.freeze({
+  guard: Object.freeze({ blow:0, free:2.85, steer:2.5, jet:.2, radius:5, height:3, damage:4, interval:.5, blockCost:18, push:11, rooted:false }),
   jump: Object.freeze({ blow:0, free:.78, height:12, hang:.42, rooted:false }),
   attack: Object.freeze({ blow: 0.38, free: 0.84, rooted: true, arc: Object.freeze({ reach: 12, speed: 30, spread: 50, high: 1.9, damage: 26, guarded: 0.4, shove: 7, lift: 2.6, stagger: 36, from: 0 }) }),
   dash: Object.freeze({ blow: 0, free: 0.78, rooted: false, carry: 2.8, path: Object.freeze({ half: 1.5, high: 1.9, damage: 24, guarded: 0.4, shove: 7.5, lift: 3, stagger: 32 }) }),
