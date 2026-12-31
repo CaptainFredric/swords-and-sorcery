@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
-import { bannerSlope, breakUp, composeName, hasNameArt, layBlocks, whirled } from './ultimateNames.mjs';
+import { bannerSlope, breakUp, composeName, createUltimateName, hasNameArt, tomeTime, layBlocks, whirled } from './ultimateNames.mjs';
 
 const ctx = () => new Proxy({ drawn: 0 }, { get: (t, k) => k in t ? t[k] : (...a) => { if (k === 'drawImage') t.drawn += 1; for (const v of a) if (typeof v === 'number') assert.ok(Number.isFinite(v), `${String(k)} ${a}`); return k === 'measureText' ? { width: a[0].length * 50 } : { addColorStop() {} }; }, set: (t, k, v) => { t[k] = v; return true; } });
 const make = (width, height) => ({ width, height, getContext: ctx });
@@ -59,4 +59,24 @@ test('a Disasterpiece\'s name keeps his clock: bare stone, lit as he is, whole u
     assert.ok(drawn(breaks + 0.05) >= 65, 'five pieces of each');
     for (let t = 0; t < beats.free; t += 1 / 60) { drawn(t); drawn(t, true); }
   }
+});
+
+test('the champion\'s is his own: a book that opens, is written in, read, and shut', () => {
+  const reel = composeName('champion', { width: 300, make }); assert.ok(reel.seconds <= 3 && reel.height < 300);
+  const drawn = (t) => { const c = ctx(); reel.at(c, t); return c.drawn; };
+  assert.equal(drawn(0.2), 2, 'two blank pages'); assert.ok(drawn(1.6) > 5, 'and a blade, and the two words'); assert.equal(drawn(2.75), 3, 'the words gone from it before it goes');
+  for (let t = 0; t <= reel.seconds; t += 1 / 60) drawn(t);
+});
+
+test('it is up in his silence and gone on the bell, and goes with him if he is stopped', (t) => {
+  const el = () => { const names = new Set(); return { style: {}, dataset: {}, hidden: false, textContent: '', width: 0, height: 0, getContext: ctx, children: [], append() {}, classList: { add: (...n) => n.forEach((x) => names.add(x)), remove: (...n) => n.forEach((x) => names.delete(x)), toggle: (n, on) => (on ? names.add(n) : names.delete(n)) } }; };
+  let now = 0, next = null; const was = { document: globalThis.document, getComputedStyle: globalThis.getComputedStyle, requestAnimationFrame: globalThis.requestAnimationFrame, cancelAnimationFrame: globalThis.cancelAnimationFrame };
+  t.mock.method(performance, 'now', () => now);
+  Object.assign(globalThis, { document: { createElement: () => Object.assign(el(), { children: [el(), el(), el()] }) }, getComputedStyle: () => ({ getPropertyValue: () => '300px' }), requestAnimationFrame: (f) => { next = f; return 1; }, cancelAnimationFrame: () => { next = null; } });
+  t.after(() => Object.assign(globalThis, was));
+  const run = (seconds) => { for (const until = now + seconds * 1000; now < until;) { now += 1000 / 60; const f = next; next = null; f?.(); } };
+  let begun = 0; const since = () => (begun === null ? null : (now - begun) / 1000), shown = createUltimateName({ prepend() {} }); shown.show('champion', { clock: since });
+  run(0.9); assert.equal(shown.host.hidden, false, 'whole in the silence'); run(0.9); assert.equal(shown.host.hidden, false); run(0.25); assert.equal(shown.host.hidden, true, 'gone on the bell'); assert.equal(next, null);
+  begun = now; shown.show('champion', { clock: since }); run(0.6); begun = null; run(0.1); assert.equal(shown.host.hidden, true); assert.equal(next, null, 'nothing left waiting');
+  let last = -1; for (let t = 0; t < 2.1; t += 0.01) { assert.ok(tomeTime(t) >= last); last = tomeTime(t); }
 });

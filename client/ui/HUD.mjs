@@ -1126,7 +1126,7 @@ export class HUD {
       this.preparedOrder = order;
     }
     const activeSec = view.champion ? CHAMPION.activeSec : ultimateFor('chivalry').activeSec;
-    this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : 'Spells & Chivalry';
+    this.preparedHeader.textContent = keyboard && this.preparedSelector ? 'CHOOSE A PREPARED SPELL' : view.champion ? 'Paragone' : 'Spells & Chivalry';
     // (docked, the R tile beside it has the seconds; the blade under its name burns down with them)
     this.preparedTimer.textContent = view.phase === 'active' && !docked ? `${view.left.toFixed(1)}s` : '';
     this.preparedPanel.style.setProperty('--chivalry-left', `${Math.min(100, view.left / activeSec * 100)}%`);
@@ -1450,10 +1450,10 @@ export class HUD {
     this.flashTimer = setTimeout(() => { this.flash.classList.remove('show'); }, duration);
   }
 
-  /** My ultimate's name as I take it up, done to its own letters (ultimateNames.mjs); hint: how it is steered, under it. */
-  nameUltimate(id, { element, hint, scene } = {}) {
+  /** My ultimate's name as I take it up, done to its own letters (ultimateNames.mjs); hint: how it is steered, under it; clock: how far into his scene he is. */
+  nameUltimate(id, { element, hint, scene, clock } = {}) {
     this.#syncStatusCaptionLane();
-    if (!this.ultimateName?.show(id, { element, hint, scene })) return;
+    if (!this.ultimateName?.show(id, { element, hint, scene, clock })) return;
     clearTimeout(this.flashTimer);
     this.flash.classList.remove('show');
   }

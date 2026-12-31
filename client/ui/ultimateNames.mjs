@@ -7,9 +7,13 @@
 //   Disasterpiece (All-Natural Disaster, Endhanced): bare stone at the foot of the film, two letters to an element and
 //     PIECE for steel. Each takes on its element as he does, half of it or the whole; it cracks as he runs, and he comes
 //     through it. It keeps his time, not its own.
+//   Paragone (Spells & Chivalry, Endhanced): the champion's sword stood upright, the book that is its guard falling open, and the name
+//     written over the two pages of it. It is up in the silence, and gone on the bell.
 //   Spells & Chivalry: a banner on its pole. It is thrown open, waves, is cracked like a whip from the pole to its tails
 //     as if to be had straight for once, and waves regardless.
-// Drawn on one small canvas for a second and a half (the banner, two) and then cleared; what each looks like at a given moment is settled by `at(seconds)` alone.
+// Drawn on one small canvas for a second and a half (the banner, two; the book, nearly three) and then cleared; what each looks like at a given moment is settled by `at(seconds)` alone.
+
+import { CHAMPION } from '../../shared/src/champion.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -354,7 +358,7 @@ export function bannerSlope(u, t) {
 }
 
 // (its cloth, from the pole's shade to the light; its seams; what is rolled up of it)
-const BANNERS = { chivalry: { dye: ['#7c1a11', '#b92a1d', '#6d150f'], seam: '#3a0b07', roll: '#c9402c', shade: '#4a0e09' }, champion: { dye: ['#3c1066', '#6a24a6', '#341058'], seam: '#1c0634', roll: '#7e35bd', shade: '#260a44' } };
+const BANNERS = { chivalry: { dye: ['#7c1a11', '#b92a1d', '#6d150f'], seam: '#3a0b07', roll: '#c9402c', shade: '#4a0e09' } };
 function banner(width, make, dpr, measure, { dye: dyes, seam, roll: rolled, shade } = BANNERS.chivalry) {
   const tall = width * 0.165, long = width * 0.965, pole = width * 0.02, swing = tall * 0.76, height = tall * 1.5, family = '"IM Fell English SC", Georgia, serif', r = scatter(41);
   const cloth = make(Math.ceil(long * dpr), Math.ceil(tall * dpr)), c = cloth.getContext('2d'); c.scale(dpr, dpr);
@@ -418,12 +422,117 @@ function banner(width, make, dpr, measure, { dye: dyes, seam, roll: rolled, shad
   } };
 }
 
-const NAMES = { chivalry: 'Spells & Chivalry', sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster', disasterpiece: 'Disasterpiece', champion: 'Spells & Chivalry' };
+// ------------------------------------------------------------------------------------------------ the champion's own book
+// The sword of the champion of Stabborn stood upright, its guard the open book it is (championBlade.mjs): it falls open, the
+// blade comes up out of the spine, and the name is written across its two pages in light that dries to ink. Then the
+// words lift off, the book is shut, and it is gone up along its own blade.
+const TOME = { opens: 0.06, open: 0.4, rises: 0.3, risen: 0.58, writes: 0.44, written: 0.98, lifts: 2.3, shuts: 2.5, shut: 2.68, ends: 2.92 };
+/** Where the book is in its own film, `since` seconds into his scene: open and written as he stands in the silence, and shut
+ *  and gone on the stroke of the bell, so that nothing is left to read when his hands are the player's again. */
+const TOLD = [[0.12, 0], [0.86, TOME.written], [1.58, TOME.lifts], [CHAMPION.passSec, TOME.ends]];
+export function tomeTime(since) {
+  if (since < TOLD[0][0]) return -1;
+  for (let n = 1; n < TOLD.length; n += 1) { const [a, from] = TOLD[n - 1], [b, to] = TOLD[n]; if (since < b) return mix(from, to, (since - a) / (b - a)); }
+  return TOME.ends;
+}
+function tome(width, make, dpr, measure) {
+  const family = '"IM Fell English SC", Georgia, serif', r = scatter(67), pw = width * 0.462, ph = width * 0.27, middle = width / 2, long = width * 0.43, top = long * 0.97, grip = width * 0.135, height = top + ph + grip, rim = width * 0.016;
+  const sheet = (w, h, draw) => { const c = make(Math.ceil(w * dpr), Math.ceil(h * dpr)), g = c.getContext('2d'); g.scale(dpr, dpr); draw(g); return { c, w, h }; };
+  // a half of it, from the spine (at `side` < 0 its right edge) outward: the leaf's own curve, risen beside the spine
+  const leaf = (g, side, grow = 0) => {
+    const at = (u) => (side < 0 ? pw * (1 - u) : pw * u) + rim, y = rim - grow; g.beginPath(); g.moveTo(at(0), y + ph * 0.085); g.bezierCurveTo(at(0.12), y - ph * 0.03, at(0.4), y - ph * 0.01, at(1 + grow / pw), y + ph * 0.045);
+    g.lineTo(at(1 + grow / pw), y + ph * 0.965 + grow * 2); g.bezierCurveTo(at(0.4), y + ph * 0.9 + grow * 2, at(0.12), y + ph * 0.88 + grow * 2, at(0), y + ph + grow * 2); g.closePath();
+  };
+  const probe = measure(); probe.font = `700 100px ${family}`;
+  const WORDS = ['Para', 'gone'], boxed = 1.12, first = (word) => word === WORDS[0], wide = (word, px) => (first(word) ? px * boxed + px * 0.1 : 0) + probe.measureText(first(word) ? word.slice(1) : word).width * px / 100, px = Math.min(ph * 0.56, pw * 0.735 / Math.max(...WORDS.map((w) => wide(w, 1) || 1)));
+  const halves = [-1, 1].map((side, n) => {
+    const w = pw + rim * 2, h = ph + rim * 2, word = WORDS[n], left = rim + (pw - wide(word, px)) / 2 + side * pw * 0.018, line = rim + ph * 0.485, box = px * boxed;
+    const page = sheet(w, h, (g) => {
+      // the board behind it, purple, edged in gold; the leaves under the top one; and the top one
+      g.lineJoin = 'round'; leaf(g, side, rim * 0.8); g.fillStyle = '#4a1b80'; g.fill(); g.strokeStyle = '#1a0730'; g.lineWidth = 2.2; g.stroke(); g.strokeStyle = '#e6b84f'; g.lineWidth = 1.3; g.stroke();
+      for (const k of [2, 1]) { g.save(); g.translate(side * k * 1.1, k * 1.2); leaf(g, side, -1.4); g.fillStyle = k === 2 ? '#a98e5f' : '#d3bd8c'; g.fill(); g.restore(); }
+      leaf(g, side, -1.4); const a = side < 0 ? w : 0, light = g.createLinearGradient(a, 0, w - a, 0); light.addColorStop(0, '#a98a5c'); light.addColorStop(0.1, '#d8c294'); light.addColorStop(0.32, '#fbf0d2'); light.addColorStop(0.8, '#f1e0b6'); light.addColorStop(1, '#d9c190'); g.fillStyle = light; g.fill();
+      g.save(); g.clip(); for (let k = 0; k < 60; k += 1) { g.fillStyle = k % 3 ? '#6b43180d' : '#fff8e014'; g.fillRect(r() * w, r() * h, 1 + r() * 9, 0.7); }
+      // what is written there already, too small to read, above the name and below it
+      g.strokeStyle = '#5b3a7a66'; g.lineWidth = Math.max(0.8, ph * 0.014); for (const y of [0.17, 0.235, 0.735, 0.8]) for (let x = 0.13; x < 0.86;) { const d = 0.03 + r() * 0.07; g.beginPath(); g.moveTo(rim + pw * x, rim + ph * y); g.lineTo(rim + pw * Math.min(0.87, x + d), rim + ph * y); g.stroke(); x += d + 0.022; }
+      g.restore();
+      // a gold vine down its outer edge
+      const x = side < 0 ? rim + pw * 0.055 : rim + pw * 0.945; g.strokeStyle = '#b98422'; g.lineWidth = Math.max(1, ph * 0.02); g.beginPath(); for (let k = 0; k <= 24; k += 1) { const y = rim + ph * (0.14 + 0.7 * k / 24), q = x + Math.sin(k * 0.95) * pw * 0.016; if (k) g.lineTo(q, y); else g.moveTo(q, y); } g.stroke();
+      for (const k of [0, 0.5, 1]) { const y = rim + ph * (0.14 + 0.7 * k), s = ph * 0.034; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s, y); g.lineTo(x, y + s); g.lineTo(x - s, y); g.closePath(); g.fillStyle = '#7a36bd'; g.fill(); g.stroke(); }
+    });
+    // the name in ink, its first letter in a box of its own; and the same in light
+    const written = (g, lit) => {
+      g.textBaseline = 'middle'; g.lineJoin = 'round'; const s = box * 1.06, y = line - s / 2, on = first(word) ? left + s + px * 0.1 : left, rest = first(word) ? word.slice(1) : word;
+      if (lit) { g.shadowColor = '#ffb52e'; g.shadowBlur = 9 * dpr; g.fillStyle = '#fff3bd'; g.strokeStyle = '#ffcf5a'; g.lineWidth = 1.6; if (first(word)) g.strokeRect(left, y, s, s); }
+      else if (first(word)) { const dye = g.createLinearGradient(0, y, 0, y + s); dye.addColorStop(0, '#7d35c9'); dye.addColorStop(1, '#3b0f6d'); g.fillStyle = dye; g.fillRect(left, y, s, s); g.strokeStyle = '#4d2f05'; g.lineWidth = 2.6; g.strokeRect(left, y, s, s); g.strokeStyle = '#eebc4c'; g.lineWidth = 1.5; g.strokeRect(left, y, s, s); g.fillStyle = '#ffdf8a'; }
+      g.font = `700 ${px * 1.08}px ${family}`; g.textAlign = 'center'; if (first(word)) g.fillText(word[0], left + s / 2, line + px * 0.03); g.font = `700 ${px}px ${family}`; g.textAlign = 'left';
+      if (!lit) { g.fillStyle = '#260a45'; g.strokeStyle = '#260a45'; g.lineWidth = px * 0.022; g.strokeText(rest, on, line + px * 0.03); } g.fillText(rest, on, line + px * 0.03);
+    };
+    return { side, page, ink: sheet(w, h, (g) => written(g, false)), lit: sheet(w, h, (g) => written(g, true)), from: left / w, to: (left + wide(word, px)) / w };
+  });
+  // the blade, up out of the spine: gilt, a pair of horns at its foot, and writing alight in its hollow
+  const bw = width * 0.17, half = width * 0.027, blade = sheet(bw, long, (g) => {
+    const m = bw / 2, foot = long, edge = () => { g.beginPath(); g.moveTo(m, long * 0.035); g.lineTo(m + half * 0.86, long * 0.17); g.lineTo(m + half, long * 0.8); g.lineTo(m + half * 2.3, long * 0.76); g.lineTo(m + half * 1.25, foot); g.lineTo(m - half * 1.25, foot); g.lineTo(m - half * 2.3, long * 0.76); g.lineTo(m - half, long * 0.8); g.lineTo(m - half * 0.86, long * 0.17); g.closePath(); };
+    g.lineJoin = 'round'; g.save(); for (const [glow, blur] of [['#9a35ff', 0.27], ['#c070ff', 0.2], ['#ffd27a', 0.07]]) { g.shadowColor = glow; g.shadowBlur = bw * blur * dpr; edge(); g.fillStyle = '#d9a6ff'; g.fill(); g.fill(); } g.restore();
+    edge(); const steel = g.createLinearGradient(m - half, 0, m + half, 0); steel.addColorStop(0, '#fffbe6'); steel.addColorStop(0.49, '#ffeaae'); steel.addColorStop(0.51, '#e9bb58'); steel.addColorStop(1, '#b57a28'); g.fillStyle = steel; g.fill(); g.strokeStyle = '#3a1c05'; g.lineWidth = 1.2; g.stroke();
+    g.fillStyle = '#4d168d'; g.fillRect(m - half * 0.36, long * 0.2, half * 0.72, long * 0.66);
+  });
+  // the runes in it: a few strokes each, lit one after another as they run up it
+  const runes = Array.from({ length: 9 }, () => Array.from({ length: 3 }, () => [r() - 0.5, r() - 0.5, r() - 0.5, r() - 0.5]));
+  const rune = (g, marks, x, y, s) => { g.beginPath(); for (const [a, b, c, d] of marks) { g.moveTo(x + a * s, y + b * s); g.lineTo(x + c * s, y + d * s); } g.stroke(); };
+  const flecks = Array.from({ length: 16 }, (_, n) => ({ n, x: r() * 2 - 1, up: 0.5 + r(), late: r(), s: 0.7 + r() * 0.7, sway: r() * TAU, gold: r() < 0.6 }));
+  return { height, seconds: TOME.ends, art: 7, at(ctx, t) {
+    const { opens, open, rises, risen, writes, written, lifts, shuts, shut, ends } = TOME, gone = ease((t - shut) / (ends - shut)), fall = 1 - (1 - clamp(t / 0.16)) ** 3;
+    // (it comes open past flat, and settles; and is shut in half the time)
+    const k = clamp((t - opens) / (open - opens)), wideNow = t < shuts ? clamp(1 - (1 - k) ** 3 * Math.cos(k * 2.2), 0.05, 1) : mix(1, 0.05, ease((t - shuts) / (shut - shuts)));
+    ctx.save(); ctx.globalAlpha = clamp(t / 0.1) * (1 - gone); ctx.translate(0, -(1 - fall) * width * 0.09 - gone * gone * width * 0.35);
+    const out = 1 - (1 - clamp((t - rises) / (risen - rises))) ** 3, breath = 0.5 + 0.5 * Math.sin(t * 5);
+    // the grip and the pommel under it
+    const g0 = top + ph * 0.93; ctx.fillStyle = '#1d0c30'; ctx.fillRect(middle - half * 0.75, g0, half * 1.5, grip * 0.72); ctx.fillStyle = '#d6a440'; for (const y of [0.1, 0.36, 0.62]) ctx.fillRect(middle - half * 0.85, g0 + grip * y, half * 1.7, grip * 0.06);
+    ctx.beginPath(); const p = g0 + grip * 0.86, q = half * 1.15; ctx.moveTo(middle, p - q); ctx.lineTo(middle + q, p); ctx.lineTo(middle, p + q); ctx.lineTo(middle - q, p); ctx.closePath(); ctx.fillStyle = '#8b3fd6'; ctx.fill(); ctx.strokeStyle = '#e6b84f'; ctx.lineWidth = 1.6; ctx.stroke();
+    if (out > 0) { // (no more of it than has come out of the book)
+      ctx.save(); ctx.beginPath(); ctx.rect(middle - bw, -height, bw * 2, height + top + ph * 0.1); ctx.clip(); ctx.translate(middle, top + ph * 0.1 - long * out); ctx.drawImage(blade.c, -bw / 2, 0, bw, long);
+      ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1, half * 0.16); runes.forEach((marks, n) => { const lit = clamp((t - rises - 0.12 - n * 0.045) / 0.14) * (0.62 + 0.38 * Math.sin(t * 4 - n * 0.8)); if (lit <= 0) return; ctx.strokeStyle = `rgba(255,226,140,${lit.toFixed(3)})`; rune(ctx, marks, 0, long * (0.82 - n * 0.072), half * 0.62); });
+      ctx.restore();
+    }
+    // the book: a half of it either side of the spine
+    for (const { side, page, ink, lit, from, to } of halves) {
+      const w = page.w * wideNow, x = side < 0 ? middle - w + rim * wideNow : middle - rim * wideNow, lean = (1 - wideNow) * 0.16;
+      ctx.save(); ctx.transform(1, side * -lean, 0, 1, x, top - rim + (side < 0 ? -lean * w : 0)); ctx.drawImage(page.c, 0, 0, w, page.h);
+      // the pen goes over the left page, and then the right
+      const pen = clamp(((t - writes) / (written - writes)) * 2.05 - (side < 0 ? 0 : 1.05)), front = mix(from, to, pen), lift = ease((t - lifts) / (shuts + 0.12 - lifts));
+      const part = (art, a, b, alpha, up = 0) => { if (b <= a || alpha <= 0.004) return; ctx.save(); ctx.globalAlpha *= alpha; ctx.drawImage(art.c, a * art.c.width, 0, (b - a) * art.c.width, art.c.height, a * w, -up, (b - a) * w, art.h); ctx.restore(); };
+      if (pen > 0) {
+        const begin = side < 0 ? writes : mix(writes, written, 1.05 / 2.05); part(ink, 0, pen < 1 ? front : 1, (1 - lift) * 1);
+        // (wet, it is light; and it dries from where it was begun)
+        for (let n = 0; n < 10; n += 1) { const a = mix(from - 0.04, to + 0.04, n / 10), b = Math.min(pen < 1 ? front : 1, mix(from - 0.04, to + 0.04, (n + 1) / 10)), age = t - begin - (n / 10) * (written - writes) / 2.05; part(lit, Math.max(0, a), b, Math.max(0, 1 - ease((age - 0.05) / 0.5)) + 0.1 * breath * (1 - lift)); if (lift > 0) part(lit, Math.max(0, a), b, Math.sin(Math.PI * clamp(lift * 0.98 + 0.02)) * 0.95, lift * ph * (0.35 + 0.3 * Math.abs(Math.sin(n * 2.3 + side)))); }
+        if (pen < 1) { const y = rim + ph * 0.485; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const glow = ctx.createRadialGradient(front * w, y, 0, front * w, y, ph * 0.26); glow.addColorStop(0, 'rgba(255,238,170,.95)'); glow.addColorStop(0.3, 'rgba(255,186,60,.45)'); glow.addColorStop(1, 'rgba(255,150,30,0)'); ctx.fillStyle = glow; ctx.fillRect(front * w - ph * 0.3, y - ph * 0.3, ph * 0.6, ph * 0.6); ctx.restore(); }
+      }
+      ctx.restore();
+    }
+    // (shut, it is its boards that are seen)
+    const board = clamp((0.3 - wideNow) / 0.14); if (board > 0) { const w = pw * wideNow + rim * 1.4, y = top - rim * 0.6, h = ph + rim * 1.2; ctx.save(); ctx.globalAlpha *= board; const cover = ctx.createLinearGradient(middle - w, 0, middle + w, 0); cover.addColorStop(0, '#2f0d57'); cover.addColorStop(0.45, '#7a35c4'); cover.addColorStop(1, '#3a1168'); ctx.fillStyle = cover; ctx.fillRect(middle - w, y, w * 2, h); ctx.strokeStyle = '#e6b84f'; ctx.lineWidth = 1.8; ctx.strokeRect(middle - w, y, w * 2, h); for (const v of [0.2, 0.8]) { ctx.beginPath(); ctx.moveTo(middle - w, y + h * v); ctx.lineTo(middle + w, y + h * v); ctx.stroke(); } ctx.restore(); }
+    // leaves going over, as it is blown open
+    for (const late of [0.16, 0.25, 0.35]) { const s = (t - late) / 0.3; if (s <= 0 || s >= 1) continue; const c = Math.cos(Math.PI * ease(s)), up = Math.sin(Math.PI * ease(s)) * ph * 0.2; ctx.beginPath(); ctx.moveTo(middle, top + ph * 0.08); ctx.quadraticCurveTo(middle + c * pw * 0.5, top - up * 1.3, middle + c * pw * 0.96, top - up + ph * 0.05); ctx.lineTo(middle + c * pw * 0.96, top - up + ph * 0.92); ctx.quadraticCurveTo(middle + c * pw * 0.5, top + ph * 0.84 - up * 1.3, middle, top + ph * 0.95); ctx.closePath(); ctx.fillStyle = c > 0 ? '#f6e8c4' : '#dcc697'; ctx.fill(); ctx.strokeStyle = '#8a6a3c'; ctx.lineWidth = 0.8; ctx.stroke(); }
+    // the clasp over its spine
+    const seal = clamp((t - 0.36) / 0.16), big = width * 0.041 * (seal < 1 ? 1 + 0.9 * (1 - seal) : 1) * (t > shuts ? mix(1, 0.8, ease((t - shuts) / (shut - shuts))) : 1), sy = top + ph * 0.5;
+    if (seal > 0) { ctx.save(); ctx.globalAlpha *= seal; ctx.beginPath(); ctx.moveTo(middle, sy - big * 1.35); ctx.lineTo(middle + big, sy); ctx.lineTo(middle, sy + big * 1.35); ctx.lineTo(middle - big, sy); ctx.closePath(); ctx.lineJoin = 'round'; ctx.strokeStyle = '#2a1003'; ctx.lineWidth = 4; ctx.stroke(); const gilt = ctx.createLinearGradient(middle - big, sy - big, middle + big, sy + big); gilt.addColorStop(0, '#fff0b8'); gilt.addColorStop(0.5, '#e8b645'); gilt.addColorStop(1, '#a06a16'); ctx.fillStyle = gilt; ctx.fill(); ctx.strokeStyle = '#ffe9a6'; ctx.lineWidth = 1; ctx.stroke(); ctx.beginPath(); ctx.moveTo(middle, sy - big * 0.7); ctx.lineTo(middle + big * 0.52, sy); ctx.lineTo(middle, sy + big * 0.7); ctx.lineTo(middle - big * 0.52, sy); ctx.closePath(); ctx.fillStyle = '#6a24b0'; ctx.fill(); ctx.restore(); }
+    // letters getting away from it, all the while
+    ctx.lineCap = 'round'; for (const f of flecks) {
+      const s = ((t - 0.6 - f.late * 0.9) / 1.1); if (s <= 0 || s >= 1) continue; const lift = s * f.up * width * 0.3;
+      ctx.save(); ctx.globalAlpha *= Math.sin(Math.PI * s) * 0.85; ctx.strokeStyle = f.gold ? '#ffd874' : '#c78bff'; ctx.lineWidth = 1.3 * f.s; rune(ctx, runes[f.n % runes.length], middle + f.x * pw * 0.8 + Math.sin(f.sway + s * 4) * width * 0.02, top + ph * 0.2 - lift, width * 0.024 * f.s); ctx.restore();
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+  } };
+}
+
+const NAMES = { chivalry: 'Spells & Chivalry', sunder: 'Sunder All That Rusts', vortex: 'Blister Ballet', one_hit_of_wonders: 'All-Natural Disaster', disasterpiece: 'Disasterpiece', champion: 'Paragone' };
 export const hasNameArt = (id) => id in NAMES;
 
 /** An ultimate's name as a little film: { height, seconds, at(ctx, t) }, drawn from its own top left corner. */
 export function composeName(id, { width, dpr = 1, element = 'fire', make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) }) {
   if (BANNERS[id]) return banner(width, make, dpr, () => make(8, 8).getContext('2d'), BANNERS[id]);
+  if (id === 'champion') return tome(width, make, dpr, () => make(8, 8).getContext('2d'));
   if (id === 'vortex') return ballet(width, make, dpr, element, () => make(8, 8).getContext('2d'));
   if (id === 'disasterpiece') return disasterpiece(width, make, dpr); // (scene(ctx, { since, beats, lights, breaks }) in place of at(ctx, t): it goes by his clock)
   return (id === 'sunder' ? sunder : disaster)(width, make, dpr);
@@ -431,7 +540,7 @@ export function composeName(id, { width, dpr = 1, element = 'fire', make = (w, h
 
 // room about the letters, for what flies off them (CSS pixels): [left and right, above, below]. (A Disasterpiece's goes
 // all over the glass, as far as it is wide itself.) Rock has a way to fall.
-const ROOM = { chivalry: [56, 56, 48], champion: [56, 56, 48], sunder: [40, 64, 190], one_hit_of_wonders: [70, 64, 190], vortex: [130, 84, 84] };
+const ROOM = { chivalry: [56, 56, 48], champion: [30, 90, 16], sunder: [40, 64, 190], one_hit_of_wonders: [70, 64, 190], vortex: [130, 84, 84] };
 
 /** The one name on screen: `show` it, `clear` it. Its place is CSS's (ultimateNames.css); its size is read from there. */
 export function createUltimateName(root) {
@@ -451,7 +560,7 @@ export function createUltimateName(root) {
     yield() { if (!host.hidden) host.classList.add('yielding'); },
     /** Cut the letters ahead of time, so that the moment itself costs nothing. */
     ready(id, element = 'fire') { if (hasNameArt(id)) film(id, element); },
-    show(id, { element = 'fire', hint = '', scene = null } = {}) {
+    show(id, { element = 'fire', hint = '', scene = null, clock = null } = {}) {
       if (!hasNameArt(id) || (id === 'disasterpiece' && !scene)) return false;
       clear(); host.dataset.name = id; name.textContent = NAMES[id]; small.textContent = hint; host.hidden = false;
       const reel = film(id, element), [side, above, below] = ROOM[id] ?? [0.62, 0.6, 0.2].map((k) => Math.round(k * reel.width)), still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -466,9 +575,18 @@ export function createUltimateName(root) {
         };
         step(); return true;
       }
+      // (his scene's clock: seconds since it was begun, or null when he is no longer in it)
+      if (clock) {
+        const asked = performance.now(); let begun = false; host.hidden = true; const step = () => {
+          const since = clock(), t = since === null ? null : tomeTime(since); if (since === null ? begun || performance.now() - asked > 700 : t >= reel.seconds) { clear(); return; }
+          if (since !== null) { begun = true; host.hidden = t < 0; if (t >= 0) paint(still ? 1.7 : t); }
+          frame = requestAnimationFrame(step);
+        };
+        step(); return true;
+      }
       // (motion turned down: it stands there whole, and fades)
-      if (still) { paint({ sunder: 0.38, chivalry: 1.4, champion: 1.4 }[id] ?? 0.8); timer = setTimeout(() => { host.classList.add('leaving'); timer = setTimeout(clear, 260); }, 900); return true; }
-      const began = performance.now(), step = () => { const t = (performance.now() - began) / 1000; if (t >= reel.seconds) { clear(); return; } paint(t); host.classList.toggle('leaving', t > reel.seconds - (BANNERS[id] ? 0.35 : 0.65)); frame = requestAnimationFrame(step); };
+      if (still) { paint({ sunder: 0.38, chivalry: 1.4, champion: 1.7 }[id] ?? 0.8); timer = setTimeout(() => { host.classList.add('leaving'); timer = setTimeout(clear, 260); }, 900); return true; }
+      const began = performance.now(), step = () => { const t = (performance.now() - began) / 1000; if (t >= reel.seconds) { clear(); return; } paint(t); host.classList.toggle('leaving', t > reel.seconds - (id === 'champion' ? 0.12 : BANNERS[id] ? 0.35 : 0.65)); frame = requestAnimationFrame(step); };
       step();
       return true;
     },
