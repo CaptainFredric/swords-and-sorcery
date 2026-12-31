@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, hymnStart, CHAMPION_SWING, CHAMPION_BOLT_SLAM, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, changeHymn, EXEMPLIFY_COST_SEC, boltSlamForce, boltSlamShare, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, hymnStart, CHAMPION_SWING, CHAMPION_BOLT_SLAM, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, changeHymn, EXEMPLIFY_COST, boltSlamForce, boltSlamShare, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -4711,7 +4711,15 @@ export function releaseOneHitCharge(room,playerId,nowSec,{cancel=false,yaw,pitch
 function triggerChampionExemplify(room, player, kind, nowSec, more = {}) {
   const champion = championOf(player), state = player.ultimateState;
   if (!champion || !state || !exemplifyArmed(player, nowSec) || champion.spent?.[kind]) return false;
-  const costSec = -changeHymn(state, -EXEMPLIFY_COST_SEC, nowSec);
+  const costSec = -changeHymn(state, -EXEMPLIFY_COST[kind], nowSec);
+  if (kind === 'jump') {
+    const rules = CHAMPION_FIRSTS.jump;
+    stopSwordChain(player, {}, room, nowSec);
+    player.grounded = false;
+    player.jumpHeld = true;
+    champion.hangUntil = nowSec + rules.free + rules.hang;
+    return beginChampionAct(room,player,kind,nowSec,{costSec,groundY:player.position.y,hoverY:player.position.y+rules.height});
+  }
   if (kind === 'attack') {
     stopSwordChain(player, {}, room, nowSec);
     return beginChampionAct(room, player, 'attack', nowSec, { costSec });
@@ -5420,6 +5428,7 @@ function stepChampionAct(room, player, nowSec, world) {
   const act = championOf(player)?.act; if (!act || !player.alive) return;
   if (nowSec >= act.until && act.let) return;
   const rules = CHAMPION_FIRSTS[act.kind];
+  if (act.kind === 'jump') return;
   if (act.kind === 'plunge') {
     const since = nowSec - act.at;
     const groundY = Number.isFinite(act.groundY) ? act.groundY : 0;
@@ -6233,6 +6242,12 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.canSlide = shieldGait(player).canSlide;
       player.canPlunge = mayPlunge(player, nowSec) && !room.balletStorms?.some((storm) => storm.held[player.id]);
       // (free-choice armed Exemplify: pressing Jump or Crouch while airborne performs the Plunge Exemplify!)
+      const champion = championOf(player);
+      if (input.jump && !player.jumpHeld && player.grounded && exemplifyArmed(player,nowSec) && !champion.spent?.jump) {
+        triggerChampionExemplify(room,player,'jump',nowSec);
+      }
+      const leap = champion?.act?.kind === 'jump' && nowSec < champion.hangUntil && !player.dashBolt;
+      if (leap && !championAct(player,nowSec) && input.crouch && !player.crouchHeld && !champion.spent?.plunge) champion.exemplifyArmed = true;
       const wantAirPlunge = (Boolean(input.jump) && !player.jumpHeld) || (Boolean(input.crouch) && !player.crouchHeld);
       if (wantAirPlunge && !player.grounded && exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.plunge && !championAct(player, nowSec)) {
         triggerChampionExemplify(room, player, 'plunge', nowSec);
@@ -6241,6 +6256,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         recordTransform(player, nowSec);
         continue;
       }
+      player.championLeap = leap ? champion.act : null;
+      if (champion && player.dashBolt) champion.hangUntil = 0;
       const moved = movePlayer(player, input, dt, nowSec, heldWorld);
       if (moved.slide && !player.slide) {
         player.guarding = false;

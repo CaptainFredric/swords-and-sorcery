@@ -25,7 +25,7 @@ function yard(places = {}, more = {}) {
 
 test('ordinary actions never auto-hijack; Ultimate arms/disarms free-choice Exemplify and Attack fires on demand', () => {
   const f = yard({ b: [0, -4], c: [2, -9], d: [0, 8] });
-  assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge']);
+  assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge', 'jump']);
   assert.equal(exemplifyArmed(f.a, f.now()), false);
   // Unarmed ordinary Attack stays instant
   beginAttack(f.room, 'a', f.now()); assert.equal(championAct(f.a, f.now()), null, 'ordinary Attack stays instant');
@@ -226,4 +226,17 @@ test('the slash and its wave share victims, and a backward Guard does not stop t
   f.step(0.7);
   assert.ok(f.of('swordHit').some(hit => hit.targetId === 'b' && hit.strikeIndex === 1));
   assert.deepEqual(f.of('championCut').map(e => e.playerId), ['c', 'd']);
+});
+
+test('one Jump launches once, holds at twelve metres and Crouch buys its own Plunge', () => {
+  const f=yard();
+  tryUltimate(f.room,'a',f.now());
+  f.a.input.jump=true;
+  f.step(.88);
+  assert.equal(f.of('championAct').length,1);
+  assert.ok(Math.abs(f.a.position.y-12)<.05, String(f.a.position.y));
+  f.a.input.crouch=true;
+  f.step();
+  assert.deepEqual(f.of('championAct').map(e=>[e.kind,e.costSec]),[['jump',1.5],['plunge',3]]);
+  assert.equal(f.a.ultimateState.champion.act.hoverY,12);
 });

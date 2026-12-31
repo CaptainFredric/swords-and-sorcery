@@ -190,7 +190,7 @@ import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera
 import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
 import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
 import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, EXEMPLIFY_COST_SEC, boltsNow, championAct, championOf, championRooted, championScene, exemplifyArmed, exemplifyAvailable } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, boltsNow, championAct, championOf, championRooted, championScene, exemplifyArmed, exemplifyAvailable } from '../../shared/src/champion.mjs';
 import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { exemplifyShot, actCamera, clearActAngle } from './championActs.mjs';
@@ -2629,7 +2629,8 @@ export class GameRuntime {
       if (event.type === 'championAct') {
         const mine = event.playerId === me;
         this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8);
-        this.#sayMoment(event.playerId, ['championExemplify']);
+        if (event.kind === 'jump') this.arcs.draw({point:event.from,at:event.at,index:2,ground:true,radius:2.8});
+        setTimeout(() => { if(this.playing) this.#sayMoment(event.playerId, ['championExemplify']); }, 1000 * (CHAMPION_FIRSTS[event.kind].blow + .32));
         if (event.kind === 'plunge') this.championPlungeVfx?.beginAct(event);
         if (mine && event.costSec > 0) this.hud.flashExemplifyCost?.(event.costSec);
       }
@@ -6411,6 +6412,8 @@ export class GameRuntime {
         this.localState.sprintBlend = 0;
       }
       this.localState.whirl = whirl;
+      const leap = championOf(this.localAuth)?.act;
+      this.localState.championLeap = leap?.kind === 'jump' && !this.localState.dashBolt ? leap : null;
       this.localState.championMove = boltsNow(this.localAuth, serverNow) ? CHAMPION_MOVE : null;
       if(plunging&&!this.localState.grounded)this.localState.velocity.y=Math.min(
         this.localState.velocity.y??0,-ONE_HIT_RULES.groundPlungeFallSpeed);

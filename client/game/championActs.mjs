@@ -8,6 +8,12 @@ import { hand } from './disasterpieceFilm.mjs';
 const clamp01 = (t) => Math.max(0, Math.min(1, t)), smooth = (t) => { const s = clamp01(t); return s * s * (3 - 2 * s); }, bump = (t, a, b) => Math.sin(Math.PI * clamp01((t - a) / (b - a)));
 // seconds, where the wrist is, which way the blade points, which way its edge leads
 const SWORD = Object.freeze({
+  jump: [
+    [0,[.44,.94,-.23],[.76,.28,-.6],[0,1,0]],
+    [.22,[.43,1.46,-.31],[.45,.79,-.43],[1,0,0]],
+    [.52,[.28,1.94,-.18],[.13,.98,-.11],[1,0,0]],
+    [.78,[.62,1.42,-.29],[.86,.45,-.24],[0,1,0]],
+  ],
   // drawn right back over his shoulder, and across him from one side to the other with all of him behind it
   attack: [[0, [0.38, 1.0, -0.2], [0.2, 0.5, -0.84], [0, 0.86, 0.5]], [0.14, [0.52, 1.3, 0.1], [0.5, 0.6, 0.6], [0.6, -0.8, 0.3]], [0.26, [0.6, 1.34, 0.12], [0.82, 0.3, 0.48], [0.5, 0, -0.86]], [0.34, [0.5, 1.2, -0.42], [0.86, 0.06, -0.5], [-0.5, 0, -0.86]], [0.4, [0.12, 1.12, -0.66], [0.1, 0, -1], [-1, 0, -0.1]],
     [0.47, [-0.3, 1.04, -0.46], [-0.86, -0.1, -0.5], [-0.5, 0, 0.86]], [0.6, [-0.44, 1.0, -0.12], [-0.7, 0.05, 0.7], [0.7, 0, 0.7]], [CHAMPION_FIRSTS.attack.free, [-0.3, 1.02, -0.26], [-0.6, 0.5, -0.4], [-0.5, 0, 0.8]]],
@@ -40,6 +46,10 @@ const AWAY = hand([-0.5, -0.12, 0.06], [-0.8, -0.3, 0.4], [0.3, -0.6, 0.7]), HIL
 export function actAt(kind, since, technique) {
   const track = kind === 'technique' ? SWORD[technique] ?? SWORD.technique : SWORD[kind];
   const sword = swordAlong(track, since), still = { twist: 0, ahead: 0, bow: 0, tall: 0, wide: 0, trail: 0, crouch: 0, fist: 0, other: REST, sword };
+  if (kind === 'jump') {
+    const up = smooth(since/.33);
+    return {...still, tall:.26*up, trail:.88*up, twist:-.33*up, other:held(REST,AWAY,up)};
+  }
   if (kind === 'attack') { const back = smooth(since / 0.22) * (1 - smooth((since - 0.26) / 0.16)), over = smooth((since - 0.28) / 0.16) * (1 - 0.5 * smooth((since - 0.55) / 0.3)); return { ...still, twist: -0.85 * back + 0.8 * over, bow: 0.12 * back + 0.2 * over, wide: 0.2 * Math.max(back, over), crouch: 0.16 * back + 0.3 * over, other: held(REST, AWAY, Math.max(back * 0.7, over)) }; }
   if (kind === 'dash') { const low = smooth(since / 0.07) * (1 - smooth((since - 0.45) / 0.3)); return { ...still, twist: -0.5 * low * (1 - smooth((since - 0.2) / 0.2)) + 0.6 * smooth((since - 0.22) / 0.16) * (1 - smooth((since - 0.55) / 0.22)), bow: 0.42 * low, crouch: 0.34 * low, wide: 0.12 * low, trail: 0.5 * low, other: held(REST, AWAY, low) }; }
   if (kind === 'spell') { const up = smooth(since / 0.12), drawn = smooth((since - 0.12) / 0.2), thrown = smooth((since - 0.38) / 0.09); return { ...still, twist: -0.25 * up * (1 - thrown) + 0.3 * thrown * (1 - 0.6 * smooth((since - 0.6) / 0.25)), tall: 0.12 * drawn * (1 - thrown), bow: 0.1 * up * (1 - drawn) + 0.24 * thrown * (1 - smooth((since - 0.6) / 0.25)), wide: 0.12 * up, crouch: 0.2 * thrown * (1 - 0.6 * smooth((since - 0.6) / 0.25)), other: thrown > 0 ? held(held(HILT, POINT, drawn), CAST, thrown) : held(held(REST, HILT, up), POINT, drawn) }; }
@@ -88,6 +98,12 @@ export function exemplifyShot(player, now, act, previous) {
 }
 
 export function actCamera(act, { calm = false } = {}) {
+  if (act.kind === 'jump') {
+    const t = clamp01(act.since/CHAMPION_FIRSTS.jump.free);
+    const height = CHAMPION_FIRSTS.jump.height;
+    return {at:[1.4,calm ? 1 : 1.25-smooth(t*4),calm ? 12 : 6.4], groundAnchored:true,
+      look:[0,calm ? height/2+1 : height*t*(2-t)+1,0], fov:calm ? 83 : 58, from:0};
+  }
   if (act.kind === 'plunge') {
     const p = CHAMPION_FIRSTS.plunge, height = (act.hoverY ?? p.minHeight) - (act.groundY ?? 0);
     const tilt = calm ? Number(act.since >= p.find) : smooth((act.since - p.find) / 0.28);

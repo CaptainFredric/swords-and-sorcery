@@ -35,7 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_BOLT, CHAMPION_MANTLE, EXEMPLIFY_COST_SEC, boltsNow, championMantle, championOf, endhanceSaid, exemplifyArmed, exemplifyAvailable, nextExemplify } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT, CHAMPION_MANTLE, moveCost, boltsNow, championMantle, championOf, endhanceSaid, exemplifyArmed, exemplifyAvailable, nextExemplify } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -709,7 +709,12 @@ export class HUD {
     this.ultimate?.classList.toggle('first', open.length > 0);
     this.ultimate?.classList.toggle('exemplify-armed', armed);
     this.preparedPanel?.classList.toggle('exemplify-armed', armed);
-    this.#exemplifyArmedNow = armed ? open : null;
+    this.#exemplifyArmedNow = armed ? open.map(k=>k.toUpperCase()+' '+moveCost(local.ultimateState,k,serverNow)+'s') : null;
+    for (const [kind,tile] of Object.entries({spell:this.spell,dash:this.dash,technique:this.technique})) {
+      if (!tile?.dataset) continue;
+      if (armed && open.includes(kind)) tile.dataset.moveCost = moveCost(local.ultimateState,kind,serverNow)+'s';
+      else delete tile.dataset.moveCost;
+    }
     this.#keys(inFlight);
     this.#ultimate(local, serverNow, practice);
     showRust(local, { tiles: { technique: this.technique, spell: this.spell, dash: inFlight ? null : this.dash }, glass: this.glass ??= new CrackedGlass(this.root), guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
@@ -1141,13 +1146,13 @@ export class HUD {
     // (docked, the R tile beside it has the seconds; the blade under its name burns down with them)
     this.preparedTimer.textContent = view.phase === 'active' && !docked ? `${view.left.toFixed(1)}s` : '';
     this.preparedPanel.style.setProperty('--chivalry-left', `${Math.min(100, view.left / activeSec * 100)}%`);
-    this.preparedPanel.style.setProperty('--exemplify-cost', `${Math.min(100, EXEMPLIFY_COST_SEC / activeSec * 100)}%`);
+    this.preparedPanel.style.setProperty('--exemplify-cost', '0%');
     this.preparedPanel.classList.toggle('exemplify-ready', Boolean(view.champion && view.phase === 'active' && view.left > 0.8));
     // how to use them, while that is worth saying: preparing, choosing, and the first moments of it
     const fresh = view.phase === 'active' && view.left > activeSec - PREPARED_HINT_SEC;
     this.preparedPanel.classList.toggle('rising', view.phase === 'startup');
     this.preparedPanel.classList.toggle('champion', view.champion);
-    this.preparedPanel.classList.toggle('quiet', docked && view.phase === 'active' && !fresh && !this.preparedSelector);
+    this.preparedPanel.classList.toggle('quiet', !this.#exemplifyArmedNow && docked && view.phase === 'active' && !fresh && !this.preparedSelector);
     for (const entry of view.spells) {
       const tile = this.preparedSlots.get(entry.id);
       const highlighted = this.preparedSelector?.highlight === entry.id;
@@ -1165,7 +1170,7 @@ export class HUD {
     }
     const highlighted = view.spells.find(entry => entry.id === this.preparedSelector?.highlight);
     this.preparedHint.textContent = this.#exemplifyArmedNow
-      ? `EXEMPLIFY ARMED · PRESS ANY HIGHLIGHTED MOVE${this.#exemplifyArmedNow.includes('plunge') ? ' · AIR JUMP/CROUCH: PLUNGE' : ''}`
+      ? this.#exemplifyArmedNow.join(' · ')
       : keyboard
       ? this.preparedSelector ? view.phase === 'startup' ? 'PRESS 1, 2 OR 3 TO PRESELECT' : 'PRESS 1, 2 OR 3 TO CAST · Q OR ESC TO CLOSE' : view.phase === 'startup' ? 'HOLD Q, THEN 1 / 2 / 3 TO PRESELECT' : 'TAP Q TO CAST · HOLD Q, THEN 1 / 2 / 3 TO CHOOSE AND CAST'
       : this.preparedSelector
