@@ -267,11 +267,11 @@
     "championFought": [
       {
         "file": "champion-fought-1",
-        "seconds": 0.94
+        "seconds": 1.61
       },
       {
         "file": "champion-fought-2",
-        "seconds": 1.26
+        "seconds": 0.83
       }
     ],
     "championIntentions": [
