@@ -121,17 +121,30 @@ export function chivalryChainPresentation(player, serverNow) {
 
 // Ankle destinations are in stance space. Step one boot at a time, then
 // hold the landing through contact. The existing leg IK keeps the soles flat.
-export function championFooting(time) {
-  const step = (side, start, land, back, rest, stride) => {
-    const u = Math.max(0, Math.min(1, (time-start)/(land-start)));
-    const v = Math.max(0, Math.min(1, (time-back)/(rest-back)));
-    const weight = u*u*(3-2*u) - v*v*(3-2*v);
-    return { side, z: -stride * weight, lift: 0.09 * Math.sin(Math.PI * (u+v)) ** 2, weight };
+const HOME = [0, 0, 0];
+// Right boot, left boot, pelvis yaw. The last landing also starts the
+// repeat. A fourth strike can add its landing here before the repeat.
+const LANDINGS = [
+  [-0.26, 0, -0.28],
+  [0.09, -0.28, 0.32],
+  [-0.12, 0.16, -0.43],
+];
+export function championFooting(time, { follows = false, stop = 0 } = {}) {
+  const slot = stop ? stop - 1 : time >= SWORD_CHAIN.starts[2] ? 2 : time >= SWORD_CHAIN.starts[1] ? 1 : 0;
+  const rest = SWORD_CHAIN.starts[slot + 1] ?? CHIVALRY_CLIP_SEC - HOME_SEC;
+  const returning = stop && time >= rest;
+  const from = returning ? LANDINGS[slot] : LANDINGS[slot - 1] ?? (follows ? LANDINGS.at(-1) : HOME);
+  const to = returning ? HOME : LANDINGS[slot];
+  const start = returning ? rest : SWORD_CHAIN.starts[slot];
+  const end = returning ? rest + HOME_SEC : SWORD_STRIKE_TIMES[slot] - 0.025;
+  const u = Math.max(0, Math.min(1, (time - start) / (end - start)));
+  const ease = t => t*t*(3-2*t);
+  const step = (index) => {
+    const first = returning ? Number(from[0] === 0) : slot % 2;
+    const t = Math.max(0, Math.min(1, 2*u - Number(index !== first)));
+    return { z: from[index] + (to[index] - from[index]) * ease(t),
+      lift: from[index] === to[index] ? 0 : 0.095 * Math.sin(Math.PI*t) ** 2 };
   };
-  const right = step('R', 0.09, C1-0.025, 0.5, 0.72, 0.28);
-  const left = step('L', 0.75, C2-0.03, 1.22, 1.42, 0.32);
-  const pivot = step('R', 1.43, C3-0.035, 1.95, 2.25, 0.2);
-  return { R: right.weight ? right : pivot, L: left,
-    hips: 0.24 * (left.weight - right.weight) - 0.36 * pivot.weight,
-    plant: Math.max(...[C1, C2, C3].map(t => Math.max(0, 1 - Math.abs(time-t) / 0.12))) };
+  return { R: step(0), L: step(1), hips: from[2] + (to[2] - from[2]) * ease(u),
+    plant: Math.max(0, 1 - Math.abs(time - SWORD_STRIKE_TIMES[slot]) / 0.12) };
 }

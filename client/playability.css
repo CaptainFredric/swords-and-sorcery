@@ -195,27 +195,6 @@ body:not(.touch-ui) .health-armour.champion .health-fill,
               radial-gradient(ellipse at center, #ffd578bf, #a453ff3b 34%, transparent 68%);
 }
 
-/* Paragone Plunge impact: full-screen billowing smoke & dust veil that surges in on impact and parts cleanly */
-.plunge-smoke {
-  position: fixed; inset: 0; z-index: 26; pointer-events: none; opacity: 0;
-  background:
-    radial-gradient(ellipse 55% 72% at 21% 93%, #ffce58, transparent 80%),
-    radial-gradient(ellipse 42% 75% at 83% 72%, #ffc950, transparent 76%),
-    radial-gradient(ellipse at 50% 74%, #fff0ae, #ad57fc 45%, #5819a2 83%, #34105e);
-}
-.plunge-smoke.billow {
-  animation: plunge-smoke-veil .55s ease-out forwards;
-}
-.plunge-smoke.calm { transform: none !important; }
-@keyframes plunge-smoke-veil {
-  0% { opacity: .95; transform: scale(1); }
-  10%, 60% { opacity: 1; transform: scale(1.18); }
-  100% { opacity: 0; transform: scale(1.36); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .plunge-smoke.billow { transform: none !important; }
-}
-
 .health-track::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
   background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(8, 6, 4, .55) calc(25% - 1px) 25%);

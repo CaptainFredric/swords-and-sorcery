@@ -3,8 +3,8 @@
 // out, both in the knight's own frame (he faces -z, his right is +x).
 //
 // He stands with the point of the sword to the ground before him and his head down, for as long as it takes to say one
-// thing. Then he draws it aside, flat across him, and lifts it: up past his knees, his heart, his face; and under it, as
-// it goes, he is somebody else (crossing()), for everybody there is and wherever they stand. It is over his head as the
+// thing. Then he draws it aside, on a rising diagonal, and lifts it: up past his knees, his heart, his face; and under it, as
+// it goes, he is somebody else (crossing()), for everybody there is and wherever they stand. It clears his head after the
 // bell sounds, and comes round and down to his side. The camera has been going slowly round before him all this while, and
 // goes on round, in one line, to where the player has him.
 import { CHAMPION } from '../../shared/src/champion.mjs';
@@ -17,9 +17,13 @@ const lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((v, i) => le
 
 const { freeSec } = CHAMPION, TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU);
 /** When the blade is lifted past him, from his feet up: by the end of it he has changed for everyone. (The bell is as it passes his eyes) */
-export const PASS = Object.freeze({ from: 1.36, to: 2.12 });
+export const PASS = Object.freeze({ from: 1.08, to: 2.28 });
 export function passRoll(since) {
-  return 3 * Math.PI * smooth((since - PASS.from) / (PASS.to - PASS.from));
+  const t = clamp01((since - PASS.from) / (PASS.to - PASS.from));
+  // Constant angular velocity between the two short wrist eases.
+  const ramp = 0.15, u = Math.min(t, 1 - t);
+  const distance = (u < ramp ? u * u / (2 * ramp) : u - ramp / 2) / (1 - ramp);
+  return TAU * (t < 0.5 ? distance : 1 - distance);
 }
 
 // --- the sword -------------------------------------------------------------------------------------------------------
@@ -28,13 +32,13 @@ const SWORD = [
   [0, [0.36, 0.98, -0.22], [0.1, 0.35, -0.93], [0, 0.93, 0.35]],
   [0.24, [0.24, 1.16, -0.4], [0.02, -0.55, -0.83], [-0.5, 0.7, -0.45]],
   [0.5, [0.06, 1.2, -0.44], [0, -1, -0.03], [-1, 0, 0]],
-  [1.16, [0.06, 1.19, -0.44], [0, -1, -0.03], [-1, 0, 0]],
-  [1.4, [0.24, 1.04, -0.44], [-0.62, -0.78, -0.1], [-0.78, 0.62, 0]],
-  [1.62, [0.4, 1.0, -0.42], [-0.98, -0.2, -0.05], [-0.2, 0.98, 0]],
-  [1.84, [0.48, 1.36, -0.4], [-1, 0.0, -0.05], [0, 1, 0]],
-  [2.0, [0.48, 1.7, -0.32], [-1, 0.03, -0.02], [0, 1, 0]],
-  [2.18, [0.34, 1.88, -0.16], [-0.82, 0.5, 0.28], [0.5, 0.82, 0]],
-  [2.36, [0.42, 1.8, -0.16], [0.02, 0.99, 0.12], [1, 0, -0.1]],
+  [0.86, [0.06, 1.19, -0.44], [0, -1, -0.03], [-1, 0, 0]],
+  [1.08, [0.31, 1.01, -0.45], [-0.72, -0.67, -0.18], [-0.67, 0.72, 0]],
+  [1.38, [0.42, 0.94, -0.46], [-0.94, 0.04, -0.29], [0.04, 0.94, 0]],
+  [1.68, [0.47, 1.06, -0.46], [-0.81, 0.47, -0.34], [0.47, 0.81, 0]],
+  [2, [0.43, 1.38, -0.41], [-0.77, 0.54, -0.34], [0.54, 0.77, 0]],
+  [2.28, [0.34, 1.89, -0.23], [-0.68, 0.7, -0.19], [0.7, 0.68, 0]],
+  [2.43, [0.42, 1.78, -0.16], [0.02, 0.99, 0.12], [1, 0, -0.1]],
   [2.56, [0.56, 1.42, -0.3], [0.72, 0.42, -0.5], [0.4, -0.9, -0.1]],
   [2.74, [0.52, 1.04, -0.28], [0.52, -0.2, -0.83], [-0.1, -0.98, 0.18]],
   [freeSec, [0.42, 0.98, -0.24], [0.25, 0.1, -0.96], [0, -0.99, -0.1]],
@@ -90,12 +94,13 @@ export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -
 // round him: [seconds, angle (0 before him, 90 at his right hand, 180 behind), how far, how high, what it looks at: how far to his right, its height, how far behind his middle; fov]
 const HOME = [Math.PI - Math.atan2(BEHIND.at[0], BEHIND.at[2]), Math.hypot(BEHIND.at[0], BEHIND.at[2]), BEHIND.at[1], ...BEHIND.look, BEHIND.fov], turnOf = 180 / Math.PI;
 const KEYS = [
-  [0, [-30, 3.3, 0.5, 0, 1.12, 0, 42]], [1.0, [-15, 2.75, 0.72, 0, 1.28, 0, 41]], [1.7, [-1, 2.3, 1.12, 0, 1.42, 0, 43]], [2.0, [11, 2.3, 1.3, 0, 1.6, 0, 47]],
+  [0, [-30, 3.3, 0.5, 0, 1.12, 0, 42]], [1.0, [-15, 2.75, 0.72, 0, 1.28, 0, 41]], [1.7, [1, 2.68, 1.17, 0, 1.38, -0.45, 46]], [2.0, [13, 2.85, 1.52, 0, 1.74, -0.45, 48]],
   [2.36, [60, 3.4, 1.15, 0.02, 1.86, -0.1, 62]], [2.7, [126, 3.75, 1.8, 0.06, 1.45, -1.5, 63]], [freeSec, [HOME[0] * turnOf, ...HOME.slice(1)]],
 ];
 /** The camera at `since`: { at, look, fov } in his own frame. calm: for whoever would have the camera move less (it does not go round: it is behind him the next moment, as any cut is). */
 export function cameraAt(since, { calm = false } = {}) {
-  const t = calm ? (since >= freeSec - 0.2 ? freeSec : 1.0) : Math.max(0, Math.min(freeSec, since));
+  if (calm && since < freeSec - 0.2) return { at: [-0.48, 1.24, -3.65], look: [0, 1.38, -0.3], fov: 52 };
+  const t = calm ? freeSec : Math.max(0, Math.min(freeSec, since));
   // (one line through all of them, with no stop at any: it only ever goes faster, and then is let settle)
   let i = 0; while (i + 2 < KEYS.length && KEYS[i + 1][0] <= t) i += 1;
   const a = KEYS[i], b = KEYS[i + 1], d = b[0] - a[0], u = clamp01((t - a[0]) / d), u2 = u * u, u3 = u2 * u, rate = (p, q, n) => (q[1][n] - p[1][n]) / (q[0] - p[0]);
@@ -135,6 +140,6 @@ export function crossing(since, eye, foot, tip, feet, yaw) {
   const before = smooth(((away[0] * ahead[0] + away[1] * ahead[2]) / far - 0.1) / 0.5), v = [ahead[0], Math.max(-0.8, Math.min(0.8, (eye[1] - mid[1]) / far)) * before, ahead[2]];
   let n = unit([along[1] * v[2] - along[2] * v[1], along[2] * v[0] - along[0] * v[2], along[0] * v[1] - along[1] * v[0]]); if (n[1] > 0) n = n.map((x) => -x);
   // (drawn aside from the ground it starts under all of him, and it is over all of him as it ends)
-  const lag = 0.5 * (1 - smooth((since - PASS.from) / 0.3)) - 0.3 * smooth((since - PASS.to + 0.12) / 0.12), at = [mid[0], mid[1] - lag, mid[2]];
+  const lag = 1.35 * (1 - smooth((since - PASS.from) / 0.52)) - 0.3 * smooth((since - PASS.to + 0.12) / 0.12), at = [mid[0], mid[1] - lag, mid[2]];
   return [...n, -(n[0] * at[0] + n[1] * at[1] + n[2] * at[2])];
 }

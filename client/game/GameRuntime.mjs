@@ -191,7 +191,7 @@ import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../sha
 import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, EXEMPLIFY_COST_SEC, boltsNow, championAct, championOf, championRooted, championScene, exemplifyArmed, exemplifyAvailable } from '../../shared/src/champion.mjs';
 import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
-import { actCamera, clearActAngle } from './championActs.mjs';
+import { exemplifyShot, actCamera, clearActAngle } from './championActs.mjs';
 import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
@@ -2642,7 +2642,6 @@ export class GameRuntime {
         this.#play(plungeSlamRecipe(Math.random, { power }), mine ? null : event.point, mine ? 1.0 : 0.85);
         if (mine) {
           this.cameraKick = Math.max(this.cameraKick, 0.28 + 0.12 * dropBonus);
-          this.hud.plungeSmoke?.(power, this.view.cameraMotion < 0.5);
         }
       }
       if (event.type === 'championCrescent') this.effects.championArcs.begin(event, this.socket.serverNow() - event.at);
@@ -3934,16 +3933,17 @@ export class GameRuntime {
   #cinema(dt) {
     const mine = this.localAuth?.alive && this.playing && !this.inspectionFree && !this.inspectionSplit ? this.localAuth : null, now = this.socket.serverNow();
     const piece = mine && pieceScene(mine, now), great = mine && !piece && greatScene(mine, now), crowned = mine && championScene(mine, now), doing = mine && championAct(mine, now), watching = mine && !crowned && this.#watchedChampion(now);
-    const technique = mine?.swordTechnique;
-    const follow = championOf(mine) && technique?.exemplified;
+    const instant = Boolean(exemplifyShot(mine, now, doing, this.exemplify));
+    if (instant !== Boolean(this.wasExemplifying)) document.body.classList.toggle('exemplifying', instant);
     this.hud.root.classList.toggle('plunge-glint', doing?.kind === 'plunge' && doing.since < CHAMPION_FIRSTS.plunge.find);
-    const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : watching ? watching.scene.since < CHAMPION.freeSec - 0.2 : doing || follow);
+    const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : watching ? watching.scene.since < CHAMPION.freeSec - 0.2 : instant);
     // (what a blow did is told when it has landed: until then no numbers either)
     this.numbersAside = Boolean(piece ? piece.since < piece.beats.blow : great && great.since < GREAT_SUNDER.blowSec);
     const lit = piece && piece.since < piece.beats.cut ? pieceLights(piece.beats, piece.since) : null;
     // (its corners of the backdrop, in the order they are lit: fire, frost, lightning, gale)
     const corner = (i, element) => `rgb(${[16, 8, 0].map((b) => (ELEMENT_LOOKS[element].body >> b) & 255).join(' ')} / ${Math.min(1, lit[i].level * 0.8 + lit[i].flare * 0.2).toFixed(2)})`;
-    this.cinema.update(on, doing || follow ? 1 : dt, { still: this.view.cameraMotion < 0.5, corners: lit ? [corner(0, 'fire'), corner(1, 'frost'), corner(3, 'gale'), corner(2, 'lightning')] : null });
+    this.cinema.update(on, instant || this.wasExemplifying ? 1 : dt, { still: this.view.cameraMotion < 0.5, corners: lit ? [corner(0, 'fire'), corner(1, 'frost'), corner(3, 'gale'), corner(2, 'lightning')] : null });
+    this.wasExemplifying = instant;
   }
 
   // my own becoming the champion: from my right side as the sword goes by, and round behind me
@@ -3958,9 +3958,10 @@ export class GameRuntime {
   }
 
   // ...and the first of each thing I do as him (championActs.mjs). The shot keeps its opening yaw while input remains live.
-  #performAct(doing, wide, motion) {
+  #performAct(doing, motion) {
     if (!doing || this.inspectionFree || this.inspectionSplit) return;
-    const yaw = doing.yaw, here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm, { free } = CHAMPION_FIRSTS[doing.kind];
+    const yaw = doing.kind === 'dash' && doing.way ? Math.atan2(-doing.way.x, -doing.way.z) : doing.yaw;
+    const here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm;
     const base = shot.groundAnchored ? { x: here.x, y: Number.isFinite(doing.groundY) ? doing.groundY : here.y, z: here.z }
       : shot.from > 0 ? { x: THREE.MathUtils.lerp(here.x, doing.from.x, shot.from), y: THREE.MathUtils.lerp(here.y, doing.from.y, shot.from), z: THREE.MathUtils.lerp(here.z, doing.from.z, shot.from) } : here;
     const clear = clearActAngle(shot, base, yaw, this.#reach);
@@ -3968,9 +3969,9 @@ export class GameRuntime {
     film.position.fromArray(clear);
     film.up.set(0, 1, 0);
     film.lookAt(_heart.fromArray(inWorld(shot.look, base, yaw)));
-    const share = doing.kind === 'technique' || shot.groundAnchored || motion < 0.5 ? 1 :
-      1 - THREE.MathUtils.smoothstep(doing.since, free - (doing.kind === 'dash' ? 0.22 : 0.1), free);
-    this.camera.position.lerp(film.position, share); this.camera.quaternion.slerp(film.quaternion, share); this.#setFov(THREE.MathUtils.lerp(wide, fovBetween(shot.fov, this.cinema.share), share));
+    this.camera.position.copy(film.position);
+    this.camera.quaternion.copy(film.quaternion);
+    this.#setFov(fovBetween(shot.fov, this.cinema.share));
   }
 
   #performPiece(act, now, wide, motion) {
@@ -6366,8 +6367,10 @@ export class GameRuntime {
       const reeling = (this.localAuth.staggerUntil ?? -Infinity) > serverNow;
       const act = pieceScene(this.localAuth, serverNow), crowned = championScene(this.localAuth, serverNow), performing = greatScene(this.localAuth, serverNow) ?? act ?? crowned;
       const activeAct = championAct(this.localAuth, serverNow);
-      const cutHome = activeAct?.kind === 'plunge' && activeAct.since >= CHAMPION_FIRSTS.plunge.cut;
-      const doing = cutHome ? null : activeAct, rooted = championRooted(this.localAuth, serverNow);
+      const doing = exemplifyShot(this.localAuth, serverNow, activeAct, this.exemplify);
+      const cutHome = !doing && (this.exemplify || activeAct?.kind === 'plunge');
+      this.exemplify = doing;
+      const rooted = championRooted(this.localAuth, serverNow);
       const watching = !crowned && this.#watchedChampion(serverNow);
       const moveInput = reeling || performing || rooted || watching
         ? { ...wanted, forward: 0, right: 0, jump: false, sprint: false }
@@ -6582,7 +6585,7 @@ export class GameRuntime {
         (this.onFootThirdPerson && !this.inspectionFree &&
           !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId) ||
         chaseWanted(this.localAuth, serverNow) || cinematic, dt);
-      if (cutHome) this.chase = Number(Boolean(this.onFootThirdPerson));
+      if (cutHome) this.chase = Number(Boolean(this.onFootThirdPerson || cinematic));
       if (doing && !this.inspectionFree) this.chase = 1; // (cut to, not gone out to)
       const helm = 1 - this.chase * this.chase * (3 - 2 * this.chase);
       this.camera.rotation.y = this.input.yaw + view.camera.yaw * motion * helm;
@@ -6671,7 +6674,7 @@ export class GameRuntime {
       const watched = !crowned ? this.#watchedChampion(serverNow) : null;
       if (watched) this.#performChampion(watched.scene, wide, motion, watched.owner.position);
       else this.#performChampion(crowned, wide, motion);
-      this.#performAct(doing, wide, motion);
+      this.#performAct(doing, motion);
       this.remotePlayers.filmedFrom = (crowned || doing) && !this.inspectionFree ? (this.filmedAt ??= new THREE.Vector3()).copy(this.camera.position) : null; // (kept: the camera is put back behind me before I am next drawn)
     } else if (this.localAuth && this.localState && this.deathCam && this.localAuth.alive === false) {
       // (going to dust, my own body stays drawn from one frame to the next: the death's view has it)
@@ -7511,6 +7514,7 @@ export class GameRuntime {
     this.inspectionRestorePill?.remove();
     this.inspectionGrid?.remove();
     document.body.classList.remove('inspection-ui-clean', 'inspection-ui-gameplay', 'inspection-ui-full');
+    document.body.classList.remove('exemplifying');
     this.cinema.clear();
     for(const key of ['inset','left','top','width','height'])this.hud.root.style[key]='';
     this.hud.root.classList.remove('inspection-flying','inspection-split');

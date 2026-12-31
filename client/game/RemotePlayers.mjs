@@ -42,7 +42,7 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
-import { championFooting } from './chivalryChain.mjs';
+import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
 import { CHAMPION, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
 import { actPose } from './championActs.mjs';
@@ -1534,17 +1534,21 @@ export class RemotePlayers {
     // ...and the first of each thing he does then (championActs.mjs)
     const acting = inHand || state === 'dead' ? null : championAct(pb, serverNow);
     if (acting) { actPose(plan, acting); shell.root.rotation.y = acting.yaw; }
-    if (plan.chivalryChain && championOf(pb) && plan.layers?.sword) {
-      const cut = plan.layers.sword;
-      if (plan.layers.locomotion === cut && pb.grounded !== false) {
+    if (championOf(pb) && !acting && !crowned) {
+      const cut = plan.chivalryChain && plan.layers?.sword;
+      // Short chains already have an idle upper body during the return step.
+      const settling = !cut && state === 'idle' && chivalryChainPresentation(pb, serverNow)?.idle;
+      if ((settling || (cut && plan.layers.locomotion === cut)) && pb.grounded !== false) {
         plan.planted = true;
-        plan.footing = championFooting(cut.at ?? cut.time);
+        const stop = !pb.attackActive && !pb.attackNext ? pb.attackLanded : 0;
+        const elapsed = serverNow - pb.attackStartedAt;
+        plan.footing = championFooting(stop ? elapsed : cut.at ?? cut.time, { follows: pb.attackFollows, stop });
         plan.motion.crouch = (plan.motion.crouch ?? 0) + 0.16 * plan.footing.plant;
         for (const [bone, sign] of [['pelvis', 1], ['spine', -1]]) {
           plan.motion.extra.push({ bone, axis: [0,1,0], angle: sign * plan.footing.hips });
         }
       }
-      if (plan.turn) {
+      if (cut && plan.turn) {
         const limit = CHAMPION.spinLeanDeg * Math.PI / 180;
         const t = cut.at ?? cut.time;
         const weight = THREE.MathUtils.smoothstep(t, 1.32, 1.46) * (1 - THREE.MathUtils.smoothstep(t, 1.91, 2.06));

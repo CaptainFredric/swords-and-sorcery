@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { bladeLength, techniqueScale } from '../../shared/src/championTechnique.mjs';
 import { starTexture } from './softTextures.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, championOf, championScene } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, championOf, championScene, championAct } from '../../shared/src/champion.mjs';
 import { PASS, crossing, passRoll } from './championFilm.mjs';
 import { Motes } from './elementKit.mjs';
 import { LAID_OVER } from '../worlds/fireKit.mjs';
@@ -264,7 +264,7 @@ export class ChampionLook {
     if (changed) { const cut = nowSec - (pb.attackStartedAt ?? -9), struck = cut >= 0 && cut < 0.6 ? Math.sin(Math.PI * Math.min(1, cut / 0.6)) : 0;
       // (what heats the steel for his strikes heats this, and is not laid over it in the other's shape: hotBlade.mjs)
       const burns = hot?.visible && this.sword ? hot.material.uniforms.heat.value : 0, drawn = burns ? Math.max(0, hot.scale.y / (hot.userData.long || hot.scale.y) - 1) : 0; if (burns) hot.visible = false;
-      this.sword?.set({ roll: scene ? passRoll(scene.since) : 0, drawn: technique ? 2 * ((bladeLength * techniqueScale) / CHAMPION_SWORD.reach - 1) : drawn, level: 1, blaze: Math.max(technique ? 0.85 : 0, 0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.max(0, scene.since - CHAMPION.passSec) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
+      this.sword?.set({ eye, roll: scene ? passRoll(scene.since) : 0, drawn: technique ? 2 * ((bladeLength * techniqueScale) / CHAMPION_SWORD.reach - 1) : drawn, level: 1, blaze: Math.max(technique ? 0.85 : 0, 0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.abs(scene.since - CHAMPION.passSec) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
     for (const mesh of this.meshes) mesh.visible = mesh.material === this.steel ? (seen || kindled > 0) && !(changed && this.sword) : seen;
     for (const p of this.porcelain ?? []) {
       p.mat.color.lerpColors(p.color, PORCELAIN, level * 0.88);
@@ -278,7 +278,10 @@ export class ChampionLook {
     for (const v of this.visor) { v.material.color.lerpColors(v.color, VISOR.color, level * past); if (v.emissive) v.material.emissive.lerpColors(v.emissive, VISOR.emissive, level * past); }
     const heart = (this.bones.chest ?? this.instance.root).getWorldPosition(_c), arrived = scene ? smooth((scene.since - CHAMPION.passSec) / 0.35) : 1;
     this.halo.visible = seen; this.halo.position.copy(heart); this.halo.scale.setScalar(1.5 + 0.35 * flare); this.halo.material.uniforms.level.value = level * arrived * (0.34 * beat + 0.3 * flare); this.halo.material.uniforms.time.value = this.time;
-    this.trail.set(Boolean(scene && scene.since >= PASS.from + 0.1 && scene.since < 2.72), nowSec, { dt });
+    const act = championAct(pb, nowSec);
+    const release = act && CHAMPION_FIRSTS[act.kind].blow;
+    const trace = act && act.kind !== 'plunge' && act.since >= release - 0.14 && act.since <= release + 0.32;
+    this.trail.set(Boolean(trace || (scene && scene.since >= PASS.to - 0.12 && scene.since < 2.72)), nowSec, { dt });
     this.stones.set(scene, feet, early);
     const speed = this.wake?.update(heart, eye, dt, this.level * arrived, this.time, seen && !early) ?? 0;
     this.#motes(dt, this.level * arrived, flare, speed, this.wake?.vel ?? null); this.motes.mesh.visible = seen;
@@ -340,6 +343,38 @@ function makeEmblemTexture() {
   return emblemTex;
 }
 
+// Bake turbulent density once. A second, offset density sample shades
+// each fold from above. Independent rotations keep adjacent rolls distinct.
+function smokeCloud() {
+  const n = 192, canvas = document.createElement('canvas');
+  canvas.width = canvas.height = n;
+  const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(n, n);
+  const lattice = Float32Array.from({ length: 4096 }, () => Math.random() - 0.5);
+  const noise = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j);
+    const row = k => lattice[(i + k * 64) & 4095] * (1 - u) + lattice[(i + 1 + k * 64) & 4095] * u;
+    return row(j) * (1 - v) + row(j + 1) * v;
+  };
+  const field = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = 2*x/n - 1, v = 2*y/n - 1;
+    const a = 4*u + noise(3*u, 3*v), b = 4*v + noise(3*v, 3*u + 8);
+    let density = 1 - Math.hypot(u, v);
+    for (let f = 1; f <= 16; f *= 2) density += noise(a*f, b*f) * 0.65 / f;
+    field[y*n + x] = density;
+  }
+  for (let i = 0; i < field.length; i++) {
+    const d = field[i], rim = Math.min(i%n, n-1-i%n, Math.floor(i/n), n-1-Math.floor(i/n));
+    const shade = clamp01(0.68 + 0.95 * (d - (field[i-6*n-3] ?? d)) + 0.2*d);
+    pixels.data.fill(255 * shade, i*4, i*4+3);
+    pixels.data[i*4+3] = 255 * smooth(d / 0.55) * smooth(rim / 24);
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 /** Visuals for the Paragone Plunge Exemplify: hover twinkle, descending purple-gold beam, dust plumes, and persistent ground emblem. */
 export class ChampionPlungeVfx {
   constructor(parent) {
@@ -348,7 +383,7 @@ export class ChampionPlungeVfx {
     this.dust = [];
     this.rings = [];
     this.emblems = new Map();
-    this.puffGeo = new THREE.DodecahedronGeometry(0.55, 0);
+    this.smoke = typeof document === 'undefined' ? null : smokeCloud();
     this.ringGeo = new THREE.RingGeometry(0.65, 1.0, 36);
   }
   beginAct(event) {
@@ -363,14 +398,15 @@ export class ChampionPlungeVfx {
     star.position.set(x, hoverY + 1.0, z);
     const beamH = Math.max(1, hoverY - groundY + 3.5);
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.95, beamH, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x9c42ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.CylinderGeometry(0.09, 0.86, beamH, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x7623ff, transparent: true, opacity: 0, blending: THREE.NormalBlending, side: THREE.DoubleSide, depthWrite: false }),
     );
     beam.position.set(x, groundY + beamH * 0.5, z);
     const core = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.42, beamH, 8, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xffd873, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.CylinderGeometry(0.055, 0.47, beamH, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffba20, transparent: true, opacity: 0, blending: THREE.NormalBlending, side: THREE.DoubleSide, depthWrite: false }),
     );
+    core.renderOrder = 2;
     core.position.copy(beam.position);
     group.add(star, beam, core);
     this.parent.add(group);
@@ -393,17 +429,22 @@ export class ChampionPlungeVfx {
       this.rings.push({ mesh: ring, age: 0, ttl: 0.56 / speed, target: radius * 2.25 * (speed > 0.9 ? 1.0 : 0.85), op });
     }
     // Heavy billowing smoke & dust plume erupting outward and upward from the slam
-    const count = 34;
-    for (let i = 0; i < count; i += 1) {
-      const a = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+    // The low camera backs away with jump height. Drive the leading roll
+    // far enough to reach its foreground, with a slower column behind it.
+    const distance = Math.max(3, (event.dropHeight ?? 4.4) * 0.75);
+    for (let i = 0; i < 60; i++) {
+      const a = i * 2.4 + Math.random() * 0.12;
       const inner = i % 3 === 0;
-      const spd = (inner ? 1.8 + Math.random() * 3.0 : 3.8 + Math.random() * 6.2) * scale;
-      const color = i % 3 === 0 ? 0xffcc52 : i % 2 === 0 ? 0xb579ff : 0x6724b8;
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: inner ? 0.72 : 0.66, depthWrite: false });
-      const mesh = new THREE.Mesh(this.puffGeo, mat);
-      mesh.position.set(p.x + Math.cos(a) * (inner ? 0.3 : 0.75), p.y + (inner ? 0.45 : 0.28), p.z + Math.sin(a) * (inner ? 0.3 : 0.75));
+      const reach = distance * (inner ? 0.23 : 0.72 + Math.random() * 0.16);
+      const color = i % 5 < 2 ? 0xffcb49 : i % 2 === 0 ? 0xba82ff : 0x782ed0;
+      const mat = new THREE.SpriteMaterial({ map: this.smoke, color, rotation: a, depthWrite: false });
+      const mesh = new THREE.Sprite(mat);
+      mesh.renderOrder = 9;
       this.parent.add(mesh);
-      this.dust.push({ mesh, vx: Math.cos(a) * spd, vy: (inner ? 2.6 + Math.random() * 3.2 : 1.1 + Math.random() * 2.1) * scale, vz: Math.sin(a) * spd, age: 0, ttl: 0.88 + Math.random() * 0.65, s0: (inner ? 0.95 : 0.75) * scale + Math.random() * 0.7 });
+      this.dust.push({ mesh, origin: p, angle: a, at: event.at, age: 0,
+        dx: Math.cos(a) * reach, dz: Math.sin(a) * reach,
+        rise: (inner ? 3.4 : 0.6 + Math.random() * 1.4) * scale,
+        ttl: 0.42 + Math.random() * 0.22, size: distance * (0.58 + Math.random() * 0.42) });
     }
     // Persistent ground emblem lasting until the player's Paragone ends
     this.clear(event.playerId);
@@ -425,9 +466,9 @@ export class ChampionPlungeVfx {
       b.star.position.y = b.hoverY + 1.65 - length;
       b.star.scale.setScalar(2 + tw * 4); b.star.material.opacity = tw;
       const bt = clamp01(fall * 4) * (1 - clamp01((b.age - p.drop) / 0.18));
-      b.beam.material.opacity = bt * 0.58; b.core.material.opacity = bt * 0.85;
-      b.beam.position.y = b.core.position.y = b.hoverY + 1 - length / 2;
-      b.beam.scale.y = b.core.scale.y = length / b.beamH;
+      b.beam.material.opacity = bt * 0.65; b.core.material.opacity = bt * 0.85;
+      b.beam.position.y = b.core.position.y = b.hoverY + 1 - length / 2 + 1.75 * bt;
+      b.beam.scale.y = b.core.scale.y = (length + 3.5 * bt) / b.beamH;
       return true;
     });
     this.rings = this.rings.filter((r) => {
@@ -438,12 +479,13 @@ export class ChampionPlungeVfx {
       return true;
     });
     this.dust = this.dust.filter((d) => {
-      d.age += dt; if (d.age >= d.ttl) { d.mesh.removeFromParent(); d.mesh.material.dispose(); return false; }
-      const k = d.age / d.ttl;
-      d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
-      d.vx *= 0.92; d.vz *= 0.92; d.vy *= 0.94;
-      d.mesh.scale.setScalar(d.s0 * (1 + k * 2.5));
-      d.mesh.material.opacity = (1 - k) * 0.68;
+      d.age = Number.isFinite(d.at) ? Math.max(0, nowSec - d.at) : d.age + dt;
+      if (d.age >= d.ttl) { d.mesh.removeFromParent(); d.mesh.material.dispose(); return false; }
+      const k = d.age / d.ttl, out = 1 - Math.exp(-14 * d.age);
+      d.mesh.position.set(d.origin.x + d.dx * out, d.origin.y + 0.16 + d.rise * k, d.origin.z + d.dz * out);
+      d.mesh.material.rotation = d.angle + Math.sign(d.dx) * k * (2.5 - k);
+      d.mesh.scale.setScalar(d.size * (0.12 + 1.2 * Math.sqrt(k)));
+      d.mesh.material.opacity = 0.98 * (1 - smooth((k - 0.32) / 0.66));
       return true;
     });
     for (const [id, em] of [...this.emblems.entries()]) {
@@ -465,6 +507,6 @@ export class ChampionPlungeVfx {
     for (const b of this.beams) { b.group.removeFromParent(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); }
     for (const d of this.dust) { d.mesh.removeFromParent(); d.mesh.material.dispose(); }
     for (const r of this.rings) { r.mesh.removeFromParent(); r.mesh.material.dispose(); }
-    this.beams = []; this.dust = []; this.rings = []; this.puffGeo.dispose(); this.ringGeo.dispose();
+    this.beams = []; this.dust = []; this.rings = []; this.smoke?.dispose(); this.ringGeo.dispose();
   }
 }

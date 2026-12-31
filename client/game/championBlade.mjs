@@ -221,64 +221,45 @@ export class ChampionSword {
   dispose() { this.group.removeFromParent(); this.loose.removeFromParent(); this.loose.geometry.dispose(); for (const mesh of this.meshes) mesh.material.dispose(); }
 }
 
-// Sweep a seam along the back of the turning blade. Both skins evaluate
-// the same world-space point against this viewer's eye and the grip axis.
-// A point changes on its first passage behind the axis after its length
-// band enters the pass. The last full turn finishes even the tip.
-function rollingBlade(bone, sword, own, axis) {
-  const angle = { value: 0 }, inverse = { value: new THREE.Matrix4() };
-  const modify = (material, enhanced) => {
-    const compile = material.onBeforeCompile;
-    material.onBeforeCompile = function(shader, renderer) {
-      compile.call(this, shader, renderer);
-      Object.assign(shader.uniforms, { rollAngle: angle, bladeFrame: inverse });
-      shader.vertexShader = 'varying vec3 bladeWorld;\n' + shader.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\nbladeWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
-      shader.fragmentShader = 'varying vec3 bladeWorld; uniform mat4 bladeFrame; uniform float rollAngle;\n' +
-        shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
-          #include <clipping_planes_fragment>
-          if (rollAngle > 0.) {
-            vec3 p=(bladeFrame*vec4(bladeWorld,1.)).xyz;
-            vec2 eye=(bladeFrame*vec4(cameraPosition,1.)).xz;
-            float around=atan(p.x*eye.y-p.z*eye.x,dot(p.xz,eye)+.000001);
-            float passed=mod(around+3.141593,6.283185);
-            float start=clamp((p.y+.27)/1.77,0.,1.)*3.141593;
-            if ((rollAngle-start >= passed) == ${enhanced ? 'false' : 'true'}) discard;
-          }`);
-    };
-    material.customProgramCacheKey = () => enhanced ? 'paragone-roll' : 'plain-roll';
-    material.needsUpdate = true;
-    return material;
-  };
-  modify(sword.steel, true);
-  const skins = own.map(([mesh, mask]) => {
-    const original = mesh.material;
-    const clone = m => modify(m.clone(), false);
-    return { mesh, mask, original, rolling: Array.isArray(original) ? original.map(clone) : clone(original) };
-  });
+// The two broad faces have opposing local Z normals. Keep the near face
+// intact until its signed eye distance crosses zero. At that silhouette
+// the far face emerges finished, and the departing face can finish unseen.
+function rollingBlade(bone, sword, own, axis, span) {
+  const full = CHAMPION_SWORD.reach - CHAMPION_SWORD.pommel;
+  const edgeScale = span > 0 ? span / full : 1;
+  const origin = sword.group.position.clone();
+  const localEye = new THREE.Vector3();
+  let initialSide = 0, revealed = false, edge = 0;
   return {
-    update(radians) {
-      const rolling = radians > 0 && radians < 3*Math.PI;
-      if (rolling || angle.value) {
-        for (const { mesh, mask, original, rolling: skin } of skins) {
-          mesh.material = rolling ? skin : original;
-          mesh.layers.mask = rolling ? mask : 0;
-        }
+    update(radians, eye) {
+      sword.group.position.copy(origin);
+      if (!radians) {
+        edge = 0;
+        initialSide = 0;
+        revealed = false;
+        return true;
       }
-      angle.value = rolling ? radians : 0;
-      if (radians) {
-        // SwordHold restores the grip before each frame.
-        bone.rotateOnAxis(axis, radians);
-        sword.group.updateWorldMatrix(true, false);
-        inverse.value.copy(sword.group.matrixWorld).invert();
+      bone.rotateOnAxis(axis, radians);
+      sword.group.updateWorldMatrix(true, false);
+      // A viewer joining after half a turn starts with both faces finished.
+      if (!initialSide && radians >= Math.PI) revealed = true;
+      if (eye && !revealed) {
+        const side = Math.sign(sword.group.worldToLocal(localEye.copy(eye)).z);
+        initialSide ||= side;
+        revealed = side !== initialSide;
       }
-      for (const mesh of [sword.words, sword.book, sword.light]) mesh.visible = !rolling || radians > 2.85*Math.PI;
-    },
-    dispose() {
-      for (const { mesh, original, rolling } of skins) {
-        mesh.material = original;
-        for (const m of [rolling].flat()) m.dispose();
-      }
+      if (revealed) {
+        // The far face unfolds from the ordinary tip, hinged at the pommel.
+        // Keep the extension through the second edge, even for a moving eye.
+        const opened = smooth((radians - edge) / 1.15);
+        const scale = edgeScale + (1 - edgeScale) * opened;
+        sword.group.scale.y *= scale;
+        sword.group.position.addScaledVector(axis, CHAMPION_SWORD.pommel * (1 - scale));
+      } else edge = radians;
+      for (const [mesh, mask] of own) mesh.layers.mask = revealed ? 0 : mask;
+      sword.group.visible &&= revealed;
+      sword.loose.visible = revealed;
+      return revealed;
     },
   };
 }
@@ -295,7 +276,7 @@ export function hangChampionSword(root, parent, options = {}) {
     for (let i = 0; i < position.count; i += 1) { v.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(inverse); const at = v.dot(aim); least = Math.min(least, at); if (at > most + 0.01) { point.set(0, 0, 0); ends = 0; } most = Math.max(most, at); if (at > most - 0.01) { point.add(v); ends += 1; } } }
   if (ends) { point.divideScalar(ends); sword.group.position.copy(point).addScaledVector(aim, least - CHAMPION_SWORD.pommel - point.dot(aim)); }
   bone.add(sword.group);
-  const roll = rollingBlade(bone, sword, own, aim.clone());
+  const roll = rollingBlade(bone, sword, own, aim.clone(), most - least);
   for (const mesh of sword.meshes) mesh.layers.mask = own[0][1];
   let held = false, warming = false; sword.group.visible = sword.loose.visible = false;
   return {
@@ -311,10 +292,16 @@ export function hangChampionSword(root, parent, options = {}) {
     /** Each frame. (Whoever puts his own sword out of sight for a while puts this out of sight) */
     set(state, dt) {
       if (!held) return; for (const [mesh] of own) mesh.layers.mask = 0; // (the arms in view are put on their own layer anew each frame)
-      if (warming) this.warm(false); sword.group.visible = own[0][0].visible; sword.group.scale.y = 1 + 0.5 * (state.drawn ?? 0); roll.update(state.roll ?? 0); sword.set(state, dt);
+      if (warming) this.warm(false);
+      sword.group.visible = own[0][0].visible;
+      sword.group.scale.y = 1 + 0.5 * (state.drawn ?? 0);
+      if (!roll.update(state.roll ?? 0, state.eye)) return;
+      sword.set(state, dt);
+      // The mantle faces the camera, so it would hide the thin edge.
+      if (state.roll) sword.light.material.uniforms.level.value *= smooth((state.roll / Math.PI - 1.65) / 0.35);
     },
     /** Drawn, too small to see, before it is wanted: the first of anything drawn takes a moment. */
     warm(on) { if (on === warming || (on && held)) return; warming = on; sword.group.scale.copy(sword.size).multiplyScalar(on ? 1e-4 : 1); sword.group.visible = sword.loose.visible = on || held; if (on) sword.set({ level: 0.01 }, 0); },
-    dispose() { roll.dispose(); this.take(false); sword.dispose(); },
+    dispose() { this.take(false); sword.dispose(); },
   };
 }

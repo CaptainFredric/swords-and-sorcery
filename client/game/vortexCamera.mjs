@@ -56,9 +56,9 @@ export function chaseWanted(knight, serverNow, vortex = ULTIMATES.vortex) {
 /** Whirl uses the chase view throughout the move, including the visible exit. */
 export function whirlCameraWanted(knight, serverNow) {
   if (!knight?.alive || knight.operatingBallistaId || knight.operatingRamId || knight.operatingFightFlightId) return false;
-  // Paragone has a first-person blade and trail through the turn.
-  if (championOf(knight)) return false;
   const action = knight.swordTechnique;
+  // Exemplify owns its overhead shot and cuts directly to the selected view.
+  if (action?.exemplified && championOf(knight)) return false;
   return action?.id === 'whirl_wind' && serverNow >= (action.initialStartedAt ?? action.startedAt)
     && serverNow < (action.until ?? action.endsAt ?? Infinity);
 }
