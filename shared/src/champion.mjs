@@ -8,7 +8,7 @@
 export const CHAMPION = Object.freeze({
   passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
   freeSec: 3.0,            // his hands and feet are his own again
-  activeSec: 19.5,         // from the blade's passing to the end of the hymn
+  activeSec: 24.8,         // from the blade's passing to the end of the hymn (extended for the doubled 3rd ostinato + bridge)
   hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
 });

@@ -364,9 +364,15 @@ def steady(a, b):
     return finished(theatre(np.tile(call, (5, 1))[:int(STEADY_BARS * BAR * SR)], .44), low=8, high=11)
 
 
-# (bars, the note, the chord under it: twelve on the one note, four higher, two higher again; then two long notes. The user's own order)
-COUNTS = [(72, 'Am')] * 12 + ([(74, 'Dm')] * 2 + [(74, 'G')] * 2) * 2 + [(76, 'C')] * 2 + [(76, 'Am')] * 2
-LONG = [(79, 'G', 1.4), (84, 'C', 2.6)]  # (the note, the chord, how many bars of it)
+# (bars, the note, the chord under it: twelve on the first note, eight higher, eight higher again (3rd ostinato doubled),
+# four-bar F -> Dm -> G rising bridge variation before the two long high notes)
+COUNTS = (
+    [(72, 'Am')] * 12
+    + ([(74, 'Dm')] * 2 + [(74, 'G')] * 2) * 2
+    + ([(76, 'C')] * 2 + [(76, 'Am')] * 2) * 2
+    + [(76, 'F')] * 2 + [(74, 'Dm')] + [(78, 'G')]
+)
+LONG = [(79, 'G', 1.4), (84, 'C', 2.6)]  # (the note, the chord, how many bars of it; rendered track carries a longer C-major cathedral tail)
 
 
 def counts(a, b):
