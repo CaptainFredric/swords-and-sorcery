@@ -8,7 +8,7 @@
 export const CHAMPION = Object.freeze({
   passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
   freeSec: 3.0,            // his hands and feet are his own again
-  activeSec: 29.2,         // from the blade's passing to the end of the hymn (12-8-10 + whole-bar staircase + climax)
+  activeSec: 30.5,         // from the blade's passing to the end of the hymn (12-8-10 + bridged staircase + climax)
   hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
 });
@@ -41,8 +41,8 @@ export const CHAMPION_EXTEND = Object.freeze({
   killSec: Object.freeze([3.5, 2.2, 1.4, 0.8, 0.5]),
   hitBaseSec: 0.25,
   hitDecay: 0.85,
-  loopFrom: 25.08,
-  loopTo: 27.72,
+  loopFrom: 26.40,
+  loopTo: 29.04,
 });
 export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique']);
 /** Whether the champion is past the bell and immune to modern-day negative afflictions. */
