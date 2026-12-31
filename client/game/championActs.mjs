@@ -44,6 +44,7 @@ const AWAY = hand([-0.5, -0.12, 0.06], [-0.8, -0.3, 0.4], [0.3, -0.6, 0.7]), HIL
 
 /** What he is doing, that far into it (as championFilm.mjs performanceAt). */
 export function actAt(kind, since, technique) {
+  if (kind==='sprint') return actAt('dash',.14);
   if (kind==='guard') {
     const theta = since*16;
     const pose = actAt('dash',.16);
@@ -106,6 +107,7 @@ export function exemplifyShot(player, now, act, previous) {
 }
 
 export function actCamera(act, { calm = false } = {}) {
+  if (act.kind === 'sprint') return {at:[0,1.64,.04],look:[0,1.6,-6],fov:72,from:0};
   if (act.kind === 'guard') {
     const rise=calm ? 1 : smooth(act.since/.46);
     return {at:[0,4+10*rise,5-4.95*rise],look:[0,0,0],fov:60,from:1};

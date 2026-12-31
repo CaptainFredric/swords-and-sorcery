@@ -50,6 +50,7 @@ import { getBiByeOperatorTransform } from '../../shared/sim/biByeLlista.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { heldActions } from '../../shared/src/heldActions.mjs';
 import { flurrySound } from './sound/flurrySound.mjs';
+import { ChampionRealm } from './championRealm.mjs';
 import { ChampionArcs, arcSound } from './championArcs.mjs';
 import * as THREE from 'three';
 import { aimFrame } from '../../shared/src/blade.mjs';
@@ -346,7 +347,7 @@ export class GameRuntime {
     this.edgeRest = new EdgeRestView(this.scene);
     this.findLabels = new FindLabels(this.hud.root);
     this.eyelids = new Eyelids(this.hud.root);
-    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map(); this.championSilence = new ChampionSilence(sound); this.championWords = new ChampionWords({ lines: VOICE_LINE_LIST.filter((line) => line.triggers['championMoves'] > 0).map((line) => line.id) }); this.arcs = new ChampionArcs(this.scene); this.championPlungeVfx = new ChampionPlungeVfx(this.scene);
+    this.cinema = new CinemaBars(this.hud.root); this.hymn = new ChampionHymn(sound); this.championFilm = new THREE.PerspectiveCamera(); this.championDrawn = new Map(); this.championSilence = new ChampionSilence(sound); this.championWords = new ChampionWords({ lines: VOICE_LINE_LIST.filter((line) => line.triggers['championMoves'] > 0).map((line) => line.id) }); this.realm = new ChampionRealm(); this.arcs = new ChampionArcs(this.scene); this.championPlungeVfx = new ChampionPlungeVfx(this.scene);
     this.hud.onWatch = (what) => (what === 'enough' ? this.watchedEnough() : this.watchNext(what === 'before' ? -1 : 1));
     this.fleetRenderer = new MachineFleetRenderer(this.scene);
     this.scene.background = new THREE.Color(SCENE_PRESENTATION.background);
@@ -2629,8 +2630,11 @@ export class GameRuntime {
       if (event.type === 'championAct') {
         const mine = event.playerId === me;
         this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8);
+        if (event.kind === 'sprint') this.arcs.draw({point:event.from,at:event.at,index:0,radius:1.6});
         if (event.kind === 'jump') this.arcs.draw({point:event.from,at:event.at,index:2,ground:true,radius:2.8});
-        setTimeout(() => { if(this.playing) this.#sayMoment(event.playerId, ['championExemplify']); }, 1000 * (CHAMPION_FIRSTS[event.kind].blow + .32));
+        if (!['sprint','guard'].includes(event.kind)) {
+          setTimeout(() => { if(this.playing) this.#sayMoment(event.playerId, ['championExemplify']); }, 1000 * (CHAMPION_FIRSTS[event.kind].blow + .32));
+        }
         if (event.kind === 'plunge') this.championPlungeVfx?.beginAct(event);
         if (mine && event.costSec > 0) this.hud.flashExemplifyCost?.(event.costSec);
       }
@@ -2656,6 +2660,11 @@ export class GameRuntime {
       if (event.type === 'championCrescent') this.effects.championArcs.begin(event, this.socket.serverNow() - event.at);
       if (event.type === 'crescentStopped') this.effects.championArcs.stop(event);
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
+      if (event.type === 'realmGlint') this.arcs.draw({...event,index:2,glint:true,radius:.48,ground:true});
+      if (event.type === 'realmReturn' || event.type === 'championBurst') {
+        setTimeout(() => { if(this.playing) this.#sayMoment(event.playerId, ['championExemplify']); }, 720);
+      }
+      if (event.type === 'realmReturn') this.#play(championArcRecipe(),event.playerId===me?null:event.point,.9);
       if (event.type === 'championBurst') {
         this.arcs.draw({...event,index:2,ground:true,radius:CHAMPION_FIRSTS.guard.radius});
         this.effects.drivenBack(event.point, CHAMPION_FIRSTS.guard.radius, {size:.7});
@@ -3978,6 +3987,13 @@ export class GameRuntime {
   // ...and the first of each thing I do as him (championActs.mjs). The shot keeps its opening yaw while input remains live.
   #performAct(doing, motion) {
     if (!doing || this.inspectionFree || this.inspectionSplit) return;
+    if (doing.kind === 'sprint') {
+      this.camera.position.copy(this.localAuth.position);
+      this.camera.position.y += 1.62;
+      this.camera.rotation.set(this.input.pitch,this.input.yaw,0,'YXZ');
+      this.#setFov(this.view.fov);
+      return;
+    }
     const yaw = doing.kind === 'dash' && doing.way ? Math.atan2(-doing.way.x, -doing.way.z) : doing.yaw;
     const here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm;
     const base = shot.groundAnchored ? { x: here.x, y: Number.isFinite(doing.groundY) ? doing.groundY : here.y, z: here.z }
@@ -6477,7 +6493,7 @@ export class GameRuntime {
         this.predictionHistory = [];
         this.localState.position = carriedNow(this.localAuth.waveCarry, serverNow);
         Object.assign(this.localState, { velocity: { x: 0, y: 0, z: 0 }, impulse: { x: 0, z: 0 }, sprinting: false, grounded: false });
-      } else if (this.trialControlsLocked || this.localAuth?.hellpingCapturedBy || this.localAuth?.hellpingCarriedBy) {
+      } else if (activeAct?.kind==='sprint' || this.trialControlsLocked || this.localAuth?.hellpingCapturedBy || this.localAuth?.hellpingCarriedBy) {
         // (nor can a knight held in HELLping's hand walk his own view out of it)
         // Ceremonial pose belongs entirely to the server. Prediction cannot
         // drift through an authoritative freeze or outrun an execution.
@@ -7463,6 +7479,7 @@ export class GameRuntime {
     const clear=Boolean(firstPerson&&this.localAuth?.alive&&this.localAuth?.operatingBallistaId&&(this.siegeView==='clear'||this.clearBlend>.02));
     if(ballista)ballista.renderMountedView(clear,()=>renderer.render(scene,camera),camera);
     else renderer.render(scene,camera);
+    if (this.realm?.render(renderer,scene,camera,this.exemplify,this.socket.serverNow(),this.view.cameraMotion<.5)) return;
     // (what this view took in; with several cameras on one match, inspection's, every knight may be in one of them)
     this.lastView = this.socket.inspectionAvailable ? null
       : (this.lastView ?? new THREE.Frustum()).setFromProjectionMatrix(_viewed.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -7518,7 +7535,7 @@ export class GameRuntime {
   dispose() {
     this.disposed = true;
     this.looseShields.dispose();
-    this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
+    this.realm?.dispose(); this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
     this.lifeStream.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);

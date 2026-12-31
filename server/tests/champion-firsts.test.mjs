@@ -4,7 +4,7 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { applyDamage, beginAttack, cancelUltimate, castPreparedSpell, endAttack, setGuard, stepRoom, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
 import { requestSwordTechnique } from '../../shared/sim/swordTechniqueLive.mjs';
-import { serializeSnapshot } from '../../shared/sim/wire.mjs';
+import { applyRoomCommand, serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, championAct, championMantle, championRooted, exemplifyArmed, exemplifyAvailable, nextExemplify, plungeHoverY } from '../../shared/src/champion.mjs';
 import { actCamera } from '../../client/game/championActs.mjs';
 
@@ -25,7 +25,7 @@ function yard(places = {}, more = {}) {
 
 test('ordinary actions never auto-hijack; Ultimate arms/disarms free-choice Exemplify and Attack fires on demand', () => {
   const f = yard({ b: [0, -4], c: [2, -9], d: [0, 8] });
-  assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge', 'jump', 'guard']);
+  assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge', 'jump', 'guard', 'sprint']);
   assert.equal(exemplifyArmed(f.a, f.now()), false);
   // Unarmed ordinary Attack stays instant
   beginAttack(f.room, 'a', f.now()); assert.equal(championAct(f.a, f.now()), null, 'ordinary Attack stays instant');
@@ -279,4 +279,71 @@ test('the active shield cuts incoming spells but leaves an ultimate projectile a
   }
   f.step();
   assert.deepEqual([...f.room.projectiles.keys()],['true']);
+});
+
+function runRealm(f) {
+  tryUltimate(f.room,'a',f.now());
+  f.a.input={...f.a.input,forward:1,sprint:true};
+}
+test('two knights with 150ms input delay, untouchable until release, then a delayed single hit',()=>{
+  const f=yard({b:[0,-3]});
+  const send = (sprint) => {
+    const command = {type:'input',clientTime:f.now(),sprint,forward:Number(sprint),yaw:0,pitch:0};
+    f.step(.15);
+    applyRoomCommand(f.room,f.a,command,f.now());
+  };
+  tryUltimate(f.room,'a',f.now());
+  send(true);
+  f.step(.65);
+  const mantle=championMantle(f.a);
+  applyDamage(f.room,'b','a',20,'sword',f.now());
+  assert.equal(championMantle(f.a),mantle);
+  send(false);
+  f.step(.25);
+  assert.equal(f.b.health,100);
+  assert.equal(f.of('realmGlint').length,1);
+  f.step(.12);
+  assert.equal(f.of('realmReturn').length,1);
+  assert.equal(f.b.health,100);
+  f.step(.6);
+  assert.equal(f.b.health,82);
+  assert.equal(f.of('championCut').length,1);
+});
+test('realm respects solids, disconnect returns him home and objectives veto entry',()=>{
+  const f=yard();
+  f.room.world.solids=[{id:'gate',center:[0,1,-3],size:[10,2,.1]}];
+  f.a.restlessCarrying=true;
+  runRealm(f); f.step();
+  assert.equal(f.of('championAct').length,0);
+  f.a.restlessCarrying=false;
+  const start={...f.a.position};
+  f.step(.8);
+  assert.ok(f.a.position.z>-3 && f.a.position.z<-1);
+  f.room.disconnectPlayer('a',f.now());
+  assert.deepEqual(f.a.position,start);
+});
+test('a full bar buys less than three seconds of travel and form expiry bypasses the warning',()=>{
+  const f=yard();
+  runRealm(f); f.step(2.9);
+  assert.ok(Math.abs(f.a.position.z+11*100/35)<.1);
+  assert.ok(f.a.guardStamina<.001);
+  f.a.ultimateState.until=f.now()+.01;
+  f.step();
+  assert.equal(f.of('realmReturn').length,1);
+  assert.equal(f.a.ultimateState,null);
+});
+
+test('a guard facing the trail saves a knight, and round end recalls a traveller',()=>{
+  const f=yard({b:[.9,-3,Math.PI/2]});
+  setGuard(f.room,'b',true,f.now());
+  runRealm(f); f.step(.8);
+  f.a.input.forward=0;
+  f.step(1);
+  assert.equal(f.b.health,100);
+  const g=yard();
+  const start={...g.a.position};
+  runRealm(g); g.step(.5);
+  g.room.finish('b',g.now());
+  assert.deepEqual(g.a.position,start);
+  assert.equal(g.a.ultimateState.champion.act,undefined);
 });

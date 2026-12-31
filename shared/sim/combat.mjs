@@ -95,7 +95,7 @@ import { CRAWL, crawlIntent, crawlWindup, crawlingOnly, crawlingProne } from '..
 import { findSwordWorldHit, resolvePlayerWorld, segmentAabbHit, surfaceHeightAt } from '../src/collision.mjs';
 import { BLADE, aimFrame, aimQuality, bladeDirection, bladeTouches, evaluateBladeHeatmap, offAimDegrees, strikeBlade, sweepBlade } from '../src/blade.mjs';
 import { stepLiveSwordTechnique, interruptSwordTechnique, requestSwordTechnique } from './swordTechniqueLive.mjs';
-import { beginChampionAct } from './championActs.mjs';
+import { abandonRealm, beginChampionAct } from './championActs.mjs';
 import { riposteShelters, techniqueInterception, whirlWards } from './swordTechnique.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS, galeWhirlLiftSpeed } from '../src/swordTechniqueContracts.mjs';
 import { MOVEMENT, SPRINT, launchBody, movePlayer, resolveSprint, shoveBody, tryStartDash } from '../src/movement.mjs';
@@ -2337,6 +2337,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
 } = {}) {
   if (!internalHazard && !allyHarm && attackerId && areAllies(room, attackerId, victimId)) return false;
   const victim = room.players.get(victimId);
+  if (championOf(victim)?.act?.kind==='sprint' || championOf(room.players.get(attackerId))?.act?.kind==='sprint') return false;
   if (!victim || !victim.alive || (!bypassImmunity && victim.spawnProtectionUntil > nowSec)) return false;
   if (!ultimate && !exemplify && ['sword','gauntlet','punch'].includes(source) && attackerId && attackerId !== victimId) {
     for (const knight of room.players.values()) {
@@ -2601,6 +2602,7 @@ export function cancelUltimate(room, playerId, nowSec) {
   const state = player?.ultimateState;
   if (!player || !state || !inPractice(room)) return false;
   const ultimate = ultimateFor(state.id);
+  abandonRealm(player);
   const wasChampion = Boolean(state.champion), wasGreat = Boolean(state.great), wasPiece = Boolean(state.piece);
   player.ultimateState = null;
   player.championMove = null;
@@ -4746,6 +4748,12 @@ function triggerChampionExemplify(room, player, kind, nowSec, more = {}) {
   const champion = championOf(player), state = player.ultimateState;
   if (!champion || !state || !exemplifyArmed(player, nowSec) || champion.spent?.[kind]) return false;
   const costSec = -changeHymn(state, -EXEMPLIFY_COST[kind], nowSec);
+  if (kind === 'sprint') {
+    stopSwordChain(player,{},room,nowSec);
+    player.velocity={x:0,y:0,z:0};
+    player.impulse={x:0,z:0};
+    return beginChampionAct(room,player,kind,nowSec,{costSec,priorProtection:player.spawnProtectionUntil,route:[{...player.position}]});
+  }
   if (kind === 'guard') {
     stopSwordChain(player, {}, room, nowSec);
     player.guarding = false;
@@ -4993,6 +5001,7 @@ function stepUltimate(room, player, nowSec, world=room.world, dt=0) {
     if (pieceStrike(room, player, nowSec, { held: false })) return;
   }
   if (!player.alive || nowSec >= state.until) {
+    if (state.champion?.act?.kind==='sprint') arrive(room,player,state.champion.act,nowSec,world);
     player.ultimateState = null;
     if (ultimate.id === 'chivalry') {
       player.chivalryProjectileReadyAt = 0;
@@ -5463,6 +5472,73 @@ function throwWake(room, player, spared, nowSec) {
   room.events.push({ type: 'airWake', playerId: player.id, at: nowSec, point: { ...wake.at }, way: { ...wake.way } });
 }
 // What a champion's first of a thing lets go (CHAMPION_FIRSTS): at its blow, and all the way for his Dash.
+function walkRealm(room,p,act,now,dt,world) {
+  const r=CHAMPION_FIRSTS.sprint, input=p.input;
+  p.lastGuardDrainAt=now;
+  if (!act.exit && input.sprint && input.forward>0 && p.guardStamina>0) {
+    const step=Math.min(dt,p.guardStamina/r.drain);
+    p.guardStamina=Math.max(0,p.guardStamina-step*r.drain);
+    p.yaw=input.yaw ?? p.yaw;
+    p.pitch=input.pitch ?? p.pitch;
+    const angle=p.yaw-Math.atan2(input.right||0,input.forward);
+    const n=Math.ceil(step*r.speed/.18);
+    for(let i=0;i<n;i++) {
+      const x=p.position.x-Math.sin(angle)*r.speed*step/n,z=p.position.z-Math.cos(angle)*r.speed*step/n;
+      const y=surfaceHeightAt(x,z,p.position.y,world);
+      if (y===null || Math.abs(y-p.position.y)>.55) break;
+      const next=resolvePlayerWorld({x,y,z},MOVEMENT.playerRadius,world.solids??[],postureOf(p).height);
+      if (Math.hypot(next.x-x,next.z-z)>.001) break;
+      const from={...p.position};
+      p.position=next;
+      edgeConstrainActor(room,p,from,now,world);
+      const last=act.route.at(-1);
+      if(Math.hypot(last.x-p.position.x,last.z-p.position.z)>=r.spacing) act.route.push({...p.position});
+    }
+    if (p.guardStamina>1e-6) return;
+  }
+  if(!act.exit) {
+    act.exit=Math.min(now+r.glint,act.until);
+    if(r.glint>0) room.events.push({type:'realmGlint',playerId:p.id,point:{...p.position},at:now});
+  }
+  if(now+1e-8>=act.exit) arrive(room,p,act,now,world);
+}
+
+function arrive(room,p,act,now,world) {
+  delete championOf(p).act;
+  p.spawnProtectionUntil=act.priorProtection;
+  room.events.push({type:'realmReturn',playerId:p.id,point:{...p.position},at:now});
+  const route=act.route;
+  if(Math.hypot(route.at(-1).x-p.position.x,route.at(-1).z-p.position.z)<.5) route.pop();
+  route.push({...p.position});
+  (room.realmTrails??=[]).push({owner:p.id,route,next:now,receipt:act.receipt,hit:new Set(),yaw:p.yaw});
+  stepTrail(room,now,world);
+}
+
+function stepTrail(room,now,world) {
+  if (!room.realmTrails?.length) return;
+  const r=CHAMPION_FIRSTS.sprint;
+  for(const wave of room.realmTrails) {
+    while(wave.route.length && now+1e-8>=wave.next) {
+      const point=wave.route.pop(), prior=wave.route.at(-1)??point;
+      room.events.push({type:'championFlurry',playerId:wave.owner,point,index:wave.route.length%4,yaw:wave.yaw,radius:r.half,at:wave.next});
+      wave.next+=r.interval;
+      for(const t of room.players.values()) {
+        if(!t.alive || wave.hit.has(t.id) || areAllies(room,wave.owner,t.id) || t.spawnProtectionUntil>now || occupiedMachineId(t)) continue;
+        const dx=prior.x-point.x,dz=prior.z-point.z;
+        const u=Math.min(1,Math.max(0,((t.position.x-point.x)*dx+(t.position.z-point.z)*dz)/(dx*dx+dz*dz||1)));
+        const origin={x:point.x+dx*u,y:point.y,z:point.z+dz*u};
+        if(Math.hypot(t.position.x-origin.x,t.position.z-origin.z)>r.half || Math.abs(t.position.y-origin.y)>2) continue;
+        if(targetBlockedByWorld({position:origin},transformFor(t,now),world)) continue;
+        wave.hit.add(t.id);
+        const guarded=swordGuards(t,{position:origin,history:[]},now);
+        if(!guarded) applyDamage(room,wave.owner,t.id,r.damage,'sword',now,null,{ultimate:true,exemplify:wave.receipt});
+        room.events.push({type:'championCut',volley:true,playerId:t.id,ownerId:wave.owner,guarded,point:{...t.position,y:t.position.y+1},at:now});
+      }
+    }
+  }
+  room.realmTrails=room.realmTrails.filter(w=>w.route.length);
+}
+
 function shieldField(p,now) {
   const act=championOf(p)?.act;
   return p.alive && act?.kind==='guard' && now<Math.min(act.until,act.at+CHAMPION_FIRSTS.guard.steer) ? act : null;
@@ -6137,6 +6213,17 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     drainStagger(player.stagger, dt, nowSec);
     if(player.swordTechnique&&nowSec<(player.staggerUntil??-Infinity))interruptSwordTechnique(player,nowSec);
     stepUltimate(room, player, nowSec, world, dt);
+    const realm = championOf(player);
+    if (realm && player.input?.sprint && player.input.forward>0 && player.grounded && player.guardStamina>0 &&
+        !player.restlessCarrying && !player.carryingObjective && !occupiedMachineId(player) && !player.swordTechnique &&
+        !player.dashBolt && !realm.spent?.sprint && exemplifyArmed(player,nowSec)) {
+      triggerChampionExemplify(room,player,'sprint',nowSec);
+    }
+    if (realm?.act?.kind==='sprint') {
+      walkRealm(room,player,realm.act,nowSec,dt,effectiveWorld);
+      recordTransform(player,nowSec);
+      continue;
+    }
     player.prone = crawlingProne(player, nowSec);
     stepOneHitChargeAura(room,player,nowSec,world);
     const staggered = nowSec < player.staggerUntil;
@@ -6471,7 +6558,8 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
   stepWakes(room, nowSec, world);
   stepAbyss(room, dt, nowSec);
   // bodies do not share space: overlapping Spellblades are eased apart (never off a ledge or into a wall)
-  separatePlayers([...room.players.values()].filter((p) => !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId&&!p.operatingMedescisionId&&!p.medescisionPatientOf), effectiveWorld);
+  stepTrail(room,nowSec,effectiveWorld);
+  separatePlayers([...room.players.values()].filter((p) => championOf(p)?.act?.kind!=='sprint' && !p.operatingBallistaId&&!p.operatingRamId&&!p.operatingFightFlightId&&!p.operatingDragOonId&&!p.aboardDragOonId&&!p.operatingMedescisionId&&!p.medescisionPatientOf), effectiveWorld);
   const activeActorId = room.inspectionActorId ?? room.inspectionControlId ?? [...room.players.values()].find(p => p.actorKind === 'human')?.id ?? null;
   const isOthersFreeze = room.inspectionFreezeMode === 'others';
   const fleet = getFleetMachines(room);

@@ -1,3 +1,4 @@
+import { abandonRealm } from './championActs.mjs';
 import {normalizeSiegeLoadout} from '../src/siegeLoadout.mjs';
 import {normalizeSwordTechnique} from '../src/swordTechniqueContracts.mjs';
 import {interruptSwordTechnique} from './swordTechniqueLive.mjs';
@@ -1038,6 +1039,7 @@ export class Room {
   disconnectPlayer(id, nowSec) {
     const player = this.players.get(id);
     if (!player || player.actorKind !== 'human') return;
+    abandonRealm(player);
     // A dropped connection must not leave a five-spin hold armed server-side.
     // The standard interruption cooldown still applies on reconnection.
     interruptSwordTechnique(player,nowSec);
@@ -1384,6 +1386,7 @@ export class Room {
 
   finish(winnerId, nowSec, reason = 'score') {
     if(this.state==='FINISHED')return;
+    for(const p of this.players.values()) abandonRealm(p);
     this.state = 'FINISHED';
     this.winnerId = winnerId;
     if (this.policy.teamMode) {
