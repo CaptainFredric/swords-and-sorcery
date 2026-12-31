@@ -49,6 +49,7 @@ import { MedescisionSound } from './sound/MedescisionSound.mjs';
 import { getBiByeOperatorTransform } from '../../shared/sim/biByeLlista.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { heldActions } from '../../shared/src/heldActions.mjs';
+import { flurrySound } from './sound/flurrySound.mjs';
 import { ChampionArcs, arcSound } from './championArcs.mjs';
 import * as THREE from 'three';
 import { aimFrame } from '../../shared/src/blade.mjs';
@@ -2656,7 +2657,21 @@ export class GameRuntime {
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (event.type === 'championFlurry') {
         this.arcs.draw(event);
-        this.#play(arcSound(event.index), event.playerId === me ? null : event.point, .68);
+        const source = event.playerId === me ? null : event.point;
+        if (!Number.isFinite(event.volleyAt)) this.#play(arcSound(event.index), source, .68);
+        else {
+          this.flurrySounds ??= new Map();
+          const last = this.flurrySounds.get(event.playerId);
+          if (!last || event.volleyAt > last.at) {
+            const lag = this.socket.serverNow() - event.at;
+            const handle = this.#play(flurrySound(event.index, lag), source, .93, Math.max(0,-lag));
+            this.flurrySounds.set(event.playerId, { at:event.volleyAt, handle });
+          }
+        }
+      }
+      if (event.type === 'championFlurryStopped' || event.type === 'ultimateEnded') {
+        this.flurrySounds?.get(event.playerId)?.handle?.stop(.025);
+        this.flurrySounds?.delete(event.playerId);
       }
       if (event.volley && event.type === 'championCut') this.#play(wallClangRecipe(), event.point, .55);
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }

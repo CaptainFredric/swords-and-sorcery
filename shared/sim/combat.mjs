@@ -5543,6 +5543,7 @@ function stepVolley(room, player, now, world) {
   const c = championOf(player), v = c.volley, rules = CHAMPION_SWING;
   if (now < v.at) return;
   if (player.staggerUntil > now || championAct(player, now) || !swordInHand(player) || (!v.index && !player.attackQueued && !player.attackHeld)) {
+    if (v.index) room.events.push({type:'championFlurryStopped', playerId:player.id, at:now});
     if (!v.index) player.attackRestartAt = Math.min(player.attackRestartAt, now);
     delete c.volley;
     return;
@@ -5556,7 +5557,7 @@ function stepVolley(room, player, now, world) {
     const index = v.index++, at = v.at + rules.interval * index;
     const { yaw, pitch, position } = player;
     const lean = Math.min(1, Math.max(-1, pitch / (Math.PI/2))) * CHAMPION.spinLeanDeg * Math.PI/180;
-    room.events.push({ type: 'championFlurry', playerId: player.id, point: { ...position }, yaw, lean, index, at });
+    room.events.push({ type: 'championFlurry', playerId: player.id, volleyAt:v.at, point: { ...position }, yaw, lean, index, at });
     for (const t of room.players.values()) {
       if (!t.alive || t.id === player.id || areAllies(room, player.id, t.id) || t.spawnProtectionUntil > now || occupiedMachineId(t)) continue;
       const x = t.position.x-position.x, z = t.position.z-position.z, y = t.position.y-position.y;
