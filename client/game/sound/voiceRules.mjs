@@ -372,7 +372,7 @@ export class UltimateLines {
  * all: no taunt, no remark, only the noises of the work (quietOn). Pure, so it is tested.
  */
 export class ChampionWords {
-  constructor({ lines, moves = 4, chance = 0.35, hush = 0.8, rand = Math.random }) { Object.assign(this, { lines, moves, chance, hush, rand }); this.uses = new Map(); this.turns = new Map(); }
+  constructor({ lines, moves = 4, chance = 0.55, hush = 0.8, rand = Math.random }) { Object.assign(this, { lines, moves, chance, hush, rand }); this.uses = new Map(); this.turns = new Map(); }
   /** opened: what he said before his bell, which is not said again in the same use. */
   begin(id, at, opened = null) { this.uses.set(id, { at, opened, made: 0, said: this.rand() >= this.chance, hushed: this.rand() < this.hush, spoken: false }); }
   /** Whether `line` is one he keeps to himself now: any but his own as the champion. (What he is bid to say, and the rest of a thing begun, are let by: #say.) */

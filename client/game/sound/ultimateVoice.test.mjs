@@ -125,8 +125,10 @@ test('played through: Sunder after Sunder, a different line each time, never two
 
 test('the champion: the grave things before the bell only, the lighter ones after a few moves only, one a use', () => {
   const later = VOICE_LINE_LIST.filter((line) => line.triggers.championMoves > 0).map((line) => line.id);
-  assert.deepEqual(later, ['championRested', 'championArmor', 'championBlast', 'championComprehend', 'championTeach']);
-  assert.equal(ULTIMATE_VOICES.champion.length, 8); assert.deepEqual(later.filter((line) => ULTIMATE_VOICES.champion.includes(line)), ['championBlast'], 'which is either');
+  assert.deepEqual(later, ['championRested', 'championArmor', 'championBlast', 'championEulogy', 'championGlory']);
+  assert.equal(ULTIMATE_VOICES.champion.length, 11); assert.deepEqual(later.filter((line) => ULTIMATE_VOICES.champion.includes(line)), ['championBlast', 'championEulogy'], 'which are either');
+  const exemplify = VOICE_LINE_LIST.filter((line) => line.triggers.championExemplify > 0).map((line) => line.id);
+  assert.deepEqual(exemplify, ['championComprehend', 'championTeach', 'championLegend']);
   for (const line of VOICE_LINE_LIST) if (line.triggers.championInvoked > 0) assert.ok(ULTIMATE_VOICES.champion.includes(line.id), line.id);
   const words = new ChampionWords({ lines: later, rand: () => 0 }), heard = [];
   for (let use = 0; use < 6; use += 1) {
