@@ -14,13 +14,14 @@ export function arcSound(index) {
 // Two tapered ribbons, with the gold edge leading the violet wake.
 export class ChampionArcs {
   constructor(scene) { this.scene = scene; this.live = []; }
-  draw({point, yaw = 0, lean = 0, index, at, radius = 2.35, ground = false}) {
+  draw({point, yaw = 0, lean = 0, index, at, radius = 2.35, glint = false, ground = false}) {
     const root = new THREE.Group();
     root.position.copy(point);
     root.position.y += ground ? .09 : 1.16;
     root.rotation.set(lean,yaw,ground ? 0 : [-.32,.42,.04,1.45][index],'YXZ');
     const span = ground ? Math.PI*2 : [2.8,2.8,5.95,3.6][index];
     for (const gold of [false,true]) {
+      if(glint && !gold) continue;
       const vertices = [], triangles = [];
       for (let i=0; i<=64; i++) {
         const u=i/64, theta=(u-.5)*span*(index===1?-1:1) + (ground?0:[.68,-.68,0,.43][index]);
@@ -69,7 +70,7 @@ export class ChampionArcs {
   }
   update(now) {
     this.live=this.live.filter(({root,at,ground})=>{
-      const u=Math.max(0,(now-at)/(ground?.58:.21));
+      const u=Math.max(0,(now-at)/(ground ? .58 : .21));
       root.scale.setScalar(.72+.28*Math.min(1,u*3));
       root.children.forEach((m,i)=>{
         m.geometry.setDrawRange(0,6*Math.ceil(64*Math.min(1,u*4+.15)));

@@ -1024,6 +1024,7 @@ export class RemotePlayers {
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
       if (ready.length) d.riposteBraceCues = d.riposteBraceCues.filter(cue => cue.at > renderTime);
       this.#pose(id, shell, pb, renderTime, nowMs, dt, ready[0]);
+      if (championAct(pb,renderTime)?.kind==='sprint') shell.root.visible=false;
       // (all but against the camera of a film of my own: greatSunderView.mjs)
       if (this.standAside && inTheWay(shell.root.position, this.standAside, this.standAsideOf)) shell.root.visible = false;
       for (const cue of ready) cue.show();
