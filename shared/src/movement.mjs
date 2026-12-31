@@ -4,7 +4,7 @@ import { EDGE_LEFT, edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
 import { SHIELD_SLIDE } from './shield.mjs';
 import { PLUNGE } from './plunge.mjs';
-import { CHAMPION_AIR, CHAMPION_BOLT_SLAM } from './champion.mjs';
+import { CHAMPION_FIRSTS, CHAMPION_AIR, CHAMPION_BOLT_SLAM } from './champion.mjs';
 
 export const MOVEMENT = Object.freeze({
   runSpeed: 7.5,
@@ -417,6 +417,12 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const wanted = Math.hypot(travelX, travelZ);
     const went = Math.hypot(state.position.x - startX, state.position.z - startZ);
     if (wanted > 1e-6 && went < wanted * 0.5) state.impulse = { x: state.impulse.x * 0.3, z: state.impulse.z * 0.3 };
+  }
+  const leap = state.championLeap;
+  if (leap && nowSec < leap.until + CHAMPION_FIRSTS.jump.hang && !state.dashBolt) {
+    const progress = Math.max(0, Math.min(1,(nowSec-leap.at)/CHAMPION_FIRSTS.jump.free));
+    const y = leap.groundY + CHAMPION_FIRSTS.jump.height*progress*(2-progress);
+    state.velocity.y = Math.max(0, (y-state.position.y)/dt);
   }
   state.position.y += state.velocity.y * dt;
   // a head that rises into the underside of a solid stops there (a ceiling), rather than being found inside it on the
