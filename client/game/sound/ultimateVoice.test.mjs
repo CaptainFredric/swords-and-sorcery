@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ULTIMATE_MOMENTS, ULTIMATE_VOICES, UltimateLines } from './voiceRules.mjs';
-import { VOICE_TAGS, voiceLine } from './voiceLines.mjs';
+import { ChampionWords, ULTIMATE_MOMENTS, ULTIMATE_VOICES, UltimateLines } from './voiceRules.mjs';
+import { VOICE_LINE_LIST, VOICE_TAGS, voiceLine } from './voiceLines.mjs';
 import { VoiceScenes } from './voiceScenes.mjs';
 
 // One line for an ultimate, in turn: each use of one says one line of it (never "YOUR INTEGRITY WILL NOT SUFFIC- This
@@ -121,4 +121,19 @@ test('played through: Sunder after Sunder, a different line each time, never two
     chivalry.lines.end('me');
   }
   assert.deepEqual(chivalry.heard, ['masterCall', 'spellBlade']);
+});
+
+test('the champion: the grave things before the bell only, the lighter ones after a few moves only, one a use', () => {
+  const later = VOICE_LINE_LIST.filter((line) => line.triggers.championMoves > 0).map((line) => line.id);
+  assert.deepEqual(later, ['championRested', 'championArmor', 'championBlast', 'championComprehend', 'championTeach']);
+  assert.equal(ULTIMATE_VOICES.champion.length, 7); assert.ok(!later.some((line) => ULTIMATE_VOICES.champion.includes(line)));
+  for (const line of VOICE_LINE_LIST) if (line.triggers.championInvoked > 0) assert.ok(ULTIMATE_VOICES.champion.includes(line.id), line.id);
+  const words = new ChampionWords({ lines: later, rand: () => 0 }), heard = [];
+  for (let use = 0; use < 6; use += 1) {
+    words.begin('me', 10); for (let n = 1; n <= 9; n += 1) { words.moved('me'); const [say] = words.due(10 + n); if (n < 4) assert.equal(say, undefined, 'not at once'); if (n === 4) { assert.ok(say); assert.deepEqual(words.due(14.2), [], 'not asked every frame'); } if (n === 5) { heard.push(say.line); words.said('me'); } if (n > 5) assert.equal(say, undefined); }
+    assert.deepEqual(words.quiet(20, 7), [], 'nor another after it'); words.end('me'); words.moved('me'); assert.deepEqual(words.due(30), []);
+  }
+  assert.deepEqual(heard, [...later, later[0]], 'in turn, one a use');
+  const silent = new ChampionWords({ lines: later, rand: () => 0.7 }); silent.begin('me', 10); for (let n = 0; n < 9; n += 1) { silent.moved('me'); assert.deepEqual(silent.due(11 + n), [], 'and often none'); }
+  assert.deepEqual(silent.quiet(16, 7), []); assert.deepEqual(silent.quiet(17, 7), ['me']); assert.deepEqual(silent.quiet(18, 7), [], 'asked once');
 });

@@ -306,7 +306,7 @@ export const ULTIMATE_MOMENTS = Object.freeze(['sunderInvoked', 'chivalryInvoked
 export const ULTIMATE_VOICES = Object.freeze({
   sunder: Object.freeze(['sunderCall', 'heavyNow', 'victory', 'sunderLeave']),
   chivalry: Object.freeze(['masterCall', 'spellBlade']),
-  champion: Object.freeze(['championTried', 'championSpeak', 'championIntentions', 'championLastBattle', 'championFought', 'championForgotten', 'championRested', 'championArmor', 'championNoLonger', 'championBlast']),
+  champion: Object.freeze(['championTried', 'championSpeak', 'championIntentions', 'championLastBattle', 'championFought', 'championForgotten', 'championNoLonger']),
   vortex: Object.freeze(['distanceAdvice', 'vortexUse']),
 });
 
@@ -363,6 +363,34 @@ export class UltimateLines {
   reset() {
     this.active.clear();
   }
+}
+
+/**
+ * What the champion says once he is fighting: the grave things are for the silence before the bell, and these wait. After
+ * `moves` of his (cuts and spells), about every other use, the next of `lines` in turn, begun anywhere among them. One a
+ * use: none after another has been said since the bell (heard). Pure, so it is tested.
+ */
+export class ChampionWords {
+  constructor({ lines, moves = 4, chance = 0.5, rand = Math.random }) { Object.assign(this, { lines, moves, chance, rand }); this.uses = new Map(); this.turns = new Map(); }
+  begin(id, at) { this.uses.set(id, { at, made: 0, said: this.rand() >= this.chance, spoken: false }); }
+  end(id) { this.uses.delete(id); }
+  heard(id) { const use = this.uses.get(id); if (use) use.said = use.spoken = true; }
+  /** One more move of his. */
+  moved(id) { const use = this.uses.get(id); if (use) use.made += 1; }
+  /** Who has a line to say now, and which: [{ id, line }]. Asked for until it is heard, twice a second (somebody else may be speaking). */
+  due(now) {
+    const out = [];
+    for (const [id, use] of this.uses) {
+      if (use.said || use.made < this.moves || now < (use.tried ?? -Infinity) + 0.5) continue; use.tried = now;
+      if (!this.turns.has(id)) this.turns.set(id, Math.floor(this.rand() * this.lines.length));
+      out.push({ id, line: this.lines[this.turns.get(id) % this.lines.length] });
+    }
+    return out;
+  }
+  /** That line was said: the next use has the next. */
+  said(id) { this.turns.set(id, (this.turns.get(id) ?? 0) + 1); this.heard(id); }
+  /** Those `after` seconds from their bell who have said nothing since it: each once. */
+  quiet(now, after) { const due = []; for (const [id, use] of this.uses) if (!use.asked && now >= use.at + after) { use.asked = true; if (!use.spoken) due.push(id); } return due; }
 }
 
 export class VoiceDirector {
