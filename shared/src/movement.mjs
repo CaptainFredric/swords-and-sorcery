@@ -78,6 +78,7 @@ export function createMovementState(position = { x: 0, y: 0, z: 0 }) {
     dashUntil: -Infinity,
     dashReadyAt: 0,
     dashDir: { x: 0, z: -1 },
+    dashBolt: false,
     sprinting: false,
     // 0 = run speed, 1 = full sprint speed; rises while sprinting, falls after
     sprintBlend: 0,
@@ -119,8 +120,13 @@ export function locomotionSpeed(state) {
   const recovery = Math.min(1, elapsed / 3);
   const shakenFactor = shaken ? Math.max(0, Math.min(1, 1 - (shaken.severity ?? 1) * (1 - recovery))) : 1;
   const eased = (1 - (1 - blend) * (1 - blend)) * shakenFactor;
-  // (spinning in a Blister Ballet, the pace is the spin's own: state.whirl, shared/src/ultimates.mjs)
-  const base = state.whirl ? state.whirl.speed : MOVEMENT.runSpeed + (SPRINT.speed - MOVEMENT.runSpeed) * eased;
+  // (spinning in a Blister Ballet, the pace is the spin's own: state.whirl, shared/src/ultimates.mjs;
+  // as the champion of Stabborn, both stride and sprint step up to state.championMove)
+  const base = state.whirl
+    ? state.whirl.speed
+    : state.championMove
+      ? state.championMove.runSpeed + (state.championMove.sprintSpeed - state.championMove.runSpeed) * eased
+      : MOVEMENT.runSpeed + (SPRINT.speed - MOVEMENT.runSpeed) * eased;
   const scale = Number.isFinite(state.speedScale) ? Math.max(0, state.speedScale) : 1;
   return base * scale;
 }
@@ -133,12 +139,18 @@ export function stepSprintBlend(blend, sprinting, moving, dt) {
   return Math.max(0, current - dt / SPRINT.decelSec);
 }
 
-export function tryStartDash(state, direction, nowSec, { flip = false, carry = 1 } = {}) {
+export function tryStartDash(state, direction, nowSec, { flip = false, carry = 1, bolt = false } = {}) {
   if (nowSec < state.dashReadyAt) return false;
-  const mag = Math.hypot(direction.x, direction.z) || 1;
-  state.dashDir = { x: direction.x / mag, z: direction.z / mag };
+  if (bolt && Number.isFinite(direction.y) && Math.abs(direction.y) > 1e-4) {
+    const mag = Math.hypot(direction.x, direction.y, direction.z) || 1;
+    state.dashDir = { x: direction.x / mag, y: direction.y / mag, z: direction.z / mag };
+  } else {
+    const mag = Math.hypot(direction.x, direction.z) || 1;
+    state.dashDir = { x: direction.x / mag, z: direction.z / mag };
+  }
   state.dashUntil = nowSec + MOVEMENT.dashDuration;
   state.dashFlip = Boolean(flip);
+  state.dashBolt = Boolean(bolt);
   // (a shield bash on a full bar carries further: shield.mjs)
   state.dashCarry = carry;
   state.dashReadyAt = nowSec + MOVEMENT.dashCooldown;
@@ -266,6 +278,10 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     const dashSpeed = MOVEMENT.dashDistance / MOVEMENT.dashDuration * (tw?.dash ?? 1) * (state.dashFlip ? MOVEMENT.flipCarry : state.dashCarry ?? 1);
     state.velocity.x = state.dashDir.x * dashSpeed;
     state.velocity.z = state.dashDir.z * dashSpeed;
+    if (state.dashBolt && Number.isFinite(state.dashDir.y)) {
+      state.velocity.y = state.dashDir.y * dashSpeed;
+      if (state.dashDir.y > 0.05) state.grounded = false;
+    }
   } else if (state.slide) {
     // riding the shield: it runs on the way it was going, the look bending it round a little, slower all the while
     const wantX = -Math.sin(input.yaw ?? 0), wantZ = -Math.cos(input.yaw ?? 0);
@@ -340,7 +356,7 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   if (state.plunge) {
     const hung = (nowSec - state.plunge.at) / PLUNGE.hangSec;
     state.velocity.y = hung < 1 ? 1.2 * (1 - hung) : -PLUNGE.fall;
-  } else if (!state.grounded) {
+  } else if (!state.grounded && !(inDash && state.dashBolt && Number.isFinite(state.dashDir.y))) {
     // a spinning knight (state.whirl) falls slowly, and no faster than its `maxFall`; rising is as ever (it is no flight)
     const whirl = state.whirl ?? null;
     state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : 1) * dt;

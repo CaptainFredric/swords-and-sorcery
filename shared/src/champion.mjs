@@ -8,7 +8,7 @@
 export const CHAMPION = Object.freeze({
   passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
   freeSec: 3.0,            // his hands and feet are his own again
-  activeSec: 24.8,         // from the blade's passing to the end of the hymn (extended for the doubled 3rd ostinato + bridge)
+  activeSec: 26.2,         // from the blade's passing to the end of the hymn (12-10-10 ostinatos + 2-bar ramp + climax)
   hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
 });
@@ -19,6 +19,9 @@ export const CHAMPION = Object.freeze({
 // the gap. And he does not dodge: he goes where he is looking, as a bolt, a long way and soon again.
 export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: 0.6 });
 export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (times an ordinary Dash's distance, in the same time; seconds)
+// Pace while actively fighting as the champion: base stride matches normal Sprint (11 m/s, faster than Blister Ballet's 9.3 m/s),
+// and sprinting surges faster still.
+export const CHAMPION_MOVE = Object.freeze({ runSpeed: 11, sprintSpeed: 15.2 });
 
 // Nothing stops a strike of his once it is begun: parried or blocked, it goes on through to whoever else is in its way, and
 // he is not shaken out of it. And a Guard has to be square to him to be any use: this much of a circle, before them.

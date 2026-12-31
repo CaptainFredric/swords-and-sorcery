@@ -6,9 +6,10 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { stepRoom, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand, serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { CHAMPION, CHAMPION_BOLT, CHAMPION_SWING } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT, CHAMPION_MOVE, CHAMPION_SWING } from '../../shared/src/champion.mjs';
 import { CHIVALRY_CHAIN, strikeContact, swiftAge } from '../../shared/src/combat.mjs';
-import { MOVEMENT } from '../../shared/src/movement.mjs';
+import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
+import { ULTIMATES } from '../../shared/src/ultimates.mjs';
 import { LocalSwordChain } from '../../client/game/localSwordChain.mjs';
 
 const T = 10, DT = 1 / 60, FREE = T + CHAMPION.freeSec + 0.2;
@@ -83,4 +84,40 @@ test('his Dash is a bolt: straight on, much further, and soon again', () => {
   assert.equal(bolt.events.find((e) => e.type === 'dash').bolt, true); assert.equal(plain.events.find((e) => e.type === 'dash').bolt, undefined);
   assert.ok(!tryDash(bolt.room, 'a', { x: 0, z: -1 }, bolt.now())); while (bolt.now() < bolt.at + CHAMPION_BOLT.cooldown + 0.05) bolt.step(); assert.ok(tryDash(bolt.room, 'a', { x: 0, z: -1 }, bolt.now()));
   assert.ok(CHAMPION_SWING.every > 0.5);
+});
+
+test('his base pace matches sprint (faster than Blister Ballet) and his sprint surges faster still', () => {
+  assert.ok(CHAMPION_MOVE.runSpeed >= SPRINT.speed && CHAMPION_MOVE.runSpeed > ULTIMATES.vortex.speed);
+  assert.ok(CHAMPION_MOVE.sprintSpeed > CHAMPION_MOVE.runSpeed);
+  const stride = (more, sprint) => {
+    const f = champion(more), z0 = f.a.position.z, at = f.now();
+    f.a.input = { forward: 1, right: 0, jump: false, crouch: false, sprint, yaw: 0, pitch: 0 };
+    while (f.now() < at + 1.0) f.step();
+    return z0 - f.a.position.z;
+  };
+  const plainRun = stride({ endhanced: false }, false);
+  const champRun = stride({ endhanced: true }, false);
+  const champSprint = stride({ endhanced: true }, true);
+  assert.ok(champRun > plainRun * 1.35, `run ${champRun} vs ${plainRun}`);
+  assert.ok(champSprint > champRun * 1.25, `sprint ${champSprint} vs ${champRun}`);
+});
+
+test('his bolt Dash travels in any 3D direction in space, while ordinary Dash stays horizontal', () => {
+  // Sideways-upward 3D bolt
+  const f = champion(), at = f.now();
+  assert.ok(tryDash(f.room, 'a', { x: 0.7, y: 0.6, z: -0.3 }, at));
+  assert.ok(f.a.dashBolt && f.a.dashDir.y > 0.45 && f.a.dashDir.x > 0.45, JSON.stringify(f.a.dashDir));
+  while (f.now() < at + 0.16) f.step();
+  assert.ok(f.a.position.x > 2.5 && f.a.position.y > 2.2 && f.a.position.z < -1.0, JSON.stringify(f.a.position));
+  // Airborne downward dive bolt
+  const dive = champion(), dAt = dive.now();
+  dive.a.position.y = 8; dive.a.grounded = false;
+  assert.ok(tryDash(dive.room, 'a', { x: 0, y: -0.8, z: -0.6 }, dAt));
+  while (dive.now() < dAt + 0.15) dive.step();
+  assert.ok(dive.a.position.y < 3.5 && dive.a.position.z < -3.0, JSON.stringify(dive.a.position));
+  // Ordinary non-champion dash ignores vertical component
+  const plain = champion({ endhanced: false }), pAt = plain.now();
+  assert.ok(tryDash(plain.room, 'a', { x: 0, y: 0.9, z: -0.4 }, pAt));
+  assert.equal(plain.a.dashBolt, false);
+  assert.equal(plain.a.dashDir.y, undefined);
 });

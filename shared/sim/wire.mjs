@@ -466,6 +466,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       grounded: Boolean(p.grounded),
       jumpHeld: Boolean(p.jumpHeld),
       dashDir: p.dashDir ? { ...p.dashDir } : null,
+      dashBolt: Boolean(p.dashBolt),
       sprintBlend: p.sprintBlend ?? 0,
       impulse: p.impulse ?? { x: 0, z: 0 },
       yaw: p.yaw,

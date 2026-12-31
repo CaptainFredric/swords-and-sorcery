@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_GUARD_DEG, championOf, championAct, championCommitted, championRooted, CHAMPION_FIRSTS, firstLeft, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MOVE, boltsNow, championOf, championAct, championCommitted, championRooted, CHAMPION_FIRSTS, firstLeft, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -5623,6 +5623,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
           ? { ...player.input, sprint: false, crouch: false }
           : player.input;
     player.whirl = whirl;
+    player.championMove = boltsNow(player, nowSec) ? CHAMPION_MOVE : null;
     // The non-Gale Ultimate is a deliberate DOWNWARD plunge, not a free
     // aerial attack or an unvalidated teleport into the nearest platform.
     // Collisions and the abyss still govern its descent.
@@ -5687,6 +5688,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
         player.dashUntil = moved.dashUntil;
         player.dashReadyAt = moved.dashReadyAt;
         player.dashDir = moved.dashDir;
+        player.dashBolt = Boolean(moved.dashBolt);
         player.sprintBlend = moved.sprintBlend;
         player.impulse = moved.impulse;
         if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;
@@ -5753,6 +5755,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       player.dashUntil = moved.dashUntil;
       player.dashReadyAt = moved.dashReadyAt;
       player.dashDir = moved.dashDir;
+      player.dashBolt = Boolean(moved.dashBolt);
       player.sprintBlend = moved.sprintBlend;
       player.impulse = moved.impulse;
       if (moved.tailwind !== undefined) player.tailwind = moved.tailwind;

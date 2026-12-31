@@ -5,16 +5,17 @@ import { CHAMPION, championOf, championScene } from '../../shared/src/champion.m
 import { PASS, crossing } from './championFilm.mjs';
 import { Motes } from './elementKit.mjs';
 import { LAID_OVER } from '../worlds/fireKit.mjs';
-import { drawnBlade } from './chivalryBlade.mjs';
+import { CHAMPION_LIGHT, drawnBlade } from './chivalryBlade.mjs';
 import { VORTEX_BLADES } from './vortexBlade.mjs';
 import { createWhirlBlade } from './whirlBlade.mjs';
 import { hangChampionSword } from './championBlade.mjs';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
 export const CHAMPION_GOLD = 0xffbe3c;
-const GOLD = new THREE.Color(CHAMPION_GOLD), PALE = new THREE.Color(0xfff0be), VISOR = { color: new THREE.Color(0.1, 0.02, 0.2), emissive: new THREE.Color(0.34, 0.05, 0.62) };
+const GOLD = new THREE.Color(CHAMPION_GOLD), VIOLET = new THREE.Color(CHAMPION_LIGHT.base), PALE = new THREE.Color(0xfff0be), VISOR = { color: new THREE.Color(0.1, 0.02, 0.2), emissive: new THREE.Color(0.34, 0.05, 0.62) };
 // (what hangs in the air behind the blade as it is lifted: gold off the steel, and violet as it cools)
 export const PASS_LIGHT = Object.freeze({ tip: 0xffd873, base: 0xffa81e, wake: 0x7a22ee });
+const WAKE = Object.freeze({ points: 26, staySec: 0.44, minStep: 0.14, half: 0.46, sprintHalf: 0.68 });
 
 /** How much the champion a knight is (0..1): all of him from the blade's passing, and out of him slowly as it ends. */
 export function championShare(player, nowSec) {
@@ -80,6 +81,88 @@ const haloMaterial = () => new THREE.ShaderMaterial({ ...LAID_OVER, uniforms: { 
   fragmentShader: `uniform float level, time; uniform vec3 gold; varying vec2 vUv; ${NOISE}
     void main(){ float r=length(vUv), a=atan(vUv.y,vUv.x), ray=.72+.28*vn(vec2(a*3.2+7.,time*.35))+.16*vn(vec2(a*9.,time*.6-r*2.)); float glow=pow(max(0.,1.-r),1.7)*ray*level; if(glow<.004) discard; gl_FragColor=vec4(gold*glow,glow*.12); }` });
 
+const wakeMaterial = () => new THREE.ShaderMaterial({ ...LAID_OVER, side: THREE.DoubleSide,
+  uniforms: { level: { value: 0 }, time: { value: 0 }, gold: { value: new THREE.Color(CHAMPION_LIGHT.tip) }, violet: { value: new THREE.Color(CHAMPION_LIGHT.base) } },
+  vertexShader: `attribute vec3 lie; varying vec3 vLie; varying float vNear; void main(){ vLie=lie; vec4 at=modelViewMatrix*vec4(position,1.); vNear=-at.z; gl_Position=projectionMatrix*at; }`,
+  fragmentShader: `uniform float level, time; uniform vec3 gold, violet; varying vec3 vLie; varying float vNear; ${NOISE}
+    void main(){
+      // vLie.x: age 0 (at shoulders) .. 1 (faded tail); .y: -1..1 across ribbon; .z: speed surge 0..1
+      float age=clamp(vLie.x,0.,1.), y=abs(vLie.y), surge=vLie.z;
+      float streak=vn(vec2(age*4.8-time*3.6,vLie.y*4.5))*.6+vn(vec2(age*11.-time*6.4,vLie.y*11.))*.4;
+      float edge=pow(max(0.,1.-y),1.65), tail=pow(max(0.,1.-age),1.55);
+      float ribbon=edge*(.42+.58*streak)*tail;
+      float core=exp(-y*y*14.)*pow(max(0.,1.-age),1.9)*(.7+.3*streak);
+      float a=clamp((ribbon*.52+core*.68)*(0.55+0.55*surge),0.,1.)*level*smoothstep(.35,1.4,vNear);
+      if(a<.005) discard;
+      vec3 c=mix(violet,gold,clamp(core*1.15+streak*.28*(1.-age),0.,1.));
+      gl_FragColor=vec4(c*a,a*.36);
+    }` });
+
+class RoyalWake {
+  constructor(parent) {
+    const n = WAKE.points, geometry = new THREE.BufferGeometry(), index = [];
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('lie', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    for (let i = 0; i < n - 1; i += 1) index.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+    geometry.setIndex(index); geometry.setDrawRange(0, 0);
+    this.mesh = new THREE.Mesh(geometry, wakeMaterial());
+    this.mesh.name = 'ChampionWake'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.visible = false;
+    this.samples = []; this.vel = new THREE.Vector3(); this.lastPos = null;
+    parent.add(this.mesh);
+  }
+  update(pos, eye, dt, level, time, active) {
+    if (!active || level < 0.04 || !pos) {
+      this.samples.length = 0; this.lastPos = null; this.vel.set(0, 0, 0);
+      this.mesh.visible = false; this.mesh.geometry.setDrawRange(0, 0); return 0;
+    }
+    if (this.lastPos && dt > 1e-4) {
+      const moved = _a.copy(pos).sub(this.lastPos);
+      if (moved.lengthSq() > 36) this.samples.length = 0;
+      else this.vel.lerp(moved.multiplyScalar(1 / dt), Math.min(1, dt * 10));
+    }
+    this.lastPos = (this.lastPos ?? new THREE.Vector3()).copy(pos);
+    const speed = this.vel.length();
+    const surge = clamp01((speed - 6.5) / 8.5);
+    for (const s of this.samples) s.age += dt;
+    while (this.samples.length && this.samples[0].age >= WAKE.staySec) this.samples.shift();
+    if (speed > 0.9) {
+      const prev = this.samples[this.samples.length - 1];
+      if (!prev || prev.p.distanceTo(pos) >= WAKE.minStep) {
+        this.samples.push({ p: pos.clone(), age: 0, surge });
+        if (this.samples.length > WAKE.points) this.samples.shift();
+      } else {
+        prev.p.copy(pos); prev.age = 0; prev.surge = surge;
+      }
+    }
+    const len = this.samples.length;
+    if (len < 2) { this.mesh.visible = false; this.mesh.geometry.setDrawRange(0, 0); return speed; }
+    this.mesh.visible = true;
+    const u = this.mesh.material.uniforms;
+    u.level.value = level * smooth(speed / 4.2); u.time.value = time;
+    const look = eye ? _b.set(eye.x, eye.y, eye.z) : _b.copy(pos).add(_c.set(0, 1.5, 4));
+    const { position, lie } = this.mesh.geometry.attributes;
+    for (let i = 0; i < len; i += 1) {
+      const cur = this.samples[i], age = clamp01(cur.age / WAKE.staySec);
+      const next = this.samples[Math.min(len - 1, i + 1)].p, prev = this.samples[Math.max(0, i - 1)].p;
+      _w.copy(next).sub(prev); if (_w.lengthSq() < 1e-6) _w.set(0, 0, -1); _w.normalize();
+      _side.copy(look).sub(cur.p).cross(_w); if (_side.lengthSq() < 1e-6) _side.set(0, 1, 0);
+      const width = (WAKE.half + (WAKE.sprintHalf - WAKE.half) * cur.surge) * (1 - 0.55 * age);
+      _side.normalize().multiplyScalar(width);
+      for (const [k, s] of [[0, -1], [1, 1]]) {
+        position.setXYZ(i * 2 + k, cur.p.x + _side.x * s, cur.p.y + _side.y * s, cur.p.z + _side.z * s);
+        lie.setXYZ(i * 2 + k, age, s, cur.surge);
+      }
+    }
+    position.needsUpdate = lie.needsUpdate = true;
+    this.mesh.geometry.setDrawRange(0, (len - 1) * 6);
+    return speed;
+  }
+  reset() { this.samples.length = 0; this.lastPos = null; this.vel.set(0, 0, 0); this.mesh.visible = false; this.mesh.geometry.setDrawRange(0, 0); }
+  dispose() { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+}
+
+const _w = new THREE.Vector3(), _side = new THREE.Vector3();
+
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const EMIT = ['chest', 'pauldron.L', 'pauldron.R', 'spine', 'forearm.L', 'hand.R', 'thigh.L', 'thigh.R', 'head'].map((name) => name.replace('.', ''));
 
@@ -125,7 +208,8 @@ export class ChampionLook {
     }
     if (!firstPerson) {
       this.halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMaterial()); this.halo.name = 'ChampionHalo'; this.halo.frustumCulled = false; this.halo.renderOrder = 3; this.halo.visible = false; parent.add(this.halo);
-      this.motes = new Motes(70); this.motes.mesh.visible = false; parent.add(this.motes.mesh);
+      this.motes = new Motes(96); this.motes.mesh.visible = false; parent.add(this.motes.mesh);
+      this.wake = new RoyalWake(parent);
       const blade = VORTEX_BLADES.thirdPerson; this.line = drawnBlade(instance, instance.sockets?.sword ?? null, blade);
       this.trail = createWhirlBlade(instance, { blade, trailParent: parent, fadeSeconds: 0.2, strength: 1.2, line: { foot: this.line.foot.clone().lerp(this.line.tip, 0.08), tip: this.line.foot.clone().lerp(this.line.tip, 1.14) }, pinch: 0.05 }); this.trail.tint(PASS_LIGHT); this.trail.mesh.name = 'ChampionTrail'; this.trail.mesh.material.map = softBand() ?? this.trail.mesh.material.map;
       const visor = instance.materials?.VisorGlow ?? []; this.visor = visor.map((material) => ({ material, color: material.color.clone(), emissive: material.emissive?.clone() ?? null }));
@@ -172,28 +256,33 @@ export class ChampionLook {
     this.halo.visible = seen; this.halo.position.copy(heart); this.halo.scale.setScalar(1.5 + 0.35 * flare); this.halo.material.uniforms.level.value = level * arrived * (0.34 * beat + 0.3 * flare); this.halo.material.uniforms.time.value = this.time;
     this.trail.set(Boolean(scene && scene.since >= PASS.from + 0.1 && scene.since < 2.72), nowSec, { dt });
     this.stones.set(scene, feet, early);
-    this.#motes(dt, this.level * arrived, flare); this.motes.mesh.visible = seen;
+    const speed = this.wake?.update(heart, eye, dt, this.level * arrived, this.time, seen && !early) ?? 0;
+    this.#motes(dt, this.level * arrived, flare, speed, this.wake?.vel ?? null); this.motes.mesh.visible = seen;
   }
   /** He is not drawn for a while (my own body, once I have my own eyes back): nothing that had left him is either. */
   aside() {
-    this.live.length = 0; for (const thing of [this.halo, this.motes?.mesh, this.stones?.mesh, this.trail?.mesh]) if (thing) thing.visible = false;
-    this.trail?.reset?.(); this.sword?.take(false);
+    this.live.length = 0; for (const thing of [this.halo, this.motes?.mesh, this.stones?.mesh, this.trail?.mesh, this.wake?.mesh]) if (thing) thing.visible = false;
+    this.trail?.reset?.(); this.wake?.reset?.(); this.sword?.take(false);
   }
-  // gold going up off him, slowly
-  #motes(dt, level, flare) {
-    this.due += dt * (16 + 90 * flare) * level; const dir = () => Math.random() * 2 - 1;
+  // gold and royal violet streaming off him as he rises and strides
+  #motes(dt, level, flare, speed = 0, vel = null) {
+    const rush = clamp01(speed / 13);
+    this.due += dt * (16 + 46 * rush + 90 * flare) * level; const dir = () => Math.random() * 2 - 1;
     while (this.due > 1) {
-      this.due -= 1; if (this.live.length > 65) break; const bone = this.bones[EMIT[Math.floor(Math.random() * EMIT.length)]]; if (!bone) continue;
-      this.live.push({ p: bone.getWorldPosition(new THREE.Vector3()).add(_a.set(dir(), dir(), dir()).multiplyScalar(0.2)), v: new THREE.Vector3(dir() * 0.22 * (1 + 4 * flare), 0.45 + Math.random() * 0.5, dir() * 0.22 * (1 + 4 * flare)), age: 0, ttl: 0.9 + Math.random() * 0.8, size: 0.006 + Math.random() * 0.007 });
+      this.due -= 1; if (this.live.length > 90) break; const bone = this.bones[EMIT[Math.floor(Math.random() * EMIT.length)]]; if (!bone) continue;
+      const violet = rush > 0.25 && Math.random() < 0.42;
+      const vx = dir() * 0.22 * (1 + 4 * flare) - (vel ? vel.x * 0.14 : 0);
+      const vz = dir() * 0.22 * (1 + 4 * flare) - (vel ? vel.z * 0.14 : 0);
+      this.live.push({ p: bone.getWorldPosition(new THREE.Vector3()).add(_a.set(dir(), dir(), dir()).multiplyScalar(0.22)), v: new THREE.Vector3(vx, 0.35 + Math.random() * 0.55, vz), age: 0, ttl: 0.7 + Math.random() * 0.75, size: (violet ? 0.008 : 0.006) + Math.random() * 0.007, violet });
     }
     this.motes.begin();
-    this.live = this.live.filter((m) => { m.age += dt; if (m.age >= m.ttl) return false; m.p.addScaledVector(m.v, dt); const k = m.age / m.ttl; this.motes.put(m.p, _b.copy(m.v).multiplyScalar(0.03), m.size, Math.min(1, k * 6) * (1 - k) * 1.2, GOLD.r, GOLD.g, GOLD.b); return true; });
+    this.live = this.live.filter((m) => { m.age += dt; if (m.age >= m.ttl) return false; m.p.addScaledVector(m.v, dt); const k = m.age / m.ttl, c = m.violet ? VIOLET : GOLD; this.motes.put(m.p, _b.copy(m.v).multiplyScalar(0.03 + 0.05 * rush), m.size, Math.min(1, k * 6) * (1 - k) * (1.15 + 0.3 * rush), c.r, c.g, c.b); return true; });
     this.motes.end();
   }
   dispose() {
     for (const mesh of this.meshes) mesh.removeFromParent(); this.plate.dispose(); this.steel.dispose(); this.aura.dispose(); this.instance.setChampion?.(0, null);
     for (const v of this.visor ?? []) { v.material.color.copy(v.color); if (v.emissive) v.material.emissive.copy(v.emissive); }
-    this.sword?.dispose(); this.stones?.dispose();
+    this.sword?.dispose(); this.stones?.dispose(); this.wake?.dispose();
     if (this.halo) { this.halo.removeFromParent(); this.halo.geometry.dispose(); this.halo.material.dispose(); } this.motes?.dispose(); this.trail?.dispose();
   }
 }

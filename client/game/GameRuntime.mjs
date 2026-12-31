@@ -188,7 +188,7 @@ import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera
 import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
 import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
 import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, boltsNow, championAct, championOf, championRooted, championScene, firstLeft } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MOVE, boltsNow, championAct, championOf, championRooted, championScene, firstLeft } from '../../shared/src/champion.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { actCamera } from './championActs.mjs';
 import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, tollAt } from './sound/championSound.mjs';
@@ -899,8 +899,20 @@ export class GameRuntime {
     // the machine is boarded, not behind a second tap on CLICK TO ENTER THE ARENA. A mouse keeps its own click, which
     // asks for pointer lock)
     this.hud.onSiegeMachineChosen = machine => { this.socket.send({ type: 'siegeBladesChoose', machine }); if (this.touch) this.input.requestPointerLock(); };
-    // (a champion of Stabborn does not dodge: he goes where he is looking. The host is told the way he went)
-    this.input.dashWay = () => (boltsNow(this.localAuth, this.socket.serverNow()) ? { x: -Math.sin(this.input.yaw), z: -Math.cos(this.input.yaw) } : null);
+    // (a champion of Stabborn does not dodge: he bolts anywhere in space — WASD/stick direction plus vertical aim when forward/still or airborne)
+    this.input.dashWay = () => {
+      if (!boltsNow(this.localAuth, this.socket.serverNow())) return null;
+      const mv = this.input.movement();
+      const base = this.input.dashDirection();
+      const moving = Math.abs(mv.forward) + Math.abs(mv.right) >= 0.01;
+      const wantsVertical = !moving || mv.forward > 0.2;
+      let y = wantsVertical ? Math.sin(this.input.pitch) : 0;
+      if (mv.jump && y < 0.55) y = 0.55;
+      if (this.localState?.grounded && y < 0) y = 0;
+      if (Math.abs(y) < 0.02) return base;
+      const horiz = Math.sqrt(Math.max(0.01, 1 - y * y));
+      return { x: base.x * horiz, y, z: base.z * horiz };
+    };
     this.input.onDashLocal = (dir) => {
       if (this.trialControlsLocked) return;
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
@@ -1844,6 +1856,7 @@ export class GameRuntime {
       this.localState.grounded = Boolean(auth.grounded);
       this.localState.jumpHeld = Boolean(auth.jumpHeld);
       if (auth.dashDir) this.localState.dashDir = { ...auth.dashDir };
+      this.localState.dashBolt = Boolean(auth.dashBolt);
       this.localState.sprintBlend = auth.sprintBlend ?? 0;
       if (auth.impulse) this.localState.impulse = { ...auth.impulse };
       this.localState.crouched = Boolean(auth.crouched);
@@ -1902,6 +1915,7 @@ export class GameRuntime {
       this.localState.dashUntil = Number.isFinite(rammedAt) && dashUntil > rammedAt && dashUntil - rammedAt < MOVEMENT.dashDuration + 0.3 ? rammedAt : dashUntil;
       this.localState.dashFlip = Boolean(auth.dashFlip);
       if (auth.dashCarry || !(this.localState.dashUntil > this.socket.serverNow())) this.localState.dashCarry = auth.dashCarry ?? 1;
+      if (auth.dashBolt !== undefined || !(this.localState.dashUntil > this.socket.serverNow())) this.localState.dashBolt = Boolean(auth.dashBolt);
       // (riding my shield: begun on my own key before the host has heard; over when he says so)
       const sliding = this.localState.slide;
       if (auth.slide && !sliding && this.socket.serverNow() >= (this.localState.slideReadyAt ?? -Infinity)) this.localState.slide = { ...auth.slide };
@@ -6268,6 +6282,7 @@ export class GameRuntime {
         this.localState.sprintBlend = 0;
       }
       this.localState.whirl = whirl;
+      this.localState.championMove = boltsNow(this.localAuth, serverNow) ? CHAMPION_MOVE : null;
       if(plunging&&!this.localState.grounded)this.localState.velocity.y=Math.min(
         this.localState.velocity.y??0,-ONE_HIT_RULES.groundPlungeFallSpeed);
       // predict the sprint with the same rule the server uses, from the last authoritative stamina
