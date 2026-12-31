@@ -8,7 +8,7 @@
 export const CHAMPION = Object.freeze({
   passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
   freeSec: 3.0,            // his hands and feet are his own again
-  activeSec: 28.9,         // from the blade's passing to the end of the hymn (12-8-10 + 8-bar wave ostinato + climax)
+  activeSec: 29.2,         // from the blade's passing to the end of the hymn (12-8-10 + whole-bar staircase + climax)
   hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
 });
@@ -22,6 +22,10 @@ export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (t
 // Pace while actively fighting as the champion: base stride matches normal Sprint (11 m/s, faster than Blister Ballet's 9.3 m/s),
 // and sprinting surges faster still.
 export const CHAMPION_MOVE = Object.freeze({ runSpeed: 11, sprintSpeed: 15.2 });
+// Vertical cap for 3D bolt dashes so upward bolts vault cleanly over fights without launching into orbit.
+// `upSpeed`: max upward velocity during the 0.18s bolt; `exitUp`: max upward velocity kept the instant it ends;
+// `fallGravity`: subtle buoyant fall gravity share while airborne as the champion (still grounded, just a hint of grace).
+export const CHAMPION_AIR = Object.freeze({ upSpeed: 17, exitUp: 5.5, fallGravity: 0.8 });
 
 // Nothing stops a strike of his once it is begun: parried or blocked, it goes on through to whoever else is in its way, and
 // he is not shaken out of it. And a Guard has to be square to him to be any use: this much of a circle, before them.

@@ -162,6 +162,29 @@
     1px 0 3px rgba(203, 225, 235, .5);
 }
 .health-armour.steel-floor .health-steel-last-hp { opacity: 1; }
+/* Paragone (Enhanced Spells & Chivalry): regal royal-purple HP fill, and burnished gold plating when Sheathed in Steel */
+body:not(.touch-ui) .health-armour.champion .health-fill,
+.health-armour.champion .health-fill {
+  background: linear-gradient(180deg, #b87cff 0, #7c2ee0 40%, #421285 100%);
+  box-shadow: inset 0 1px 0 rgba(246, 224, 255, .52), 0 0 12px rgba(138, 60, 235, .42);
+}
+.health-armour.champion .health-trail { background: rgba(164, 108, 228, .55); }
+.health-armour.champion .health-track {
+  border-color: rgba(214, 168, 78, .75);
+  box-shadow: inset 0 1px 4px rgba(18, 6, 36, .75), 0 0 8px rgba(126, 46, 224, .28);
+}
+.health-armour.champion.sheathed .armour-plate {
+  --steel-hi: #fff2b2;
+  --steel-mid: #e6b445;
+  --steel-lo: #8d5f16;
+  --rivet: radial-gradient(circle, #fff8d6 0 0.9px, #d19b2e 1.4px, #4d3006 2.1px, transparent 2.6px);
+  filter: saturate(calc(.3 + .85 * var(--p))) brightness(calc(.65 + .48 * var(--p))) drop-shadow(0 1px 2px rgba(48, 26, 4, .7));
+}
+.health-armour.champion.sheathed .armour-tag {
+  color: #ffe39a;
+  text-shadow: 0 0 6px rgba(232, 178, 56, .6), 0 1px 2px rgba(0, 0, 0, .9);
+}
+.health-armour.champion.struck .armour-plate { --steel-hi: #fffce6; --steel-mid: #ffd978; --steel-lo: #b87e1c; }
 
 .health-track::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;

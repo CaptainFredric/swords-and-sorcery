@@ -6,7 +6,7 @@ import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
 import { stepRoom, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
 import { applyRoomCommand, serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { CHAMPION, CHAMPION_BOLT, CHAMPION_MOVE, CHAMPION_SWING } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_AIR, CHAMPION_BOLT, CHAMPION_MOVE, CHAMPION_SWING } from '../../shared/src/champion.mjs';
 import { CHIVALRY_CHAIN, strikeContact, swiftAge } from '../../shared/src/combat.mjs';
 import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
@@ -103,12 +103,20 @@ test('his base pace matches sprint (faster than Blister Ballet) and his sprint s
 });
 
 test('his bolt Dash travels in any 3D direction in space, while ordinary Dash stays horizontal', () => {
-  // Sideways-upward 3D bolt
+  // Sideways-upward 3D bolt vaults cleanly without rocketing into space
   const f = champion(), at = f.now();
   assert.ok(tryDash(f.room, 'a', { x: 0.7, y: 0.6, z: -0.3 }, at));
   assert.ok(f.a.dashBolt && f.a.dashDir.y > 0.45 && f.a.dashDir.x > 0.45, JSON.stringify(f.a.dashDir));
   while (f.now() < at + 0.16) f.step();
-  assert.ok(f.a.position.x > 2.5 && f.a.position.y > 2.2 && f.a.position.z < -1.0, JSON.stringify(f.a.position));
+  assert.ok(f.a.position.x > 2.5 && f.a.position.y > 2.0 && f.a.position.y < 6.0 && f.a.position.z < -1.0, JSON.stringify(f.a.position));
+  while (f.now() < at + 0.25) f.step();
+  assert.ok(f.a.velocity.y <= CHAMPION_AIR.exitUp + 0.05, `exit vy ${f.a.velocity.y}`);
+  // Straight-up bolt stays bounded well below orbital launch
+  const up = champion(), uAt = up.now();
+  assert.ok(tryDash(up.room, 'a', { x: 0, y: 1, z: 0 }, uAt));
+  let maxY = 0;
+  while (up.now() < uAt + 1.2) { up.step(); if (up.a.position.y > maxY) maxY = up.a.position.y; }
+  assert.ok(maxY > 3.0 && maxY < 6.5, `maxY=${maxY}`);
   // Airborne downward dive bolt
   const dive = champion(), dAt = dive.now();
   dive.a.position.y = 8; dive.a.grounded = false;

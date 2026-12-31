@@ -35,7 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_BOLT, boltsNow, endhanceSaid, firstLeft } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT, boltsNow, championOf, endhanceSaid, firstLeft } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -604,6 +604,7 @@ export class HUD {
     // The invulnerable 1-HP segment is a real part of the health bar, not
     // an on-screen warning. Its state is the same pure rule as the host's.
     this.armour?.classList.toggle('steel-floor',oneHitSteelFloorActive(local,serverNow));
+    this.armour?.classList.toggle('champion', Boolean(championOf(local)));
     this.displayedTrail += (hp - this.displayedTrail) * 0.035;
     if (!local.alive || hp <= 0) this.displayedTrail = 0;
     else if (hp < this.displayedTrail) this.displayedTrail = Math.max(hp, this.displayedTrail - 0.25);

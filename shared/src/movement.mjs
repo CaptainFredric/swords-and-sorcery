@@ -4,6 +4,7 @@ import { EDGE_LEFT, edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
 import { tailwindStep } from './tailwind.mjs';
 import { SHIELD_SLIDE } from './shield.mjs';
 import { PLUNGE } from './plunge.mjs';
+import { CHAMPION_AIR } from './champion.mjs';
 
 export const MOVEMENT = Object.freeze({
   runSpeed: 7.5,
@@ -279,7 +280,9 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     state.velocity.x = state.dashDir.x * dashSpeed;
     state.velocity.z = state.dashDir.z * dashSpeed;
     if (state.dashBolt && Number.isFinite(state.dashDir.y)) {
-      state.velocity.y = state.dashDir.y * dashSpeed;
+      const vy = state.dashDir.y * dashSpeed;
+      // Keep upward bolts snappy enough to vault walls/sieges without firing the knight into space.
+      state.velocity.y = vy > 0 ? Math.min(vy, CHAMPION_AIR.upSpeed) : vy;
       if (state.dashDir.y > 0.05) state.grounded = false;
     }
   } else if (state.slide) {
@@ -353,13 +356,20 @@ export function movePlayer(previous, input, dt, nowSec, world) {
     // (off a sprint with a shield on the arm: kept held, he comes down onto it and rides)
     state.hopRun = Boolean(state.canSlide && !state.slide && state.sprinting && (state.sprintBlend ?? 0) >= SHIELD_SLIDE.minBlend);
   }
+  // Once a 3D upward bolt ends, bleed excess launch speed so a single dash vaults cleanly instead of rocketing upward.
+  const wasInDash = (previous.dashUntil ?? -Infinity) > nowSec - dt;
+  if (!inDash && wasInDash && previous.dashBolt && state.velocity.y > CHAMPION_AIR.exitUp) {
+    state.velocity.y = CHAMPION_AIR.exitUp;
+  }
+  if (!inDash && state.dashBolt) state.dashBolt = false;
   if (state.plunge) {
     const hung = (nowSec - state.plunge.at) / PLUNGE.hangSec;
     state.velocity.y = hung < 1 ? 1.2 * (1 - hung) : -PLUNGE.fall;
   } else if (!state.grounded && !(inDash && state.dashBolt && Number.isFinite(state.dashDir.y))) {
     // a spinning knight (state.whirl) falls slowly, and no faster than its `maxFall`; rising is as ever (it is no flight)
     const whirl = state.whirl ?? null;
-    state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : 1) * dt;
+    const champFloat = !whirl && state.championMove && state.velocity.y <= 0 ? CHAMPION_AIR.fallGravity : 1;
+    state.velocity.y -= MOVEMENT.gravity * (whirl && state.velocity.y <= 0 ? whirl.fallGravity : champFloat) * dt;
     if (whirl) state.velocity.y = Math.max(state.velocity.y, -whirl.maxFall);
     // (a Gale Ballet drawn in close, with Jump held: its wind bears him up for as long as there is lift in it)
     if (whirl?.rise) state.velocity.y = Math.max(state.velocity.y, Math.min(whirl.rise.speed, state.velocity.y + (MOVEMENT.gravity + whirl.rise.accel) * dt));
