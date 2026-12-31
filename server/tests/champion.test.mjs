@@ -119,3 +119,30 @@ test('Paragone extends and grows Mantle on enemy hits and defeats; Practice hold
   assert.equal(cancelChampion(f.room, 'a', f.now()), true);
   assert.equal(championOf(f.a), null);
 });
+
+test('Mantle cap stays restrained (<=85), drains continuously when idle after grace, and Practice keeps Paragone past 0', () => {
+  assert.ok(CHAMPION_MANTLE.max <= 85, `max=${CHAMPION_MANTLE.max}`);
+  assert.ok(CHAMPION_MANTLE.perHit <= 4 && CHAMPION_MANTLE.perKill <= 12);
+  // Outside Practice: standing idle past grace drains Mantle down to 0 and shatters him out
+  const duel = field();
+  assert.ok(tryUltimate(duel.room, 'a', 10));
+  duel.run(10 + CHAMPION.freeSec + 0.5);
+  const startMantle = championMantle(duel.a);
+  assert.equal(startMantle, CHAMPION_MANTLE.start);
+  duel.run(10 + CHAMPION.freeSec + 1.5);
+  assert.equal(championMantle(duel.a), startMantle, 'no drain during opening grace moments');
+  duel.run(10 + CHAMPION.freeSec + CHAMPION_MANTLE.graceSec + 2.5);
+  assert.ok(championMantle(duel.a) < startMantle, 'drains steadily once idle past grace');
+  duel.run(10 + CHAMPION.freeSec + CHAMPION_MANTLE.graceSec + 14.0);
+  assert.equal(championOf(duel.a), null, 'shatters out cleanly when idle drain hits 0 outside Practice');
+  // In Practice: Mantle bottoms out at 0 and heavy hits still keep his Paragone form intact
+  const prac = field();
+  prac.room.mode = GAME_MODES.PRACTICE;
+  assert.ok(tryUltimate(prac.room, 'a', 10));
+  prac.run(10 + CHAMPION.freeSec + CHAMPION_MANTLE.graceSec + 14.0);
+  assert.equal(championMantle(prac.a), 0);
+  assert.ok(championOf(prac.a), 'keeps Paragone form at 0 Mantle in Practice');
+  applyDamage(prac.room, 'b', 'a', 999, 'sword', prac.now());
+  assert.ok(championOf(prac.a), 'keeps Paragone form even past lethal damage in Practice');
+  assert.equal(prac.a.alive, true);
+});

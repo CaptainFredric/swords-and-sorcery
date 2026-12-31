@@ -2378,8 +2378,9 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     const beforeMantle = Math.max(0, mantleChamp.mantle);
     mantleAbsorbed = Math.min(beforeMantle, finalAmount);
     mantleChamp.mantle = Math.max(0, beforeMantle - finalAmount);
+    mantleChamp.lastFightAt = nowSec;
     finalAmount = 0;
-    if (mantleChamp.mantle <= 0) {
+    if (mantleChamp.mantle <= 0 && !inPractice(room)) {
       shatterChampion(room, victim, creditAttackerId, source, nowSec, { keepBaseHp: true });
     }
   }
@@ -2433,7 +2434,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   if (!ongoing && !internalHazard && taken > 0 && creditAttackerId && creditAttackerId !== victimId && !areAllies(room, creditAttackerId, victimId)) {
     const attacker = room.players.get(creditAttackerId);
     if (attacker) {
-      growChampionMantle(attacker, 'hit');
+      growChampionMantle(attacker, 'hit', nowSec);
       const added = extendChampion(attacker, 'hit', nowSec);
       if (added > 0) room.events.push({ type: 'championExtended', playerId: attacker.id, kind: 'hit', added, until: attacker.ultimateState.until, at: nowSec });
     }
@@ -2492,6 +2493,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
 // Paragone shatter-out: Mantle break (or fallback 0 HP) breaks Paragone instead of killing the knight.
 function shatterChampion(room, victim, attackerId, source, nowSec, { keepBaseHp = false } = {}) {
   if (!victim?.alive || !championOf(victim) || victim.ultimateState?.phase !== 'active') return false;
+  if (inPractice(room)) return false; // keep Paragone form past 0 HP / Mantle while in Practice Mode
   if (source === 'abyss' || source === 'fall' || source === 'void' || source === 'self' || source === 'forfeit') return false;
   const maxHp = (victim.dragOonMaxHealthLoss ?? 0) > 0 || (victim.rust?.health ?? 0) > 0
     ? Math.max(1, victim.maxHealth ?? GAME.maxHealth)
@@ -2627,7 +2629,7 @@ export function killPlayer(room, victimId, attackerId, source, nowSec, killVaria
   assessPerryDefeat(room, victim, credited, nowSec);
   // Active Paragone extends more strongly and grows Mantle HP on enemy defeats (diminishing returns, shared cap).
   if (credited && credited !== victimId && killer && !areAllies(room, credited, victimId)) {
-    growChampionMantle(killer, 'kill');
+    growChampionMantle(killer, 'kill', nowSec);
     const added = extendChampion(killer, 'kill', nowSec);
     if (added > 0) room.events.push({ type: 'championExtended', playerId: killer.id, kind: 'kill', added, until: killer.ultimateState.until, at: nowSec });
   }
@@ -4791,7 +4793,7 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
 
 // an ultimate's course, each tick: interrupted before its commit point (charge kept, a short lockout), committed (the
 // charge spent), or run out
-function stepUltimate(room, player, nowSec, world=room.world) {
+function stepUltimate(room, player, nowSec, world=room.world, dt=0) {
   const state = player.ultimateState;
   if (!state) return;
   const ultimate = ultimateFor(state.id);
@@ -4856,6 +4858,18 @@ function stepUltimate(room, player, nowSec, world=room.world) {
   }
   // (a champion's Guard goes up when his arms are his own: not while he is still passing the sword over)
   if (state.champion && !state.raised && player.alive && nowSec >= state.startedAt + CHAMPION.freeSec) { state.raised = true; setGuard(room, player.id, true, nowSec, { auto: true }); }
+  // Paragone Mantle drains continuously while not fighting after the opening grace period.
+  if (state.champion && player.alive && dt > 0 && nowSec >= state.startedAt + CHAMPION.freeSec + CHAMPION_MANTLE.graceSec) {
+    const champ = state.champion;
+    const lastFight = champ.lastFightAt ?? (state.startedAt + CHAMPION.freeSec);
+    if (nowSec - lastFight >= CHAMPION_MANTLE.idleAfterSec && (champ.mantle ?? CHAMPION_MANTLE.start) > 0) {
+      champ.mantle = Math.max(0, (champ.mantle ?? CHAMPION_MANTLE.start) - CHAMPION_MANTLE.drainPerSec * dt);
+      if (champ.mantle <= 0 && !inPractice(room)) {
+        shatterChampion(room, player, null, 'mantle_drain', nowSec, { keepBaseHp: true });
+        return;
+      }
+    }
+  }
   // QoL: auto-fire the next earned Disasterpiece slam just before the timer expires so players never lose it to the clock.
   if (state.piece && player.alive && pieceLeft(player) > 0 && nowSec >= state.until - 0.15 && !pieceScene(player, nowSec)) {
     if (pieceStrike(room, player, nowSec, { held: false })) return;
@@ -5755,7 +5769,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     // balance comes back once nothing has shaken it for a moment; an ultimate braces, commits and runs its course
     drainStagger(player.stagger, dt, nowSec);
     if(player.swordTechnique&&nowSec<(player.staggerUntil??-Infinity))interruptSwordTechnique(player,nowSec);
-    stepUltimate(room, player, nowSec, world);
+    stepUltimate(room, player, nowSec, world, dt);
     player.prone = crawlingProne(player, nowSec);
     stepOneHitChargeAura(room,player,nowSec,world);
     const staggered = nowSec < player.staggerUntil;

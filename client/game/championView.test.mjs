@@ -88,11 +88,17 @@ test('the hymn begins on time or part of the way in, goes with him, hushes the m
   assert.ok(existsSync(new URL('../assets/music/champion-rise.m4a', import.meta.url))); const up = hymn.rise(null, 0.3); assert.ok(played.at(-1).offset === 0.3 && hushed.at(-1) < 0.2); up.stop(0.1); assert.equal(hushed.at(-1), 1);
   const his = hymn.rise({ gain: 0.5, pan: 0.4 }); assert.ok(his && played.at(-1).gain < 0.5 && played.at(-1).pan === 0.4 && hushed.at(-1) === 1);
   hymn.begin('b', -4); hymn.update({ gain: 0.5, pan: 0.2 }); const late = played.at(-2); assert.ok(Math.abs(late.offset - 4) < 1e-9 && late.gain < 0.6);
-  // (when extended past the final C6 peak with time still remaining, the hymn loops the last triumphant bars seamlessly)
-  hymn.buffer = { duration: 33.6 }; engine.now = 10;
-  hymn.begin('loop', 0, { mine: true }); hymn.update({ gain: 1, pan: 0 }, { leftSec: 12 });
-  engine.now = 10 + CHAMPION_EXTEND.loopTo; hymn.update({ gain: 1, pan: 0 }, { leftSec: 5 });
+  // (when extended, the hymn dynamically cycles the 16-bar moving variation 7.92..18.48s instead of droning one note;
+  //  once remaining time drops into the finale window, it steps on the next bar line into the rising staircase + lower resolve)
+  hymn.buffer = { duration: 31.8 }; engine.now = 10;
+  hymn.begin('loop', 0, { mine: true }); hymn.update({ gain: 1, pan: 0 }, { leftSec: 32 });
+  engine.now = 10 + CHAMPION_EXTEND.loopTo; hymn.update({ gain: 1, pan: 0 }, { leftSec: CHAMPION_EXTEND.finaleLen + 5 });
   assert.equal(hymn.now.loops, 1); assert.equal(played.findLast((x) => x && 'offset' in x).offset, CHAMPION_EXTEND.loopFrom);
+  // time drops into finale window while mid-variation -> snap on next bar boundary to finaleStart
+  engine.now = hymn.now.due + CHAMPION_EXTEND.loopFrom + CHAMPION_EXTEND.barSec * 3 - 0.02;
+  hymn.update({ gain: 1, pan: 0 }, { leftSec: CHAMPION_EXTEND.finaleLen - 0.2 });
+  assert.equal(hymn.now.finaleEntered, true);
+  assert.equal(played.findLast((x) => x && 'offset' in x).offset, CHAMPION_EXTEND.finaleStart);
   engine.now = hymn.now.due + CHAMPION_EXTEND.loopTo; hymn.update({ gain: 1, pan: 0 }, { leftSec: 0.5 });
   assert.equal(hymn.now.loops, 1, 'stops looping when time is almost up so the natural ending plays');
 });

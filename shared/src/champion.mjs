@@ -26,16 +26,27 @@ export const CHAMPION_MOVE = Object.freeze({ runSpeed: 9.2, sprintSpeed: 13.4 })
 // `upSpeed`: max upward velocity during the 0.18s bolt; `exitUp`: max upward velocity kept the instant it ends;
 // `fallGravity`: subtle buoyant fall gravity share while airborne as the champion (still grounded, just a hint of grace).
 export const CHAMPION_AIR = Object.freeze({ upSpeed: 17, exitUp: 5.5, fallGravity: 0.8 });
-// Extra Mantle HP (purple/gold shield): starts lower so passive champions can be broken early, grows through active combat.
-// When Mantle reaches 0, Paragone ends early ('PARAGONER') leaving base HP intact.
-export const CHAMPION_MANTLE = Object.freeze({ start: 50, max: 120, perHit: 8, perKill: 24, shatterGraceSec: 0.4, shatterStaggerSec: 0.45 });
+// Extra Mantle HP (purple/gold shield): starts at 45, capped at 85 (no runaway 120 overheal), grows modestly in combat,
+// and drains continuously whenever not fighting after the first few moments. In Practice Mode, Paragone keeps his form past 0!
+export const CHAMPION_MANTLE = Object.freeze({
+  start: 45,
+  max: 85,
+  perHit: 3,
+  perKill: 10,
+  graceSec: 3.0,
+  idleAfterSec: 1.5,
+  drainPerSec: 4.5,
+  shatterGraceSec: 0.4,
+  shatterStaggerSec: 0.45,
+});
 export function championMantle(player) {
   const champion = championOf(player);
   return champion ? Math.max(0, champion.mantle ?? CHAMPION_MANTLE.start) : 0;
 }
-export function growChampionMantle(player, kind) {
+export function growChampionMantle(player, kind, nowSec = null) {
   const champion = championOf(player);
   if (!champion || player?.ultimateState?.phase !== 'active') return 0;
+  if (Number.isFinite(nowSec)) champion.lastFightAt = nowSec;
   const gain = kind === 'kill' ? CHAMPION_MANTLE.perKill : CHAMPION_MANTLE.perHit;
   const before = Math.max(0, champion.mantle ?? CHAMPION_MANTLE.start);
   const after = Math.min(CHAMPION_MANTLE.max, before + gain);
@@ -52,14 +63,19 @@ export function championShatterHp(player, nowSec) {
 // Time cost paid out of the remaining hymn when triggering any Exemplify power move.
 export const EXEMPLIFY_COST_SEC = 3.0;
 // Diminishing-returns extensions when Paragone lands hits or defeats while active;
-// while extended past the base song, ChampionHymn loops the rising G5 peak window (23.76..25.08s).
+// while extended, ChampionHymn dynamically rides the 16-bar moving variation (7.92..18.48s)
+// instead of repeating a single high note, then resolves into the rising finale (18.48s..end)
+// as remaining time matches finaleLen.
 export const CHAMPION_EXTEND = Object.freeze({
   maxExtraSec: 10,
   killSec: Object.freeze([3.5, 2.2, 1.4, 0.8, 0.5]),
   hitBaseSec: 0.25,
   hitDecay: 0.85,
-  loopFrom: 23.76,
-  loopTo: 25.08,
+  loopFrom: 7.92,
+  loopTo: 18.48,
+  finaleStart: 18.48,
+  finaleLen: 9.92,
+  barSec: 0.66,
 });
 export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique', 'plunge']);
 /** Whether the champion is past the bell and immune to modern-day soft debuffs (non-soft stagger/rust still affect him). */

@@ -106,13 +106,27 @@ export class ChampionHymn {
     let looped = false;
     if (n.handle && this.buffer && this.engine.running && leftSec !== null && leftSec > 1.2) {
       const pos = this.engine.now - n.due;
-      if (pos >= CHAMPION_EXTEND.loopTo - 0.08) {
-        const nextDue = this.engine.now - CHAMPION_EXTEND.loopFrom;
+      const { loopFrom, loopTo, finaleStart, finaleLen, barSec } = CHAMPION_EXTEND;
+      const onBar = pos - Math.floor(pos / barSec) * barSec >= barSec - 0.08;
+      // 1) Extended timer: keep riding the 16-bar moving variation (7.92..18.48s) — never repeat a single high note!
+      if (leftSec > finaleLen + 0.5 && pos >= loopTo - 0.08) {
+        const nextDue = this.engine.now - loopFrom;
         const prev = n.handle;
-        n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', offset: CHAMPION_EXTEND.loopFrom, attack: 0.08, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
+        n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', offset: loopFrom, attack: 0.08, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
         prev.stop?.(0.08);
         n.due = nextDue;
         n.loops = (n.loops ?? 0) + 1;
+        n.finaleEntered = false;
+        looped = true;
+      } else if (!n.finaleEntered && leftSec <= finaleLen + 0.2 && pos >= 2 * barSec && pos < finaleStart - barSec && onBar) {
+        // 2) Shortened/winding down (e.g. Exemplify cost or ending after an extension): smoothly step on the bar line
+        //    into the rising staircase -> G5->A5->B5 -> lower C5 resolve right as Paragone finishes!
+        const nextDue = this.engine.now - finaleStart;
+        const prev = n.handle;
+        n.handle = this.engine.playBuffer(this.buffer, { bus: 'stinger', offset: finaleStart, attack: 0.07, gain: this.#loud(place, n), pan: n.mine ? 0 : place?.pan ?? 0 });
+        prev.stop?.(0.07);
+        n.due = nextDue;
+        n.finaleEntered = true;
         looped = true;
       }
     }
