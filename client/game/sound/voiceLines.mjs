@@ -1670,12 +1670,12 @@ export const VOICE_LINE_DECLARATIONS = Object.freeze([
   },
   {
     id: 'championLastBattle',
-    text: 'This was our last battle.',
+    text: 'This is our last battle.',
     trigger: 'championInvoked',
     priority: 'high', rarity: 1, cooldown: 0,
     section: 'Battle & Abilities',
     credits: { title: 'Last Battle', description: 'Sometimes as he becomes the champion of Stabborn, before the bell.', note: 'There have been several.' },
-    file: 'ThisWasOurLastBattle.mp3',
+    file: 'THISIsOURLastBattle.mp3',
   },
   {
     id: 'championFought',
