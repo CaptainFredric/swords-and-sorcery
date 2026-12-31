@@ -2678,6 +2678,7 @@ export class GameRuntime {
       if (event.type === 'ultimateEnded' && event.great) this.#play(bladeShedRecipe(Math.random, { glass: true }), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.75 : 0.6);
       if (event.type === 'ultimateEnded') this.ultimateLines.end(event.playerId);
       if (event.type === 'ultimateEnded') this.championWords.end(event.playerId);
+      if (event.type === 'ultimateEnded' && event.champion && !event.shattered && !event.cancelled) this.#sayMoment(event.playerId, ['championEnded']);
       if (event.type === 'ultimateEnded') this.championPlungeVfx?.clear(event.playerId);
       if (event.type === 'swordSwing' && event.slam) this.scenes.slamSwung(event.playerId, event.at);
       // (a great one: the first word as the sword is planted, the second with the blow that comes of it)

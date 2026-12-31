@@ -258,6 +258,12 @@
         "seconds": 1.58
       }
     ],
+    "championDaydream": [
+      {
+        "file": "champion-daydream-1",
+        "seconds": 3.1
+      }
+    ],
     "championDefiance": [
       {
         "file": "champion-defiance-1",
@@ -336,6 +342,12 @@
         "seconds": 1.03
       }
     ],
+    "championNoColors": [
+      {
+        "file": "champion-no-colors-1",
+        "seconds": 3.86
+      }
+    ],
     "championNoLonger": [
       {
         "file": "champion-no-longer-1",
@@ -378,10 +390,16 @@
         "seconds": 1.5
       }
     ],
+    "championWayWorse": [
+      {
+        "file": "champion-way-worse-1",
+        "seconds": 3.82
+      }
+    ],
     "championWrong": [
       {
         "file": "champion-wrong-1",
-        "seconds": 2.71
+        "seconds": 2.46
       }
     ],
     "chargeDefeat": [
@@ -2509,6 +2527,9 @@
     "championLegend": "2026-12-31",
     "championEulogy": "2026-12-31",
     "championGuard": "2026-12-31",
-    "championLetDown": "2026-12-31"
+    "championLetDown": "2026-12-31",
+    "championDaydream": "2026-12-31",
+    "championWayWorse": "2026-12-31",
+    "championNoColors": "2026-12-31"
   }
 }

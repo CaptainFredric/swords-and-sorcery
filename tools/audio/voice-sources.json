@@ -115,6 +115,9 @@
   "championComprehend": [
     "champion-comprehend-1.mp3"
   ],
+  "championDaydream": [
+    "champion-daydream-1.mp3"
+  ],
   "championDefiance": [
     "champion-defiance-1.mp3"
   ],
@@ -151,6 +154,9 @@
     "champion-let-down-1.mp3",
     "champion-let-down-2.mp3"
   ],
+  "championNoColors": [
+    "champion-no-colors-1.mp3"
+  ],
   "championNoLonger": [
     "champion-no-longer-1.mp3"
   ],
@@ -171,6 +177,9 @@
   ],
   "championTried": [
     "champion-tried-1.mp3"
+  ],
+  "championWayWorse": [
+    "champion-way-worse-1.mp3"
   ],
   "championWrong": [
     "champion-wrong-1.mp3"
