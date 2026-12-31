@@ -115,6 +115,16 @@
   "championComprehend": [
     "champion-comprehend-1.mp3"
   ],
+  "championDefiance": [
+    "champion-defiance-1.mp3"
+  ],
+  "championDeign": [
+    "champion-deign-1.mp3",
+    "champion-deign-2.mp3"
+  ],
+  "championEulogy": [
+    "champion-eulogy-1.mp3"
+  ],
   "championForgotten": [
     "champion-forgotten-1.mp3"
   ],
@@ -122,11 +132,24 @@
     "IHaveFoughtNowIFight.mp3:0.20-1.43",
     "IHaveFoughtNowIFight.mp3:1.43-2.95"
   ],
+  "championGlory": [
+    "champion-glory-1.mp3"
+  ],
+  "championGuard": [
+    "champion-guard-1.mp3"
+  ],
   "championIntentions": [
     "champion-intentions-1.mp3"
   ],
   "championLastBattle": [
     "champion-last-battle-1.mp3"
+  ],
+  "championLegend": [
+    "champion-legend-1.mp3"
+  ],
+  "championLetDown": [
+    "champion-let-down-1.mp3",
+    "champion-let-down-2.mp3"
   ],
   "championNoLonger": [
     "champion-no-longer-1.mp3"
@@ -148,6 +171,9 @@
   ],
   "championTried": [
     "champion-tried-1.mp3"
+  ],
+  "championWrong": [
+    "champion-wrong-1.mp3"
   ],
   "chargeDefeat": [
     "charge-defeat-1.mp3"

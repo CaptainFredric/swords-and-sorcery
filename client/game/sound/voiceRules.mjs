@@ -306,7 +306,7 @@ export const ULTIMATE_MOMENTS = Object.freeze(['sunderInvoked', 'chivalryInvoked
 export const ULTIMATE_VOICES = Object.freeze({
   sunder: Object.freeze(['sunderCall', 'heavyNow', 'victory', 'sunderLeave']),
   chivalry: Object.freeze(['masterCall', 'spellBlade']),
-  champion: Object.freeze(['championTried', 'championSpeak', 'championIntentions', 'championLastBattle', 'championFought', 'championForgotten', 'championNoLonger', 'championBlast']),
+  champion: Object.freeze(['championTried', 'championSpeak', 'championIntentions', 'championLastBattle', 'championFought', 'championForgotten', 'championNoLonger', 'championBlast', 'championDeign', 'championLetDown', 'championEulogy']),
   vortex: Object.freeze(['distanceAdvice', 'vortexUse']),
 });
 

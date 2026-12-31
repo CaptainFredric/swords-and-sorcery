@@ -258,6 +258,28 @@
         "seconds": 1.58
       }
     ],
+    "championDefiance": [
+      {
+        "file": "champion-defiance-1",
+        "seconds": 2.37
+      }
+    ],
+    "championDeign": [
+      {
+        "file": "champion-deign-1",
+        "seconds": 1.28
+      },
+      {
+        "file": "champion-deign-2",
+        "seconds": 0.78
+      }
+    ],
+    "championEulogy": [
+      {
+        "file": "champion-eulogy-1",
+        "seconds": 1.87
+      }
+    ],
     "championForgotten": [
       {
         "file": "champion-forgotten-1",
@@ -274,6 +296,18 @@
         "seconds": 0.83
       }
     ],
+    "championGlory": [
+      {
+        "file": "champion-glory-1",
+        "seconds": 1.78
+      }
+    ],
+    "championGuard": [
+      {
+        "file": "champion-guard-1",
+        "seconds": 1.55
+      }
+    ],
     "championIntentions": [
       {
         "file": "champion-intentions-1",
@@ -284,6 +318,22 @@
       {
         "file": "champion-last-battle-1",
         "seconds": 1.66
+      }
+    ],
+    "championLegend": [
+      {
+        "file": "champion-legend-1",
+        "seconds": 3.27
+      }
+    ],
+    "championLetDown": [
+      {
+        "file": "champion-let-down-1",
+        "seconds": 1.09
+      },
+      {
+        "file": "champion-let-down-2",
+        "seconds": 1.03
       }
     ],
     "championNoLonger": [
@@ -326,6 +376,12 @@
       {
         "file": "champion-tried-1",
         "seconds": 1.5
+      }
+    ],
+    "championWrong": [
+      {
+        "file": "champion-wrong-1",
+        "seconds": 2.71
       }
     ],
     "chargeDefeat": [
@@ -2445,6 +2501,14 @@
     "championLastBattle": "2026-12-30",
     "championToday": "2026-12-30",
     "championBlast": "2026-12-30",
-    "championFought": "2026-12-30"
+    "championFought": "2026-12-30",
+    "championGlory": "2026-12-31",
+    "championDefiance": "2026-12-31",
+    "championDeign": "2026-12-31",
+    "championWrong": "2026-12-31",
+    "championLegend": "2026-12-31",
+    "championEulogy": "2026-12-31",
+    "championGuard": "2026-12-31",
+    "championLetDown": "2026-12-31"
   }
 }

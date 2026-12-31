@@ -2563,8 +2563,10 @@ export class GameRuntime {
         const from = event.playerId === me ? null : this.#bodyPosition(event.playerId), late = this.socket.serverNow() - event.at, away = this.#howFar(from);
         const toll = this.hymn.toll(from && { gain: tollAt(away), pan: spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from).pan }, late); this.#play(championPassRecipe(), from, (from ? 0.85 : 1) * (toll ? 0.55 : 1), 0, 'lone');
         this.championSilence.update(late); this.championWords.begin(event.playerId, event.at, this.ultimateLines.voiceOf(event.playerId));
-        // (and what he began to say before it, he ends as the camera returns to him)
-        if (this.ultimateLines.voiceOf(event.playerId) === 'championFought') this.#say('championFought', event.playerId, { force: true, part: 1, delay: Math.max(0, CHAMPION.freeSec - CHAMPION.passSec - 0.1 - late), lone: true });
+        // (and what he began to say before it, he ends after the bell — or as the camera returns for championFought)
+        const voice = this.ultimateLines.voiceOf(event.playerId);
+        if (voice === 'championFought') this.#say('championFought', event.playerId, { force: true, part: 1, delay: Math.max(0, CHAMPION.freeSec - CHAMPION.passSec - 0.1 - late), lone: true });
+        else if (voice === 'championDeign' || voice === 'championLetDown') this.#say(voice, event.playerId, { force: true, part: 1, delay: Math.max(0, 0.55 - late), lone: true });
         if (from || event.playerId === me) this.hymn.rise(from ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, from) : null, this.socket.serverNow() - event.at);
         this.hymn.begin(event.playerId, event.at + CHAMPION.hymnAfter - this.socket.serverNow(), { mine: event.playerId === me });
         this.championDrawn.delete(event.playerId);
@@ -2576,8 +2578,9 @@ export class GameRuntime {
         this.#sayUltimate(event.playerId, ['ultimateActive']);
       }
       // a Vortex run out: the spin winding down
-      if (event.type === 'championShattered' && event.playerId === me) {
-        this.hud.flashText('PARAGONER', 'danger', 1600);
+      if (event.type === 'championShattered') {
+        if (event.playerId === me) this.hud.flashText('PARAGONER', 'danger', 1600);
+        this.#sayMoment(event.playerId, ['championShattered'], { force: true });
       }
       if (event.type === 'ultimateEnded' && event.ultimate === 'vortex') {
         this.#play(vortexEndRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.6);
@@ -2617,6 +2620,7 @@ export class GameRuntime {
       if (event.type === 'championAct') {
         const mine = event.playerId === me;
         this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8);
+        this.#sayMoment(event.playerId, ['championExemplify']);
         if (event.kind === 'plunge') this.championPlungeVfx?.beginAct(event);
         if (mine && event.costSec > 0) this.hud.flashExemplifyCost?.(event.costSec);
       }
@@ -4870,7 +4874,9 @@ export class GameRuntime {
       this.championDrawn.set(event.playerId, { stop: (fade) => drawn?.stop?.(fade) }); this.hymn.ready(); if (me) this.sound.hushMusic?.(HYMN.under);
       this.voice?.cut?.(event.playerId, 0.08); if (me) this.hud.nameUltimate('champion', { clock: () => championScene(this.localAuth, this.socket.serverNow())?.since ?? null });
       this.championSilence.begin(event.playerId, this.#howFar(from), since);
-      const line = this.ultimateLines.begin(event.playerId, 'champion'); if (line && since < 0.6) this.#say(line, event.playerId, { cry: true, force: true, delay: VOICE_TAGS.championInvoked.delay, ultimate: true, lone: true, ...(line === 'championFought' ? { part: 0 } : {}) });
+      const line = this.ultimateLines.begin(event.playerId, 'champion');
+      const splitLine = line === 'championFought' || line === 'championDeign' || line === 'championLetDown';
+      if (line && since < 0.6) this.#say(line, event.playerId, { cry: true, force: true, delay: line === 'championEulogy' ? 0.1 : VOICE_TAGS.championInvoked.delay, ultimate: true, lone: true, ...(splitLine ? { part: 0 } : {}) });
       return;
     }
     // (a fresh use: its one line, whichever of his ultimate's lines has the turn)
@@ -5371,8 +5377,12 @@ export class GameRuntime {
       }
       if (event.defenderId === me) this.cameraKick = Math.max(this.cameraKick, 0.12);
     }
-    // the one who broke it may gloat, once the crunch has landed
-    if (heavy) this.#sayMoments(this.moments.guardBreak(event), event.at);
+    // the one who broke it may gloat, once the crunch has landed (Paragone gets his own line)
+    if (heavy) {
+      const breaker = event.attackerId === me ? this.localAuth : this.latestSnapshot?.players?.find((p) => p.id === event.attackerId) ?? null;
+      if (championOf(breaker)) this.#sayMoment(event.attackerId, ['championGuardBreak']);
+      else this.#sayMoments(this.moments.guardBreak(event), event.at);
+    }
   }
 
   // direction a blow drove me, in view space (+x right, +z backward); straight back if the source is unknown
