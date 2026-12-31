@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { bladeLength, techniqueScale } from '../../shared/src/championTechnique.mjs';
 import { starTexture } from './softTextures.mjs';
 import { CHAMPION, CHAMPION_FIRSTS, championOf, championScene, championAct } from '../../shared/src/champion.mjs';
-import { PASS, crossing, passRoll } from './championFilm.mjs';
+import { PASS, FLIP, crossing, passRoll } from './championFilm.mjs';
 import { Motes } from './elementKit.mjs';
 import { LAID_OVER } from '../worlds/fireKit.mjs';
 import { CHAMPION_LIGHT, drawnBlade } from './chivalryBlade.mjs';
@@ -256,7 +256,7 @@ export class ChampionLook {
     for (const [material, much] of [[this.plate, this.firstPerson ? 0.75 : 0.9], [this.steel, this.firstPerson ? 0.6 : 0.8], [this.aura, this.firstPerson ? 0.6 : 0.8]]) { const u = material.uniforms; u.level.value = level * much * beat; u.flare.value = flare * (material === this.steel ? 1 : 0.6); u.time.value = this.time; u.wipe.value.copy(this.wipe); }
     // (the sword he had takes light as he stands with it, and is the other one from when the bell sounds; and that goes
     // white, as it ends, and is the first again)
-    const changed = scene ? scene.since > PASS.from : this.level > 0.35, kindled = scene && !changed ? smooth((scene.since - 0.5) / 1.4) : 0;
+    const changed = scene ? scene.since > FLIP.from : this.level > 0.35, kindled = scene && !changed ? smooth((scene.since - 0.5) / 1.4) : 0;
     if (scene && !changed) { this.steel.uniforms.level.value = kindled; this.steel.uniforms.flare.value = kindled * 1.2; this.steel.uniforms.wipe.value.set(0, 0, 0, 1); }
     const technique = changed && pb.swordTechnique && !pb.looseSword && !pb.swordTechnique.reason;
     this.techTrail.set(Boolean(technique), nowSec, { dt });
@@ -264,7 +264,7 @@ export class ChampionLook {
     if (changed) { const cut = nowSec - (pb.attackStartedAt ?? -9), struck = cut >= 0 && cut < 0.6 ? Math.sin(Math.PI * Math.min(1, cut / 0.6)) : 0;
       // (what heats the steel for his strikes heats this, and is not laid over it in the other's shape: hotBlade.mjs)
       const burns = hot?.visible && this.sword ? hot.material.uniforms.heat.value : 0, drawn = burns ? Math.max(0, hot.scale.y / (hot.userData.long || hot.scale.y) - 1) : 0; if (burns) hot.visible = false;
-      this.sword?.set({ eye, roll: scene ? passRoll(scene.since) : 0, drawn: technique ? 2 * ((bladeLength * techniqueScale) / CHAMPION_SWORD.reach - 1) : drawn, level: 1, blaze: Math.max(technique ? 0.85 : 0, 0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.abs(scene.since - CHAMPION.passSec) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
+      this.sword?.set({ eye, roll: scene ? passRoll(scene.since) : 0, drawn: technique ? 2 * ((bladeLength * techniqueScale) / CHAMPION_SWORD.reach - 1) : drawn, level: 1, blaze: Math.max(technique ? 0.85 : 0, 0.55 * struck, flare, burns), heat: Math.max(scene ? Math.exp(-Math.abs(scene.since - (FLIP.from + 0.3)) * 11) * 0.6 : 0, burns * 0.35, scene ? 0 : 1 - this.level) }, dt); }
     for (const mesh of this.meshes) mesh.visible = mesh.material === this.steel ? (seen || kindled > 0) && !(changed && this.sword) : seen;
     for (const p of this.porcelain ?? []) {
       p.mat.color.lerpColors(p.color, PORCELAIN, level * 0.88);
@@ -281,7 +281,7 @@ export class ChampionLook {
     const act = championAct(pb, nowSec);
     const release = act && CHAMPION_FIRSTS[act.kind].blow;
     const trace = act && act.kind !== 'plunge' && act.since >= release - 0.14 && act.since <= release + 0.32;
-    this.trail.set(Boolean(trace || (scene && scene.since >= PASS.to - 0.12 && scene.since < 2.72)), nowSec, { dt });
+    this.trail.set(Boolean(trace || (scene && scene.since >= FLIP.from + 0.32 && scene.since < 2.72)), nowSec, { dt });
     this.stones.set(scene, feet, early);
     const speed = this.wake?.update(heart, eye, dt, this.level * arrived, this.time, seen && !early) ?? 0;
     this.#motes(dt, this.level * arrived, flare, speed, this.wake?.vel ?? null); this.motes.mesh.visible = seen;

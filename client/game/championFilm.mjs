@@ -18,8 +18,11 @@ const lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((v, i) => le
 const { freeSec } = CHAMPION, TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU);
 /** When the blade is lifted past him, from his feet up: by the end of it he has changed for everyone. (The bell is as it passes his eyes) */
 export const PASS = Object.freeze({ from: 1.08, to: 2.28 });
+// Armour follows the entire lift. The wrist only flips at the top,
+// completing the turn as the enhanced sword comes down.
+export const FLIP = Object.freeze({ from: 2.11, to: 2.71 });
 export function passRoll(since) {
-  const t = clamp01((since - PASS.from) / (PASS.to - PASS.from));
+  const t = clamp01((since - FLIP.from) / (FLIP.to - FLIP.from));
   // Constant angular velocity between the two short wrist eases.
   const ramp = 0.15, u = Math.min(t, 1 - t);
   const distance = (u < ramp ? u * u / (2 * ramp) : u - ramp / 2) / (1 - ramp);
@@ -95,7 +98,7 @@ export const BEHIND = Object.freeze({ at: [0.55, 2.35, 3.7], look: [0.1, 1.15, -
 const HOME = [Math.PI - Math.atan2(BEHIND.at[0], BEHIND.at[2]), Math.hypot(BEHIND.at[0], BEHIND.at[2]), BEHIND.at[1], ...BEHIND.look, BEHIND.fov], turnOf = 180 / Math.PI;
 const KEYS = [
   [0, [-30, 3.3, 0.5, 0, 1.12, 0, 42]], [1.0, [-15, 2.75, 0.72, 0, 1.28, 0, 41]], [1.7, [1, 2.68, 1.17, 0, 1.38, -0.45, 46]], [2.0, [13, 2.85, 1.52, 0, 1.74, -0.45, 48]],
-  [2.36, [60, 3.4, 1.15, 0.02, 1.86, -0.1, 62]], [2.7, [126, 3.75, 1.8, 0.06, 1.45, -1.5, 63]], [freeSec, [HOME[0] * turnOf, ...HOME.slice(1)]],
+  [2.36, [40, 3.25, 1.58, 0.02, 2.02, -0.1, 57]], [2.7, [116, 3.75, 1.8, 0.06, 1.45, -1.5, 63]], [freeSec, [HOME[0] * turnOf, ...HOME.slice(1)]],
 ];
 /** The camera at `since`: { at, look, fov } in his own frame. calm: for whoever would have the camera move less (it does not go round: it is behind him the next moment, as any cut is). */
 export function cameraAt(since, { calm = false } = {}) {

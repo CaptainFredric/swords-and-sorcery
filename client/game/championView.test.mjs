@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { CHAMPION_FIRSTS, CHAMPION, CHAMPION_EXTEND } from '../../shared/src/champion.mjs';
 import { segmentAabbHit } from '../../shared/src/collision.mjs';
-import { BEHIND, PASS, passRoll, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
+import { BEHIND, PASS, FLIP, passRoll, cameraAt, inWorld, crossing, performanceAt } from './championFilm.mjs';
 import { ChampionLook, championShare, roundOut } from './championView.mjs';
 import { CHAMPION_SWORD, hangChampionSword } from './championBlade.mjs';
 import { ultimateView } from '../ui/ultimateView.mjs';
@@ -147,10 +147,14 @@ test('as he begins all else falls silent, near him, until just after the bell; a
   silence.begin('far', 400); assert.equal(said.length, 4); assert.ok(!silence.over('x'));
 });
 
-test('the opening rolls one full turn over the pass', () => {
-  assert.equal(passRoll(PASS.from), 0);
-  assert.equal(passRoll(PASS.to), 2 * Math.PI);
-  assert.ok(Math.abs(passRoll((PASS.from + PASS.to) / 2) - Math.PI) < 1e-6);
+test('the ordinary blade clears the visor before flipping at maximum height', () => {
+  assert.equal(passRoll(CHAMPION.passSec), 0);
+  assert.equal(passRoll(FLIP.from), 0);
+  const edge = FLIP.from + (FLIP.to - FLIP.from) * 0.2875;
+  assert.ok(Math.abs(passRoll(edge) - Math.PI / 2) < 1e-6);
+  assert.ok(performanceAt(edge).sword.wrist[1] > 1.87);
+  assert.equal(passRoll(FLIP.to), 2 * Math.PI);
+  assert.ok(Math.abs(passRoll((FLIP.from + FLIP.to) / 2) - Math.PI) < 1e-6);
 });
 
 test('every Exemplify shot has a clear alternate against a wall and under a low ceiling', () => {

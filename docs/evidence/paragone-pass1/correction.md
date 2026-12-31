@@ -1,5 +1,6 @@
 # Paragone correction captures
 
+The opening clip, sword strip and observer opening predate the final timing revision. The final flip starts at 2.11 seconds near the top of the lift.
 These captures use the Practice Yard inspection server in Chromium. The local match runs the shared simulation. Staging resets positions, resources and action availability between takes. The observer is a local player looking at a staged second knight.
 
 - [Opening](turn.mp4) plays 95 consecutive simulation ticks at 30 fps. It is silent. Software rendering took longer than playback. The video and frame sheets use the game canvas with mattes drawn from the live cinema bar height. They omit DOM overlays, including the title.
