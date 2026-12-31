@@ -26,6 +26,14 @@ export const CHAMPION_MOVE = Object.freeze({ runSpeed: 11, sprintSpeed: 15.2 });
 // `upSpeed`: max upward velocity during the 0.18s bolt; `exitUp`: max upward velocity kept the instant it ends;
 // `fallGravity`: subtle buoyant fall gravity share while airborne as the champion (still grounded, just a hint of grace).
 export const CHAMPION_AIR = Object.freeze({ upSpeed: 17, exitUp: 5.5, fallGravity: 0.8 });
+// Option 2 shatter-out: reaching 0 HP breaks Paragone instead of killing the knight.
+// Earlier breaks keep more HP (up to earlyHp right after transforming), tapering down to lateHp near the end of the hymn.
+export const CHAMPION_SHATTER = Object.freeze({ earlyHp: 50, lateHp: 15, graceSec: 0.55, staggerSec: 0.45 });
+export function championShatterHp(player, nowSec) {
+  const until = player?.ultimateState?.until ?? nowSec;
+  const left = Math.max(0, Math.min(1, (until - nowSec) / CHAMPION.activeSec));
+  return Math.round(CHAMPION_SHATTER.lateHp + (CHAMPION_SHATTER.earlyHp - CHAMPION_SHATTER.lateHp) * left);
+}
 
 // Nothing stops a strike of his once it is begun: parried or blocked, it goes on through to whoever else is in its way, and
 // he is not shaken out of it. And a Guard has to be square to him to be any use: this much of a circle, before them.

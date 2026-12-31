@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MOVE, boltsNow, championOf, championAct, championCommitted, championRooted, CHAMPION_FIRSTS, firstLeft, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MOVE, CHAMPION_SHATTER, boltsNow, championOf, championAct, championCommitted, championRooted, championShatterHp, CHAMPION_FIRSTS, firstLeft, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -2458,12 +2458,42 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
     const broken = brokenGround(room.sunderFields, victim.position, (id) => id !== victimId && !areAllies(room, id, victimId), nowSec);
     if (broken > 0) rustKnight(room, victim, creditAttackerId, { taken: taken * GREAT_SUNDER.field.bites * broken, part: 'field' }, nowSec);
   }
-  if (victim.health <= 0) killPlayer(room, victimId, creditAttackerId, source, nowSec, killVariant, {
-    excessDamage: Math.max(0, finalAmount-healthBefore),
-    guardWouldSave: Boolean(guardWouldSave),
-    pelted: source==='fight-flight-repeater'&&victim.killfeedPelting?.hits>=3,
-    ...(infusionTiers?{infusionTiers:{...infusionTiers}}:{}),
-  });
+  if (victim.health <= 0) {
+    if (!bypassImmunity && shatterChampion(room, victim, creditAttackerId, source, nowSec)) return true;
+    killPlayer(room, victimId, creditAttackerId, source, nowSec, killVariant, {
+      excessDamage: Math.max(0, finalAmount-healthBefore),
+      guardWouldSave: Boolean(guardWouldSave),
+      pelted: source==='fight-flight-repeater'&&victim.killfeedPelting?.hits>=3,
+      ...(infusionTiers?{infusionTiers:{...infusionTiers}}:{}),
+    });
+  }
+  return true;
+}
+
+// Option 2 shatter-out: lethal damage breaks Paragone instead of killing the knight, leaving proportionally more HP
+// the earlier in the hymn it broke (50 HP at start -> 15 HP at end). Abyss/void kills bypass applyDamage entirely.
+function shatterChampion(room, victim, attackerId, source, nowSec) {
+  if (!victim?.alive || !championOf(victim) || victim.ultimateState?.phase !== 'active') return false;
+  if (source === 'abyss' || source === 'fall' || source === 'void' || source === 'self' || source === 'forfeit') return false;
+  const maxHp = (victim.dragOonMaxHealthLoss ?? 0) > 0 || (victim.rust?.health ?? 0) > 0
+    ? Math.max(1, victim.maxHealth ?? GAME.maxHealth)
+    : GAME.maxHealth;
+  const surviveHp = Math.min(maxHp, Math.max(1, championShatterHp(victim, nowSec)));
+  victim.health = surviveHp;
+  victim.ultimateState = null;
+  victim.championMove = null;
+  victim.dashBolt = false;
+  victim.chivalryProjectileReadyAt = 0;
+  victim.guardBrokenUntil = -Infinity;
+  if (victim.guardAuto) {
+    victim.guardAuto = false;
+    if (!victim.input?.guard) setGuard(room, victim.id, false, nowSec);
+  }
+  stopSwordChain(victim, { keepSweep: false }, room, nowSec);
+  victim.spawnProtectionUntil = Math.max(victim.spawnProtectionUntil ?? -Infinity, nowSec + CHAMPION_SHATTER.graceSec);
+  victim.staggerUntil = Math.max(victim.staggerUntil ?? -Infinity, nowSec + CHAMPION_SHATTER.staggerSec);
+  room.events.push({ type: 'ultimateEnded', playerId: victim.id, ultimate: 'chivalry', champion: true, shattered: true, at: nowSec });
+  room.events.push({ type: 'championShattered', playerId: victim.id, by: attackerId ?? null, source, health: surviveHp, at: nowSec });
   return true;
 }
 

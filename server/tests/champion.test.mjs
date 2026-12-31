@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { beginAttack, setGuard, staggerBy, stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
+import { applyDamage, beginAttack, killPlayer, setGuard, staggerBy, stepRoom, tryUltimate } from '../../shared/sim/combat.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { proofRefusal } from '../../shared/src/greatSunder.mjs';
 import { ULTIMATES } from '../../shared/src/ultimates.mjs';
-import { CHAMPION, championOf, championScene } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_SHATTER, championOf, championScene, championShatterHp } from '../../shared/src/champion.mjs';
 
 function field(more = {}) {
   const room = new Room({ code: 'CHAMP', mode: GAME_MODES.DUEL }); room.state = 'PLAYING';
@@ -53,4 +53,28 @@ test('his body is not his own until the sword is over; then his Guard is up and 
   assert.ok(Math.hypot(f.a.position.x - at.x, f.a.position.z - at.z) > 0.2);
   assert.ok(Math.abs(f.a.ultimateState.until - (f.a.ultimateState.commitAt + CHAMPION.activeSec)) < 1e-6);
   f.run(f.a.ultimateState.until + 0.1); assert.equal(championOf(f.a), null); assert.equal(f.types('ultimateEnded').at(-1).champion, true);
+});
+
+test('reaching 0 HP shatters Paragone instead of killing him, keeping more HP when broken earlier (Option 2)', () => {
+  const early = field(); tryUltimate(early.room, 'a', 10); early.run(10 + CHAMPION.freeSec + 0.2);
+  const earlyExpected = championShatterHp(early.a, early.now());
+  applyDamage(early.room, 'b', 'a', 500, 'sword', early.now());
+  assert.equal(early.a.alive, true);
+  assert.equal(championOf(early.a), null);
+  assert.equal(early.a.health, earlyExpected);
+  assert.ok(early.a.health > 40 && early.a.health <= CHAMPION_SHATTER.earlyHp, `early hp=${early.a.health}`);
+  assert.ok(early.room.events.some((e) => e.type === 'championShattered' && e.playerId === 'a'));
+  assert.ok(early.room.events.some((e) => e.type === 'ultimateEnded' && e.champion && e.shattered));
+
+  const late = field(); tryUltimate(late.room, 'a', 10); late.run(10 + CHAMPION.passSec + CHAMPION.activeSec - 0.5);
+  const lateExpected = championShatterHp(late.a, late.now());
+  applyDamage(late.room, 'b', 'a', 500, 'sword', late.now());
+  assert.equal(late.a.alive, true);
+  assert.equal(late.a.health, lateExpected);
+  assert.ok(late.a.health >= CHAMPION_SHATTER.lateHp && late.a.health < 20, `late hp=${late.a.health}`);
+
+  // Abyss still kills cleanly
+  const fall = field(); tryUltimate(fall.room, 'a', 10); fall.run(10 + CHAMPION.freeSec + 0.2);
+  killPlayer(fall.room, 'a', null, 'abyss', fall.now());
+  assert.equal(fall.a.alive, false);
 });

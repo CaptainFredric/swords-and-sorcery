@@ -2568,6 +2568,9 @@ export class GameRuntime {
         this.#sayUltimate(event.playerId, ['ultimateActive']);
       }
       // a Vortex run out: the spin winding down
+      if (event.type === 'championShattered' && event.playerId === me) {
+        this.hud.flashText('PARAGONE SHATTERED', 'danger', 1600);
+      }
       if (event.type === 'ultimateEnded' && event.ultimate === 'vortex') {
         this.#play(vortexEndRecipe(), event.playerId === me ? null : this.#bodyPosition(event.playerId), event.playerId === me ? 0.8 : 0.6);
       }
