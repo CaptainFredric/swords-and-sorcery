@@ -47,20 +47,21 @@ test('Endhance keeps a full measure by; with another, the ultimate is the greate
   const air = field(); air.a.grounded = false; assert.ok(!air.begin()); assert.equal(air.a.ultimateState, null); air.a.grounded = true; air.run(10.1); assert.ok(air.a.ultimateState?.piece, 'the moment they are');
 });
 
-test('nobody crowds him while he shows what he has: thrown off as he takes his stance and with every element, not hurt by it', () => {
+test('element flares light as he shows what he has without shoving nearby foes', () => {
   const f = field({ frost: 2, steel: 1 }); f.a.position = { x: 0, y: 0, z: -5 }; f.a.yaw = 0; f.b.position = { x: 1.4, y: 0, z: -5 }; f.begin();
   const off = () => Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z);
-  f.run(10.7); assert.ok(off() > 3, `his stance: ${off().toFixed(2)} m`); assert.equal(f.b.health, 100);
+  f.run(10.7); assert.ok(off() < 2, `his stance leaves the foe in place: ${off().toFixed(2)} m`); assert.equal(f.b.health, 100);
   f.b.position = { x: 0, y: 0, z: -3.6 }; f.b.impulse = { x: 0, z: 0 }; f.b.velocity = { x: 0, y: 0, z: 0 }; setGuard(f.room, 'b', true, f.now());
-  f.run(11.25); assert.ok(off() > 3, `on his guard too: ${off().toFixed(2)} m`);
+  f.run(11.25); assert.ok(off() < 4, `the element flare leaves the guarded foe in place: ${off().toFixed(2)} m`);
   f.run(f.blow - 0.1); assert.deepEqual(f.types('pieceFlare').map((e) => e.element), [null, 'frost', 'steel']);
 });
 
-test('with all five he goes round once, and all of it going off throws them off him once more', () => {
+test('with all five he goes round once and lights them together', () => {
   const f = field({ fire: 2, frost: 2, lightning: 2, gale: 2, steel: 2 }); f.a.position = { x: 0, y: 0, z: -5 }; f.a.yaw = 0; f.begin();
   assert.ok(f.beats.spin < f.beats.burst && f.beats.burst < f.beats.back); f.run(10 + f.beats.burst - 0.05);
-  f.b.position = { x: 0, y: 0, z: -3.8 }; f.b.impulse = { x: 0, z: 0 }; f.b.velocity = { x: 0, y: 0, z: 0 }; f.run(10 + f.beats.back + 0.2);
-  assert.equal(f.types('pieceFlare').at(-1).element, 'all'); assert.ok(Math.hypot(f.b.position.x, f.b.position.z + 5) > 2.4); assert.equal(f.b.health, 100);
+  f.run(10 + f.beats.back + 0.2);
+  assert.equal(f.types('pieceFlare').at(-1).element, 'all');
+  assert.equal(f.b.health, 100);
 });
 
 test('staggered while he shows what he has, he loses it and keeps his Prowess and his elements; not once he runs', () => {
@@ -166,29 +167,26 @@ test('a limb that meets nobody, or a guard, brings back nothing of what is round
   assert.ok(f.types('limbHit').at(-1)?.guarded); assert.equal(pieceEnds(piece), first);
 });
 
-test('Disasterpiece Elemental Shell shoves crowding foes and deflects incoming projectiles during follow-up gather', () => {
+test('Disasterpiece follow-up gathers do not shove foes or deflect incoming projectiles', () => {
   const f = field({ fire: 2, frost: 2 }); f.begin(); f.run(f.blow + 0.8);
   f.b.position = { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 2.2 };
   f.b.velocity = { x: 0, y: 0, z: 0 }; f.b.impulse = { x: 0, z: 0 }; f.b.grounded = true; f.b.spawnProtectionUntil = 0;
-  const beforeDist = Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z);
   // Spawn an incoming fireball headed straight at the Disasterpiece knight while gathering
   f.room.projectiles.set('inc-fb', { id: 'inc-fb', ownerId: 'b', spell: 'fireball', position: { x: f.a.position.x, y: f.a.position.y + 1.2, z: f.a.position.z - 2.2 }, velocity: { x: 0, y: 0, z: 18 }, bornAt: f.now() });
   assert.ok(tryUltimate(f.room, 'a', f.now(), { held: false }));
   const gather = f.room.events.find((e) => e.type === 'pieceGather');
-  assert.ok(gather?.point && gather.reach === PIECE.shell.deflectRadius && gather.shellSec > 0 && gather.tiers?.fire === 2, 'pieceGather carries shell visual metadata');
+  assert.ok(gather && !('point' in gather) && !('reach' in gather) && !('shellSec' in gather) && !('tiers' in gather), 'pieceGather has no shell metadata');
   const pushed = Math.hypot(f.b.impulse.x, f.b.impulse.z) + Math.hypot(f.b.velocity.x, f.b.velocity.z);
-  assert.ok(pushed >= PIECE.shell.shove * 0.8, `shell applied outward shove: impulse=${JSON.stringify(f.b.impulse)} vel=${JSON.stringify(f.b.velocity)}`);
+  assert.equal(pushed, 0, 'gather does not shove a nearby foe');
   f.run(f.now() + 0.15);
-  const deflected = f.types('pieceDeflected');
-  assert.equal(deflected.length, 1, 'incoming projectile shattered by Elemental Shell');
-  assert.ok(deflected[0].tiers?.fire === 2 && deflected[0].ownerPos, 'pieceDeflected carries element palette and owner position');
-  assert.equal(f.room.projectiles.has('inc-fb'), false);
-  assert.ok(Math.hypot(f.b.position.x - f.a.position.x, f.b.position.z - f.a.position.z) >= beforeDist, 'crowding foe pushed away');
-  // Also shatters incoming Great Sunder rock shards while the shell is active
-  f.room.sunderRocks = [{ id: 'sr-test', ownerId: 'b', position: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.0 }, origin: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.0 }, velocity: { x: 0, y: 0, z: 19 }, bornAt: f.now(), traveled: 2.5 }];
+  assert.equal(f.types('pieceDeflected').length, 0);
+  assert.equal(f.room.projectiles.has('inc-fb'), false, 'projectile continues through normal collision handling');
+  // Incoming Great Sunder rocks are no longer intercepted either.
+  const rockPosition = { x: f.a.position.x + 20, y: f.a.position.y + 0.9, z: f.a.position.z };
+  f.room.sunderRocks = [{ id: 'sr-test', ownerId: 'b', position: rockPosition, origin: rockPosition, velocity: { x: 0, y: 0, z: 19 }, bornAt: f.now(), traveled: 2.5 }];
   f.run(f.now() + 0.08);
-  assert.ok(f.types('pieceDeflected').some((e) => e.rock && e.projectileId === 'sr-test'), 'Elemental Shell shatters incoming Sunder rock');
-  assert.equal(f.room.sunderRocks.length, 0);
+  assert.equal(f.types('pieceDeflected').length, 0);
+  assert.equal(f.room.sunderRocks.length, 1, 'unintercepted Sunder rock continues its flight');
 });
 
 test('Disasterpiece startup stance grants reduced damage (still killable & interruptible)', () => {

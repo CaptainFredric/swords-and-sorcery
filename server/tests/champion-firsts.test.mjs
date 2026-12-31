@@ -151,20 +151,21 @@ test('a strike of his once begun is stopped by nobody: parried, it goes on into 
   assert.equal(f.of('parry').length, 1); assert.equal(f.b.health, 100); assert.ok(f.c.health < 100, 'behind the one who parried'); assert.ok(f.a.attackActive); assert.ok(f.a.staggerUntil < f.now());
 });
 
-test('arming Exemplify triggers Royal Aegis: pushes close foes back, deflects incoming projectiles, and respects cooldown', () => {
+test('arming Exemplify does not trigger a Royal Aegis wave or projectile deflection', () => {
   const f = yard({ b: [0, -2.5, Math.PI] });
-  // Arm Exemplify -> fires Royal Aegis
+  // Arm Exemplify.
   assert.ok(tryUltimate(f.room, 'a', f.now()));
-  assert.equal(f.of('championAegis').length, 0); // events flushed by step()
-  // Spawn an incoming enemy projectile aimed at Paragone right inside the Aegis radius
+  // Spawn an incoming enemy projectile aimed at Paragone.
   f.room.projectiles.set('p-test', { id: 'p-test', ownerId: 'b', spell: 'fireball', position: { x: 0, y: 1.2, z: -2.0 }, velocity: { x: 0, y: 0, z: 18 }, bornAt: f.now() });
   f.step(0.1);
-  assert.equal(f.of('championAegisDeflect').length, 1, 'incoming fireball deflected by Royal Aegis');
+  assert.equal(f.of('championAegis').length, 0);
+  assert.equal(f.of('championAegisDeflect').length, 0);
   assert.equal(f.room.projectiles.has('p-test'), false);
-  assert.ok(f.a.ultimateState.champion.aegisReadyAt > f.now(), 'Aegis cooldown active');
-  // Toggle disarm & re-arm immediately -> Aegis does NOT re-trigger while cooling
+  assert.equal(f.a.ultimateState.champion.aegisReadyAt, undefined);
+  // Toggle disarm and re-arm.
   assert.ok(tryUltimate(f.room, 'a', f.now()));
   assert.ok(tryUltimate(f.room, 'a', f.now()));
   f.step(0.1);
-  assert.equal(f.of('championAegis').length, 1, 'Aegis respects internal cooldown');
+  assert.equal(f.of('championAegis').length, 0);
+  assert.equal(f.of('championAegisDeflect').length, 0);
 });

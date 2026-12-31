@@ -4,8 +4,7 @@
 // First he shows what he has. The sword is put away; he takes his stance; and every element he carries comes up in its own
 // part of him, always the same part, which he tenses and which burns with it from then on. Half of one lights half of it.
 // Then he runs at whoever is watching, and the first Disaster is his landing. (Staggered before he begins to run, he loses
-// it and keeps his Prowess.) With all five he goes round once, which sets the lot of it off together (and throws off whoever
-// is close once more), and comes in boots first.
+// it and keeps his Prowess.) With all five he goes round once, which lights the lot of it together, and comes in boots first.
 //
 // Then he is his own again, with two fists and two boots: he moves, dashes, jumps and guards, and Attack is whichever of
 // his limbs is alight (pieceLimbs.mjs). Every press of the ultimate's key is another Disaster, whole, with all that he
@@ -30,11 +29,8 @@ export const PIECE = Object.freeze({
   slamSec: 0.3, clapSec: 0.22, waveSec: 0.06, againSec: 0.24,
   aimSec: 0.22,           // (come out of a teleport into the air, the clap is this long after)
   tapSec: 0.16,           // the key let go sooner than this is a blow where he stands; held longer, Full Lightning takes him
-  // taking his stance, and as each element lights, whoever is crowding him is thrown off: a shove and nothing else. (He can
-  // be hurt in it, and from further off he can be stopped; he is not to be stopped by standing on his toes)
-  flare: Object.freeze({ at: 0.3, reach: 2.7, height: 1.6, half: 6, full: 8, lift: 2.2 }),
-  // protective elemental shell pulsing during follow-up gathers: shoves crowding foes and deflects incoming spells
-  shell: Object.freeze({ reach: 3.5, height: 1.8, shove: 7.5, lift: 2.2, deflectRadius: 3.8 }),
+  // when the elemental light begins during his stance
+  flare: Object.freeze({ at: 0.3 }),
   // Beginning-of-ultimate protection: reduced HP damage during the startup stance before he begins to run (still killable & staggerable!)
   startupResist: 0.55,
   auraSec: 5,             // what is round him lasts this long from each slam
@@ -58,7 +54,7 @@ export function pieceBeats(tiers) {
   return { tense, all, spin, burst, back, run, leap, cut, blow, free: blow + PIECE.recoverSec };
 }
 
-/** When he throws off whoever is close: { at, element (null: his stance; 'all': the five of them at once), full }. */
+/** When the elemental light begins: { at, element (null: his stance; 'all': the five of them at once), full }. */
 export function pieceFlares(tiers) {
   const { tense, burst } = pieceBeats(tiers), each = tense.map(({ element, at, sec, full }) => ({ at: at + sec * 0.3, element, full }));
   return [{ at: PIECE.flare.at, element: null, full: false }, ...each, ...(burst === null ? [] : [{ at: burst, element: 'all', full: true }])];

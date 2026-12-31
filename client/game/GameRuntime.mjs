@@ -2046,22 +2046,12 @@ export class GameRuntime {
       if(event.type==='oneHitCommitted'&&event.piece===1&&event.playerId===this.playerId&&event.left)this.hud.flashText(`${event.left} MORE`,'gold',1500,this.touch?'ULTIMATE - SLAM   ·   ATTACK - LIMBS':this.localAuth?.ultimateState?.piece?.tiers.lightning===2?`HOLD ${this.hud.pieceKeys().ultimate} TO TELEPORT`:null);
       if(event.type==='pieceFlare'){
         this.oneHitEffects.elements.flare(event);
-        if(event.point){
-          const look=event.element&&event.element!=='all'?ELEMENT_LOOKS[event.element]:null;
-          const colors=event.element==='all'?[ELEMENT_LOOKS.fire.body,ELEMENT_LOOKS.frost.body]:look?[look.body,look.light??look.body]:[0x9cf0ff];
-          this.effects.elementalShell?.(event.point,PIECE.flare.reach,{duration:0.32,colors});
-        }
       }
       if(event.type==='limbStrike')this.#limbThrown(event);
       if(event.type==='limbHit')this.#limbHit(event);
       if(event.type==='endhanced')this.#endhanced(event);
       if(event.type==='pieceGather'){
         this.#play(pieceGatherRecipe(Math.random,{seconds:event.commitAt?Math.max(.12,event.commitAt-event.at):PIECE.slamSec}),event.playerId===this.playerId?null:this.#bodyPosition(event.playerId),event.playerId===this.playerId?.8:.65);
-        const at=event.point??this.#bodyPosition(event.playerId);
-        if(at){
-          const colors=PIECE.order.filter(el=>(event.tiers?.[el]??0)>0).map(el=>ELEMENT_LOOKS[el].body);
-          this.effects.elementalShell?.(at,event.reach??PIECE.shell.deflectRadius,{duration:event.shellSec??PIECE.slamSec+0.14,colors:colors.length?colors:[0x9cf0ff]});
-        }
       }
       if(event.type==='oneHitCommitted'&&!event.piece&&event.playerId===this.playerId){
         // Especially important for Full Lightning: the sword must come down
@@ -2650,24 +2640,6 @@ export class GameRuntime {
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
       if (event.type === 'championGaze' && event.targets?.includes(me)) {
         this.hud.flashText?.('WITNESS HIM', 'gold', Math.max(900, Math.round((event.until - event.at) * 1000)));
-      }
-      if (event.type === 'championAegis') {
-        this.effects.royalAegis?.(event.point, event.reach ?? CHAMPION.aegis.reach, { duration: event.duration ?? CHAMPION.aegis.deflectSec, startup: Boolean(event.startup) });
-        if (event.targets?.includes(me)) this.cameraKick = Math.max(this.cameraKick, 0.12);
-      }
-      if (event.type === 'championAegisDeflect') {
-        const at = event.ownerPos ?? this.#bodyPosition(event.playerId);
-        this.effects.sparks(event.point, 0xffd873, 14);
-        this.effects.wardRipple?.(event.point, at, 0xffd873);
-        this.#play(steelCallRecipe(), event.playerId === me ? null : event.point, 0.55);
-      }
-      if (event.type === 'pieceDeflected') {
-        const at = event.ownerPos ?? this.#bodyPosition(event.playerId);
-        const colors = PIECE.order.filter((el) => (event.tiers?.[el] ?? 0) > 0).map((el) => ELEMENT_LOOKS[el].body);
-        const tint = colors[0] ?? 0x9cf0ff;
-        this.effects.sparks(event.point, tint, 12);
-        this.effects.wardRipple?.(event.point, at, tint);
-        this.#play(steelCallRecipe(), event.playerId === me ? null : event.point, 0.5);
       }
       if (event.type === 'sunderRock') { this.effects.sunderRock?.(event.point, event.velocity); }
       if (event.type === 'sunderRockHit') { this.effects.sparks(event.point, 0xff7a26, 10); if (event.targetId === me) this.cameraKick = Math.max(this.cameraKick, 0.08); }

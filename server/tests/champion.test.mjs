@@ -36,13 +36,13 @@ test('it is staggered out of until the blade has passed, both measures kept; not
   staggerBy(late.room, late.a, 500, late.now(), 'b'); late.run(10 + CHAMPION.freeSec - 0.05); assert.ok(championOf(late.a));
 });
 
-test('whoever is close as it passes is thrown clear, unhurt; whoever is not, is not', () => {
-  for (const [away, thrown] of [[1.6, true], [7, false]]) {
-    const f = field(); f.b.position = { ...f.a.position, z: f.a.position.z + 7 }; tryUltimate(f.room, 'a', 10); f.run(10 + CHAMPION.passSec - 0.1);
-    f.b.position = { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - away }; f.b.velocity = { x: 0, y: 0, z: 0 }; f.run(10 + CHAMPION.passSec + 0.5);
-    assert.equal(f.b.health, 100); assert.equal(f.types('drivenBack').some((e) => e.targets.includes('b')), thrown);
-    assert.equal(Math.abs(f.b.position.z - f.a.position.z) > away + 0.8, thrown);
-  }
+test('Paragone commits without driving nearby foes back', () => {
+  const f = field(); f.b.position = { ...f.a.position, z: f.a.position.z + 7 }; tryUltimate(f.room, 'a', 10); f.run(10 + CHAMPION.passSec - 0.1);
+  f.b.position = { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 1.6 }; f.b.velocity = { x: 0, y: 0, z: 0 };
+  f.run(10 + CHAMPION.passSec + 0.5);
+  assert.equal(f.b.health, 100);
+  assert.equal(f.types('drivenBack').some((e) => e.targets.includes('b')), false);
+  assert.ok(Math.abs(Math.abs(f.b.position.z - f.a.position.z) - 1.6) < 0.1);
 });
 
 test('his body is not his own until the sword is over; then his Guard is up and he fights, for as long as the hymn lasts', () => {
@@ -147,14 +147,14 @@ test('Mantle cap stays restrained (<=85), drains continuously when idle after gr
   assert.equal(prac.a.alive, true);
 });
 
-test('Paragone startup: reduced damage, Royal Aegis deflects projectiles, close foes forced to watch, far foes can still interrupt', () => {
+test('Paragone startup resists damage and keeps its cutscene gaze without deflecting projectiles', () => {
   const f = field();
   const far = f.room.addPlayer({ id: 'c', name: 'c' }, 0);
   Object.assign(far, { alive: true, health: 100, spawnProtectionUntil: 0, staggerUntil: 0, guarding: false, grounded: true, guardStamina: 100 });
   Object.assign(f.b, { position: { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 6 } }); // inside 14m awe radius
   Object.assign(far, { position: { x: f.a.position.x, y: f.a.position.y, z: f.a.position.z - 20 } }); // outside 14m awe radius
   assert.ok(tryUltimate(f.room, 'a', 10));
-  assert.ok(f.room.events.some((e) => e.type === 'championAegis' && e.startup && e.duration === CHAMPION.passSec), 'startup emits visible Royal Aegis dome event');
+  assert.equal(f.room.events.some((e) => e.type === 'championAegis'), false, 'startup does not emit a Royal Aegis event');
   assert.ok(f.b.championWatch, 'close enemy forced to watch transformation');
   assert.ok(!far.championWatch, 'far enemy stays free');
   assert.ok(serializeSnapshot(f.room, 10.1).players.find((p) => p.id === 'b').championWatch, 'sent on wire snapshot');
@@ -162,15 +162,13 @@ test('Paragone startup: reduced damage, Royal Aegis deflects projectiles, close 
   // Startup armor reduces HP damage (55%) before the bell, still killable!
   applyDamage(f.room, 'c', 'a', 40, 'fireball', 10.2);
   assert.equal(f.a.health, 100 - Math.round(40 * CHAMPION.startupResist));
-  // Royal Aegis deflects incoming projectiles AND Great Sunder rock shards during draw
+  // Incoming projectiles and Great Sunder rocks proceed through their ordinary collision handling during the draw.
   f.room.projectiles.set('draw-fb', { id: 'draw-fb', ownerId: 'c', spell: 'fireball', position: { x: f.a.position.x, y: f.a.position.y + 1.2, z: f.a.position.z - 2.0 }, velocity: { x: 0, y: 0, z: 18 }, bornAt: 10.2 });
   f.room.sunderRocks = [{ id: 'sr-champ', ownerId: 'c', position: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.2 }, origin: { x: f.a.position.x, y: f.a.position.y + 0.9, z: f.a.position.z - 2.2 }, velocity: { x: 0, y: 0, z: 19 }, bornAt: 10.2, traveled: 2.5 }];
   f.run(10.4);
-  const deflects = f.types('championAegisDeflect');
-  assert.ok(deflects.some((e) => e.projectileId === 'draw-fb' && e.ownerPos), 'Royal Aegis deflected projectile during draw with ownerPos');
-  assert.ok(deflects.some((e) => e.projectileId === 'sr-champ' && e.rock), 'Royal Aegis shattered incoming Sunder rock during draw');
+  assert.equal(f.types('championAegisDeflect').length, 0);
   assert.equal(f.room.projectiles.has('draw-fb'), false);
-  assert.equal(f.room.sunderRocks.length, 0);
+  assert.ok(f.types('sunderRockHit').some((e) => e.id === 'sr-champ'), 'rock reaches normal collision handling');
   // Stagger from outside 14m interrupts before the bell AND immediately frees forced watcher
   staggerBy(f.room, f.a, 100, 10.5, 'c');
   f.run(10.6);
