@@ -337,8 +337,10 @@ export class ChampionPlungeVfx {
     this.parent = parent;
     this.beams = [];
     this.dust = [];
+    this.rings = [];
     this.emblems = new Map();
-    this.puffGeo = new THREE.DodecahedronGeometry(0.45, 0);
+    this.puffGeo = new THREE.DodecahedronGeometry(0.55, 0);
+    this.ringGeo = new THREE.RingGeometry(0.65, 1.0, 36);
   }
   beginAct(event) {
     if (!event?.from || !Number.isFinite(event.groundY)) return;
@@ -366,20 +368,36 @@ export class ChampionPlungeVfx {
   }
   impact(event) {
     const p = event?.point; if (!p) return;
-    // Layered dust & smoke plume (grounded warm-grey puffs + subtle purple/gold sparks)
-    for (let i = 0; i < 18; i += 1) {
-      const a = (i / 18) * Math.PI * 2 + Math.random() * 0.35;
-      const spd = 2.6 + Math.random() * 4.2;
-      const mat = new THREE.MeshBasicMaterial({ color: i % 5 === 0 ? 0xa674e8 : i % 4 === 0 ? 0xd8b878 : 0x8e867c, transparent: true, opacity: 0.62, depthWrite: false });
+    const radius = event.radius ?? 5.5;
+    const dropBonus = Math.min(1, Math.max(0, ((event.dropHeight ?? 4.4) - 4.4) / 10));
+    const scale = 1 + dropBonus * 0.45;
+    // Fast expanding ground shockwave ring (royal violet + bright gold edge)
+    for (const [color, speed, op] of [[0xffe296, 1.0, 0.92], [0x9c42ff, 0.78, 0.72]]) {
+      const rMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+      const ring = new THREE.Mesh(this.ringGeo, rMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(p.x, p.y + 0.08, p.z);
+      ring.scale.setScalar(0.5);
+      ring.renderOrder = 6;
+      this.parent.add(ring);
+      this.rings.push({ mesh: ring, age: 0, ttl: 0.56 / speed, target: radius * 2.25 * (speed > 0.9 ? 1.0 : 0.85), op });
+    }
+    // Heavy billowing smoke & dust plume erupting outward and upward from the slam
+    const count = 34;
+    for (let i = 0; i < count; i += 1) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.35;
+      const inner = i % 3 === 0;
+      const spd = (inner ? 1.8 + Math.random() * 3.0 : 3.8 + Math.random() * 6.2) * scale;
+      const color = i % 6 === 0 ? 0xa674e8 : i % 5 === 0 ? 0xd8b878 : i % 2 === 0 ? 0x9e958a : 0x7b7269;
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: inner ? 0.72 : 0.66, depthWrite: false });
       const mesh = new THREE.Mesh(this.puffGeo, mat);
-      mesh.position.set(p.x + Math.cos(a) * 0.5, p.y + 0.28, p.z + Math.sin(a) * 0.5);
+      mesh.position.set(p.x + Math.cos(a) * (inner ? 0.3 : 0.75), p.y + (inner ? 0.45 : 0.28), p.z + Math.sin(a) * (inner ? 0.3 : 0.75));
       this.parent.add(mesh);
-      this.dust.push({ mesh, vx: Math.cos(a) * spd, vy: 1.4 + Math.random() * 2.2, vz: Math.sin(a) * spd, age: 0, ttl: 0.75 + Math.random() * 0.55, s0: 0.6 + Math.random() * 0.6 });
+      this.dust.push({ mesh, vx: Math.cos(a) * spd, vy: (inner ? 2.6 + Math.random() * 3.2 : 1.1 + Math.random() * 2.1) * scale, vz: Math.sin(a) * spd, age: 0, ttl: 0.88 + Math.random() * 0.65, s0: (inner ? 0.95 : 0.75) * scale + Math.random() * 0.7 });
     }
     // Persistent ground emblem lasting until the player's Paragone ends
     this.clear(event.playerId);
-    const radius = event.radius ?? 5.5;
-    const mat = new THREE.MeshBasicMaterial({ map: makeEmblemTexture(), color: 0xffffff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const mat = new THREE.MeshBasicMaterial({ map: makeEmblemTexture(), color: 0xffffff, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(p.x, p.y + 0.04, p.z);
@@ -398,13 +416,20 @@ export class ChampionPlungeVfx {
       b.beam.scale.set(pinch, 1, pinch); b.core.scale.set(pinch * 0.85, 1, pinch * 0.85);
       return true;
     });
+    this.rings = this.rings.filter((r) => {
+      r.age += dt; if (r.age >= r.ttl) { r.mesh.removeFromParent(); r.mesh.material.dispose(); return false; }
+      const k = r.age / r.ttl, ease = 1 - (1 - k) * (1 - k);
+      r.mesh.scale.setScalar(0.5 + (r.target - 0.5) * ease);
+      r.mesh.material.opacity = r.op * (1 - k);
+      return true;
+    });
     this.dust = this.dust.filter((d) => {
       d.age += dt; if (d.age >= d.ttl) { d.mesh.removeFromParent(); d.mesh.material.dispose(); return false; }
       const k = d.age / d.ttl;
       d.mesh.position.x += d.vx * dt; d.mesh.position.y += d.vy * dt; d.mesh.position.z += d.vz * dt;
-      d.vx *= 0.93; d.vz *= 0.93; d.vy *= 0.95;
-      d.mesh.scale.setScalar(d.s0 * (1 + k * 2.1));
-      d.mesh.material.opacity = (1 - k) * 0.58;
+      d.vx *= 0.92; d.vz *= 0.92; d.vy *= 0.94;
+      d.mesh.scale.setScalar(d.s0 * (1 + k * 2.5));
+      d.mesh.material.opacity = (1 - k) * 0.68;
       return true;
     });
     for (const [id, em] of [...this.emblems.entries()]) {
@@ -425,6 +450,7 @@ export class ChampionPlungeVfx {
     for (const id of [...this.emblems.keys()]) this.clear(id);
     for (const b of this.beams) { b.group.removeFromParent(); b.star.geometry.dispose(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); }
     for (const d of this.dust) { d.mesh.removeFromParent(); d.mesh.material.dispose(); }
-    this.beams = []; this.dust = []; this.puffGeo.dispose();
+    for (const r of this.rings) { r.mesh.removeFromParent(); r.mesh.material.dispose(); }
+    this.beams = []; this.dust = []; this.rings = []; this.puffGeo.dispose(); this.ringGeo.dispose();
   }
 }

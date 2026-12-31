@@ -197,6 +197,27 @@ body:not(.touch-ui) .health-armour.champion .health-fill,
 .prepared-spells.champion.cost-spent {
   box-shadow: 0 0 18px rgba(255, 54, 96, .65), inset 0 0 10px rgba(176, 62, 255, .45);
 }
+.prepared-spells.champion.exemplify-armed {
+  box-shadow: 0 0 20px rgba(255, 198, 72, .55), inset 0 0 12px rgba(164, 68, 255, .42);
+}
+.prepared-spells.champion.exemplify-armed em { color: #ffe29a; }
+/* Paragone Plunge impact: full-screen billowing smoke & dust veil that surges in on impact and parts cleanly */
+.plunge-smoke {
+  position: fixed; inset: 0; z-index: 26; pointer-events: none; opacity: 0;
+  background:
+    radial-gradient(ellipse 75% 65% at 50% 62%, rgba(212, 200, 186, .96), rgba(146, 134, 126, .9) 42%, rgba(88, 70, 108, .72) 76%, rgba(44, 30, 58, .48) 100%),
+    radial-gradient(ellipse 55% 45% at 24% 84%, rgba(232, 214, 178, .85), transparent 72%),
+    radial-gradient(ellipse 55% 45% at 78% 78%, rgba(164, 118, 214, .65), transparent 70%);
+}
+.plunge-smoke.billow {
+  animation: plunge-smoke-veil 1.15s cubic-bezier(.16, .84, .32, 1) forwards;
+}
+@keyframes plunge-smoke-veil {
+  0% { opacity: 0; transform: scale(1.12); filter: blur(12px); }
+  10% { opacity: calc(.88 * var(--smoke-power, 1)); transform: scale(1.0); filter: blur(4px); }
+  30% { opacity: calc(.86 * var(--smoke-power, 1)); transform: scale(1.02); filter: blur(6px); }
+  100% { opacity: 0; transform: scale(1.16); filter: blur(18px); }
+}
 
 .health-track::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
@@ -357,6 +378,7 @@ body:not(.touch-ui) .health-armour.champion .health-fill,
 /* the champion of Stabborn: the first of this he does is Endhanced, and is still to come */
 body:not(.touch-ui) .abilities .ability.first { border-color: #ffc548; box-shadow: 0 0 0 2px #ffc548, 0 0 14px 1px rgb(138 53 255 / .85); }
 body:not(.touch-ui) .abilities .ability.first .ability-icon { color: #ffdf8a; }
+body:not(.touch-ui) .abilities .ability.exemplify-armed { border-color: #ff4a6e; box-shadow: 0 0 0 2px #ffdf8a, 0 0 18px 2px rgba(255, 62, 112, .85); }
 /* (its longer name, in the narrow slot of the three) */
 .prepared-spell[data-spell="endhance"] span { font-size: .82em; letter-spacing: 0; }
 /* (Endhance wants a full meter: until then its mark is only an outline of itself) */

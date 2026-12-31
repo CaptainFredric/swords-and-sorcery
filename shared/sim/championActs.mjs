@@ -7,6 +7,7 @@ const cut = (v) => Math.round(v * 1000) / 1000, point = ({ x, y, z }) => ({ x: c
 /** more: { spell } its spell, { technique } which kind, { way } where a Dash goes, { groundY, hoverY, costSec } for Plunge/cost. */
 export function beginChampionAct(room, player, kind, nowSec, more = {}) {
   const champion = championOf(player), rules = CHAMPION_FIRSTS[kind], until = nowSec + rules.free;
+  champion.exemplifyArmed = false;
   champion.spent = { ...champion.spent, [kind]: true };
   champion.act = { kind, at: nowSec, until, yaw: player.yaw, from: { ...player.position }, let: false, cut: [], ...more };
   // (it is his to watch, and not to be killed in)
@@ -16,7 +17,7 @@ export function beginChampionAct(room, player, kind, nowSec, more = {}) {
   return true;
 }
 
-/** What is told of him: which way he faced, his live Mantle HP, what he has had the first of, and the one he is in. */
-export function championTold({ yaw, mantle, spent, act }) {
-  return { yaw, ...(Number.isFinite(mantle) ? { mantle: Math.round(mantle * 10) / 10 } : {}), ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}), ...(Number.isFinite(act.groundY) ? { groundY: cut(act.groundY), hoverY: cut(act.hoverY ?? act.groundY + 4.4) } : {}) } } : {}) };
+/** What is told of him: which way he faced, his live Mantle HP, armed Exemplify state, what he has had the first of, and the one he is in. */
+export function championTold({ yaw, mantle, exemplifyArmed, spent, act }) {
+  return { yaw, ...(Number.isFinite(mantle) ? { mantle: Math.round(mantle * 10) / 10 } : {}), ...(exemplifyArmed ? { exemplifyArmed: true } : {}), ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}), ...(Number.isFinite(act.groundY) ? { groundY: cut(act.groundY), hoverY: cut(act.hoverY ?? act.groundY + 4.4) } : {}) } } : {}) };
 }

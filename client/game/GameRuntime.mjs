@@ -188,11 +188,11 @@ import { PieceHeard, PieceStage, STAGE_LAYER, lights as pieceLights, pieceCamera
 import { endhancedRecipe, pieceLimbHitRecipe, pieceLimbRecipe, pieceBurstRecipe, pieceDingRecipe, pieceGatherRecipe, pieceShatterRecipe, pieceStanceRecipe, pieceStepRecipe } from './sound/pieceRecipes.mjs';
 import { LIMBS, limbMove, limbsFree } from '../../shared/src/pieceLimbs.mjs';
 import { GREAT_SUNDER, endhancedNext, greatScene, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, EXEMPLIFY_COST_SEC, boltsNow, championAct, championOf, championRooted, championScene } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, EXEMPLIFY_COST_SEC, boltsNow, championAct, championOf, championRooted, championScene, exemplifyArmed, exemplifyAvailable } from '../../shared/src/champion.mjs';
 import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { actCamera } from './championActs.mjs';
-import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, tollAt } from './sound/championSound.mjs';
+import { ChampionHymn, ChampionSilence, HYMN, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
@@ -730,6 +730,7 @@ export class GameRuntime {
         return;
       }
       const now = this.socket.serverNow();
+      if (exemplifyArmed(this.localAuth, now) && !this.localAuth?.ultimateState?.champion?.spent?.attack) return;
       if (canPresentLocalAction('attack', this.localAuth, this.localState, now)) this.#attackShown(now);
     };
     this.input.onGuardLocal = (held) => {
@@ -764,6 +765,7 @@ export class GameRuntime {
       if (paxDrag?.campFire?.sealed && intendedSpell!=='steel') return;
       if (this.socket.inspectionFrozen) return;
       const now = this.socket.serverNow();
+      if (exemplifyArmed(this.localAuth, now) && !this.localAuth?.ultimateState?.champion?.spent?.spell) return;
       const practice = this.#inPractice();
       const policy = combatActionPolicy(this.localAuth, now);
       if (spellFor(intendedSpell).kind !== 'shield' && !canPresentLocalAction('cast', this.localAuth, this.localState, now, { practice, gate: this.localGate, spell: intendedSpell })) {
@@ -870,12 +872,13 @@ export class GameRuntime {
       if (isNonFlightSiegeRider(this.localAuth) || this.localAuth?.operatingFightFlightId) return;
       if (this.socket.inspectionFrozen) return;
       const me = this.localAuth;
-      // (in the Practice Yard the key readies it too: only one already under way, or its recovery, says no)
+      // (in the Practice Yard, holding Ultimate for >= 0.65s cancels ANY active or startup ultimate cleanly)
       const now = this.socket.serverNow();
-      if (me?.alive && championOf(me) && this.#inPractice()) {
-        this.champCancelAt = this.socket.serverNow() + 0.65;
+      if (me?.alive && me.ultimateState && this.#inPractice()) {
+        this.champCancelAt = now + 0.65;
         return;
       }
+      if (me?.alive && championOf(me) && exemplifyAvailable(me, now).length > 0) return;
       if (me?.alive && pieceOf(me)) { // (in a Disasterpiece it is the next slam)
         if (!pieceScene(me, now) && !limbsFree(me, now)) this.#play(deniedRecipe(), null, 0.4);
         return;
@@ -922,6 +925,7 @@ export class GameRuntime {
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
       if (this.socket.inspectionFrozen) return;
       const now = this.socket.serverNow();
+      if (exemplifyArmed(this.localAuth, now) && !this.localAuth?.ultimateState?.champion?.spent?.dash) return;
       const practice = this.#inPractice();
       if (!canPresentLocalAction('dash', this.localAuth, this.localState, now, { practice, gate: this.localGate })) {
         if (this.localAuth?.alive && this.localState) {
@@ -2617,8 +2621,15 @@ export class GameRuntime {
         if (mine && event.costSec > 0) this.hud.flashExemplifyCost?.(event.costSec);
       }
       if (event.type === 'championPlungeImpact') {
+        const dropBonus = Math.min(1, Math.max(0, ((event.dropHeight ?? 4.4) - 4.4) / 10));
+        const power = 1 + dropBonus * 0.45;
+        const mine = event.playerId === me;
         this.championPlungeVfx?.impact(event);
-        if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.14);
+        this.#play(plungeSlamRecipe(Math.random, { power }), mine ? null : event.point, mine ? 1.0 : 0.85);
+        if (mine) {
+          this.cameraKick = Math.max(this.cameraKick, 0.28 + 0.12 * dropBonus);
+          this.hud.plungeSmoke?.(power);
+        }
       }
       if (event.type === 'championArc') { const mine = event.playerId === me; this.effects.championArc(event, this.socket.serverNow() - event.at); this.#play(championArcRecipe(Math.random, { kind: event.kind }), mine ? null : event.point, mine ? 1 : 0.95); if (mine) this.cameraKick = Math.max(this.cameraKick, 0.05); }
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }
@@ -3948,6 +3959,13 @@ export class GameRuntime {
   #hymnHeard() {
     this.championSilence.update(); this.#championWords();
     this.championPlungeVfx?.update(this.lastDt ?? 1 / 60, this.socket.serverNow());
+    // Practice hold-to-cancel works for ANY active or startup ultimate (not just Paragone!).
+    if (this.champCancelAt && this.input.ultimateSources?.size > 0 && this.socket.serverNow() >= this.champCancelAt) {
+      this.champCancelAt = null;
+      this.socket.send?.({ type: 'ultimateCancel' });
+    } else if (this.champCancelAt && !(this.input.ultimateSources?.size > 0)) {
+      this.champCancelAt = null;
+    }
     const players = this.latestSnapshot?.players ?? []; if (!(this.hymn.buffer && this.hymn.risen && this.hymn.bell) && players.some((p) => p.ultimate === 'chivalry' && (p.endhanced || p.spell === 'endhance'))) this.hymn.ready();
     const id = this.hymn.now?.id; if (!id) return;
     const he = id === this.playerId ? this.localAuth : players.find((p) => p.id === id);
@@ -3955,12 +3973,6 @@ export class GameRuntime {
     const at = id === this.playerId ? null : this.#bodyPosition(id);
     const leftSec = Math.max(0, (he.ultimateState?.until ?? 0) - this.socket.serverNow());
     this.hymn.update(at ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, at) : { gain: 1, pan: 0 }, { leftSec });
-    if (this.champCancelAt && this.input.ultimateSources?.size > 0 && this.socket.serverNow() >= this.champCancelAt) {
-      this.champCancelAt = null;
-      this.socket.send?.({ type: 'ultimateCancel' });
-    } else if (this.champCancelAt && !(this.input.ultimateSources?.size > 0)) {
-      this.champCancelAt = null;
-    }
   }
 
   #pieceHeard(kind, player, { step, element, full, seconds }) {

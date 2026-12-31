@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../../shared/sim/Room.mjs';
 import { GAME_MODES } from '../../shared/src/modes.mjs';
-import { beginAttack, castPreparedSpell, endAttack, setGuard, stepRoom, tryCastSpell, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
+import { beginAttack, cancelUltimate, castPreparedSpell, endAttack, setGuard, stepRoom, tryDash, tryUltimate } from '../../shared/sim/combat.mjs';
 import { requestSwordTechnique } from '../../shared/sim/swordTechniqueLive.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
-import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, championAct, championMantle, championRooted, nextExemplify } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, championAct, championMantle, championRooted, exemplifyArmed, exemplifyAvailable, nextExemplify, plungeHoverY } from '../../shared/src/champion.mjs';
+import { actCamera } from '../../client/game/championActs.mjs';
 
 const T = 10, DT = 1 / 60;
 // a the champion, facing -z; the rest where they are put
@@ -18,86 +19,134 @@ function yard(places = {}, more = {}) {
   const events = []; let now = T; assert.ok(tryUltimate(room, 'a', T));
   const step = (seconds = DT) => { const until = now + seconds; while (now < until - 1e-9) { now += DT; stepRoom(room, DT, now); events.push(...room.events.splice(0)); } return now; };
   step(CHAMPION.freeSec + 0.1); events.length = 0;
-  for (const [id, [x, z, yaw = 0]] of Object.entries(all)) { Object.assign(p[id].position, { x, y: 0, z }); Object.assign(p[id], { yaw, velocity: { x: 0, y: 0, z: 0 }, input: { ...p[id].input, forward: 0, right: 0, yaw, pitch: 0 } }); } // (whoever was near was thrown clear of him)
+  for (const [id, [x, z, yaw = 0]] of Object.entries(all)) { Object.assign(p[id].position, { x, y: 0, z }); Object.assign(p[id], { yaw, velocity: { x: 0, y: 0, z: 0 }, input: { ...p[id].input, forward: 0, right: 0, jump: false, crouch: false, yaw, pitch: 0 } }); } // (whoever was near was thrown clear of him)
   return { room, ...p, step, events, now: () => now, of: (type) => events.filter((e) => e.type === type) };
 }
-// Spend earlier Exemplify slots so a test can jump straight to a specific opening move.
-const skipTo = (player, spent) => { player.ultimateState.champion.spent = Object.fromEntries(spent.map((k) => [k, true])); };
 
-test('ordinary actions never auto-hijack into a scene; pressing Ultimate triggers Exemplify in order', () => {
+test('ordinary actions never auto-hijack; Ultimate arms/disarms free-choice Exemplify and Attack fires on demand', () => {
   const f = yard({ b: [0, -4], c: [2, -9], d: [0, 8] });
-  assert.equal(nextExemplify(f.a, f.now()), 'attack');
+  assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge']);
+  assert.equal(exemplifyArmed(f.a, f.now()), false);
+  // Unarmed ordinary Attack stays instant
   beginAttack(f.room, 'a', f.now()); assert.equal(championAct(f.a, f.now()), null, 'ordinary Attack stays instant');
   endAttack(f.room, 'a', f.now()); f.step(0.9); f.b.health = 100; f.b.staggerUntil = 0;
+  // Arm then disarm cleanly
+  assert.ok(tryUltimate(f.room, 'a', f.now())); assert.equal(exemplifyArmed(f.a, f.now()), true);
+  assert.equal(serializeSnapshot(f.room, f.now()).players.find((p) => p.id === 'a').ultimateState.champion.exemplifyArmed, true);
+  assert.ok(tryUltimate(f.room, 'a', f.now())); assert.equal(exemplifyArmed(f.a, f.now()), false);
+  // Arm then choose Attack
   assert.ok(tryUltimate(f.room, 'a', f.now()));
+  assert.ok(beginAttack(f.room, 'a', f.now()));
+  assert.equal(exemplifyArmed(f.a, f.now()), false, 'arm consumed on move choice');
   assert.equal(championAct(f.a, f.now()).kind, 'attack'); assert.ok(championRooted(f.a, f.now()));
   assert.equal(serializeSnapshot(f.room, f.now()).players.find((p) => p.id === 'a').ultimateState.champion.act.kind, 'attack');
   f.step(1.2); const cut = f.of('championCut').map((e) => e.playerId); assert.deepEqual(cut.sort(), ['b', 'c'], 'both before him, and nobody behind');
   assert.ok(f.b.health < 100 && f.b.health > 50); assert.equal(f.d.health, 100);
-  assert.equal(nextExemplify(f.a, f.now()), 'dash');
 });
 
 test('nothing reaches him during an Exemplify scene, and nothing holds anybody else up', () => {
-  const f = yard({ b: [0, 1.8, 0] }); assert.ok(tryUltimate(f.room, 'a', f.now())); beginAttack(f.room, 'b', f.now()); f.step(0.7);
+  const f = yard({ b: [0, 1.8, 0] });
+  assert.ok(tryUltimate(f.room, 'a', f.now())); assert.ok(beginAttack(f.room, 'a', f.now()));
+  beginAttack(f.room, 'b', f.now()); f.step(0.7);
   assert.equal(f.a.health, 100); assert.ok(f.b.attackActive || f.of('swordSwing').some((e) => e.playerId === 'b')); f.step(1.4); assert.ok(championMantle(f.a) < CHAMPION_MANTLE.start, 'and after it hits wear down his Mantle HP');
 });
 
 test('a Guard square to it takes most of it, and one that is not does not', () => {
   for (const [yaw, saved] of [[Math.PI, true], [Math.PI + 0.75, false]]) {
-    const f = yard({ b: [0, -5, yaw] }); assert.ok(setGuard(f.room, 'b', true, f.now())); assert.ok(tryUltimate(f.room, 'a', f.now())); f.step(0.9);
+    const f = yard({ b: [0, -5, yaw] }); assert.ok(setGuard(f.room, 'b', true, f.now()));
+    assert.ok(tryUltimate(f.room, 'a', f.now())); assert.ok(beginAttack(f.room, 'a', f.now())); f.step(0.9);
     const [cut] = f.of('championCut'); assert.equal(cut.guarded, saved); assert.ok(saved ? f.b.health > 85 : f.b.health < 80, String(f.b.health));
   }
 });
 
-test('Exemplify Dash goes further, and through people; ordinary Dash stays instant', () => {
-  const f = yard({ b: [0.4, -5], c: [-0.6, -10], d: [4, -6] }); skipTo(f.a, ['attack']);
-  assert.equal(nextExemplify(f.a, f.now()), 'dash');
-  assert.ok(tryUltimate(f.room, 'a', f.now())); f.step(1.2);
+test('free-choice Dash FIRST (no fixed order!): goes further through people; subsequent Dash stays instant', () => {
+  const f = yard({ b: [0.4, -5], c: [-0.6, -10], d: [4, -6] });
+  assert.ok(tryUltimate(f.room, 'a', f.now()));
+  assert.ok(tryDash(f.room, 'a', { x: 0, z: -1 }, f.now()));
+  assert.equal(championAct(f.a, f.now()).kind, 'dash'); f.step(1.2);
   const far = -f.a.position.z; assert.ok(far > 12, String(far)); assert.deepEqual(f.of('championCut').map((e) => e.playerId).sort(), ['b', 'c']); assert.equal(f.d.health, 100);
   const from = f.a.position.z; f.a.dashReadyAt = 0; assert.ok(tryDash(f.room, 'a', { x: 0, z: -1 }, f.now())); f.step(0.6); const next = from - f.a.position.z; assert.ok(next > 8 && next < 11, String(next)); assert.equal(f.of('championCut').length, 2);
 });
 
-test('Exemplify Spell fires three abreast, and nobody takes more than one; ordinary cast stays one', () => {
-  const f = yard({ b: [0, -3] }); skipTo(f.a, ['attack', 'dash']);
-  assert.equal(nextExemplify(f.a, f.now()), 'spell');
-  assert.ok(tryUltimate(f.room, 'a', f.now())); assert.equal(championAct(f.a, f.now()).spell, 'fireball', 'with Endhance in hand, what his sword throws');
+test('free-choice Spell FIRST: fires three abreast, and nobody takes more than one; ordinary cast stays one', () => {
+  const f = yard({ b: [0, -3] });
+  assert.ok(tryUltimate(f.room, 'a', f.now()));
+  assert.ok(castPreparedSpell(f.room, 'a', 'fireball', { x: 0, y: 0, z: -1 }, f.now()));
+  assert.equal(championAct(f.a, f.now()).kind, 'spell');
+  assert.equal(championAct(f.a, f.now()).spell, 'fireball');
   f.step(1.5); assert.equal(f.of('projectileSpawned').length, 3); const hits = f.of('damage').filter((e) => e.victimId === 'b' && e.source === 'fireball'); assert.equal(hits.length, 1, JSON.stringify(hits));
   f.step(3); assert.ok(castPreparedSpell(f.room, 'a', 'frostfire', { x: 0, y: 0, z: -1 }, f.now())); f.step(1); assert.equal(f.of('projectileSpawned').length, 4);
 });
 
-test('Exemplify Technique begins from the scene, with a cut going out the way it goes', () => {
-  const f = yard({ b: [0, -5], c: [0, 5] }); skipTo(f.a, ['attack', 'dash', 'spell']);
-  assert.equal(nextExemplify(f.a, f.now()), 'technique');
+test('free-choice Technique FIRST: begins from the scene with a cut going out the way it goes', () => {
+  const f = yard({ b: [0, -5], c: [0, 5] });
   const before = f.a.ultimateState.until;
   assert.ok(tryUltimate(f.room, 'a', f.now()));
+  assert.ok(requestSwordTechnique(f.room, 'a', true, f.now()));
   assert.ok(f.a.ultimateState.until < before, 'Exemplify spends hymn time');
+  assert.equal(championAct(f.a, f.now()).kind, 'technique');
   assert.equal(f.a.swordTechnique ?? null, null); f.step(0.5);
   assert.equal(f.a.swordTechnique?.id, 'whirl_wind'); f.step(0.5); assert.deepEqual(f.of('championCut').map((e) => e.playerId).sort(), ['b', 'c'], 'a Whirl goes every way'); assert.equal(f.of('championArc')[0].spread, CHAMPION_FIRSTS.technique.round.spread);
   f.step(4); assert.equal(f.a.swordTechnique ?? null, null, 'let go of, it ends');
-  assert.equal(nextExemplify(f.a, f.now()), 'plunge');
 });
 
-test('Exemplify Plunge hovers, slams down, damages/knocks back nearby, staggers core, and emits ground emblem', () => {
+test('free-choice airborne Plunge FIRST via Crouch/Jump, variable height + ground-hugging upward camera', () => {
   const f = yard({ b: [0, -1.2], c: [0, -4.0], d: [0, -10] });
-  skipTo(f.a, ['attack', 'dash', 'spell', 'technique']);
-  assert.equal(nextExemplify(f.a, f.now()), 'plunge');
   const untilBefore = f.a.ultimateState.until;
   assert.ok(tryUltimate(f.room, 'a', f.now()));
+  // Airborne + fresh crouch triggers Plunge Exemplify right away
+  f.a.position.y = 7.5; f.a.grounded = false; f.a.crouchHeld = false;
+  f.a.input = { ...f.a.input, crouch: true };
+  f.step(DT * 2);
   assert.ok(f.a.ultimateState.until < untilBefore, 'Plunge Exemplify spends hymn time');
-  assert.equal(championAct(f.a, f.now()).kind, 'plunge');
-  f.step(0.2); assert.ok(f.a.position.y >= 4.0, `hover y=${f.a.position.y}`);
-  f.step(0.8); assert.equal(f.a.grounded, true);
+  const act = championAct(f.a, f.now());
+  assert.equal(act.kind, 'plunge');
+  assert.ok(act.hoverY >= 7.0 && act.hoverY <= CHAMPION_FIRSTS.plunge.maxHeight, `variable high hover preserved: ${act.hoverY}`);
+  // Camera hugs the ground looking UP (never double-adding groundY)
+  const cam = actCamera({ kind: 'plunge', since: 0.1, groundY: 6, hoverY: 13 }, { calm: false });
+  assert.ok(cam.at[1] <= 0.3, `ground-hugging camY=${cam.at[1]}`);
+  assert.ok(cam.look[1] > 6 && cam.look[1] < 8, `relative lookY without double groundY=${cam.look[1]}`);
+  // Variable low-ground hover helper returns dynamic heights within bounds
+  assert.ok(plungeHoverY(0, 0, 0, () => 0) >= CHAMPION_FIRSTS.plunge.minHeight);
+  assert.ok(plungeHoverY(0, 0, 0, () => 1) > plungeHoverY(0, 0, 0, () => 0));
+  assert.equal(plungeHoverY(0, 30, 0, () => 0), CHAMPION_FIRSTS.plunge.maxHeight);
+  f.step(1.1); assert.equal(f.a.grounded, true);
   assert.equal(f.of('championPlungeImpact').length, 1);
-  assert.ok(f.b.health < 80, `core dmg b=${f.b.health}`);
+  assert.ok(f.of('championPlungeImpact')[0].dropHeight >= 7.0);
+  assert.ok(f.b.health < 76, `height-scaled core dmg b=${f.b.health}`);
   assert.ok(f.c.health < 90 && f.c.health > f.b.health, `edge dmg c=${f.c.health}`);
   assert.equal(f.d.health, 100, 'far enemy untouched');
   assert.ok(f.b.staggerUntil > f.now(), 'core enemy staggered briefly');
+  // Spend remaining 4 moves -> no Exemplify left -> Ultimate returns false
+  for (const k of ['attack', 'dash', 'spell', 'technique']) f.a.ultimateState.champion.spent[k] = true;
   assert.equal(nextExemplify(f.a, f.now()), null);
   assert.equal(tryUltimate(f.room, 'a', f.now()), false);
 });
 
+test('Practice hold-to-cancel cleanly ends ANY active ultimate (not just Paragone)', () => {
+  for (const ult of ['sunder', 'vortex', 'chivalry', 'one_hit_of_wonders']) {
+    const room = new Room({ code: 'CANC' }); room.mode = GAME_MODES.PRACTICE; room.state = 'PLAYING';
+    room.world = { floors: [{ center: [0, -0.1, 0], size: [200, 0.2, 200], y: 0 }], solids: [], ramps: [], abyssY: -30, spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }] };
+    const p = room.addPlayer({ id: 'p', name: 'p' }, 0);
+    Object.assign(p, { alive: true, health: 100, grounded: true, ultimate: ult, prowess: 100, spell: 'fireball', yaw: 0, pitch: 0 });
+    Object.assign(p.position, { x: 0, y: 0, z: 0 });
+    assert.ok(tryUltimate(room, 'p', T), `started ${ult}`);
+    assert.ok(p.ultimateState, `${ult} active`);
+    assert.equal(cancelUltimate(room, 'p', T + 0.1), true, `cancelled ${ult}`);
+    assert.equal(p.ultimateState, null, `${ult} cleared`);
+    assert.ok(room.events.some((e) => e.type === 'ultimateEnded' && e.ultimate === ult && e.cancelled === true));
+  }
+  // Never allowed outside Practice
+  const duel = new Room({ code: 'NOPE', mode: GAME_MODES.DUEL }); duel.state = 'PLAYING';
+  duel.world = { floors: [{ center: [0, -0.1, 0], size: [200, 0.2, 200], y: 0 }], solids: [], ramps: [], abyssY: -30, spawnPoints: [{ x: 0, y: 0, z: 0, yaw: 0 }] };
+  const q = duel.addPlayer({ id: 'q', name: 'q' }, 0);
+  Object.assign(q, { alive: true, health: 100, grounded: true, ultimate: 'sunder', prowess: 100, spell: 'fireball', yaw: 0, pitch: 0 });
+  assert.ok(tryUltimate(duel, 'q', T));
+  assert.equal(cancelUltimate(duel, 'q', T + 0.1), false);
+});
+
 test('a strike of his once begun is stopped by nobody: parried, it goes on into whoever is beside them', () => {
-  const f = yard({ b: [0, -2, Math.PI], c: [0.3, -3.2] }); skipTo(f.a, ['attack', 'dash', 'spell', 'technique']);
+  const f = yard({ b: [0, -2, Math.PI], c: [0.3, -3.2] });
   beginAttack(f.room, 'a', f.now()); setGuard(f.room, 'b', true, f.now()); f.step(0.35);
   assert.equal(f.of('parry').length, 1); assert.equal(f.b.health, 100); assert.ok(f.c.health < 100, 'behind the one who parried'); assert.ok(f.a.attackActive); assert.ok(f.a.staggerUntil < f.now());
 });

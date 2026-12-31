@@ -8,7 +8,7 @@
 export const CHAMPION = Object.freeze({
   passSec: 2.0,            // the blade goes by, and the bell is rung (before it he has the time to say one thing): from here he is the champion, and cannot be staggered out of becoming him
   freeSec: 3.0,            // his hands and feet are his own again
-  activeSec: 30.5,         // from the blade's passing to the end of the hymn (12-8-10 + bridged staircase + climax)
+  activeSec: 28.4,         // from the blade's passing to the end of the hymn (12-8-8 + rising bridge + G5-A5-B5 climb + C resolve)
   hymnAfter: 1.0,         // the hymn comes in so long after the blade has passed: as he has himself back
   force: Object.freeze({ reach: 4.2, shove: 11, lift: 3, least: 0.6, height: 1.8 }), // (as greatSunder.mjs's own)
 });
@@ -52,14 +52,14 @@ export function championShatterHp(player, nowSec) {
 // Time cost paid out of the remaining hymn when triggering any Exemplify power move.
 export const EXEMPLIFY_COST_SEC = 3.0;
 // Diminishing-returns extensions when Paragone lands hits or defeats while active;
-// while extended past the base song, ChampionHymn loops the final triumphant C6 window (26.40..29.04s).
+// while extended past the base song, ChampionHymn loops the rising G5 peak window (23.76..25.08s).
 export const CHAMPION_EXTEND = Object.freeze({
   maxExtraSec: 10,
   killSec: Object.freeze([3.5, 2.2, 1.4, 0.8, 0.5]),
   hitBaseSec: 0.25,
   hitDecay: 0.85,
-  loopFrom: 26.40,
-  loopTo: 29.04,
+  loopFrom: 23.76,
+  loopTo: 25.08,
 });
 export const EXEMPLIFY_ORDER = Object.freeze(['attack', 'dash', 'spell', 'technique', 'plunge']);
 /** Whether the champion is past the bell and immune to modern-day soft debuffs (non-soft stagger/rust still affect him). */
@@ -67,14 +67,31 @@ export const championImmune = (player, nowSec) => Boolean(championOf(player))
   && player?.ultimateState?.phase === 'active'
   && nowSec >= player.ultimateState.startedAt + CHAMPION.passSec
   && nowSec < player.ultimateState.until;
-/** The next unspent Exemplify opening move available on the Ultimate/Endhance button, or null. */
-export function nextExemplify(player, nowSec) {
+/** List of all unspent Exemplify opening moves available right now (free-choice order), or []. */
+export function exemplifyAvailable(player, nowSec) {
   const champion = championOf(player);
-  if (!champion || player?.ultimateState?.phase !== 'active') return null;
-  if (nowSec < player.ultimateState.startedAt + CHAMPION.freeSec || nowSec >= player.ultimateState.until) return null;
-  if (championAct(player, nowSec)) return null;
-  if (!player.grounded && !champion.spent?.plunge) return 'plunge';
-  return EXEMPLIFY_ORDER.find((kind) => !champion.spent?.[kind]) ?? null;
+  if (!champion || player?.ultimateState?.phase !== 'active') return [];
+  if (nowSec < player.ultimateState.startedAt + CHAMPION.freeSec || nowSec >= player.ultimateState.until) return [];
+  if (championAct(player, nowSec)) return [];
+  return EXEMPLIFY_ORDER.filter((kind) => !champion.spent?.[kind]);
+}
+/** Whether the player has armed Exemplify (pressed Ultimate/Endhance) and is choosing which move to Exemplify next. */
+export const exemplifyArmed = (player, nowSec) => Boolean(championOf(player)?.exemplifyArmed) && exemplifyAvailable(player, nowSec).length > 0;
+/** Any unspent Exemplify opening move remaining on the Ultimate/Endhance button, or null (prefers plunge if airborne). */
+export function nextExemplify(player, nowSec) {
+  const open = exemplifyAvailable(player, nowSec);
+  if (!open.length) return null;
+  if (!player.grounded && open.includes('plunge')) return 'plunge';
+  return open[0];
+}
+/** Variable Plunge hover altitude: keeps higher airborne height (up to maxHeight), or lifts dynamically above ground. */
+export function plungeHoverY(groundY, curY, velY = 0, rand = Math.random) {
+  const rules = CHAMPION_FIRSTS.plunge;
+  const minH = rules.minHeight, maxH = rules.maxHeight ?? 16;
+  const curAlt = curY - groundY;
+  if (curAlt >= minH) return groundY + Math.min(maxH, curAlt);
+  const boost = Math.min(4.2, Math.max(0, velY) * 0.28 + rand() * 3.2);
+  return groundY + Math.min(maxH, minH + boost);
 }
 /** Extend an active champion's remaining hymn time with diminishing returns; returns seconds actually added. */
 export function extendChampion(player, kind, nowSec) {
@@ -133,7 +150,7 @@ export const CHAMPION_FIRSTS = Object.freeze({
     // (a thrust and a throw go one way; a Whirl goes every way)
     arc: Object.freeze({ reach: 12, speed: 34, spread: 14, high: 1.7, damage: 22, guarded: 0.4, shove: 6, lift: 2, stagger: 30, from: 0 }),
     round: Object.freeze({ reach: 6.5, speed: 20, spread: 180, high: 1.7, damage: 22, guarded: 0.4, shove: 7, lift: 2.6, stagger: 30, from: 0 }) }),
-  plunge: Object.freeze({ blow: 0.62, twinkle: 0.40, drop: 0.62, free: 0.96, rooted: true, minHeight: 4.4,
+  plunge: Object.freeze({ blow: 0.62, twinkle: 0.40, drop: 0.62, free: 1.0, rooted: true, minHeight: 4.4, maxHeight: 16,
     impact: Object.freeze({ radius: 5.5, coreRadius: 2.3, damage: 26, edgeDamage: 14, guarded: 0.4, shove: 9.5, lift: 3.4, stagger: 100, height: 2.4 }) }),
 });
 /** What he is in the middle of, of those: { kind, since, at, until, yaw, ... } or null. */

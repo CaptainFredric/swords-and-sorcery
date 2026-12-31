@@ -53,6 +53,19 @@ export const championArcRecipe = (rand = Math.random, { kind = 'attack' } = {}) 
   const size = kind === 'attack' ? 0.85 : 0.65, cut = chivalryStrikeRecipe(rand, { strike: kind === 'technique' ? 'spin' : 'slash', element: 'steel', champion: true });
   return { ...cut, layers: [...thum(rand, size), ...cut.layers.map((layer) => (layer.gain ? { ...layer, gain: layer.gain * 0.7 } : layer))], hall: 0.2 };
 };
+/** Heavy earth-shaking slam when Paragone Plunge hits the ground: deep sub-bass boom, cracked stone, rushing dust cloud. */
+export function plungeSlamRecipe(rand = Math.random, { power = 1 } = {}) {
+  const p = Math.max(0.8, Math.min(1.5, power));
+  return { layers: [
+    ...thum(rand, 1.15 * p),
+    { type: 'tone', wave: 'sine', freq: 72 * about(rand, 0.03), slideTo: 24, attack: 0.004, decay: 0.75 * p, gain: 0.98 },
+    { type: 'noise', filter: 'lowpass', freq: 1850, sweepTo: 110, q: 0.55, attack: 0.002, decay: 0.68 * p, gain: 0.95 },
+    { type: 'noise', filter: 'bandpass', freq: 640 * about(rand, 0.08), sweepTo: 190, q: 1.1, attack: 0.001, decay: 0.34, gain: 0.72 * p, at: 0.01 },
+    { type: 'noise', filter: 'highpass', freq: 1800, q: 0.6, attack: 0.002, decay: 0.16, gain: 0.45 * p },
+    // trailing billow of dust and displaced air
+    { type: 'noise', filter: 'bandpass', freq: 340, sweepTo: 150, q: 0.7, attack: 0.06, decay: 0.85, gain: 0.48, at: 0.08 },
+  ], reverb: 0.18, hall: 0.32 };
+}
 
 const FILES = Object.freeze({ buffer: '/client/assets/music/champion-hymn.m4a', risen: '/client/assets/music/champion-rise.m4a', bell: '/client/assets/music/champion-bell.m4a' });
 export const HYMN = Object.freeze({ mine: 1.0, others: 0.9, rise: 0.95, bell: 1.0, under: 0.1, lets: 2.6, cut: 0.35 }); // (how loud; the rise beside it; how much of the music is left under it; seconds let go over as it ends (the hall goes on ringing), and if he falls)

@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championShatterHp, CHAMPION_FIRSTS, extendChampion, growChampionMantle, nextExemplify, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, EXEMPLIFY_COST_SEC, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -565,8 +565,10 @@ export function beginAttack(room, playerId, nowSec) {
   if (!swordInHand(player)) return tryGauntletStrike(room, playerId, nowSec, nowSec, { bare: true });
   settleWaiting(player, nowSec);
   player.attackHeld = true;
-  // (a champion's own scenes: the press is kept for when he is out of them; Exemplify fires from Ultimate/Endhance)
+  // (a champion's own scenes: the press is kept for when he is out of them)
   if (championRooted(player, nowSec)) return false;
+  // (free-choice armed Exemplify: pressing Attack while armed performs the Attack Exemplify scene!)
+  if (exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.attack) return triggerChampionExemplify(room, player, 'attack', nowSec);
   player.attackTap = false;
   player.attackPressedAt = nowSec;
   // a fresh press: a chain begins, or (mid-chain, or still recovering from one) its next strike is asked for; one
@@ -741,6 +743,8 @@ export function tryDash(room, playerId, direction, nowSec) {
   if (player.operatingDragOonId || player.aboardDragOonId) return false;
   if (flashFrozen(player, nowSec) || brokenOff(player, 'dash')) return false;
   if(player.practiceMode==='ULTIMATE_KNIGHT'&&player.ultimateKnight?.behavior==='stay')return false;
+  // (free-choice armed Exemplify: pressing Dash while armed performs the Dash Exemplify scene!)
+  if (exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.dash) return triggerChampionExemplify(room, player, 'dash', nowSec, { direction });
   const practice = practising(room, player);
   if (!recastReady(player, 'dash', nowSec, practice)) return false;
   // (the dash itself as ever; its real cooldown as the yard's rule has it)
@@ -818,6 +822,8 @@ export function tryCastSpell(room, playerId, direction, nowSec) {
     if (portCheck.clamped?.direction) castDir = portCheck.clamped.direction;
   }
   if (player.pendingSpell && nowSec >= player.castEndsAt && !ultimateStartup(player, nowSec)) spawnSpell(room, player, nowSec, room.world);
+  // (free-choice armed Exemplify: pressing Spell while armed performs the Spell Exemplify scene!)
+  if (!seatedOp && exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.spell) return triggerChampionExemplify(room, player, 'spell', nowSec, { spell: spell.id });
   if (player.pendingSpell || !spellReady(player, spell, nowSec, practice) || ultimateStartup(player, nowSec) || handsTaken(player, nowSec)) return false;
   if (spell.kind === 'ward') return sheatheInSteel(room, player, spell, nowSec);
   if (spell.kind === 'infusion') return moreProwess(room, player, spell, nowSec);
@@ -2511,22 +2517,38 @@ function shatterChampion(room, victim, attackerId, source, nowSec, { keepBaseHp 
   return true;
 }
 
-/** Practice hold-to-cancel: ends active Paragone cleanly without hurting or staggering the player. */
-export function cancelChampion(room, playerId, nowSec) {
+/** Practice hold-to-cancel: ends ANY active or startup ultimate cleanly without hurting, staggering, or punishing the player. */
+export function cancelUltimate(room, playerId, nowSec) {
   const player = room.players.get(playerId);
-  if (!player || !championOf(player) || !inPractice(room)) return false;
+  const state = player?.ultimateState;
+  if (!player || !state || !inPractice(room)) return false;
+  const ultimate = ultimateFor(state.id);
+  const wasChampion = Boolean(state.champion), wasGreat = Boolean(state.great), wasPiece = Boolean(state.piece);
   player.ultimateState = null;
   player.championMove = null;
   player.dashBolt = false;
   player.chivalryProjectileReadyAt = 0;
   player.guardBrokenUntil = -Infinity;
+  player.oneHitFrozenUntil = -Infinity;
+  player.recoverUntil = -Infinity;
+  player.dizzyUntil = -Infinity;
+  player.ultimateWantedUntil = -Infinity;
+  player.disasterWantedHeld = false;
+  player.disasterWantedReleased = false;
   if (player.guardAuto) {
     player.guardAuto = false;
     if (!player.input?.guard) setGuard(room, player.id, false, nowSec);
   }
   stopSwordChain(player, { keepSweep: false }, room, nowSec);
-  room.events.push({ type: 'ultimateEnded', playerId: player.id, ultimate: 'chivalry', champion: true, cancelled: true, at: nowSec });
+  room.events.push({ type: 'ultimateEnded', playerId: player.id, ultimate: ultimate.id, ...(wasGreat ? { great: true } : {}), ...(wasChampion ? { champion: true } : {}), ...(wasPiece ? { piece: true } : {}), cancelled: true, at: nowSec });
   return true;
+}
+
+/** Backwards-compatible alias for Practice hold-to-cancel. */
+export function cancelChampion(room, playerId, nowSec) {
+  const player = room.players.get(playerId);
+  if (!player || !championOf(player)) return false;
+  return cancelUltimate(room, playerId, nowSec);
 }
 
 /** Whatever a knight was doing stops as he goes down (his alive already false): blade, guard, spell and ultimate. */
@@ -4621,6 +4643,46 @@ export function releaseOneHitCharge(room,playerId,nowSec,{cancel=false,yaw,pitch
   return true;
 }
 
+function triggerChampionExemplify(room, player, kind, nowSec, more = {}) {
+  const champion = championOf(player), state = player.ultimateState;
+  if (!champion || !state || !exemplifyArmed(player, nowSec) || champion.spent?.[kind]) return false;
+  const costSec = Math.min(EXEMPLIFY_COST_SEC, Math.max(0, (state.until - nowSec) - 0.3));
+  if (costSec > 0) state.until -= costSec;
+  if (kind === 'attack') {
+    stopSwordChain(player, {}, room, nowSec);
+    return beginChampionAct(room, player, 'attack', nowSec, { costSec });
+  }
+  if (kind === 'dash') {
+    const raw = more.direction && Math.hypot(more.direction.x ?? 0, more.direction.z ?? 0) > 1e-4 ? more.direction : null;
+    const len = raw ? Math.hypot(raw.x, raw.z) : 1;
+    const dir = raw ? { x: raw.x / len, z: raw.z / len } : { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
+    player.dashDir = dir;
+    player.dashBolt = true;
+    player.dashCarry = CHAMPION_FIRSTS.dash.carry;
+    player.dashUntil = nowSec + MOVEMENT.dashDuration;
+    room.events.push({ type: 'dash', playerId: player.id, direction: dir, bolt: true, at: nowSec });
+    return beginChampionAct(room, player, 'dash', nowSec, { way: { ...dir }, costSec });
+  }
+  if (kind === 'spell') {
+    const spellId = more.spell ?? bladeSpell(player) ?? (spellFor(player.spell).kind === 'pledge' ? 'fireball' : player.spell) ?? 'fireball';
+    stopSwordChain(player, {}, room, nowSec);
+    return beginChampionAct(room, player, 'spell', nowSec, { spell: spellId, costSec });
+  }
+  if (kind === 'technique') {
+    const tech = SWORD_TECHNIQUE_CONTRACTS[player.technique]?.kind ?? 'whirl';
+    stopSwordChain(player, {}, room, nowSec);
+    return beginChampionAct(room, player, 'technique', nowSec, { technique: tech, costSec });
+  }
+  if (kind === 'plunge') {
+    const groundY = surfaceHeightAt(player.position.x, player.position.z, player.position.y + 0.5, room.world) ?? 0;
+    const hoverY = plungeHoverY(groundY, player.position.y, player.velocity?.y ?? 0);
+    stopSwordChain(player, {}, room, nowSec);
+    player.velocity.y = 0; player.grounded = false;
+    return beginChampionAct(room, player, 'plunge', nowSec, { groundY, hoverY, costSec });
+  }
+  return false;
+}
+
 export function tryUltimate(room, playerId, nowSec, {held=false,released=false}={}) {
   const player = room.players.get(playerId);
   if (room.state !== 'PLAYING' || !player || !player.alive) return false;
@@ -4631,44 +4693,14 @@ export function tryUltimate(room, playerId, nowSec, {held=false,released=false}=
   if (flashFrozen(player, nowSec)) return false;
   // (in a Disasterpiece the key is the next of them)
   if (pieceOf(player)) return pieceStrike(room, player, nowSec, { held });
-  // (as the champion of Stabborn, pressing Ultimate/Endhance again triggers Exemplify — spending hymn time!)
+  // (as the champion of Stabborn, pressing Ultimate/Endhance arms/disarms free-choice Exemplify: whichever unspent move is pressed next fires!)
   if (championOf(player)) {
-    const kind = nextExemplify(player, nowSec);
-    if (!kind) return false;
-    const state = player.ultimateState;
-    const costSec = Math.min(EXEMPLIFY_COST_SEC, Math.max(0, (state.until - nowSec) - 0.3));
-    if (costSec > 0) state.until -= costSec;
-    if (kind === 'attack') {
-      stopSwordChain(player, {}, room, nowSec);
-      return beginChampionAct(room, player, 'attack', nowSec, { costSec });
-    }
-    if (kind === 'dash') {
-      const dir = { x: -Math.sin(player.yaw), z: -Math.cos(player.yaw) };
-      player.dashDir = dir;
-      player.dashBolt = true;
-      player.dashCarry = CHAMPION_FIRSTS.dash.carry;
-      player.dashUntil = nowSec + MOVEMENT.dashDuration;
-      room.events.push({ type: 'dash', playerId, direction: dir, bolt: true, at: nowSec });
-      return beginChampionAct(room, player, 'dash', nowSec, { way: { ...dir }, costSec });
-    }
-    if (kind === 'spell') {
-      const spellId = bladeSpell(player) ?? (spellFor(player.spell).kind === 'pledge' ? 'fireball' : player.spell) ?? 'fireball';
-      stopSwordChain(player, {}, room, nowSec);
-      return beginChampionAct(room, player, 'spell', nowSec, { spell: spellId, costSec });
-    }
-    if (kind === 'technique') {
-      const tech = SWORD_TECHNIQUE_CONTRACTS[player.technique]?.kind ?? 'whirl';
-      stopSwordChain(player, {}, room, nowSec);
-      return beginChampionAct(room, player, 'technique', nowSec, { technique: tech, costSec });
-    }
-    if (kind === 'plunge') {
-      const groundY = surfaceHeightAt(player.position.x, player.position.z, player.position.y + 0.5, room.world) ?? 0;
-      const hoverY = Math.max(player.position.y, groundY + CHAMPION_FIRSTS.plunge.minHeight);
-      stopSwordChain(player, {}, room, nowSec);
-      player.velocity.y = 0; player.grounded = false;
-      return beginChampionAct(room, player, 'plunge', nowSec, { groundY, hoverY, costSec });
-    }
-    return false;
+    const open = exemplifyAvailable(player, nowSec);
+    if (!open.length) return false;
+    const champion = championOf(player);
+    champion.exemplifyArmed = !champion.exemplifyArmed;
+    room.events.push({ type: 'championExemplifyArmed', playerId, armed: champion.exemplifyArmed, available: open, at: nowSec });
+    return true;
   }
   if (player.ultimateState) return false;
   // (nor in the moment after a Vortex, while both hands are still its)
@@ -5284,23 +5316,30 @@ function stepChampionAct(room, player, nowSec, world) {
     if (act.let) return;
     act.let = true;
     const imp = rules.impact;
+    const dropHeight = Math.max(rules.minHeight, hoverY - groundY);
+    const dropBonus = Math.min(1, Math.max(0, (dropHeight - rules.minHeight) / 10));
+    const effRadius = imp.radius + dropBonus * 1.8;
+    const effCore = imp.coreRadius + dropBonus * 0.6;
+    const effDmg = imp.damage + dropBonus * 8;
+    const effEdge = imp.edgeDamage + dropBonus * 4;
+    const effShove = imp.shove + dropBonus * 3.5;
     const point = { x: player.position.x, y: groundY, z: player.position.z };
     for (const target of room.players.values()) {
       if (target.id === player.id || !target.alive || target.spawnProtectionUntil > nowSec || areAllies(room, player.id, target.id)) continue;
       const dx = target.position.x - point.x, dz = target.position.z - point.z, dist = Math.hypot(dx, dz);
-      if (dist > imp.radius || Math.abs(target.position.y - groundY) > imp.height) continue;
+      if (dist > effRadius || Math.abs(target.position.y - groundY) > imp.height + dropBonus * 0.6) continue;
       if (dist > 0.6 && findSwordWorldHit([point.x, groundY + 1.0, point.z], [dx / dist, 0, dz / dist], dist, world?.solids ?? [])) continue;
-      const core = dist <= imp.coreRadius;
-      const share = core ? 1 : 1 - (dist - imp.coreRadius) / Math.max(0.1, imp.radius - imp.coreRadius);
-      const raw = Math.round(imp.edgeDamage + (imp.damage - imp.edgeDamage) * Math.max(0, share));
+      const core = dist <= effCore;
+      const share = core ? 1 : 1 - (dist - effCore) / Math.max(0.1, effRadius - effCore);
+      const raw = Math.round(effEdge + (effDmg - effEdge) * Math.max(0, share));
       const guarded = swordGuards(target, player, nowSec) || whirlWards(target, point, nowSec);
       const hurt = guarded ? Math.round(raw * imp.guarded) : raw;
       const way = dist > 1e-4 ? { x: dx / dist, z: dz / dist } : forwardFromYaw(player.yaw);
-      const push = { x: way.x * imp.shove * (0.55 + 0.45 * share), y: imp.lift * (0.6 + 0.4 * share), z: way.z * imp.shove * (0.55 + 0.45 * share) };
+      const push = { x: way.x * effShove * (0.55 + 0.45 * share), y: imp.lift * (0.6 + 0.4 * share) + dropBonus * 0.8, z: way.z * effShove * (0.55 + 0.45 * share) };
       applyDamage(room, player.id, target.id, hurt, 'champion_plunge', nowSec, push, { ultimate: true, guarded });
       if (core && target.alive && !guarded) staggerBy(room, target, imp.stagger, nowSec, player.id);
     }
-    room.events.push({ type: 'championPlungeImpact', playerId: player.id, point, radius: imp.radius, coreRadius: imp.coreRadius, until: player.ultimateState?.until ?? nowSec, at: nowSec });
+    room.events.push({ type: 'championPlungeImpact', playerId: player.id, point, radius: effRadius, coreRadius: effCore, dropHeight: Math.round(dropHeight * 100) / 100, until: player.ultimateState?.until ?? nowSec, at: nowSec });
     return;
   }
   if (rules.path) { cutThrough(room, player, act, rules.path, nowSec, world); return; }
@@ -5901,6 +5940,15 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       const duel = edgeDuelOf(room.edgeOfVictory, player.id), heldWorld = duel ? { ...moveWorld, edgeBoundary: { center: duel.center, radius: duel.radius } } : moveWorld;
       player.canSlide = shieldGait(player).canSlide;
       player.canPlunge = mayPlunge(player, nowSec) && !room.balletStorms?.some((storm) => storm.held[player.id]);
+      // (free-choice armed Exemplify: pressing Jump or Crouch while airborne performs the Plunge Exemplify!)
+      const wantAirPlunge = (Boolean(input.jump) && !player.jumpHeld) || (Boolean(input.crouch) && !player.crouchHeld);
+      if (wantAirPlunge && !player.grounded && exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.plunge && !championAct(player, nowSec)) {
+        triggerChampionExemplify(room, player, 'plunge', nowSec);
+        player.jumpHeld = Boolean(input.jump);
+        player.crouchHeld = Boolean(input.crouch);
+        recordTransform(player, nowSec);
+        continue;
+      }
       const moved = movePlayer(player, input, dt, nowSec, heldWorld);
       if (moved.slide && !player.slide) {
         player.guarding = false;

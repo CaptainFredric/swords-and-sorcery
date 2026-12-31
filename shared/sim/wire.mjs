@@ -52,7 +52,7 @@ const shieldView = ({ kind, health, state, readyAt, steel, body, brokenAt }) => 
   ...(steel ? { steel: { calledAt: steel.calledAt, fullUntil: steel.fullUntil, struck: Boolean(steel.struck) } } : {}),
   ...(brokenAt && state === 'broken' ? { brokenAt } : {}),
   ...(body ? { body: { id: body.id, mode: body.mode, position: { ...body.position }, yaw: body.yaw, ...(body.velocity ? { velocity: { ...body.velocity } } : {}) } } : {}) });
-import { cancelChampion, tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, cancelAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
+import { cancelUltimate, tryCastSpell, castPreparedSpell, selectPreparedSpell, beginAttack, cancelAttack, endAttack, pressButton, setGuard, tryCastOrGauntlet, tryDash, tryGauntletStrike, tryUltimate, releaseOneHitCharge, detonateOneHitWave, fireOneHitWave, applyDamage, killPlayer } from './combat.mjs';
 // Medescision (the Practice lab carriage, medescision; a match keeps its own in medescisions)
 import { serializeMedescision, serializeMedescisions, medescisionAction, medescisionById, medescisionOperate, hasMedescision, mountMedescision, medescisionsOf, applyLeftUnspearedExertion } from './medescision.mjs';
 import { medescisionCommand } from './medescisionLab.mjs';
@@ -989,7 +989,7 @@ export function applyRoomCommand(room, player, message, time) {
       tryUltimate(room,player.id,time,{held:message.held===true}); return {};
     }
     case 'ultimateCancel': {
-      cancelChampion(room, player.id, time); return {};
+      cancelUltimate(room, player.id, time); return {};
     }
     case 'oneHitRelease':
       releaseOneHitCharge(room,player.id,time,{cancel:message.cancel===true,

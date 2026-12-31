@@ -58,24 +58,24 @@ export function actCamera(act, { calm = false } = {}) {
     return { at: [1.7 + (BEHIND.at[0] - 1.7) * after, 0.85 + (BEHIND.at[1] - 0.85) * after, 1.9 + (BEHIND.at[2] - 1.9) * after], look: [0, 1.1, -0.4 - 2.8 * after], fov: 58 + 14 * bump(act.since, 0, 0.5) + 4 * after, from: 1 - after };
   }
   if (act.kind === 'plunge') {
-    // Ground-anchored 3/4 low-angle shot: low altitude -> heroic side 3/4 view; high up -> angled upward from below
-    // (never a straight-up reverse birdseye view!).
+    // Ground-hugging heroic 3/4 low-angle camera looking UP at him through the twinkle and slam
+    // (never a straight-up reverse birdseye view!). All Y coordinates are RELATIVE to base.y = groundY!
     const groundY = Number.isFinite(act.groundY) ? act.groundY : (act.from?.y ?? 0);
     const hoverY = Number.isFinite(act.hoverY) ? act.hoverY : groundY + CHAMPION_FIRSTS.plunge.minHeight;
-    const alt = Math.max(1.5, hoverY - groundY);
-    const dist = Math.max(4.6, Math.min(11.5, alt * 0.92 + 2.2));
-    const sideAngle = (alt < 5.5 ? 64 : 46) * Math.PI / 180;
+    const alt = Math.max(2.0, hoverY - groundY);
+    const dist = Math.max(3.6, Math.min(8.6, alt * 0.56 + 2.0));
+    const sideAngle = (alt < 5.8 ? 52 : 38) * Math.PI / 180;
     const camX = Math.sin(sideAngle) * dist;
     const camZ = Math.cos(sideAngle) * dist;
-    const camY = 0.58; // grounded relative to act.groundY
+    const camY = 0.22; // right on the ground looking dramatically up at the descending knight
     const dropT = smooth((act.since - CHAMPION_FIRSTS.plunge.twinkle) / (CHAMPION_FIRSTS.plunge.drop - CHAMPION_FIRSTS.plunge.twinkle));
-    const lookY = hoverY + (groundY + 1.0 - hoverY) * dropT;
-    const backT = smooth((act.since - 0.72) / (free - 0.72));
+    const lookY = alt + (1.05 - alt) * dropT;
+    const backT = smooth((act.since - 0.76) / Math.max(0.08, free - 0.76));
     const back = calm ? (backT > 0.5 ? 1 : 0) : backT;
     return {
       at: [camX + (BEHIND.at[0] - camX) * back, camY + (BEHIND.at[1] - camY) * back, camZ + (BEHIND.at[2] - camZ) * back],
       look: [0, lookY + (1.25 - lookY) * back, -2.8 * back],
-      fov: 54 + 10 * bump(act.since, CHAMPION_FIRSTS.plunge.drop - 0.05, CHAMPION_FIRSTS.plunge.drop + 0.25),
+      fov: 58 + 12 * bump(act.since, CHAMPION_FIRSTS.plunge.drop - 0.04, CHAMPION_FIRSTS.plunge.drop + 0.28),
       from: 0,
       groundAnchored: true,
     };

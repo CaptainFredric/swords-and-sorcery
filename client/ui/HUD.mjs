@@ -35,7 +35,7 @@ import { practiceOverride } from '../../shared/src/practiceRecast.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../../shared/src/swordTechniqueContracts.mjs';
 import { ultimateFor } from '../../shared/src/ultimates.mjs';
 import { endhancedNext, proofRefusal } from '../../shared/src/greatSunder.mjs';
-import { CHAMPION, CHAMPION_BOLT, CHAMPION_MANTLE, EXEMPLIFY_COST_SEC, boltsNow, championMantle, championOf, endhanceSaid, nextExemplify } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_BOLT, CHAMPION_MANTLE, EXEMPLIFY_COST_SEC, boltsNow, championMantle, championOf, endhanceSaid, exemplifyArmed, exemplifyAvailable, nextExemplify } from '../../shared/src/champion.mjs';
 import { cannonRefusal } from '../../shared/src/cannonize.mjs';
 import { PROWESS } from '../../shared/src/prowess.mjs';
 import { WEATHERED_BLADE, weatherLeft } from '../../shared/src/weatheredBlade.mjs';
@@ -249,6 +249,8 @@ export function scorchedShare(player) {
 }
 
 export class HUD {
+  #exemplifyArmedNow = null;
+  #plungeSmokeTimer = null;
   constructor() {
     this.root = document.querySelector('#hud');
     this.healthValue = document.querySelector('#health-value');
@@ -438,6 +440,11 @@ export class HUD {
     `;
     this.guardBlock.append(this.flightChargeRail);
     this.root.append(this.statusStack);
+    this.plungeSmokeEl = document.createElement('div');
+    this.plungeSmokeEl.id = 'plunge-smoke';
+    this.plungeSmokeEl.className = 'plunge-smoke';
+    this.plungeSmokeEl.setAttribute('aria-hidden', 'true');
+    this.root.append(this.plungeSmokeEl);
     this.afflictionPanel = new AfflictionPanel(this.root);
     this.trialPanel = document.createElement('div');
     this.trialPanel.className = 'renown-trial-hud';
@@ -699,9 +706,16 @@ export class HUD {
     this.spell.classList.toggle('practice', practiceOverride(local, 'spell', serverNow, practice));
     this.dash.classList.toggle('practice', !inFlight&&practiceOverride(local, 'dash', serverNow, practice));
     this.#technique(local, snapshot, serverNow, practice);
-    // (as the champion of Stabborn, pressing Ultimate/Endhance again triggers the next unspent Exemplify opening move)
-    for (const tile of [this.spell, this.dash, this.technique]) tile?.classList.remove('first');
-    this.ultimate?.classList.toggle('first', Boolean(nextExemplify(local, serverNow)));
+    // (as the champion of Stabborn, pressing Ultimate/Endhance arms free-choice Exemplify: highlight ALL remaining unspent buttons!)
+    const armed = exemplifyArmed(local, serverNow);
+    const open = exemplifyAvailable(local, serverNow);
+    this.spell?.classList.toggle('first', armed && open.includes('spell'));
+    this.dash?.classList.toggle('first', armed && open.includes('dash'));
+    this.technique?.classList.toggle('first', armed && open.includes('technique'));
+    this.ultimate?.classList.toggle('first', open.length > 0);
+    this.ultimate?.classList.toggle('exemplify-armed', armed);
+    this.preparedPanel?.classList.toggle('exemplify-armed', armed);
+    this.#exemplifyArmedNow = armed ? open : null;
     this.#keys(inFlight);
     this.#ultimate(local, serverNow, practice);
     showRust(local, { tiles: { technique: this.technique, spell: this.spell, dash: inFlight ? null : this.dash }, glass: this.glass ??= new CrackedGlass(this.root), guard: this.guardTrack ??= document.querySelector('.guard-track'), balance: this.staggerTrack, health: this.armour });
@@ -1156,11 +1170,24 @@ export class HUD {
       tile.setAttribute('aria-label', `${entry.spell.label}, ${status}${entry.current ? ', equipped' : ''}${highlighted ? ', selected' : ''}`);
     }
     const highlighted = view.spells.find(entry => entry.id === this.preparedSelector?.highlight);
-    this.preparedHint.textContent = keyboard
+    this.preparedHint.textContent = this.#exemplifyArmedNow
+      ? `EXEMPLIFY ARMED · PRESS ANY HIGHLIGHTED MOVE${this.#exemplifyArmedNow.includes('plunge') ? ' · AIR JUMP/CROUCH: PLUNGE' : ''}`
+      : keyboard
       ? this.preparedSelector ? view.phase === 'startup' ? 'PRESS 1, 2 OR 3 TO PRESELECT' : 'PRESS 1, 2 OR 3 TO CAST · Q OR ESC TO CLOSE' : view.phase === 'startup' ? 'HOLD Q, THEN 1 / 2 / 3 TO PRESELECT' : 'TAP Q TO CAST · HOLD Q, THEN 1 / 2 / 3 TO CHOOSE AND CAST'
       : this.preparedSelector
       ? highlighted ? `${view.phase === 'startup' ? 'RELEASE TO PRESELECT' : highlighted.available ? 'RELEASE TO CAST' : 'RELEASE TO CHOOSE · UNAVAILABLE'} · ESC TO CANCEL` : 'RELEASE TO CANCEL'
       : view.phase === 'startup' ? 'HOLD Q TO PRESELECT' : 'TAP Q TO CAST · HOLD Q TO CHOOSE';
+  }
+
+  /** Brief billowing smoke veil over the viewport as Paragone Plunge slams down, clearing to reveal 1P/3P. */
+  plungeSmoke(power = 1) {
+    if (!this.plungeSmokeEl) return;
+    this.plungeSmokeEl.style.setProperty('--smoke-power', String(Math.max(0.85, Math.min(1.25, power))));
+    this.plungeSmokeEl.classList.remove('billow');
+    void this.plungeSmokeEl.offsetWidth;
+    this.plungeSmokeEl.classList.add('billow');
+    clearTimeout(this.#plungeSmokeTimer);
+    this.#plungeSmokeTimer = setTimeout(() => this.plungeSmokeEl?.classList.remove('billow'), 1200);
   }
 
   /** Flash the Exemplify time cost slice in crimson-violet whenever a power move is spent. */

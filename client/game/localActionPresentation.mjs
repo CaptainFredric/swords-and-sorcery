@@ -1,6 +1,6 @@
 import { greatScene } from '../../shared/src/greatSunder.mjs';
 import { pieceScene } from '../../shared/src/disasterpiece.mjs';
-import { championRooted } from '../../shared/src/champion.mjs';
+import { championRooted, exemplifyArmed } from '../../shared/src/champion.mjs';
 import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { shieldInHand } from '../../shared/src/shield.mjs';
@@ -47,7 +47,11 @@ export function canPresentLocalAction(action, auth, localState, nowSec, { practi
   if (action === 'dash') return Boolean(localState) && recastReady({ dashReadyAt: localState.dashReadyAt ?? Infinity, practiceGate: gates('dash') }, 'dash', nowSec, practice);
   // (a Technique under way has the sword: the host keeps the press for after it, or takes none)
   if (action === 'technique' && (auth.operatingFightFlightId || brokenOff(auth, 'technique'))) return false;
-  // (champion opening-move cinematics are triggered explicitly via Exemplify, never hijacking ordinary Attack)
+  // (champion opening-move cinematics are triggered explicitly via armed Exemplify; don't double-fire locally while host runs the scene)
+  if (exemplifyArmed(auth, nowSec)) {
+    const kind = action === 'cast' ? 'spell' : action;
+    if (!auth.ultimateState?.champion?.spent?.[kind] && ['attack', 'dash', 'spell', 'technique'].includes(kind)) return false;
+  }
   if (action === 'attack' || action === 'technique') return !auth.swordTechnique || auth.swordTechnique.phase === 'interrupted';
   // the spell answers the moment it is ready again (the server keeps the true cooldown)
   if (action === 'cast' && combatActionPolicy(auth, nowSec).concurrent) {
