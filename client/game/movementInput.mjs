@@ -16,6 +16,7 @@ export function hasMeaningfulInputChange(current, previous) {
     if(Math.abs(Math.atan2(Math.sin(current.yaw-previous.yaw),Math.cos(current.yaw-previous.yaw)))>.002||Math.abs(current.pitch-previous.pitch)>.002)return true;
     if(current.siegeTarget&&previous.siegeTarget&&Math.hypot(...['x','y','z'].map(k=>current.siegeTarget[k]-previous.siegeTarget[k]))>.03)return true;
   }
+  if (current.realmSprint !== previous.realmSprint) return true;
   if (Boolean(current.sprint) !== Boolean(previous.sprint)) return true;
   if (Boolean(current.crouch) !== Boolean(previous.crouch)) return true;
   if (Boolean(current.jump) !== Boolean(previous.jump)) return true;

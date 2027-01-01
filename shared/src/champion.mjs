@@ -26,7 +26,7 @@ export const CHAMPION = Object.freeze({
 // spammed. `paces`: each strike of the chain as a share of an ordinary one's time, from its beginning until it has gone
 // by (combat.mjs swiftPace); `every`: from the beginning of one to the beginning of the next, whatever is left over being
 // the gap. And he does not dodge: he goes where he is looking, as a bolt, a long way and soon again.
-export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: BAR, tap: 0.48, cuts: 4, reach: 2.8, damage: 8, interval: BAR / 4 });
+export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: BAR, tap: 0.48, cuts: 3, reach: 2.8, damage: 8, interval: BAR * 3 / 8 });
 export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (times an ordinary Dash's distance, in the same time; seconds)
 // Pace while actively fighting as the champion: faster stride than normal walk (7.5 m/s) and ordinary
 // sprint (11 m/s), keeping the bolt Dash meaningful.
@@ -210,18 +210,18 @@ export function championScene(player, nowSec, rules = CHAMPION) {
 //   technique  the sword whirled up first; and as he begins it a cut goes out from him the way the Technique goes
 // blow: when it is let go; free: when he has himself back; rooted: whether he stands to do it.
 export const CHAMPION_FIRSTS = Object.freeze({
-  sprint: Object.freeze({ blow:0, free:.42, drain:35, speed:11, damage:18, half:1.5, glint:.3, spacing:1.1, interval:.065, rooted:true }),
-  guard: Object.freeze({ blow:0, free:2.85, steer:2.5, jet:.2, radius:5, height:3, damage:4, interval:.5, blockCost:18, push:11, rooted:false }),
+  sprint: Object.freeze({ blow:0, enter:.20, free:.42, drain:35, speed:11, damage:18, half:1.5, glint:.3, spacing:1.1, interval:.065, rooted:true }),
+  guard: Object.freeze({ blow:0, free:2.85, steer:2.5, jet:.2, cover:2.4, radius:5, height:3, damage:4, interval:.5, blockCost:18, push:11, rooted:false }),
   jump: Object.freeze({ blow:0, free:.78, height:12, hang:.42, rooted:false }),
-  attack: Object.freeze({ blow: 0.38, free: 0.84, rooted: true, arc: Object.freeze({ reach: 12, speed: 30, spread: 50, high: 1.9, damage: 26, guarded: 0.4, shove: 7, lift: 2.6, stagger: 36, from: 0 }) }),
+  attack: Object.freeze({ blow: 0.38, free: 1.24, sequence:Object.freeze([.38,.53,.68,.82,.96,1.1]), rooted: true, arc: Object.freeze({ reach: 12, speed: 30, spread: 50, high: 1.9, damage: 26, guarded: 0.4, shove: 7, lift: 2.6, stagger: 36, from: 0 }) }),
   dash: Object.freeze({ blow: 0, free: 0.78, rooted: false, carry: 2.8, path: Object.freeze({ half: 1.5, high: 1.9, damage: 24, guarded: 0.4, shove: 7.5, lift: 3, stagger: 32 }) }),
-  spell: Object.freeze({ blow: 0.46, free: 0.86, rooted: true, fan: Object.freeze([-13, 0, 13]), abreast: 0.55 }),
+  spell: Object.freeze({ blow: 0.46, free: 0.86, rooted: true, speed:24, radius:1.15, splash:3.1, damage:26, edge:12 }),
   technique: Object.freeze({ blow: 0.42, free: 0.42, rooted: true,
     // (a thrust and a throw go one way; a Whirl goes every way)
     arc: Object.freeze({ reach: 12, speed: 34, spread: 14, high: 1.7, damage: 22, guarded: 0.4, shove: 6, lift: 2, stagger: 30, from: 0 }),
     round: Object.freeze({ reach: 6.5, speed: 20, spread: 180, high: 1.7, damage: 22, guarded: 0.4, shove: 7, lift: 2.6, stagger: 30, from: 0 }) }),
   plunge: Object.freeze({ blow: 1.05, find: 0.35, twinkle: 0.75, drop: 1.05, cut: 1.35, free: 1.6, rooted: true, minHeight: 4.4, maxHeight: 16,
-    impact: Object.freeze({ radius: 5.5, coreRadius: 2.3, damage: 26, edgeDamage: 14, guarded: 0.4, shove: 9.5, lift: 3.4, stagger: 100, height: 2.4 }) }),
+    gift:12, impact: Object.freeze({ radius: 5.5, coreRadius: 2.3, damage: 26, edgeDamage: 14, guarded: 0.4, shove: 9.5, lift: 3.4, stagger: 100, height: 2.4 }) }),
 });
 /** What he is in the middle of, of those: { kind, since, at, until, yaw, ... } or null. */
 export function championAct(player, nowSec) {

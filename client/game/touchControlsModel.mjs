@@ -22,6 +22,19 @@ export const TOUCH = Object.freeze({
  * @param {number} dy (px, +y down the screen)
  * @returns {{forward:number, right:number, magnitude:number, sprint:boolean, knob:{x:number,y:number}}}
  */
+export function footStick(dx,dy,radius,extra,active,armed,inside) {
+  const vector=stickVector(dx,dy,{radius});
+  const up=-dy, straight=vector.forward >= (active ? .68 : .75);
+  const top=radius+extra-radius*.447;
+  vector.sprint=straight && up>=top*(active ? .87 : .96);
+  vector.realm=Boolean(armed && vector.sprint && up>=top+extra*(inside ? .34 : .70));
+  if (straight && up>radius) {
+    vector.knob.y=-Math.min(up,top+(armed ? extra : 0));
+    vector.knob.x=Math.max(-radius*.2,Math.min(radius*.2,vector.knob.x));
+  }
+  return vector;
+}
+
 export function stickVector(dx, dy, { radius = TOUCH.stickRadius, deadZone = TOUCH.deadZone, sprintActive = false, reverseSprint = false } = {}) {
   const distance = Math.hypot(dx, dy);
   const clamped = Math.min(distance, radius);

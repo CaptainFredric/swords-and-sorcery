@@ -64,18 +64,19 @@ test('free-choice Dash FIRST (no fixed order!): goes further through people; sub
   assert.ok(tryUltimate(f.room, 'a', f.now()));
   assert.ok(tryDash(f.room, 'a', { x: 0, z: -1 }, f.now()));
   assert.equal(championAct(f.a, f.now()).kind, 'dash'); f.step(1.2);
+  assert.equal(f.of('championArrival').length,1); assert.ok(Math.cos(f.a.yaw)<-.99);
   const far = -f.a.position.z; assert.ok(far > 12, String(far)); assert.deepEqual(f.of('championCut').map((e) => e.playerId).sort(), ['b', 'c']); assert.equal(f.d.health, 100);
   const from = f.a.position.z; f.a.dashReadyAt = 0; assert.ok(tryDash(f.room, 'a', { x: 0, z: -1 }, f.now())); f.step(0.6); const next = from - f.a.position.z; assert.ok(next > 8 && next < 11, String(next)); assert.equal(f.of('championCut').length, 2);
 });
 
-test('free-choice Spell FIRST: fires three abreast, and nobody takes more than one; ordinary cast stays one', () => {
+test('free-choice Spell FIRST: pierces terrain, and nobody takes more than one; ordinary cast stays one', () => {
   const f = yard({ b: [0, -3] });
   assert.ok(tryUltimate(f.room, 'a', f.now()));
   assert.ok(castPreparedSpell(f.room, 'a', 'fireball', { x: 0, y: 0, z: -1 }, f.now()));
   assert.equal(championAct(f.a, f.now()).kind, 'spell');
   assert.equal(championAct(f.a, f.now()).spell, 'fireball');
-  f.step(1.5); assert.equal(f.of('projectileSpawned').length, 3); const hits = f.of('damage').filter((e) => e.victimId === 'b' && e.source === 'fireball'); assert.equal(hits.length, 1, JSON.stringify(hits));
-  f.step(3); assert.ok(castPreparedSpell(f.room, 'a', 'frostfire', { x: 0, y: 0, z: -1 }, f.now())); f.step(1); assert.equal(f.of('projectileSpawned').length, 4);
+  f.step(1.5); assert.equal(f.of('royalFlame').length, 1); const hits = f.of('damage').filter((e) => e.victimId === 'b' && e.source === 'fireball'); assert.equal(hits.length, 1, JSON.stringify(hits));
+  f.step(3); assert.ok(castPreparedSpell(f.room, 'a', 'frostfire', { x: 0, y: 0, z: -1 }, f.now())); f.step(1); assert.equal(f.of('projectileSpawned').length, 1);
 });
 
 test('free-choice Technique FIRST: begins from the scene with a cut going out the way it goes', () => {
@@ -275,7 +276,7 @@ test('the active shield cuts incoming spells but leaves an ultimate projectile a
   tryUltimate(f.room,'a',f.now()); setGuard(f.room,'a',true,f.now());
   for (const ultimate of [false,true]) {
     const id=String(ultimate);
-    f.room.projectiles.set(id,{id,ownerId:'b',spell:'fireball',ultimate,bornAt:f.now(),position:{x:0,y:1,z:-5.1},velocity:{x:0,y:0,z:16}});
+    f.room.projectiles.set(id,{id,ownerId:'b',spell:'fireball',ultimate,bornAt:f.now(),position:{x:0,y:1,z:-2.5},velocity:{x:0,y:0,z:16}});
   }
   f.step();
   assert.deepEqual([...f.room.projectiles.keys()],['true']);
@@ -324,7 +325,7 @@ test('realm respects solids, disconnect returns him home and objectives veto ent
 });
 test('a full bar buys less than three seconds of travel and form expiry bypasses the warning',()=>{
   const f=yard();
-  runRealm(f); f.step(2.9);
+  runRealm(f); f.step(2.9+CHAMPION_FIRSTS.sprint.enter);
   assert.ok(Math.abs(f.a.position.z+11*100/35)<.1);
   assert.ok(f.a.guardStamina<.001);
   f.a.ultimateState.until=f.now()+.01;
@@ -346,4 +347,124 @@ test('a guard facing the trail saves a knight, and round end recalls a traveller
   g.room.finish('b',g.now());
   assert.deepEqual(g.a.position,start);
   assert.equal(g.a.ultimateState.champion.act,undefined);
+});
+
+test('practice refreshes choices and Plot Armor renews Paragone until switched off',()=>{
+  const f=yard();
+  f.room.mode=GAME_MODES.PRACTICE;
+  f.a.plotArmor=true;
+  for (let i=0;i<2;i++) {
+    assert.ok(tryUltimate(f.room,'a',f.now()));
+    assert.ok(beginAttack(f.room,'a',f.now()));
+    assert.equal(championAct(f.a,f.now()).kind,'attack');
+    endAttack(f.room,'a',f.now());
+    f.step(1.5);
+  }
+  f.a.ultimateState.until=f.now()+.01;
+  f.step(.1);
+  assert.ok(f.a.ultimateState);
+  f.a.plotArmor=false;
+  f.a.ultimateState.until=f.now()+.01;
+  f.step(.1);
+  assert.equal(f.a.ultimateState,null);
+});
+
+test('gold sprint does not consume Exemplify, crossing purple triggers traversal',()=>{
+  const f=yard();
+  tryUltimate(f.room,'a',f.now());
+  const send=realmSprint=>applyRoomCommand(f.room,f.a,{type:'input',clientTime:f.now(),sprint:true,realmSprint,forward:1,yaw:0,pitch:0},f.now());
+  send(false); f.step(.2);
+  assert.ok(exemplifyArmed(f.a,f.now()));
+  send(true); f.step(.3);
+  assert.equal(championAct(f.a,f.now()).kind,'sprint');
+  send(false); f.step(.4);
+  assert.equal(f.of('realmReturn').length,1);
+});
+
+test('the royal flame crosses walls, bursts on each contact and never double dips',()=>{
+  const f=yard({b:[0,-4],c:[0,-6],d:[2,-5]});
+  f.room.world.solids=[{id:'gate',center:[0,1,-2],size:[8,3,.1]}];
+  tryUltimate(f.room,'a',f.now());
+  castPreparedSpell(f.room,'a','fireball',{x:0,y:0,z:-1},f.now());
+  f.step(1);
+  assert.equal(f.of('royalBurst').length,2);
+  assert.deepEqual(f.of('damage').map(e=>e.victimId).sort(),['b','c','d']);
+});
+
+test('enhanced riposte consumes one hit and crosses intervening enemies',()=>{
+  const f=yard({b:[0,-6],c:[0,-3]},{technique:'rigid_riposte'});
+  tryUltimate(f.room,'a',f.now());
+  requestSwordTechnique(f.room,'a',true,f.now());
+  f.step(.55);
+  const hit=()=>applyDamage(f.room,'b','a',10,'fireball',f.now());
+  const mantle=championMantle(f.a);
+  hit();
+  assert.equal(championMantle(f.a),mantle);
+  hit();
+  assert.ok(championMantle(f.a)<mantle);
+  f.step(.35);
+  assert.equal(f.of('championCounter').length,1);
+  assert.ok(f.c.health<100 && f.b.health<100);
+});
+
+test('Guard only pays for allies inside the moving ring',()=>{
+  const f=yard({b:[4,0],c:[5,0]});
+  f.a.team=f.b.team='red'; f.c.team='blue';
+  tryUltimate(f.room,'a',f.now()); setGuard(f.room,'a',true,f.now());
+  const hit=()=>applyDamage(f.room,'c','b',10,'sword',f.now());
+  hit();
+  assert.equal(f.b.health,90);
+  f.a.position.x=3;
+  hit();
+  assert.equal(f.b.health,90);
+  assert.equal(f.a.guardStamina,82);
+});
+
+test('fully drawn enhanced throw finds an off-axis target and brings them back',()=>{
+  const f=yard({b:[2,-9]},{technique:'to_the_point'});
+  tryUltimate(f.room,'a',f.now());
+  requestSwordTechnique(f.room,'a',true,f.now());
+  f.step(1.3);
+  requestSwordTechnique(f.room,'a',false,f.now());
+  f.step(1.4);
+  assert.equal(f.of('swordStruck')[0]?.lodged,true);
+  assert.ok(Math.hypot(f.b.position.x,f.b.position.z)<2);
+  assert.ok(!f.a.looseSword);
+});
+
+test('Whirl leaves two echoes, and the next chain opens on the spin',()=>{
+  const f=yard();
+  tryUltimate(f.room,'a',f.now());
+  requestSwordTechnique(f.room,'a',true,f.now());
+  f.step(.55);
+  requestSwordTechnique(f.room,'a',false,f.now());
+  f.step(1.65);
+  assert.equal(f.of('championEcho').length,2);
+  beginAttack(f.room,'a',f.now());
+  f.step(.25);
+  assert.equal(f.of('swordSwing')[0]?.strikeIndex,2);
+});
+
+test('the duet has six timed contacts, then an independent three-cut pursuit',()=>{
+  const f=yard({b:[0,-6]});
+  tryUltimate(f.room,'a',f.now());
+  beginAttack(f.room,'a',f.now());
+  f.step(2.7);
+  assert.deepEqual(f.of('championDuet').map(e=>e.beat),[0,1,2,3,4,5]);
+  assert.equal(f.of('championEcho').length,3);
+  assert.ok(f.of('championEcho')[0].point.z<0);
+});
+
+test('grounded crouch calls Plunge, whose seal only restores guard once',()=>{
+  const f=yard({b:[2,0]});
+  f.a.team=f.b.team='red';
+  f.b.guardStamina=50;
+  f.b.lastGuardDrainAt=f.now()+3;
+  tryUltimate(f.room,'a',f.now());
+  f.a.input.crouch=true;
+  f.step(.1);
+  assert.equal(championAct(f.a,f.now())?.kind,'plunge');
+  f.step(2);
+  assert.equal(f.of('sealGift').filter(e=>e.playerId==='b').length,1);
+  assert.equal(f.b.guardStamina,62);
 });

@@ -1086,3 +1086,32 @@ body.touch-layout-editor-open #practice-overlay {
 .touch-ultimate[data-danced="gale"] { color: #c3e8bd; }
 .touch-ultimate.active[data-danced="frost"] { --ring: #8fdcff; color: #c9efff; border-color: #4d9cc9; }
 .touch-ultimate.active[data-danced="gale"] { --ring: #d2ead2; color: #e8f6e6; border-color: #86ad90; }
+
+.touch-stick.realm-ready::after {
+  content: "↑ REALM";
+  position:absolute; bottom:calc(100% + 49px); left:50%; transform:translateX(-50%);
+  width:58%; height:50px; color:#ffeaac; text-align:center; font:bold 10px/28px system-ui;
+  background:linear-gradient(#782bcae6,#6f30a866); border:2px solid #dcb0ff; border-radius:20px 20px 0 0;
+  pointer-events:none;
+}
+.touch-stick.realm-ready .touch-motion-label { visibility:hidden }
+.touch-stick.realm-ready .touch-stick-knob { z-index:5 }
+.empower-ready .touch-ultimate .touch-face {
+  background:radial-gradient(#351854,#6720acbd);
+  box-shadow:0 -5px 18px #ca76ff, inset 0 0 10px #fec6ff;
+  color:#fff1bd;
+}
+.empower-armed .touch-ultimate .touch-face { box-shadow:0 0 20px #ffda78,inset 0 0 14px #ffc956 }
+.touch-controls [data-empower] { overflow:visible; box-shadow:0 0 12px #b466ff,inset 0 0 8px #ffdc77; border-color:#ffe099 }
+.touch-controls [data-empower]::after {
+  content:attr(data-empower); position:absolute; top:-1.35em; left:50%; transform:translateX(-50%);
+  white-space:nowrap; background:#411463; border:1px solid #d99eff; color:#ffe399;
+  font:bold 10px/1.35 system-ui; border-radius:9px; padding:1px 5px; pointer-events:none;
+}
+@keyframes paragon-ready {
+  from { box-shadow:0 -3px 8px #ad61ff,inset 0 0 5px #fec6ff }
+  to { box-shadow:0 -8px 19px #cd81ff,inset 0 0 12px #fec6ff }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .empower-ready:not(.empower-armed) .touch-ultimate .touch-face { animation:paragon-ready .8s ease-in-out infinite alternate }
+}

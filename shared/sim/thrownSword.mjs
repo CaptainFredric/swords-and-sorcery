@@ -1,13 +1,13 @@
 import { extraSteel } from '../src/championTechnique.mjs';
-import { championOf } from '../src/champion.mjs';
+import { championOf, unstoppable } from '../src/champion.mjs';
 // The thrown sword as the room runs it (the rules and figures: shared/src/thrownSword.mjs): drawn back, let go, in
 // flight, standing in something or somebody, lying, lost, earned and back in the hand.
 import { EARNING_BLOWS, SWORD_THROW, swordInHand, throwDraw, throwForce, throwWay } from '../src/thrownSword.mjs';
 import { bodyPoint, plateCrossed, platePlaced, shieldInHand } from '../src/shield.mjs';
 import { areAllies } from '../src/teams.mjs';
 import { postureOf } from '../src/body.mjs';
-import { surfaceHeightAt } from '../src/collision.mjs';
-import { shoveBody } from '../src/movement.mjs';
+import { surfaceHeightAt, resolvePlayerWorld } from '../src/collision.mjs';
+import { shoveBody, MOVEMENT } from '../src/movement.mjs';
 import { steelBlunt, steelStrength, steelTakes } from '../src/steel.mjs';
 import { STAGGER } from '../src/stagger.mjs';
 import { GAME } from '../src/combat.mjs';
@@ -136,6 +136,9 @@ export function stepThrownSwords(room, dt, nowSec, world) {
 
 function stepSword(room, player, body, dt, nowSec, world) {
   const abyss = world.abyssY ?? -9;
+  if (body.mode === 'lodged' && body.reel) {
+    if (nowSec-body.lodgedAt>=.18) goHome(body,nowSec);
+  }
   if (body.mode === 'lodged') {
     const host = room.players.get(body.hostId);
     if (!host) return void drop(body);
@@ -165,6 +168,26 @@ function stepSword(room, player, body, dt, nowSec, world) {
     if (!player.alive) return void drop(body);
     const to = chest(player), way = { x: to.x - body.position.x, y: to.y - body.position.y, z: to.z - body.position.z };
     const far = Math.hypot(way.x, way.y, way.z), step = SWORD_THROW.home * dt;
+    const caught=room.players.get(body.reel);
+    if (caught?.alive && !unstoppable(caught,nowSec) && !areAllies(room,player,caught) && nowSec-body.homeAt<SWORD_THROW.homeSec) {
+      // Follow the blade in small collision-checked steps. Lose the hold
+      // at a wall or ledge even though the loose sword can still return.
+      const p=caught.position, dx=player.position.x-p.x, dz=player.position.z-p.z;
+      const length=Math.hypot(dx,dz);
+      let left=Math.min(step,Math.max(0,length-1.35));
+      while (left>0) {
+        const d=Math.min(left,.16);
+        const x=p.x+d*dx/length, z=p.z+d*dz/length;
+        const y=surfaceHeightAt(x,z,p.y,world);
+        if (y===null || Math.abs(y-p.y)>.8) { delete body.reel; break; }
+        const next=resolvePlayerWorld({x,y:p.y,z},MOVEMENT.playerRadius,world.solids??[],postureOf(caught).height);
+        if (Math.hypot(next.x-x,next.z-z)>.001) { delete body.reel; break; }
+        Object.assign(p,next);
+        left-=d;
+      }
+      caught.impulse={x:0,z:0};
+      caught.staggerUntil=Math.max(caught.staggerUntil??0,nowSec+.17);
+    }
     if (!handsBusy(player) && (far <= Math.max(SWORD_THROW.catch, step) || nowSec - body.homeAt > SWORD_THROW.homeSec)) return void takeSword(room, player, nowSec, { home: true });
     const k = SWORD_THROW.home / Math.max(far, 1e-3) * (far <= SWORD_THROW.catch ? 0 : 1);
     body.velocity = { x: way.x * k, y: way.y * k, z: way.z * k };
@@ -173,6 +196,20 @@ function stepSword(room, player, body, dt, nowSec, world) {
     return;
   }
   const flying = body.mode === 'flying';
+  if (flying && body.exemplify && body.homing) {
+    let best=.78;
+    for (const p of room.players.values()) {
+      if (!p.alive || areAllies(room,player,p) || p.spawnProtectionUntil>nowSec || body.struck.includes(p.id)) continue;
+      const to=chest(p), dx=to.x-body.position.x, dy=to.y-body.position.y, dz=to.z-body.position.z;
+      const d=Math.hypot(dx,dy,dz);
+      if (d>SWORD_THROW.chivalry.range+extraSteel || !d) continue;
+      const score=(dx*body.way.x+dy*body.way.y+dz*body.way.z)/d;
+      if (score<=best || worldMet(body.position,to,world)) continue;
+      best=score;
+      const v=body.force.speed/d;
+      body.velocity={x:v*dx,y:v*dy,z:v*dz};
+    }
+  }
   body.velocity.y -= (flying ? (body.homing ? 0 : body.force.gravity) : 18) * dt;
   const before = { ...body.position };
   const after = { x: before.x + body.velocity.x * dt, y: before.y + body.velocity.y * dt, z: before.z + body.velocity.z * dt };
@@ -292,9 +329,14 @@ function strike(room, player, body, met, nowSec, world) {
   const near = Math.hypot(target.position.x - body.from.x, target.position.z - body.from.z) <= SWORD_THROW.close;
   applyDamage(room, player.id, target.id, armour.amount, 'sword_throw', nowSec, { x: way.x / flat * SWORD_THROW.shove, y: SWORD_THROW.lift, z: way.z / flat * SWORD_THROW.shove },
     { steel: armour.strength, turned: Math.max(0, force.damage - armour.amount), rawDamage: force.damage, ultimate, exemplify: body.exemplify });
-  if (target.alive && near) interruptHitActions(room, target, player.id, nowSec, 'sword_throw');
+  const hooked=body.exemplify && body.draw>=.99 && body.homing && target.alive && !unstoppable(target,nowSec);
+  if (hooked) {
+    body.reel=target.id;
+    target.impulse={x:way.x*12,z:way.z*12};
+  }
+  if (target.alive && (near || hooked)) interruptHitActions(room, target, player.id, nowSec, 'sword_throw');
   staggerBy(room, target, heavy, nowSec, player.id);
-  room.events.push({ type: 'swordStruck', playerId: player.id, targetId: target.id, point: { ...met.point }, damage: force.damage, turned: null, close: near, lodged: !body.homing && target.alive, at: nowSec });
+  room.events.push({ type: 'swordStruck', playerId: player.id, targetId: target.id, point: { ...met.point }, damage: force.damage, turned: null, close: near, lodged: (!body.homing || hooked) && target.alive, at: nowSec });
   if (empowered) rustKnight(room, target, player.id, { taken: healthWas - target.health, part: 'slam' }, nowSec);
   if (body.sunder) { // (through him and into the ground under him: it splits, and the sword stands there)
     const floor = surfaceHeightAt(met.point.x, met.point.z, target.position.y + 0.3, world);
@@ -304,7 +346,7 @@ function strike(room, player, body, met, nowSec, world) {
     }
     return void drop(body, { x: 0, y: 1.6, z: 0 });
   }
-  if (body.homing) { if (body.struck.length >= SWORD_THROW.chivalry.hits) goHome(body, nowSec); return; }
+  if (body.homing && !hooked) { if (body.struck.length >= SWORD_THROW.chivalry.hits) goHome(body, nowSec); return; }
   if (!target.alive) return void drop(body, { x: 0, y: 1.6, z: 0 });
   Object.assign(body, { mode: 'lodged', hostId: target.id, lodgedAt: nowSec, velocity: { x: 0, y: 0, z: 0 }, hostYaw: target.yaw,
     offset: { x: met.point.x - target.position.x, y: met.point.y - target.position.y, z: met.point.z - target.position.z } });

@@ -98,7 +98,7 @@ export function nextChainVariant(previous, startAt) {
 // takes only a share of an ordinary one's time, and the rest of its time is the gap before the next. The chain's own clock
 // is as ever; only its pace changes, twice a strike, so whatever is timed or posed by that clock goes with it.
 const SETTLES = 0.11;
-// Retiming begins only after the live sweep. Reserve the last bar for four cuts.
+// Retiming begins only after the live sweep. Fit three cuts before the next downbeat.
 export function recovery(strike, at, pace, zero, quick) {
   const { every, tap, paces } = CHAMPION_SWING;
   const next = (strike + 1) % 3;
@@ -107,7 +107,7 @@ export function recovery(strike, at, pace, zero, quick) {
     zero + every * Math.ceil((at + lead + .02 - zero) / every - 1e-8);
   const start = contact + (next ? 0 : every) - lead;
   const span = (SWORD_CHAIN.starts[strike + 1] ?? SWORD_STRIKE_TIMES[2] + SWORD_CHAIN.restart) - SWORD_STRIKE_TIMES[strike] - SETTLES;
-  return { pace: (start - at) / span, contact };
+  return { pace: (start - at) / span, contact: next ? contact : contact + every - CHAMPION_SWING.cuts * CHAMPION_SWING.interval };
 }
 /** The pace of the chain's clock in strike `strike` of a champion's chain, before its blade has gone by or after. */
 export function swiftPace(strike, settled, base = 1, swing = CHAMPION_SWING) {

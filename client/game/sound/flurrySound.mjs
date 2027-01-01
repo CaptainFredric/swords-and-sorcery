@@ -18,19 +18,16 @@ export function flurrySlash(index) {
     case 2: // around — a longer, hollow swish behind a serrated attack
       return [air(1290,390,.78,.012,.132,1.19), air(4200,730,2.7,.007,.117,1.53),
         air(7600,2100,1.8,.002,.048,.83), edge(940,440,.088,.23)];
-    case 3: // up — a narrow rising whistle opens into a bright hiss
-      return [air(1260,6100,1.45,.01,.124,1.38), air(6400,2700,2,.004,.085,1.58),
-        air(460,1830,.84,.008,.082,.92), edge(720,2180,.108,.23)];
     default: throw new RangeError('Unknown flourish cut');
   }
 }
 
-// Queue the four strokes in a single Web Audio call. If the first packet
+// Queue the three strokes in a single Web Audio call. If the first packet
 // arrived late, recover a little phase without crushing the first two cuts.
 export function flurrySound(first = 0, late = 0) {
   const { interval, cuts } = CHAMPION_SWING;
   const layers = [], panPath = [];
-  const side = [.52,-.48,.35,0];
+  const side = [.52,-.48,.35];
   for (let i = first; i < cuts; i++) {
     const at = Math.max(0,(i-first)*interval - Math.min(.032,Math.max(0,late)));
     panPath.push([at,side[i]], [at+.093, i===2 ? -.46 : -side[i]*.45]);

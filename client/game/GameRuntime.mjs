@@ -2627,11 +2627,60 @@ export class GameRuntime {
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
       if (event.type === 'airWake') this.#airWake(event);
+      if (event.type==='royalFlame') this.arcs.flame(event);
+      if (event.type==='ultimateEnded') this.arcs.end(event.playerId);
+      if (event.type==='sealGift') {
+        this.arcs.draw({...event,index:2,glint:true,ground:true,radius:.96,rise:1.75,life:.5});
+        if (event.playerId===me) this.hud.flashText('GUARD RESTORED','',650);
+      }
+      if (event.type==='championDuet') {
+        const cut={...event,radius:2.8,life:.18,sector:event.beat>=3};
+        this.arcs.draw(cut);
+        const other=event.beat>=3 ? event.yaw+Math.PI : event.yaw-.64;
+        this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,other,event.at,.19);
+        if (event.beat>=3) this.arcs.draw({...cut,yaw:other});
+        if (event.beat) this.#play(arcSound(event.index),event.point,.55);
+      }
+      if (event.type==='championEcho') {
+        this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.yaw,event.at,.37);
+        this.arcs.draw(event);
+        this.#play(arcSound(event.index),event.point,.6);
+      }
+      if (event.type==='championArrival' && this.view.cameraMotion>=.5) {
+        // Only the afterimage enters from beyond the landing site.
+        // The server never sends a body through a wall or across the map.
+        this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.yaw,event.at,.26,10);
+      }
+      if (event.type==='royalBurst' || event.type==='championArrival') {
+        this.championPlungeVfx?.boltSlam(event);
+        this.#play(boltSlamRecipe(Math.random,{power:.44}),event.point,.65);
+      }
+      if (event.type==='championBrace') {
+        this.arcs.draw({...event,index:2,ground:true,radius:1.15,life:1.25});
+        if (event.playerId===me) this.hud.flashText('RIPOSTE READY','',1100);
+      }
+      if (event.type==='championCounter') {
+        this.arcs.draw({...event,index:1,radius:2.4});
+        this.#play(championActRecipe(Math.random,{kind:'guard'}),event.playerId===me?null:event.point,.95);
+      }
+      if ((event.type==='championArrival'||event.type==='championCounter') && event.playerId===me) this.input.yaw=event.yaw;
       if (event.type === 'championAct') {
         const mine = event.playerId === me;
         this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8);
-        if (event.kind === 'sprint') this.arcs.draw({point:event.from,at:event.at,index:0,radius:1.6});
-        if (event.kind === 'jump') this.arcs.draw({point:event.from,at:event.at,index:2,ground:true,radius:2.8});
+        if (event.kind==='dash' && mine && this.view.cameraMotion>=.5) {
+          this.renderer.domElement.animate?.([
+            {filter:'none'}, {filter:'blur(4px) brightness(1.4)',offset:.32},
+            {filter:'blur(1px) brightness(1.2)',offset:.65}, {filter:'none'}
+          ],{duration:350});
+        }
+        if (event.kind === 'sprint') {
+          this.arcs.draw({...event,point:event.from,index:0,sector:true,radius:1.9});
+          this.arcs.draw({...event,point:event.from,index:3,life:.94,radius:1.23});
+        }
+        if (event.kind === 'jump') {
+          if (mine && this.view.cameraMotion>=.5) this.jumpWakeAt=event.at+.48;
+          for (let i=0;i<3;i++) this.arcs.draw({point:event.from,at:event.at+.08+i*.06,index:2,ground:true,radius:3-i*.6,rise:CHAMPION_FIRSTS.jump.height,life:.4});
+        }
         if (!['sprint','guard'].includes(event.kind)) {
           setTimeout(() => { if(this.playing) this.#sayMoment(event.playerId, ['championExemplify']); }, 1000 * (CHAMPION_FIRSTS[event.kind].blow + .32));
         }
@@ -2643,12 +2692,15 @@ export class GameRuntime {
         const power = 1 + dropBonus * 0.45;
         const mine = event.playerId === me;
         this.championPlungeVfx?.impact(event);
+        this.arcs.draw({...event,index:2,ground:true,life:.48});
+        this.arcs.draw({...event,index:2,ground:true,at:event.at+.09,radius:event.coreRadius,life:.65});
         this.#play(plungeSlamRecipe(Math.random, { power }), mine ? null : event.point, mine ? 1.0 : 0.85);
         if (mine) {
           this.cameraKick = Math.max(this.cameraKick, 0.28 + 0.12 * dropBonus);
         }
       }
       if (event.type === 'championBoltSlam') {
+        this.remotePlayers.boltLanding(event.playerId,event.at);
         const power = Math.max(0, Math.min(1, event.power ?? 0.5));
         const mine = event.playerId === me;
         this.championPlungeVfx?.boltSlam(event);
@@ -2664,6 +2716,7 @@ export class GameRuntime {
       if (event.type === 'realmReturn' || event.type === 'championBurst') {
         setTimeout(() => { if(this.playing) this.#sayMoment(event.playerId, ['championExemplify']); }, 720);
       }
+      if (event.type === 'realmReturn') this.arcs.draw({...event,index:1,sector:true,radius:2.1,life:.38});
       if (event.type === 'realmReturn') this.#play(championArcRecipe(),event.playerId===me?null:event.point,.9);
       if (event.type === 'championBurst') {
         this.arcs.draw({...event,index:2,ground:true,radius:CHAMPION_FIRSTS.guard.radius});
@@ -2671,7 +2724,12 @@ export class GameRuntime {
         this.#play(championArcRecipe(),event.point,.85);
       }
       if (event.type === 'championFlurry') {
-        this.arcs.draw(event);
+        if (Number.isFinite(event.ghostYaw)) {
+          const cut={...event,sector:true,radius:2.8};
+          this.arcs.draw(cut);
+          this.arcs.draw({...cut,yaw:event.yaw+Math.PI});
+          this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.ghostYaw,event.at);
+        } else this.arcs.draw(event);
         const source = event.playerId === me ? null : event.point;
         if (!Number.isFinite(event.volleyAt)) this.#play(arcSound(event.index), source, .68);
         else {
@@ -3987,7 +4045,7 @@ export class GameRuntime {
   // ...and the first of each thing I do as him (championActs.mjs). The shot keeps its opening yaw while input remains live.
   #performAct(doing, motion) {
     if (!doing || this.inspectionFree || this.inspectionSplit) return;
-    if (doing.kind === 'sprint') {
+    if (doing.kind === 'sprint' && doing.since>=CHAMPION_FIRSTS.sprint.enter) {
       this.camera.position.copy(this.localAuth.position);
       this.camera.position.y += 1.62;
       this.camera.rotation.set(this.input.pitch,this.input.yaw,0,'YXZ');
@@ -4050,6 +4108,10 @@ export class GameRuntime {
     this.championSilence.update(); this.#championWords();
     this.arcs?.fields(this.latestSnapshot?.players ?? [],this.socket.serverNow());
     this.arcs?.update(this.socket.serverNow());
+    if (this.jumpWakeAt && this.socket.serverNow()>=this.jumpWakeAt) {
+      if (this.view.cameraMotion>=.5 && this.socket.serverNow()-this.jumpWakeAt<.1) this.cameraKick=Math.max(this.cameraKick,.06);
+      this.jumpWakeAt=null;
+    }
     this.championPlungeVfx?.update(this.lastDt ?? 1 / 60, this.socket.serverNow());
     // Practice hold-to-cancel works for ANY active or startup ultimate (not just Paragone!).
     if (this.champCancelAt && this.input.ultimateSources?.size > 0 && this.socket.serverNow() >= this.champCancelAt) {
@@ -6408,6 +6470,14 @@ export class GameRuntime {
       // (staggered, or reeling from a Sundering blow, my feet are not my own for that moment: as the host has it)
       const reeling = (this.localAuth.staggerUntil ?? -Infinity) > serverNow;
       const act = pieceScene(this.localAuth, serverNow), crowned = championScene(this.localAuth, serverNow), performing = greatScene(this.localAuth, serverNow) ?? act ?? crowned;
+      const crownedView=Boolean(championOf(this.localAuth));
+      if (crownedView && this.beforeChampionView===undefined) {
+        this.beforeChampionView=this.onFootThirdPerson;
+        this.onFootThirdPerson=true;
+      } else if (!crownedView && this.beforeChampionView!==undefined) {
+        this.onFootThirdPerson=this.beforeChampionView;
+        delete this.beforeChampionView;
+      }
       const activeAct = championAct(this.localAuth, serverNow);
       const doing = exemplifyShot(this.localAuth, serverNow, activeAct, this.exemplify);
       const cutHome = !doing && (this.exemplify || activeAct?.kind === 'plunge');
@@ -7535,7 +7605,7 @@ export class GameRuntime {
   dispose() {
     this.disposed = true;
     this.looseShields.dispose();
-    this.realm?.dispose(); this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
+    this.arcs.fields([],Infinity); this.arcs.update(Infinity); this.realm?.dispose(); this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
     this.lifeStream.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);

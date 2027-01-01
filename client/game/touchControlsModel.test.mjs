@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOGGLE_TAP, TOUCH, isDeliberateTap, isTouchPrimary, lookDelta, stickVector, touchLayerPoint } from './touchControlsModel.mjs';
+import { TOGGLE_TAP, TOUCH, footStick, isDeliberateTap, isTouchPrimary, lookDelta, stickVector, touchLayerPoint } from './touchControlsModel.mjs';
 
 function close(actual, expected, epsilon = 1e-9) {
   assert.ok(Math.abs(actual - expected) <= epsilon, `${actual} != ${expected}`);
@@ -94,4 +94,14 @@ test('Skill-only reverse charge uses the existing stick sprint threshold and hys
   assert.equal(stickVector(0,radius*.80,{reverseSprint:true,sprintActive:true}).sprint,false);
   assert.equal(stickVector(radius*.8,radius*.8,{reverseSprint:true}).sprint,false,'diagonal cannot charge');
   assert.equal(stickVector(0,-radius,{reverseSprint:true}).sprint,true,'forward remains available');
+});
+
+test('the rim runs, the top sprints, and only the extra channel spends Exemplify',()=>{
+  const sample=(up,armed=true)=>footStick(0,-up,56,50,false,armed,false);
+  assert.equal(sample(56).sprint,false);
+  assert.equal(sample(81).sprint,true);
+  assert.equal(sample(81).realm,false);
+  assert.equal(sample(130,false).realm,false);
+  assert.equal(sample(130).realm,true);
+  assert.ok(sample(130).knob.y < -125);
 });

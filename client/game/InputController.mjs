@@ -883,6 +883,7 @@ export class InputController {
        ramPitchDown: Boolean(this.enabled && this.mountedRam && moveAllowed &&
          ((!ramLiftMode&&ramDownKey)||touch?.ramPitchDown)),
       // hold Sprint (Shift unless rebound; or push the touch stick all the way forward, or latch the touch button)
+      ...(touch?.realmSprint!==undefined && !this.held('sprint') ? {realmSprint:touch.realmSprint} : {}),
       sprint: this.gateHeldAction('sprint', this.held('sprint'), 'desktop', false) || Boolean(touch?.sprint),
       // hold Crouch (C unless rebound), or toggle the touch button: the wish; the body crouches and stands by the
       // server's rule (it cannot stand up under something)
