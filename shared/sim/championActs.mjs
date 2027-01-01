@@ -14,7 +14,7 @@ export function beginChampionAct(room, player, kind, nowSec, more = {}) {
   // (it is his to watch, and not to be killed in)
   if (kind !== 'guard') player.spawnProtectionUntil = Math.max(player.spawnProtectionUntil ?? -Infinity, until);
   if (rules.rooted) { player.guarding = false; player.attackRestartAt = until; player.sprinting = false; player.sprintBlend = 0; }
-  room.events.push({ type: 'championAct', playerId: player.id, kind, ...(more.spell ? { spell: more.spell } : {}), ...(more.technique ? { technique: more.technique } : {}), ...(Number.isFinite(more.costSec) ? { costSec: more.costSec } : {}), ...(Number.isFinite(more.groundY) ? { groundY: cut(more.groundY), hoverY: cut(more.hoverY ?? more.groundY + 4.4) } : {}), from: point(player.position), at: nowSec });
+  room.events.push({ type: 'championAct', yaw:player.yaw, playerId: player.id, kind, ...(more.spell ? { spell: more.spell } : {}), ...(more.technique ? { technique: more.technique } : {}), ...(Number.isFinite(more.costSec) ? { costSec: more.costSec } : {}), ...(Number.isFinite(more.groundY) ? { groundY: cut(more.groundY), hoverY: cut(more.hoverY ?? more.groundY + 4.4) } : {}), from: point(player.position), at: nowSec });
   return true;
 }
 

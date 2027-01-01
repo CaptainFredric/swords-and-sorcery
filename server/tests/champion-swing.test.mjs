@@ -132,10 +132,10 @@ test('his bolt Dash travels in any 3D direction in space, while ordinary Dash st
   assert.equal(plain.a.dashDir.y, undefined);
 });
 
-test('the fourth bar is four independent cuts on the server clock', () => {
+test('the fourth bar is three mirrored cuts on the server clock', () => {
   const {events} = play([[0,5.2]],5.2);
   const arcs = events.filter(e=>e.type==='championFlurry');
-  assert.deepEqual(arcs.map(e=>e.index), [0,1,2,3,0,1,2,3]);
-  arcs.forEach(({at},i)=> assert.ok(Math.abs(at-T-CHAMPION.freeSec-(3+4*Math.floor(i/4))*.66-(i%4)*.165)<1e-6));
+  assert.deepEqual(arcs.map(e=>e.index), [0,1,2,0,1,2]);
+  arcs.forEach(({at},i)=> assert.ok(Math.abs(at-T-CHAMPION.freeSec-(3+4*Math.floor(i/3))*.66+.0825-(i%3)*.2475)<1e-6));
   assert.ok(!play([[0,4]],4,{endhanced:false}).events.some(e=>e.type==='championFlurry'));
 });

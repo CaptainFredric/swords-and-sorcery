@@ -44,7 +44,7 @@ const AWAY = hand([-0.5, -0.12, 0.06], [-0.8, -0.3, 0.4], [0.3, -0.6, 0.7]), HIL
 
 /** What he is doing, that far into it (as championFilm.mjs performanceAt). */
 export function actAt(kind, since, technique) {
-  if (kind==='sprint') return actAt('dash',.14);
+  if (kind==='sprint') return actAt('dash',.13+.32*clamp01(since/CHAMPION_FIRSTS.sprint.enter));
   if (kind==='guard') {
     const theta = since*16;
     const pose = actAt('dash',.16);
@@ -76,6 +76,10 @@ export function actAt(kind, since, technique) {
 /** That laid over whatever his body was to do. act: championAct(). */
 export function actPose(plan, act) {
   const { free } = CHAMPION_FIRSTS[act.kind], ends = act.kind === 'technique' ? 0.04 : 0.16;
+  if (act.kind==='attack' && act.since>=.48 && act.since<1.21) {
+    flourish(plan,(act.since-.48)*.2475/.144);
+    return;
+  }
   layOver(plan, actAt(act.kind, act.since, act.technique), smooth(act.since / 0.07) * (1 - smooth((act.since - free + ends) / ends)), 0.4 + act.since * 0.3);
 }
 
@@ -83,8 +87,8 @@ export function actPose(plan, act) {
 // round him: [seconds, angle (0 before him, 90 at his right hand, 180 behind), how far, how high, the height it looks at, how far behind his middle, fov]
 const SHOTS = Object.freeze({
   // Keep the cut broadside, with space for the crescent to leave frame.
-  attack: [[0, 72, 3.2, 0.57, 1.14, -0.2, 48], [0.38, 92, 3.85, 1.12, 1.1, -0.98, 52], [0.84, 103, 4.3, 1.4, 1, -1.95, 55]],
-  // The hand draws the charge up. Cut over the opposite shoulder for the fan.
+  attack: [[0, 72, 3.2, 0.57, 1.14, -0.2, 48], [0.38, 92, 3.85, 1.12, 1.1, -0.98, 52], [0.84, 116, 4.3, 2.5, 1, -1.1, 55], [1.24, 137, 4.8, 2.7, 1, -1.7, 58]],
+  // The hand draws the charge up. Cut over the opposite shoulder for the flame.
   spell: [[0, -39, 2.95, 1.1, 1.41, -0.22, 47], [0.39, -31, 2.7, 1.42, 1.58, -0.25, 48], [0.39, 151, 3.1, 2.05, 1.28, -2.1, 57], [0.86, 157, 3.35, 2.55, 1.15, -3.8, 61]],
   // Run alongside the sword at ankle height, then rise above its wake.
   dash: [[0, 61, 2.85, 0.42, 0.9, 0.1, 54], [0.34, 99, 3.1, 0.68, 1, -0.36, 58], [0.78, 126, 3.5, 1.46, 1, 0.5, 53]],
@@ -107,6 +111,7 @@ export function exemplifyShot(player, now, act, previous) {
 }
 
 export function actCamera(act, { calm = false } = {}) {
+  if (act.kind === 'sprint' && act.since<CHAMPION_FIRSTS.sprint.enter) return {at:[1.6,2,3],look:[0,1,-1],fov:65,from:0};
   if (act.kind === 'sprint') return {at:[0,1.64,.04],look:[0,1.6,-6],fov:72,from:0};
   if (act.kind === 'guard') {
     const rise=calm ? 1 : smooth(act.since/.46);
@@ -148,23 +153,19 @@ export function clearActAngle(shot, base, yaw, reach) {
   return null;
 }
 
-// Cross, return, sweep behind the shoulder, then lift through the high line.
-// Borrow only the arm solve so a moving champion keeps the locomotion clip.
+// Each beat sweeps from the right shoulder across the chest. The body
+// turns through the three sectors while the feet keep their locomotion.
 const FLOURISH = [
-  [0, [.56,1.35,-.22], [.95,.12,-.3], [0,1,0]],
-  [.092, [-.28,1.11,-.54], [-.93,-.2,-.34], [0,1,0]],
-  [.165, [-.4,1.33,-.4], [-.96,.13,-.25], [0,1,0]],
-  [.27, [.63,1.16,-.37], [.86,-.1,-.5], [0,1,0]],
-  [.33, [.5,1.28,.17], [.75,.12,.65], [0,1,0]],
-  [.41, [.49,1.23,-.4], [.1,.05,-1], [0,1,0]],
-  [.495, [-.21,.78,-.48], [-.62,-.48,-.63], [0,1,0]],
-  [.58, [.35,1.74,-.4], [.22,.91,-.35], [1,0,0]],
+  [0,[.56,1.36,-.2],[.96,.08,-.26],[0,1,0]],
+  [.075,[.1,1.14,-.56],[0,-.13,-1],[0,1,0]],
+  [.15,[-.4,1.13,-.34],[-.94,-.16,-.3],[0,1,0]],
+  [.215,[.3,1.59,-.12],[.36,.91,-.15],[1,0,0]],
+  [.2475,[.56,1.36,-.2],[.96,.08,-.26],[0,1,0]],
 ];
 export function flourish(plan, age) {
-  const arms = { motion: {} };
-  layOver(arms, { ...actAt('dash',0), sword:swordAlong(FLOURISH,age) }, 1);
-  plan.motion.solve = arms.motion.solve;
-  const wave = Math.sin(age*Math.PI/.165);
-  plan.motion.extra.push({ bone:'spine', axis:[0,1,0], angle: wave*.68 },
-    { bone:'spine', axis:[0,0,1], angle: -.23*wave });
+  const arms={motion:{}}, phase=age/.2475, beat=phase%1;
+  layOver(arms,{...actAt('dash',0),sword:swordAlong(FLOURISH,beat*.2475)},1);
+  plan.motion.solve=arms.motion.solve;
+  plan.motion.extra.push({bone:'spine',axis:[0,1,0],angle:Math.sin(phase*2*Math.PI)*.72},
+    {bone:'spine',axis:[0,0,1],angle:-.23*Math.sin(phase*Math.PI)});
 }

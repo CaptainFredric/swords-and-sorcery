@@ -382,6 +382,7 @@ export class ChampionPlungeVfx {
     this.beams = [];
     this.dust = [];
     this.rings = [];
+    this.domes=[];
     this.emblems = new Map();
     this.smoke = typeof document === 'undefined' ? null : smokeCloud();
     this.ringGeo = new THREE.RingGeometry(0.65, 1.0, 36);
@@ -454,13 +455,36 @@ export class ChampionPlungeVfx {
     mesh.position.set(p.x, p.y + 0.04, p.z);
     mesh.renderOrder = 4;
     this.parent.add(mesh);
-    this.emblems.set(event.playerId, { mesh, until: event.until ?? Infinity, age: 0 });
+    const crown=new THREE.Group();
+    const gem=new THREE.OctahedronGeometry(.13);
+    const edge=new THREE.MeshBasicMaterial({color:0xffdc74,transparent:true,depthWrite:false});
+    for (let i=0;i<12;i++) {
+      const spike=new THREE.Mesh(gem,edge), angle=i*Math.PI/6;
+      spike.position.set(radius*.82*Math.cos(angle),.3,radius*.82*Math.sin(angle));
+      spike.scale.y=i%3===0 ? 3 : 1.5;
+      crown.add(spike);
+    }
+    crown.position.copy(mesh.position);
+    this.parent.add(crown);
+    this.emblems.set(event.playerId, { mesh,crown,gem,edge, until: event.until ?? Infinity, age: 0 });
   }
   /** Lighter expanding ring + low dust burst for a downward Paragone bolt hitting the ground (no beam or emblem). */
   boltSlam(event) {
     const p = event?.point; if (!p) return;
     const radius = event.radius ?? 2.6;
     const power = clamp01(event.power ?? 0.5);
+    if (event.type==='championBoltSlam') {
+      const dome=new THREE.Group();
+      for (let i=0;i<8;i++) {
+        const rim=new THREE.Mesh(new THREE.TorusGeometry(1,.015+i*.002,5,48,Math.PI),
+          new THREE.MeshBasicMaterial({color:i%3?0xbc6dff:0xffed99,transparent:true,depthWrite:false}));
+        rim.rotation.y=i*Math.PI/8;
+        dome.add(rim);
+      }
+      dome.position.copy(p);
+      this.parent.add(dome);
+      this.domes.push({dome,radius,age:0});
+    }
     const ringOp = 0.46 + 0.34 * power;
     for (const [color, speed, op] of [[0xffe296, 1.0, ringOp], [0x9c42ff, 0.82, ringOp * 0.78]]) {
       const rMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
@@ -473,7 +497,7 @@ export class ChampionPlungeVfx {
       this.rings.push({ mesh: ring, age: 0, ttl: (0.32 + 0.14 * power) / speed, target: radius * (speed > 0.9 ? 1.05 : 0.88), op });
     }
     if (!this.smoke) return;
-    const count = Math.round(10 + 12 * power);
+    const count = Math.round(18 + 16 * power);
     for (let i = 0; i < count; i += 1) {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.25;
       const reach = radius * (0.62 + Math.random() * 0.35);
@@ -494,7 +518,7 @@ export class ChampionPlungeVfx {
       const p = CHAMPION_FIRSTS.plunge;
       const fall = clamp01((b.age - p.twinkle) / (p.drop - p.twinkle));
       const length = (b.hoverY - b.groundY) * fall ** 2;
-      const tw = (0.65 + 0.35 * Math.cos((b.age - 0.55) * 11)) * (1 - fall);
+      const tw = (0.58 + 0.42 * Math.cos((b.age - 0.55) * 23)) * (1 - fall);
       b.star.position.y = b.hoverY + 1.65 - length;
       b.star.scale.setScalar(2 + tw * 4); b.star.material.opacity = tw;
       const bt = clamp01(fall * 4) * (1 - clamp01((b.age - p.drop) / 0.18));
@@ -502,6 +526,17 @@ export class ChampionPlungeVfx {
       b.beam.position.y = b.core.position.y = b.hoverY + 1 - length / 2 + 1.75 * bt;
       b.beam.scale.y = b.core.scale.y = (length + 3.5 * bt) / b.beamH;
       return true;
+    });
+    this.domes=this.domes.filter(d=>{
+      d.age+=dt;
+      const t=clamp01(d.age/.43), width=d.radius*(1-(1-t)**3);
+      d.dome.scale.set(width,.1+d.radius*.6*Math.sin(t*Math.PI),width);
+      for (const rib of d.dome.children) {
+        rib.material.opacity=(1-t*t)*.84;
+        if (t>=1) { rib.geometry.dispose(); rib.material.dispose(); }
+      }
+      if (t>=1) d.dome.removeFromParent();
+      return t<1;
     });
     this.rings = this.rings.filter((r) => {
       r.age += dt; if (r.age >= r.ttl) { r.mesh.removeFromParent(); r.mesh.material.dispose(); return false; }
@@ -527,14 +562,23 @@ export class ChampionPlungeVfx {
       const fade = left < 0.8 ? clamp01(left / 0.8) : 1;
       em.mesh.material.opacity = (0.72 + 0.14 * Math.sin(em.age * 2.6)) * fade;
       em.mesh.rotation.z += dt * 0.08;
+      em.crown.rotation.y=em.age*.25;
+      em.crown.position.y=em.mesh.position.y+.17+.1*Math.sin(em.age*4);
+      em.edge.opacity=fade*(.82+.18*Math.cos(em.age*4));
     }
   }
   clear(playerId) {
     const em = this.emblems.get(playerId); if (!em) return;
+    em.crown.removeFromParent(); em.gem.dispose(); em.edge.dispose();
     em.mesh.removeFromParent(); em.mesh.geometry.dispose(); em.mesh.material.dispose();
     this.emblems.delete(playerId);
   }
   dispose() {
+    for (const {dome} of this.domes) {
+      dome.removeFromParent();
+      for (const rib of dome.children) {rib.geometry.dispose();rib.material.dispose();}
+    }
+    this.domes=[];
     for (const id of [...this.emblems.keys()]) this.clear(id);
     for (const b of this.beams) { b.group.removeFromParent(); b.star.material.dispose(); b.beam.geometry.dispose(); b.beam.material.dispose(); b.core.geometry.dispose(); b.core.material.dispose(); }
     for (const d of this.dust) { d.mesh.removeFromParent(); d.mesh.material.dispose(); }

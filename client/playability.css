@@ -729,3 +729,14 @@ body:not(.touch-ui) .abilities .ability.exemplify-armed { border-color: #ff4a6e;
 .ability.ultimate[data-danced="gale"]:not(.active) :is(.ability-icon, em) { color: #c3e8bd; }
 .ability.ultimate.ready[data-danced="frost"] { border-color: #7cc6ea; }
 .ability.ultimate.ready[data-danced="gale"] { border-color: #9cc99a; }
+
+@keyframes plunge-star {
+  0%,100% { opacity:.52; scale:.56; }
+  48% { opacity:1; scale:1.16; filter:drop-shadow(0 0 7px #fff); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .plunge-glint .cinema-bars i:first-child::after {
+    transform-origin:0 0;
+    animation:plunge-star .29s ease-in-out 2;
+  }
+}

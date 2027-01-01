@@ -43,7 +43,7 @@ import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
 import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
-import { CHAMPION, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
+import { CHAMPION, CHAMPION_FIRSTS, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
 import { actPose, flourish } from './championActs.mjs';
 import { ChampionLook } from './championView.mjs';
@@ -749,6 +749,10 @@ export class RemotePlayers {
     const shell = this.#shellOf(id), grip = shell?.visualInstance?.sockets?.sword;
     return grip && shell.root.visible && !shell.root.userData.swordGone ? grip.getWorldPosition(out) : null;
   }
+  boltLanding(id,at) {
+    const shell=this.#shellOf(id);
+    if (shell) shell.root.userData.boltLanding=at;
+  }
   modelOf(id) { return this.#shellOf(id)?.visualInstance?.root ?? null; }
 
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
@@ -1024,7 +1028,8 @@ export class RemotePlayers {
       const ready = d.riposteBraceCues?.filter(cue => cue.at <= renderTime) ?? [];
       if (ready.length) d.riposteBraceCues = d.riposteBraceCues.filter(cue => cue.at > renderTime);
       this.#pose(id, shell, pb, renderTime, nowMs, dt, ready[0]);
-      if (championAct(pb,renderTime)?.kind==='sprint') shell.root.visible=false;
+      const walk=championAct(pb,renderTime);
+      if (walk?.kind==='sprint' && walk.since>=CHAMPION_FIRSTS.sprint.enter) shell.root.visible=false;
       // (all but against the camera of a film of my own: greatSunderView.mjs)
       if (this.standAside && inTheWay(shell.root.position, this.standAside, this.standAsideOf)) shell.root.visible = false;
       for (const cue of ready) cue.show();
@@ -1060,7 +1065,8 @@ export class RemotePlayers {
     shell.visualInstance?.setCloth(shell.cloth);
     shell.emblem = player.emblem ?? 'grimoirelee';
     shell.visualInstance?.setEmblem?.(shell.emblem);
-    if (!visible || !at?.position) {
+    const crossing=championAct(player,serverNow);
+    if (!visible || !at?.position || (crossing?.kind==='sprint' && crossing.since>=CHAMPION_FIRSTS.sprint.enter)) {
       if (shell.root.visible) {
         shell.vortexBlade?.set(0, nowMs / 1000, { swinging: false });
         shell.whirlBlade?.reset();
@@ -1534,14 +1540,27 @@ export class RemotePlayers {
     d.crowned = crowned;
     // ...and the first of each thing he does then (championActs.mjs)
     const acting = inHand || state === 'dead' ? null : championAct(pb, serverNow);
-    if (acting) { actPose(plan, acting); shell.root.rotation.y = acting.yaw; }
+    if (acting) { actPose(plan, acting); shell.root.rotation.y = acting.kind==='dash' && acting.since>=.18 && acting.way
+        ? Math.atan2(acting.way.x,acting.way.z) : acting.yaw; }
+    const landingAge=serverNow-d.boltLanding;
+    if (championOf(pb) && landingAge>=0 && landingAge<.26 && !acting) {
+      const sink=(1-landingAge/.26)**2;
+      plan.motion.crouch=Math.min(1,(plan.motion.crouch??0)+.64*sink);
+      plan.motion.extra.push({bone:'spine',axis:[1,0,0],angle:.46*sink});
+    }
+    if (acting?.kind==='attack') shell.root.rotation.y+=2*Math.PI*THREE.MathUtils.smoothstep(acting.since,.52,1.2);
     if (championOf(pb) && !acting && !crowned) {
       const cut = plan.chivalryChain && plan.layers?.sword;
       // Short chains already have an idle upper body during the return step.
       const settling = !cut && state === 'idle' && chivalryChainPresentation(pb, serverNow)?.idle;
       const age = serverNow - championOf(pb).volleyAt;
-      const coil = age >= 0 && age < .58 ? age : null;
-      if (coil !== null) flourish(plan, coil);
+      const coil = age >= 0 && age < .7425 ? age : null;
+      if (coil !== null) {
+        flourish(plan,coil);
+        // A small wind-up on the first sector, then through the other two
+        // and back to the initial heading for the thrust.
+        shell.root.rotation.y+=Math.PI*2*THREE.MathUtils.smoothstep(coil,0,.7425);
+      }
       if ((settling || (coil !== null && state === 'idle') || (cut && plan.layers.locomotion === cut)) && pb.grounded !== false) {
         plan.planted = true;
         const stop = !pb.attackActive && !pb.attackNext ? pb.attackLanded : 0;

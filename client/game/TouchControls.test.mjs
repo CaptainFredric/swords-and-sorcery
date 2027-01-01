@@ -287,18 +287,18 @@ test('a held touch stick keeps ordinary movement and requires easing below the S
   };
   const stick = { target: controls.layer };
   send('pointerdown', 100, 400, stick);
-  send('pointermove', 100, 344, stick);
+  send('pointermove', 100, 316, stick);
   assert.equal(input.movement().forward, 1);
   assert.equal(input.movement().sprint, false);
   unlocked = true;
-  send('pointermove', 100, 340, stick);
+  send('pointermove', 100, 310, stick);
   assert.equal(input.movement().sprint, false);
   assert.deepEqual(feedback, ['sprint']);
   send('pointermove', 100, 370, stick);
   assert.ok(input.movement().forward > 0);
-  send('pointermove', 100, 344, stick);
+  send('pointermove', 100, 316, stick);
   assert.equal(input.movement().sprint, true);
-  send('pointerup', 100, 344, stick);
+  send('pointerup', 100, 316, stick);
   assert.equal(input.movement().sprint, false);
 });
 
@@ -334,7 +334,7 @@ test('one held full stick or Sprint latch earns tutorial stamina milestones whil
     input.touch=controls; input.allowAction=(action,notify=true)=>session.allows(action,notify);
     const stick={target:controls.layer};
     send('pointerdown',100,400,stick);
-    send('pointermove',100,style==='full-stick'?344:370,stick);
+    send('pointermove',100,style==='full-stick'?316:370,stick);
     if(style==='latched')send('pointerdown',50,180,{action:'sprint',pointerId:2});
     let recorded=null;
     for(let i=0;i<30*14;i++) {
@@ -344,7 +344,7 @@ test('one held full stick or Sprint latch earns tutorial stamina milestones whil
     for(const fact of ['sprint-started','stamina-decreased','sprint-sustained','player-winded'])assert.ok(session.director.facts.has(fact),`${style}: ${fact}`);
     assert.equal(session.director.cue.id,recorded.id,'real take continues without forcing its end');
     if(style==='latched')assert.equal(controls.sprintLatched,true);
-    send('pointerup',100,344,stick);
+    send('pointerup',100,316,stick);
     assert.equal(input.movement().sprint,false);
     assert.equal(controls.sprintLatched,false);
     host.close();
@@ -377,9 +377,9 @@ test('early held touch Attack and Guard buttons require release and a fresh pres
 test('ordinary touch stick Sprint and Sprint latch retain their immediate behavior without an action gate', () => {
   const { controls, send } = setup({ alive: true, spell: 'fireball' });
   const stick = { target: controls.layer };
-  send('pointerdown', 100, 400, stick); send('pointermove', 100, 344, stick);
+  send('pointerdown', 100, 400, stick); send('pointermove', 100, 316, stick);
   assert.equal(controls.movement().sprint, true);
-  send('pointerup', 100, 344, stick);
+  send('pointerup', 100, 316, stick);
   send('pointerdown', 50, 180, { action: 'sprint', pointerId: 2 });
   assert.equal(controls.sprintLatched, true);
 });
@@ -405,11 +405,11 @@ test('touch stick release clears a denied Sprint source for the next gesture', (
   let unlocked = false;
   input.allowAction = action => action !== 'sprint' || unlocked;
   const stick = { target: controls.layer };
-  send('pointerdown', 100, 400, stick); send('pointermove', 100, 344, stick);
+  send('pointerdown', 100, 400, stick); send('pointermove', 100, 316, stick);
   assert.equal(controls.movement().sprint, false);
   unlocked = true;
-  send('pointerup', 100, 344, stick);
-  send('pointerdown', 100, 400, stick); send('pointermove', 100, 344, stick);
+  send('pointerup', 100, 316, stick);
+  send('pointerdown', 100, 400, stick); send('pointermove', 100, 316, stick);
   assert.equal(controls.movement().sprint, true);
 });
 
@@ -459,7 +459,7 @@ test('a touch stick planted before Walk requires lifting even when unlock preced
   const finger = { target: controls.layer };
   send('pointerdown', 100, 400, finger);
   unlocked = true;
-  send('pointermove', 100, 344, finger);
+  send('pointermove', 100, 316, finger);
   assert.equal(input.movement().forward, 0);
   assert.equal(input.movement().right, 0);
   assert.equal(input.movement().sprint, false);
@@ -468,7 +468,7 @@ test('a touch stick planted before Walk requires lifting even when unlock preced
   assert.equal(controls.movement().right, 0);
   send('pointerup', 156, 400, finger);
   send('pointerdown', 100, 400, finger);
-  send('pointermove', 100, 344, finger);
+  send('pointermove', 100, 316, finger);
   assert.equal(input.movement().forward, 1);
   assert.equal(input.movement().sprint, true);
 });
@@ -479,15 +479,15 @@ test('touch movement permission withdrawal blocks a held stick until release', (
   input.allowAction = action => action !== 'move' || unlocked;
   const finger = { target: controls.layer };
   send('pointerdown', 100, 400, finger);
-  send('pointermove', 100, 344, finger);
+  send('pointermove', 100, 316, finger);
   assert.equal(controls.movement().forward, 1);
   unlocked = false;
   assert.equal(controls.movement().forward, 0);
   unlocked = true;
   assert.equal(controls.movement().forward, 0);
-  send('pointerup', 100, 344, finger);
+  send('pointerup', 100, 316, finger);
   send('pointerdown', 100, 400, finger);
-  send('pointermove', 100, 344, finger);
+  send('pointermove', 100, 316, finger);
   assert.equal(controls.movement().forward, 1);
 });
 
@@ -748,9 +748,9 @@ test('two held Charge pointers remain independent and ordinary on-foot Sprint ke
  send('pointercancel',50,180,{action:'sprint',pointerId:2});assert.equal(controls.movement().sprint,true);
  send('pointerup',50,180,{action:'sprint',pointerId:3});assert.equal(controls.movement().sprint,false);
  controls.update({...p,operatingRamId:null},10);const stick={target:controls.layer};
- send('pointerdown',100,400,stick);send('pointermove',100,347,stick);assert.equal(controls.movement().sprint,true);
- send('pointermove',100,350,stick);assert.equal(controls.movement().sprint,true,'on foot hysteresis holds near threshold');
- send('pointermove',100,354,stick);assert.equal(controls.movement().sprint,false,'easing below release threshold cancels sprint');
+ send('pointerdown',100,400,stick);send('pointermove',100,316,stick);assert.equal(controls.movement().sprint,true);
+ send('pointermove',100,324,stick);assert.equal(controls.movement().sprint,true,'on foot hysteresis holds near threshold');
+ send('pointermove',100,334,stick);assert.equal(controls.movement().sprint,false,'easing below release threshold cancels sprint');
 });
 
 test('cancelled look or View fingers cancel precision view while ordinary finger release preserves it',()=>{
@@ -2487,4 +2487,28 @@ test('a mounted Skill button drains over its real cooldown, Practice ∞ or not 
  const medSeen=shades(rig.controls.buttons.siegeSkill);
  rig.controls.update(m,10,{snapshot:{mode:'PRACTICE',medescisions:[med]}});
  assert.ok(medSeen['--cooldown']>0,'Don\'t Take It Out! shades while it cools');
+});
+
+test('holding the gold cap while arming leaves the realm for a deliberate second pull',()=>{
+  const local={alive:true,grounded:true,spell:'fireball',ultimate:'chivalry',ultimateState:{id:'chivalry',phase:'active',startedAt:0,until:30,champion:{spent:{}}}};
+  const {input,controls,send}=setup(local);
+  input.touch=controls;
+  const stick={target:controls.layer};
+  send('pointerdown',100,400,stick);
+  send('pointermove',100,344,stick);
+  assert.equal(input.movement().sprint,false);
+  send('pointermove',100,316,stick);
+  assert.equal(input.movement().sprint,true);
+  assert.equal(input.movement().realmSprint,false);
+  local.ultimateState.champion.exemplifyArmed=true;
+  controls.update(local,10);
+  assert.equal(input.movement().realmSprint,false);
+  assert.equal(controls.plungeOffered,true);
+  assert.equal(controls.buttons.spell.dataset.face,'fireball:FLAME');
+  send('pointermove',100,270,stick);
+  assert.equal(input.movement().realmSprint,true);
+  send('pointermove',100,316,stick);
+  assert.equal(input.movement().realmSprint,false);
+  assert.equal(input.movement().sprint,true);
+  send('pointerup',100,316,stick);
 });

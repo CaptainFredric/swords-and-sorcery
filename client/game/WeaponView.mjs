@@ -1106,7 +1106,7 @@ export class WeaponView {
       // (the spin takes the arms round with the body; the view and the aim stay: fpChivalry.mjs)
       if (!frozen) this.armsTurn = combo?.turn ?? 0;
       const volleyAge = this.combatServerNow - championOf(this.combatPlayer)?.volleyAt;
-      if (volleyAge >= 0 && volleyAge < .58) this.armsTurn = .93*Math.sin(volleyAge*Math.PI/.165);
+      if (volleyAge >= 0 && volleyAge < .7425) this.armsTurn = .93*Math.sin(volleyAge*Math.PI/.2475);
       this.group.rotation.y += this.armsTurn ?? 0;
       if (this.armsTurn && championOf(this.combatPlayer) && this.chivalryArms.swing) {
         // The camera already pitches the view rig. Undo only the excess.

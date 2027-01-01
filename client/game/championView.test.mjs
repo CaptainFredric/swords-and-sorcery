@@ -142,7 +142,7 @@ test('each first of his has a pose and a camera for all of its length, with no j
   for (const kind of Object.keys(CHAMPION_FIRSTS)) { const { free } = CHAMPION_FIRSTS[kind]; let was = null, cuts = 0;
     for (let t = 0; t <= free; t += 1 / 120) { const { sword } = actAt(kind, t), shot = actCamera({ kind, since: t }), now = [...sword.wrist, ...sword.aim, ...shot.at]; assert.ok(now.every(Number.isFinite), kind);
       if (was) { const moved = Math.hypot(...now.slice(6).map((v, i) => v - was[i + 6])); if (moved > 1) cuts += 1; assert.ok(Math.hypot(...now.slice(0, 3).map((v, i) => v - was[i])) < 0.12 && (moved < 0.35 || moved > 1), `${kind} at ${t.toFixed(2)}: ${moved}`); } was = now; }
-    assert.equal(cuts, kind === 'spell' ? 1 : 0); }
+    assert.equal(cuts, ['spell','sprint'].includes(kind) ? 1 : 0); }
 });
 
 test('once he is not drawn, nothing that had left him hangs in the air', () => {

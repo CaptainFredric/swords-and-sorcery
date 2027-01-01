@@ -82,7 +82,7 @@ import { oneHitAlong, oneHitWorldContact, planOneHitTeleport } from '../src/oneH
 import { bladeSpell, elementalSlash, slashSpell } from '../src/chivalryElements.mjs';
 import { pieceEnds, PIECE, pieceBeats, pieceCommitted, pieceFlares, pieceLeft, pieceLit, pieceOf, pieceScene, pieceSlams } from '../src/disasterpiece.mjs';
 import { LIMBS, limbDamage, limbMove, limbsFree } from '../src/pieceLimbs.mjs';
-import { CHAMPION, hymnStart, CHAMPION_SWING, CHAMPION_BOLT_SLAM, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, changeHymn, EXEMPLIFY_COST, boltSlamForce, boltSlamShare, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
+import { CHAMPION, PHRASE, hymnStart, CHAMPION_SWING, CHAMPION_BOLT_SLAM, CHAMPION_GUARD_DEG, CHAMPION_MANTLE, CHAMPION_MOVE, CHAMPION_SHATTER, changeHymn, EXEMPLIFY_COST, boltSlamForce, boltSlamShare, boltsNow, championOf, championAct, championCommitted, championImmune, championRooted, championScene, championShatterHp, CHAMPION_FIRSTS, exemplifyArmed, exemplifyAvailable, extendChampion, growChampionMantle, nextExemplify, plungeHoverY, unstoppable } from '../src/champion.mjs';
 import { GREAT_SUNDER, LAST_CUT, brokenGround, endhancedNext, greatCommitted, greatScene, sinking, wakeMeets, keepsProwess, proofRefusal, turnDamage, turnShare, turned, turningBlade } from '../src/greatSunder.mjs';
 import { shotFrom, blastDamage, blastDistance, burnFrom, calledAtOnce, chillFrom, chillScale, moreCold, nominalSpellDamage, spellExposure, spellFor, strongerChill } from '../src/spells.mjs';
 import { CANNONIZE, cannonKick, cannonRefusal, cannonShare } from '../src/cannonize.mjs';
@@ -404,6 +404,14 @@ function startSwordChain(player, nowSec) {
   // (for the body that shows it: how many of this chain's strikes have landed, and how it ended; kept after it ends)
   player.attackLanded = 0;
   player.attackEnd = null;
+  const c=championOf(player);
+  if (player.attackSwift && nowSec<c.spinUntil) {
+    delete c.spinUntil;
+    player.attackNextStrike=player.attackSettled=player.attackLanded=2;
+    player.attackCommitted=3;
+    player.attackPace=swingPace(player);
+    player.attackStartedAt=nowSec-player.attackPace*(SWORD_STRIKE_TIMES[2]-strikeSpan(SPIN).early);
+  }
 }
 
 // whether the strike about to begin was asked for by a tap, already let go of
@@ -2339,11 +2347,12 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   const victim = room.players.get(victimId);
   if (championOf(victim)?.act?.kind==='sprint' || championOf(room.players.get(attackerId))?.act?.kind==='sprint') return false;
   if (!victim || !victim.alive || (!bypassImmunity && victim.spawnProtectionUntil > nowSec)) return false;
+  if (!bypassImmunity && !internalHazard && amount>0 && answerRiposte(room,victim,room.players.get(attackerId),nowSec)) return false;
   if (!ultimate && !exemplify && ['sword','gauntlet','punch'].includes(source) && attackerId && attackerId !== victimId) {
     for (const knight of room.players.values()) {
       if (knight === victim || !areAllies(room,knight,victim)) continue;
       const field = shieldField(knight,nowSec);
-      if (!field || !insideShield(field,victim.position)) continue;
+      if (!field || !insideShield(field,victim.position) || Math.hypot(knight.position.x-victim.position.x,knight.position.z-victim.position.z)>CHAMPION_FIRSTS.guard.cover) continue;
       knight.guardStamina = Math.max(0,knight.guardStamina-CHAMPION_FIRSTS.guard.blockCost);
       knight.lastGuardDrainAt = nowSec;
       shieldCut(room,knight,victim.position,nowSec);
@@ -2439,6 +2448,7 @@ export function applyDamage(room, attackerId, victimId, amount, source, nowSec, 
   }
   // the Practice Yard's PLOT ARMOR: the blow still lands (its shove, its stagger, the guard it drains), the health does
   // not move. (A fall into the abyss is not a blow: killPlayer, as ever.)
+  if (!bypassImmunity && !internalHazard && !ultimate && shieldField(victim,nowSec)) finalAmount=Math.ceil(finalAmount*.3);
   if (victim.plotArmor && room.mode === GAME_MODES.PRACTICE && !bypassImmunity) finalAmount = 0;
   // Paragone Mantle HP shield: absorbs incoming damage first (leaving real base HP intact).
   // When Mantle drops to 0, Paragone breaks early ('PARAGONER')!
@@ -3388,12 +3398,12 @@ function stepProjectiles(room, dt, nowSec, world, { filterOwnerId = null } = {})
       for (const defender of room.players.values()) {
         const field=shieldField(defender,nowSec);
         if (!field || areAllies(room,defender.id,projectile.ownerId)) continue;
-        const dx=after.x-before.x, dz=after.z-before.z, x=before.x-field.from.x, z=before.z-field.from.z;
-        const l=dx*dx+dz*dz, dot=x*dx+z*dz, c=x*x+z*z-CHAMPION_FIRSTS.guard.radius**2;
+        const dx=after.x-before.x, dz=after.z-before.z, x=before.x-defender.position.x, z=before.z-defender.position.z;
+        const l=dx*dx+dz*dz, dot=x*dx+z*dz, c=x*x+z*z-CHAMPION_FIRSTS.guard.cover**2;
         const t=c<=0 ? 0 : (-dot-Math.sqrt(dot*dot-l*c))/l;
         if (!(t>=0 && t<=1)) continue;
         const y=before.y+(after.y-before.y)*t;
-        if (Math.abs(y-field.from.y-1)>CHAMPION_FIRSTS.guard.height-1) continue;
+        if (!insideShield(field,{x:before.x+dx*t,y:y-1,z:before.z+dz*t}) || Math.abs(y-field.from.y-1)>CHAMPION_FIRSTS.guard.height-1) continue;
         hits.push({kind:'intercept',defender,t,point:[before.x+dx*t,y,before.z+dz*t]});
       }
     }
@@ -4987,6 +4997,17 @@ function stepUltimate(room, player, nowSec, world=room.world, dt=0) {
     return;
   }
   // (a champion's Guard goes up when his arms are his own: not while he is still passing the sword over)
+  if (state.phase==='active' && practising(room,player)) {
+    if (state.champion?.spent && !championAct(player,nowSec)) delete state.champion.spent;
+    // Renew on a phrase boundary before the finale. A manual cancel still wins.
+    if (player.plotArmor && Number.isFinite(state.until)) {
+      if (state.champion && state.until-nowSec<6) {
+        state.until+=PHRASE;
+        state.champion.balance=(state.champion.balance ?? state.until-PHRASE-hymnStart(state))+PHRASE;
+      }
+      else if (!state.champion && !state.piece && nowSec>=state.until && ultimate.activeSec>0) state.until+=ultimate.activeSec;
+    }
+  }
   if (state.champion && !state.raised && player.alive && nowSec >= state.startedAt + CHAMPION.freeSec) { state.raised = true; setGuard(room, player.id, true, nowSec, { auto: true }); }
   // Paragone Mantle drains continuously while not fighting after the opening grace period.
   if (state.champion && player.alive && dt > 0 && nowSec >= state.startedAt + CHAMPION.freeSec + CHAMPION_MANTLE.graceSec) {
@@ -5475,7 +5496,8 @@ function throwWake(room, player, spared, nowSec) {
 function walkRealm(room,p,act,now,dt,world) {
   const r=CHAMPION_FIRSTS.sprint, input=p.input;
   p.lastGuardDrainAt=now;
-  if (!act.exit && input.sprint && input.forward>0 && p.guardStamina>0) {
+  if (now<act.at+r.enter) return;
+  if (!act.exit && input.realmSprint !== false && input.sprint && input.forward>0 && p.guardStamina>0) {
     const step=Math.min(dt,p.guardStamina/r.drain);
     p.guardStamina=Math.max(0,p.guardStamina-step*r.drain);
     p.yaw=input.yaw ?? p.yaw;
@@ -5506,7 +5528,7 @@ function walkRealm(room,p,act,now,dt,world) {
 function arrive(room,p,act,now,world) {
   delete championOf(p).act;
   p.spawnProtectionUntil=act.priorProtection;
-  room.events.push({type:'realmReturn',playerId:p.id,point:{...p.position},at:now});
+  room.events.push({type:'realmReturn',yaw:p.yaw,playerId:p.id,point:{...p.position},at:now});
   const route=act.route;
   if(Math.hypot(route.at(-1).x-p.position.x,route.at(-1).z-p.position.z)<.5) route.pop();
   route.push({...p.position});
@@ -5580,9 +5602,48 @@ function stepShield(room,p,act,now,world) {
   }
 }
 
+// Each ally can claim a little guard once per seal. No passive damage,
+// and spending the guard again does not refresh the gift.
+function stepSeal(room,owner,now,world) {
+  const seal=championOf(owner)?.seal;
+  if (!seal || now>=seal.until) return;
+  for (const p of room.players.values()) {
+    if (!p.alive || !areAllies(room,owner,p) || p.guardStamina>=100 || seal.claimed.has(p.id) || occupiedMachineId(p)) continue;
+    const a=seal.point,b=p.position;
+    if (Math.abs(a.y-b.y)>1 || Math.hypot(a.x-b.x,a.z-b.z)>seal.radius*.82 || targetBlockedByWorld({position:a},p,world)) continue;
+    seal.claimed.add(p.id);
+    p.guardStamina=Math.min(100,p.guardStamina+CHAMPION_FIRSTS.plunge.gift);
+    room.events.push({type:'sealGift',playerId:p.id,point:{...b},at:now});
+  }
+}
+
+function stepDuet(room,player,act,now,world) {
+  const rules=CHAMPION_FIRSTS.attack;
+  act.beat??=0;
+  while (act.beat<rules.sequence.length && now>=act.at+rules.sequence[act.beat]) {
+    const beat=act.beat++, at=act.at+rules.sequence[beat], point={...player.position};
+    const yaw=act.yaw+(beat>=3 ? Math.PI/4+(beat-3)*2*Math.PI/3 : 0);
+    const index=beat<3 ? beat : beat-3;
+    room.events.push({type:'championDuet',playerId:player.id,point,yaw,index,beat,at});
+    // The opening wave has its own sweep. The pair share the hit on
+    // each of the remaining beats, including their mirrored cuts.
+    if (!beat) continue;
+    for (const t of room.players.values()) {
+      if (!t.alive || areAllies(room,player,t) || t.spawnProtectionUntil>now || occupiedMachineId(t)) continue;
+      const x=t.position.x-point.x, z=t.position.z-point.z, d=Math.hypot(x,z);
+      if (d>2.8 || Math.abs(t.position.y-point.y)>1.7) continue;
+      const ahead=-x*Math.sin(yaw)-z*Math.cos(yaw);
+      if ((beat===1 && ahead<0) || (beat>=3 && Math.abs(ahead)<d*.48)) continue;
+      if (targetBlockedByWorld(player,t,world) || swordGuards(t,player,now)) continue;
+      applyDamage(room,player.id,t.id,2,'sword',now,null,{ultimate:true,exemplify:act.receipt});
+    }
+  }
+}
+
 function stepChampionAct(room, player, nowSec, world) {
   const act = championOf(player)?.act; if (!act || !player.alive) return;
   if (nowSec >= act.until && act.let) return;
+  if (act.kind==='attack') stepDuet(room,player,act,nowSec,world);
   const rules = CHAMPION_FIRSTS[act.kind];
   if (act.kind === 'guard') return stepShield(room,player,act,nowSec,world);
   if (act.kind === 'jump') return;
@@ -5632,13 +5693,41 @@ function stepChampionAct(room, player, nowSec, world) {
       applyDamage(room, player.id, target.id, hurt, 'champion_plunge', nowSec, push, { ultimate: true, guarded, exemplify: act.receipt });
       if (core && target.alive && !guarded) staggerBy(room, target, imp.stagger, nowSec, player.id);
     }
+    championOf(player).seal={point,radius:effRadius,claimed:new Set(),until:player.ultimateState.until};
     room.events.push({ type: 'championPlungeImpact', playerId: player.id, point, radius: effRadius, coreRadius: effCore, dropHeight: Math.round(dropHeight * 100) / 100, until: player.ultimateState?.until ?? nowSec, at: nowSec });
     return;
   }
-  if (rules.path) { cutThrough(room, player, act, rules.path, nowSec, world); return; }
+  if (rules.path) {
+    if (act.let) return;
+    cutThrough(room,player,act,rules.path,nowSec,world);
+    if (nowSec>=act.at+MOVEMENT.dashDuration) {
+      act.let=true;
+      const yaw=Math.atan2(act.way.x,act.way.z);
+      player.yaw=player.input.yaw=yaw;
+      room.events.push({type:'championArrival',playerId:player.id,yaw,point:{...player.position},at:nowSec});
+    }
+    return;
+  }
   if (act.let || nowSec + 1e-9 < act.at + rules.blow) return;
   act.let = true;
-  if (act.kind === 'spell') { volley(room, player, act.spell, rules, nowSec, world, act.receipt); return; }
+  const c=championOf(player);
+  if (act.kind === 'spell') {
+    const {eye,direction}=galeAim(player,room);
+    const flame={playerId:player.id,point:{...eye},way:{...direction},at:nowSec,until:player.ultimateState.until};
+    (c.flames??=[]).push({...flame,receipt:act.receipt,last:0,hit:new Set(),burst:new Set()});
+    room.events.push({type:'royalFlame',...flame});
+    return;
+  }
+  if (act.technique==='riposte') {
+    c.brace={until:nowSec+1.25,receipt:act.receipt};
+    room.events.push({type:'championBrace',playerId:player.id,point:{...player.position},at:nowSec});
+    return;
+  }
+  if (act.kind==='attack' || act.technique==='whirl') {
+    const fixed=act.technique==='whirl';
+    c.echo={point:{...player.position},receipt:act.receipt,yaw:player.yaw,next:nowSec+(fixed ? .5 : .94),index:0,fixed};
+    if (fixed) c.spinUntil=nowSec+3;
+  }
   if (act.kind === 'technique') {
     const held = player.swordTechniqueHeld;
     if (!requestSwordTechnique(room, player.id, true, nowSec, { first: true, cutIn: (p) => stopSwordChain(p, {}, room, nowSec) })) return;
@@ -5649,19 +5738,87 @@ function stepChampionAct(room, player, nowSec, world) {
   (room.airWakes ??= []).push({ ownerId: player.id, rules: arc, champion: true, exemplify: act.receipt, at, way, bornAt: nowSec, reached: 0, caught: [], drawn: [] });
   room.events.push({ type: 'championArc', playerId: player.id, kind: act.kind, at: nowSec, point: { ...at }, way: { ...way }, reach: arc.reach, speed: arc.speed, spread: arc.spread });
 }
-// (three of it abreast, or the whole of it at once. Whoever is caught by one is passed over by the rest: `volley`)
-function volley(room, player, id, rules, nowSec, world, exemplify) {
-  const spell = spellFor(id), { eye, direction } = galeAim(player, room);
-  if (spell.kind) { player.bladeCast = { spell: id, at: nowSec, spared: [], exemplify }; castFromBlade(room, player, nowSec, world); return; }
-  const flat = Math.hypot(direction.x, direction.z) || 1, right = { x: -direction.z / flat, z: direction.x / flat }, caught = [];
-  rules.fan.forEach((degrees, i) => {
-    const a = degrees * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), way = { x: direction.x * c + right.x * s * flat, y: direction.y, z: direction.z * c + right.z * s * flat }, aside = (i - (rules.fan.length - 1) / 2) * rules.abreast, key = `f${++projectileCounter}`;
-    const projectile = { id: key, ownerId: player.id, spell: id, bornAt: nowSec, ultimate: true, fromBlade: true, volley: true, spared: caught, exemplify,
-      position: { x: eye.x + way.x * 0.7 + right.x * aside, y: eye.y + way.y * 0.7 - 0.1, z: eye.z + way.z * 0.7 + right.z * aside }, velocity: { x: way.x * spell.speed, y: way.y * spell.speed, z: way.z * spell.speed } };
-    room.projectiles.set(key, projectile);
-    room.events.push({ type: 'projectileSpawned', projectile: { ...structuredClone(projectile), spared: [] }, at: nowSec });
+// The royal flame ignores terrain. Sweep between ticks, resolving direct
+// impacts before splash so iteration order cannot discount a direct hit.
+function stepRoyalFlames(room, owner, now) {
+  const champion=championOf(owner), rules=CHAMPION_FIRSTS.spell;
+  if (!champion?.flames?.length) return;
+  champion.flames=champion.flames.filter(f=>{
+    if (now>=f.until) return false;
+    const distance=(now-f.at)*rules.speed;
+    const contacts=[];
+    for (const p of room.players.values()) {
+      if (!p.alive || areAllies(room,owner,p) || p.spawnProtectionUntil>now || occupiedMachineId(p)) continue;
+      const x=p.position.x-f.point.x, y=p.position.y+1-f.point.y, z=p.position.z-f.point.z;
+      const along=Math.max(f.last,Math.min(distance,x*f.way.x+y*f.way.y+z*f.way.z));
+      if (Math.hypot(x-along*f.way.x,y-along*f.way.y,z-along*f.way.z)<=rules.radius && !f.burst.has(p.id)) contacts.push(p);
+    }
+    f.last=distance;
+    const burn=(p,amount)=>{
+      if (f.hit.has(p.id)) return;
+      f.hit.add(p.id);
+      applyDamage(room,owner.id,p.id,amount,'fireball',now,null,{ultimate:true,exemplify:f.receipt});
+    };
+    for (const p of contacts) {
+      f.burst.add(p.id);
+      burn(p,rules.damage);
+    }
+    for (const p of contacts) {
+      const point={...p.position};
+      room.events.push({type:'royalBurst',playerId:owner.id,point,at:now,radius:rules.splash});
+      for (const t of room.players.values()) {
+        if (!t.alive || areAllies(room,owner,t) || t.spawnProtectionUntil>now || occupiedMachineId(t)) continue;
+        if (Math.hypot(t.position.x-point.x,t.position.z-point.z,t.position.y-point.y)<=rules.splash) burn(t,rules.edge);
+      }
+    }
+    return true;
   });
 }
+
+// A fixed afterimage for Whirl, a pursuing one for Attack. Both remain
+// interruptible by ending the form, and neither can strike through walls.
+function stepSwordEcho(room,owner,now,world) {
+  const c=championOf(owner), e=c?.echo;
+  if (!e || now<e.next) return;
+  const targets=[...room.players.values()].filter(p=>p.alive && !areAllies(room,owner,p) && p.spawnProtectionUntil<=now && !occupiedMachineId(p));
+  const distance=p=>Math.hypot(p.position.x-e.point.x,p.position.y-e.point.y,p.position.z-e.point.z);
+  const clear=p=>!targetBlockedByWorld({position:e.point},transformFor(p,now),world);
+  const nearest=targets.filter(p=>distance(p)<=CHAMPION_FIRSTS.attack.arc.reach && clear(p)).sort((a,b)=>distance(a)-distance(b))[0];
+  let yaw=e.yaw;
+  if (nearest && !e.fixed) {
+    yaw=Math.atan2(e.point.x-nearest.position.x,e.point.z-nearest.position.z);
+    const advance=Math.min(4.5,Math.max(0,distance(nearest)-1.3));
+    e.point.x-=Math.sin(yaw)*advance;
+    e.point.z-=Math.cos(yaw)*advance;
+  }
+  const radius=e.fixed ? CHAMPION_FIRSTS.technique.round.reach : 2.8;
+  room.events.push({type:'championEcho',playerId:owner.id,point:{...e.point},yaw,index:e.fixed?2:e.index%3,at:now,radius});
+  for (const p of targets) {
+    if (distance(p)>radius || !clear(p) || (!e.fixed && p!==nearest)) continue;
+    if (!swordGuards(p,{position:e.point,history:[],ultimateState:owner.ultimateState},now))
+      applyDamage(room,owner.id,p.id,e.fixed?4:5,'sword',now,null,{ultimate:true,exemplify:e.receipt});
+  }
+  e.next+=e.fixed ? .44 : .52;
+  if (++e.index>=(e.fixed?2:3)) delete c.echo;
+}
+
+function answerRiposte(room,knight,attacker,now) {
+  const c=championOf(knight), brace=c?.brace;
+  if (!brace || now>brace.until || !attacker?.alive || attacker===knight || championRooted(knight,now)) return false;
+  delete c.brace;
+  const x=attacker.position.x-knight.position.x,z=attacker.position.z-knight.position.z;
+  const length=Math.hypot(x,z)||1, way={x:x/length,z:z/length};
+  const yaw=Math.atan2(-way.x,-way.z);
+  knight.yaw=knight.input.yaw=yaw;
+  knight.dashDir=way;
+  knight.dashBolt=true;
+  knight.dashCarry=Math.min(2.8,Math.max(.01,length/MOVEMENT.dashDistance));
+  knight.dashUntil=now+MOVEMENT.dashDuration;
+  c.counter={at:now,from:{...knight.position},cut:[],receipt:brace.receipt};
+  room.events.push({type:'championCounter',playerId:knight.id,point:{...knight.position},yaw,at:now});
+  return true;
+}
+
 // (each tick of his Dash: whoever stands where he has gone between the last and this is cut once, and thrown to the side of it they are on)
 function cutThrough(room, player, act, rules, nowSec, world) {
   const from = act.was ?? act.from, to = { ...player.position }; act.was = to;
@@ -5723,15 +5880,22 @@ function stepVolley(room, player, now, world) {
     const index = v.index++, at = v.at + rules.interval * index;
     const { yaw, pitch, position } = player;
     const lean = Math.min(1, Math.max(-1, pitch / (Math.PI/2))) * CHAMPION.spinLeanDeg * Math.PI/180;
-    room.events.push({ type: 'championFlurry', playerId: player.id, volleyAt:v.at, point: { ...position }, yaw, lean, index, at });
+    const angle=yaw+Math.PI/4+index*2*Math.PI/3;
+    const enemies=[...room.players.values()].filter(t=>t!==player && t.alive && !areAllies(room,player,t) &&
+      t.spawnProtectionUntil<=now && !occupiedMachineId(t) && !targetBlockedByWorld(player,transformFor(t,now),world));
+    const distance=t=>Math.hypot(t.position.x-position.x,t.position.y-position.y,t.position.z-position.z);
+    const nearest=enemies.filter(t=>distance(t)<=rules.reach).sort((a,b)=>distance(a)-distance(b))[0];
+    const ghostYaw=nearest ? Math.atan2(position.x-nearest.position.x,position.z-nearest.position.z) : angle+Math.PI;
+    room.events.push({ type: 'championFlurry', playerId: player.id, volleyAt:v.at, point: { ...position }, yaw:angle, ghostYaw, lean, index, at });
     for (const t of room.players.values()) {
       if (!t.alive || t.id === player.id || areAllies(room, player.id, t.id) || t.spawnProtectionUntil > now || occupiedMachineId(t)) continue;
       const x = t.position.x-position.x, z = t.position.z-position.z, y = t.position.y-position.y;
-      const side = x*Math.cos(yaw) - z*Math.sin(yaw);
+
       const ahead = -x*Math.sin(yaw) - z*Math.cos(yaw);
       const high = y*Math.cos(lean) - ahead*Math.sin(lean);
       if (Math.hypot(x,y,z) > rules.reach || high < -1.6 || (index < 3 && high > 1.9)) continue;
-      if ((index === 0 && side < -.85) || (index === 1 && side > .85) || (index === 3 && ahead < -.6 && high < .8)) continue;
+      const projection=-x*Math.sin(angle)-z*Math.cos(angle);
+      if (t!==nearest && Math.abs(projection)<Math.hypot(x,z)*.48) continue;
       if (targetBlockedByWorld(player, transformFor(t, now), world)) continue;
       const guarded = swordGuards(t, player, now);
       if (!guarded) applyDamage(room, player.id, t.id, Math.round(rules.damage * (v.quick ? SWORD_TEMPO.damage/GAME.swordDamage : 1)), 'sword', now, null, { ultimate: true });
@@ -6214,7 +6378,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     if(player.swordTechnique&&nowSec<(player.staggerUntil??-Infinity))interruptSwordTechnique(player,nowSec);
     stepUltimate(room, player, nowSec, world, dt);
     const realm = championOf(player);
-    if (realm && player.input?.sprint && player.input.forward>0 && player.grounded && player.guardStamina>0 &&
+    if (realm && player.input?.realmSprint !== false && player.input?.sprint && player.input.forward>0 && player.grounded && player.guardStamina>0 &&
         !player.restlessCarrying && !player.carryingObjective && !occupiedMachineId(player) && !player.swordTechnique &&
         !player.dashBolt && !realm.spent?.sprint && exemplifyArmed(player,nowSec)) {
       triggerChampionExemplify(room,player,'sprint',nowSec);
@@ -6417,7 +6581,7 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
       const leap = champion?.act?.kind === 'jump' && nowSec < champion.hangUntil && !player.dashBolt;
       if (leap && !championAct(player,nowSec) && input.crouch && !player.crouchHeld && !champion.spent?.plunge) champion.exemplifyArmed = true;
       const wantAirPlunge = (Boolean(input.jump) && !player.jumpHeld) || (Boolean(input.crouch) && !player.crouchHeld);
-      if (wantAirPlunge && !player.grounded && exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.plunge && !championAct(player, nowSec)) {
+      if (wantAirPlunge && (!player.grounded || (input.crouch && !player.crouchHeld)) && exemplifyArmed(player, nowSec) && !championOf(player)?.spent?.plunge && !championAct(player, nowSec)) {
         triggerChampionExemplify(room, player, 'plunge', nowSec);
         player.jumpHeld = Boolean(input.jump);
         player.crouchHeld = Boolean(input.crouch);
@@ -6549,7 +6713,17 @@ export function stepRoom(room, dt, nowSec, world = room.world) {
     // a Vortex's blade goes round, and its embers leave
     if (player.ultimateState?.angle !== undefined) stepVortex(room, player, dt, nowSec, world);
     if (player.ultimateState?.great) stepGreatSunder(room, player, nowSec, world);
-    if (player.ultimateState?.champion) stepChampionAct(room, player, nowSec, world);
+    if (player.ultimateState?.champion && player.alive) {
+      stepChampionAct(room,player,nowSec,world);
+      stepSeal(room,player,nowSec,world);
+      stepRoyalFlames(room,player,nowSec);
+      stepSwordEcho(room,player,nowSec,world);
+      const c=championOf(player);
+      if (c?.counter) {
+        cutThrough(room,player,c.counter,CHAMPION_FIRSTS.dash.path,nowSec,world);
+        if (nowSec>=c.counter.at+MOVEMENT.dashDuration) delete c.counter;
+      }
+    }
     stepOneHitActor(room,player,dt,nowSec,world);
   }
 

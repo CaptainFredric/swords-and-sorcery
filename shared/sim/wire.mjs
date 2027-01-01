@@ -826,6 +826,7 @@ export function applyRoomCommand(room, player, message, time) {
         // Explicit held controls for mobile. Legacy Space retains tap/hold jump.
         flightRise: Boolean(player.operatingFightFlightId&&message.flightRise),
         flightLower: Boolean(player.operatingFightFlightId&&message.flightLower),
+        realmSprint: message.realmSprint !== false,
         sprint: Boolean(message.sprint)&&!player.restlessCarrying,
         crouch: Boolean(!player.operatingRamId&&!player.operatingDragOonId&&!player.aboardDragOonId&&message.crouch),
         dragOonCrouch: Boolean(player.operatingDragOonId && (message.dragOonCrouch || message.crouch)),

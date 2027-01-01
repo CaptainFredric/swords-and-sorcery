@@ -13,7 +13,7 @@ import { combatActionPolicy } from '../../shared/src/combatActionPolicy.mjs';
 import {ascensionValkyrieReady} from '../../shared/src/flightTerminalPolicy.mjs';
 import { spellFor } from '../../shared/src/spells.mjs';
 import { shieldTileView } from '../ui/shieldTileView.mjs';
-import { isDeliberateTap, lookDelta, stickVector, touchLayerPoint, TOUCH } from './touchControlsModel.mjs';
+import { isDeliberateTap, lookDelta, footStick, stickVector, touchLayerPoint, TOUCH } from './touchControlsModel.mjs';
 import { screenTurn } from '../ui/screenTurn.mjs';
 import { layPhoneLanes } from '../ui/phoneLanes.mjs';
 import { ICONS, iconSvg } from '../ui/icons.mjs';
@@ -45,7 +45,7 @@ import { siegePracticeMarks } from '../ui/siegePracticeMarks.mjs';
 import { cracksOn, rustTile, shatterThumbs } from '../ui/rustView.mjs';
 import { mayPlunge } from '../../shared/src/plunge.mjs';
 import { brokenOff } from '../../shared/src/rust.mjs';
-import { endhanceSaid } from '../../shared/src/champion.mjs';
+import { endhanceSaid, exemplifyAvailable, exemplifyArmed, championAct, moveCost } from '../../shared/src/champion.mjs';
 
 // On-screen controls for phones and tablets. They drive the same InputController actions as the mouse and
 // keyboard, so the server, prediction and animation see no difference between the two.
@@ -622,6 +622,7 @@ export class TouchControls {
     const heldFlightJump=Boolean(this.flightMounted&&this.flightJumpDownAt!=null&&
       (this.jumpHeld||ritualJump)&&performance.now()-this.flightJumpDownAt>=FLIGHT_TAP_MS);
     const result = {
+      ...(this.stick ? {realmSprint:Boolean((this.realmReady || this.inRealm) && this.stickState.realm)} : {}),
       forward: (moveAllowed && !this.dragPaxMounted) ? this.stickState.forward : 0,
       right: (moveAllowed && !this.dragPaxMounted) ? this.stickState.right : 0,
       jump: this.ramMounted || this.dragPaxMounted ? false :
@@ -674,6 +675,22 @@ export class TouchControls {
   update(local, serverNow, { practice = false, snapshot = null, onFootThirdPerson = false } = {}) {
     // (Practice: a swipe across the siege Skill button steps through the machine's Skills; anywhere else it only aims)
     this.practice = Boolean(practice);
+    const options=exemplifyAvailable(local,serverNow);
+    const armed=exemplifyArmed(local,serverNow);
+    this.royalFlame=armed && options.includes('spell');
+    this.inRealm=championAct(local,serverNow)?.kind==='sprint';
+    const ready=armed && options.includes('sprint');
+    if (ready && !this.realmReady) this.stickState.realm=false;
+    this.realmReady=ready;
+    this.stickBase.classList.toggle('realm-ready',ready || this.inRealm);
+    this.layer.classList.toggle('empower-ready',options.length>0);
+    this.layer.classList.toggle('empower-armed',armed);
+    for (const key of ['attack','guard','dash','spell','technique','jump','crouch']) {
+      const kind=key==='crouch'||(key==='jump'&&!local?.grounded)?'plunge':key;
+      const tile=this.buttons[key];
+      if (armed && options.includes(kind)) tile.dataset.empower='✦ '+moveCost(local.ultimateState,kind,serverNow)+'s';
+      else delete tile.dataset.empower;
+    }
     const down=Boolean(local&&!local.alive);
     // (felled lacking integrity, they go to pieces with the rest of his screen: ui/rustView.mjs)
     if(down&&!this.deadNavigationEnabled&&local.deathByRust)shatterThumbs(this.layer);
@@ -796,7 +813,8 @@ export class TouchControls {
     } else {
       this.buttons.spell.hidden = false;
       this.buttons.spell.classList.remove('steel-ward-active');
-      this.#showSpell(spellFor(local.spell), local.spell === null || !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local), local.spell === null, local);
+      if (this.royalFlame) this.#showSpell({...spellFor('fireball'),short:'FLAME',label:'Royal Flame'},false,null,false,local);
+      else this.#showSpell(spellFor(local.spell), local.spell === null || !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local), local.spell === null, local);
     }
     if (this.preparedTouch) this.#showPreparedTouch();
     // the Practice Yard: the real cooldown shown, and a mark while the button works anyway
@@ -822,7 +840,7 @@ export class TouchControls {
         continue;
       }
       const preparedCurrent = key === 'spellReadyAt' && this.prepared.visible ? this.prepared.spells.find((spell) => spell.current) : null;
-      const remaining = preparedCurrent?.remaining ?? Math.max(0, (local[key] ?? 0) - serverNow);
+      const remaining = key==='spellReadyAt' && this.royalFlame ? 0 : preparedCurrent?.remaining ?? Math.max(0, (local[key] ?? 0) - serverNow);
       const ready = remaining <= 0.01;
       element.classList.toggle('cooling', !ready);
       element.style.setProperty('--cooldown', String(Math.min(1, remaining / seconds)));
@@ -833,7 +851,7 @@ export class TouchControls {
     this.buttons.crouch?.classList.toggle('crouched', !drag && Boolean(local.crouched));
     // its word says what it is doing: CROUCH to go down, DOWN while it holds the knight low
     if (!drag) {
-      this.plungeOffered = local.grounded === false && !local.slide && mayPlunge(local, serverNow);
+      this.plungeOffered = (armed && options.includes('plunge')) || (local.grounded === false && !local.slide && mayPlunge(local,serverNow));
       this.buttons.crouch?.classList.toggle('plunge', this.plungeOffered);
       const crouchWord = this.plungeOffered || local.plunge ? 'PLUNGE' : this.crouchLatched ? 'DOWN' : 'CROUCH';
       this.crouchWord = crouchWord;
@@ -1555,8 +1573,10 @@ export class TouchControls {
         (view.ultimate.short ?? view.ultimate.label).toUpperCase());
     button.dataset.action=view.action??'ultimate';
     // Its normal Ultimate word comes back as soon as the held aim ends.
-    const word = teleportAim ? 'DRAG TO AIM' : view.piece && local.ultimateState.piece.used ? view.label : view.endhanced ? 'GREATER' : // (short: it is a small round button)
-      (view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase());
+    const hint=exemplifyArmed(local,serverNow)?'ARMED':exemplifyAvailable(local,serverNow).length?'ENHANCE':null;
+    if(hint) button.setAttribute('aria-label',hint==='ARMED'?'Next highlighted move enhanced. Tap to cancel':'Tap to enhance your next move');
+    const word = hint ?? (teleportAim ? 'DRAG TO AIM' : view.piece && local.ultimateState.piece.used ? view.label : view.endhanced ? 'GREATER' : // (short: it is a small round button)
+      (view.word ?? (view.ultimate.short ?? view.ultimate.label).toUpperCase()));
     const label = button.querySelector('span');
     if (label.textContent !== word) label.textContent = word;
     // (the Disaster's picture is its name: its word is shown only when it asks for something)
@@ -2216,6 +2236,7 @@ export class TouchControls {
         return;
       }
       if (this.dragPaxMounted && !this.dragPaxSpellEligible) return;
+      if (this.royalFlame && !this.mounted) { this.input.castCurrentSpell(); return; }
       if (this.galeAvailable && !this.prepared?.visible) {
         this.galeGesture = { id: event.pointerId, ...gamePoint(event, this.layer), mode: 'balanced' };
         this.input.cast();
@@ -2487,7 +2508,9 @@ export class TouchControls {
     const dy = event.clientY - this.stick.clientY;
     const delta = screenTurn?.vector(dx, dy) ?? { x: dx, y: dy };
     const radius=(this.stickBase.getBoundingClientRect?.()?.width||112)/2;
-    const vector = stickVector(delta.x, delta.y, {radius:Math.max(40,radius),
+    const vector = !this.mounted && !this.inspectionFlight
+      ? footStick(delta.x,delta.y,radius,50,this.stickSprintRequested,this.realmReady||this.inRealm,this.stickState.realm)
+      : stickVector(delta.x, delta.y, {radius:Math.max(40,radius),
       deadZone:this.mounted?.06:TOUCH.deadZone,sprintActive:this.stickSprintRequested,
       reverseSprint:Boolean(this.ramMounted&&this.ramReverseAvailable)});
     this.stickSprintRequested = !this.flightMounted && !this.medMounted && vector.sprint;
@@ -2496,7 +2519,7 @@ export class TouchControls {
       (this.ramMounted&&this.ramReverseAvailable&&vector.forward<=-.55)));
     this.#gateHeld('move', true, 'touch-stick', false);
     const sprint = this.#gateHeld('sprint', this.stickSprintRequested, 'touch-stick');
-    this.stickState = { forward: vector.forward, right: vector.right, sprint };
+    this.stickState = { forward: vector.forward, right: vector.right, sprint, realm:vector.realm };
     this.stickKnob.style.transform = `translate(${vector.knob.x}px, ${vector.knob.y}px)`;
     this.stickBase.classList.toggle('sprint', sprint);
   }

@@ -45,6 +45,8 @@ export function championActRecipe(rand = Math.random, { kind = 'attack' } = {}) 
   const at = CHAMPION_FIRSTS[kind].blow, turns = kind === 'technique' ? [0.09, 0.24] : [0];
   return { layers: [
     { type: 'noise', filter: 'bandpass', freq: 1900 * about(rand, 0.06), sweepTo: 1200, q: 1.5, attack: 0.03, decay: 0.16, gain: 0.3 },
+    ...(['guard','technique'].includes(kind) ? [1280,2565,3990].map((freq,i)=>({type:'tone',wave:'sine',freq,attack:.003,decay:.42-i*.09,gain:.23/(1+i)})) : []),
+    ...(kind==='jump' ? [{type:'noise',filter:'bandpass',freq:200,sweepTo:2400,q:.65,attack:.22,decay:.36,gain:1.3,at:.14}] : []),
     ...turns.map((from) => ({ type: 'noise', filter: 'bandpass', freq: 480, sweepTo: 1500 * about(rand, 0.08), q: 0.9, attack: kind === 'technique' ? 0.09 : Math.max(0.05, at - 0.1), decay: 0.1, gain: 0.8, at: from })),
   ], reverb: 0.1 };
 }
@@ -164,7 +166,10 @@ export class ChampionHymn {
   end(id = null, fade = HYMN.lets, any = false) {
     if (!this.now || (!any && id !== null && this.now.id !== id)) return;
     for (const part of this.now.parts.values()) {
-      if (part.ending && fade === HYMN.lets && this.now.finaleEntered) continue;
+      if (part.ending && fade === HYMN.lets && this.now.finaleEntered) {
+        part.handle.place?.({gain:this.now.mine ? .1 : .035});
+        continue;
+      }
       part.handle.stop?.(this.now.due + part.at > this.engine.now ? 0 : fade);
     }
     this.now = null; this.engine?.hushMusic?.(1);
