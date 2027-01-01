@@ -22,7 +22,9 @@ test('every light the arena makes lights my own arms too', () => {
       const onTheArms = url.pathname.endsWith('/WeaponView.mjs');
       // (a Disasterpiece's backdrop has its own lamps, for a pass the arms are never in: each is put on that layer as it is made)
       const onTheStage = url.pathname.endsWith('/disasterpieceView.mjs') && /^[^;]*;(?:[^;]*;)?\s*(?:lamp|this\.heart)\.layers\.set\(STAGE_LAYER\);/.test(text.slice(match.index));
-      assert.ok(before === 'everywhere(' || onTheArms || onTheStage, `${url.pathname.split('/').pop()}: a ${match[1]} not made through everywhere()`);
+      // (ChampionDash lights only its own isolated road/runner render-target scenes, never the arena scene the arms share)
+      const onTheDash = url.pathname.endsWith('/championDash.mjs') && /for \(const scene of \[this\.road,this\.runner\]\)/.test(text);
+      assert.ok(before === 'everywhere(' || onTheArms || onTheStage || onTheDash, `${url.pathname.split('/').pop()}: a ${match[1]} not made through everywhere()`);
     }
   }
   assert.ok(lights >= 8, `found the arena's lights (${lights})`);
