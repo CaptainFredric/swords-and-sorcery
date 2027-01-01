@@ -23,7 +23,7 @@ const ASK_AGAIN = 2;
 // (balanced by measuring each instrument alone: melody on top, lute under it, the drone felt more than heard)
 export const INSTRUMENT_LEVELS = Object.freeze({
   lute: 0.42, harp: 0.85, drone: 0.015, choir: 0.022, flute: 0.11, horn: 0.085, strings: 0.018,
-  dum: 0.21, tek: 0.15, ghost: 0.11, war: 0.14, kettle: 0.24, anvil: 0.13, jingle: 0.5,
+  dum: 0.29, tek: 0.5, ghost: 0.42, war: 0.22, kettle: 0.24, anvil: 0.13, jingle: 0.5,
 });
 
 const PLUCKED = new Set(['lute', 'harp']);
@@ -318,6 +318,7 @@ export class MusicPlayer {
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       // one take per note: a few cents either way keeps repeats from sounding stamped
+      if (event.tune && event.tune !== 1) source.playbackRate.value = event.tune;
       if (PLUCKED.has(event.inst)) source.detune.value = (this.rand() - 0.5) * 8;
       const amp = ctx.createGain();
       amp.gain.value = level * humanVel;
