@@ -1,0 +1,74 @@
+/* The CrazyGames version. Out of sight: links off the site (itch.io, Buy Me a Coffee, YouTube), everything that needs the
+   multiplayer server. */
+[data-yard-follow], #end-follow, [data-credits-support], .herald-film,
+#quick-play, #private-button, #link-status, .link-mark, #herald-toast,
+#seek-duel, #shared-practice-mode, #siege-seek, .siege-secondary-links, #siege-companion-note,
+#breakthrough-find-public, #breakthrough-create-private, #mettle-renown-rehearse, [data-mettle-mode="FFA"],
+.siege-companion .mettle-order-note { display: none !important; }
+
+/* nothing under 11 px: their floor, in their smallest frame (800 x 450) */
+#menu .field-label, #menu .menu-button small, #play-button small, #duel-button small, #siege-blades-button small,
+#breakthrough-button small, #solo-button small, .menu-scroll-cue span, .identity-pill-edit, #siege-orders-summary,
+#siege-hub-size span, #siege-hub-format span, #siege-hub-arena span, #siege-hub-rounds span, #siege-hub-rival span,
+.mettle-group-label, #armory-challenges-tab span, #armory-kit-tab, #armory-siege-tab,
+.armory-slot-plaque .plaque-label, #armory-nav-siege .nav-label, .armory-turn-hint, #armory-reset-hero,
+#hud .ability em, #hud #duel-score i, #hud .health-label small,
+#end-next small, #first-lesson small, .end-figures dt, #end-rival > span, #renown-balance-header, #heraldry-reset-hero { font-size: 11px !important; }
+#hud .ability em, .armory-slot-plaque .plaque-label { letter-spacing: 0 !important; }
+
+body { user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+input { user-select: text; -webkit-user-select: text; }
+
+/* the controls, on a first visit's first duel: the same crimson cloth and brass as the practice tools */
+#first-keys {
+  position: absolute; z-index: 40; left: 16px; top: 50%; transform: translateY(-50%); pointer-events: none;
+  display: grid; gap: 9px; padding: 14px 18px 14px 14px;
+  background: linear-gradient(178deg, rgba(108, 31, 25, .94), rgba(64, 19, 16, .94) 55%, rgba(44, 14, 12, .95));
+  border: 1px solid #c99c52; border-radius: 4px;
+  box-shadow: inset 0 0 0 2px rgba(234, 220, 182, .08), 0 12px 34px rgba(0, 0, 0, .48);
+}
+#first-keys.waiting { left: auto; right: 28px; top: 42%; }
+#first-keys[hidden] { display: none; }
+#first-keys p { display: grid; grid-template-columns: 104px auto; gap: 12px; align-items: center; margin: 0; }
+#first-keys span { display: flex; gap: 3px; justify-content: flex-end; }
+#first-keys b { font: 700 15px/1.2 var(--font-script, sans-serif); color: #f4e4bf; }
+#first-keys kbd {
+  min-width: 23px; padding: 3px 5px; box-sizing: border-box; text-align: center;
+  font: 800 13px/1.2 var(--font-script, sans-serif); color: #2b1410;
+  background: linear-gradient(#f1dfb2, #c99c52); border-radius: 3px; box-shadow: 0 2px 0 #6d4a1c;
+}
+.first-mouse { width: 22px; height: 30px; border: 2px solid #e3c88c; border-radius: 11px; box-sizing: border-box; }
+.first-mouse.left { background: linear-gradient(90deg, #e3c88c 50%, transparent 50%) top / 100% 45% no-repeat; }
+.first-mouse.right { background: linear-gradient(90deg, transparent 50%, #e3c88c 50%) top / 100% 45% no-repeat; }
+
+/* the tutorial, offered where the first duel ends: under the next battle after a win, first and golden after a loss */
+.end-actions > #first-lesson { grid-column: 1 / -1; display: grid; gap: 5px; min-height: 58px; }
+#first-lesson[hidden] { display: none !important; }
+#first-lesson small { font: 700 11px/1.2 var(--font-script); letter-spacing: .04em; }
+.end-actions.lesson-first > #first-lesson { order: -1; }
+.end-actions.lesson-first > #end-next.primary-command { background: linear-gradient(180deg, var(--heraldry-iron-light), var(--heraldry-iron)); border-color: rgba(201, 156, 82, .5); color: var(--heraldry-cream); }
+.end-actions.lesson-first > #end-next.primary-command small { color: inherit; }
+
+/* where a battle ends: how close the next color is */
+#renown-next { margin: 10px auto 0; max-width: 300px; font: 700 13px/1.3 var(--font-script); color: #ffe9b8; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+#renown-next[hidden] { display: none; }
+#renown-next b { display: block; height: 8px; margin-top: 6px; overflow: hidden; border: 1px solid #c99c52; border-radius: 5px; background: rgba(20, 8, 6, .55); }
+#renown-next i { display: block; height: 100%; width: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+@media (max-height: 520px) { #renown-next { margin-top: 6px; font-size: 12px; } }
+#renown-reward { white-space: pre-line; }
+
+/* twelve colors in the Heraldic Chamber: three to a row, with the chosen one and its button always in view */
+#armory-menu #armory-cloths { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0 8px; }
+#armory-heraldry #armory-cloths .cloth-card { min-height: 52px; gap: 6px; padding: 5px 6px; }
+#armory-heraldry #armory-cloths .cloth-card strong { font-size: 12px; line-height: 1.15; }
+#armory-heraldry #armory-cloths .cloth-card small { font-size: 11px; }
+#armory-heraldry #armory-cloths .cloth-swatch { flex: 0 0 16px; width: 16px; height: 24px; }
+#armory-heraldry #standards-panel .cloth-detail { position: sticky; bottom: 0; z-index: 1; background: #4b1d18; box-shadow: 0 -10px 14px -6px rgba(40, 10, 8, .7); }
+#armory-heraldry #standards-panel .cloth-detail p { margin-block: 4px; }
+@container app (max-height: 540px) {
+  #armory-heraldry #armory-cloths .cloth-card { min-height: 42px; padding: 3px 4px; gap: 4px; }
+  #armory-heraldry #armory-cloths .cloth-card strong { font-size: 11px; letter-spacing: 0; overflow-wrap: normal; }
+  #armory-heraldry #armory-cloths .cloth-swatch { flex-basis: 13px; width: 13px; height: 20px; }
+  #armory-heraldry #standards-panel .wide-button { margin-top: 5px; min-height: 34px; }
+  #armory-heraldry #cloth-description { display: none; }
+}

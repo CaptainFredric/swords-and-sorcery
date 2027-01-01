@@ -1,0 +1,67 @@
+name: CrazyGames version
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'crazygames/**'
+      - 'scripts/*crazygames*'
+      - '.github/workflows/crazygames.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crazygames-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node --test crazygames/save.test.mjs
+      - run: node scripts/export-crazygames.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stabborn-crazygames
+          path: dist/crazygames/
+          retention-days: 30
+
+  play:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [first, tutorial, renown, menus, siege-blades, breakthrough, high-grounds, edge-of-victory, restless-day, covers]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: stabborn-crazygames
+          path: dist/crazygames
+      - name: Play it in Chrome
+        if: matrix.part != 'covers'
+        run: node --experimental-websocket scripts/check-crazygames.mjs ${{ matrix.part }}
+      - name: Photograph the covers
+        if: matrix.part == 'covers'
+        run: node --experimental-websocket scripts/render-crazygames-covers.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.part }}
+          path: |
+            dist/crazygames/pictures/
+            dist/crazygames/covers/
+          retention-days: 14
