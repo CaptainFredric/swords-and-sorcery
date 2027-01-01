@@ -237,6 +237,7 @@ export class InputController {
     if(this.mountedFlight&&action==='siegeWeapon'){this.flightFire(false,'key');return;}
     if(this.mountedRam&&action==='siegeWeapon')return; // Flick is one press, never a held strike.
     if(action==='siegeWeapon'&&!this.mountedFlight&&!this.mountedRam&&!this.mountedBallista&&!this.mountedDragOon&&!this.aboardDragOon&&!this.mountedMedescision){this.technique(false,'KeyX');return;}
+    if(action==='dash' && this.dashCharging){this.releaseDash();return;}
     if(this.mountedFlight&&action==='dash'){this.flightDash(false,'key');return;}
     if(this.mountedRam&&action==='guard')return;
     if(this.mountedDragOon&&(action==='guard'||action==='crouch'))return;
@@ -549,6 +550,7 @@ export class InputController {
   }
 
   releaseInputs({ preserveMovement = false } = {}) {
+    this.dashCharging=false;
     if(this.ultimateGesture==='charge')this.socket.oneHitRelease?.({cancel:true});
     this.ultimateSources.clear();
     this.ultimateGesture=null;
@@ -712,6 +714,12 @@ export class InputController {
     this.ultimateGesture=null;
   }
 
+  releaseDash(){
+    if(!this.dashCharging)return;
+    this.dashCharging=false;
+    if(this.enabled && this.chargeAllowed?.()) this.socket.dash(this.dashWay?.()??this.dashDirection());
+  }
+
   dash() {
     // On SO-FIST-ICATION the same key is a held hydraulic lift control,
     // not a personal instant Dash.
@@ -719,6 +727,11 @@ export class InputController {
     if (!this.enabled || this.allowAction?.('dash') === false) return;
     if(this.mountedMedescision)return; // (its Dash key is its Skill)
     const dir = this.dashWay?.() ?? this.dashDirection();
+    if(this.chargeAllowed?.()){
+      if(!this.dashCharging)this.socket.send({type:'dash',direction:dir,charging:true});
+      this.dashCharging=true;
+      return;
+    }
     this.socket.dash(dir);
     this.onDashLocal(dir);
   }

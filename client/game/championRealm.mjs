@@ -20,6 +20,20 @@ export class ChampionRealm {
     nave.rotation.y=act.yaw;
     hall.add(nave);
     const block=new THREE.BoxGeometry();
+    const trimGold=new THREE.MeshBasicMaterial({color:0xf4b334});
+    this.resources.push(trimGold);
+    this.stairs=new THREE.Group();
+    hall.add(this.stairs);
+    for(let i=0;i<26;i++){
+      const step=new THREE.Group();
+      this.stairs.add(step);
+      for(const [material,y,z,w,h,d] of [[trim,-.12,0,3.3,.23,.51],[stone,0,0,3.18,.04,.49],[trimGold,.04,.20,3.4,.045,.07]]){
+        const part=new THREE.Mesh(block,material);
+        part.position.set(0,y,z);
+        part.scale.set(w,h,d);
+        step.add(part);
+      }
+    }
     const vault=new THREE.TorusGeometry(5,.115,6,48,Math.PI);
     this.resources.push(block,vault);
     const pillar=(x,y,z,w,h,d,m)=>{
@@ -63,17 +77,21 @@ export class ChampionRealm {
       void main(){
         float front=smoothstep(0.,.32,age);
         float edge=smoothstep(front-.08,front,p.x);
-        float side=p.y-.28-.44*p.x+.055*sin(3.14*p.x)+.009*sin(56.*p.x+12.*age)*(1.-calm);
+        float down=smoothstep(.26,.57,age);
+        float side=p.y-.28-.44*p.x+.085*down+.055*sin(3.14*p.x)+.009*sin(56.*p.x+12.*age)*(1.-calm);
         float line=abs(side);
-        float opening=smoothstep(.17,1.,age);
+        float opening=smoothstep(.35,1.,age);
         float flare=(1.-smoothstep(.0,.085,line))*(1.-edge)*step(.0001,age);
+        float returnEdge=1.-smoothstep(down-.05,down+.05,1.-p.x);
+        flare=max(flare*(1.-down),returnEdge*(1.-smoothstep(.012,.15,line))*(1.-opening));
         vec2 q=p;
+        q.x+=sign(side)*opening*.28*(1.-calm);
         q.y-=sign(side)*opening*.72*(1.-calm);
         if(line<opening*.72 && flare<.01) discard;
         vec3 c=texture2D(picture,q).rgb;
         if(line<opening*.72) c=vec3(.14,.01,.3);
         c+=flare*vec3(.65,.13,1.1)+vec3(1.8,1.3,.32)*(1.-smoothstep(0.,.014,line))*(1.-edge)*step(.0001,age);
-        gl_FragColor=vec4(c,mix(.36,.98,flare)*(1.-smoothstep(.8,1.,age)));
+        gl_FragColor=vec4(c,mix(.49,.98,flare)*(1.-smoothstep(.8,1.,age)));
         #include <colorspace_fragment>
       }`,transparent:true,depthTest:false,depthWrite:false});
     this.resources.push(plane,material);
@@ -82,20 +100,31 @@ export class ChampionRealm {
   render(renderer,scene,camera,act,now,calm) {
     if(act?.kind==='sprint' && act.since>=CHAMPION_FIRSTS.sprint.enter) {
       if(!this.hall || this.exit) this.enter(act);
+      const steps=this.stairs;
+      steps.position.copy(camera.position);steps.position.y-=1.62;
+      steps.rotation.y=camera.rotation.y;
+      const slope=THREE.MathUtils.clamp(Math.tan(camera.rotation.x),-.75,.75);
+      const phase=(-camera.position.z*Math.cos(steps.rotation.y)-camera.position.x*Math.sin(steps.rotation.y))%.5;
+      steps.children.forEach((tread,i)=>{
+        const d=i*.5-phase;
+        tread.position.set(0,d*slope,-d);
+        tread.scale.x=.96+.04*Math.sin(i*.63);
+      });
       const prior=renderer.getRenderTarget();
       renderer.setRenderTarget(this.target);
       renderer.render(this.hall,camera);
       renderer.setRenderTarget(prior);
       const clear=renderer.autoClear;
       renderer.autoClear=false;
-      this.material.uniforms.age.value=Math.max(0,.96-(act.since-CHAMPION_FIRSTS.sprint.enter)*4);
+      this.material.uniforms.age.value=act.exit ? Math.max(0,.35*(1-(act.exit-now)/CHAMPION_FIRSTS.sprint.glint)) :
+        Math.max(0,.96-(act.since-CHAMPION_FIRSTS.sprint.enter)*4);
       this.material.uniforms.calm.value=Number(calm);
       renderer.render(this.screen,this.camera);
       renderer.autoClear=clear;
       return true;
     }
     if(!this.hall) return false;
-    this.exit ??= now;
+    this.exit ??= now-(this.material.uniforms.age.value>.1?.14:0);
     const age=(now-this.exit)/(calm ? .16 : .42);
     if(age>=1) {this.dispose();return false;}
     const clear=renderer.autoClear;

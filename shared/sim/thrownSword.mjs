@@ -169,7 +169,9 @@ function stepSword(room, player, body, dt, nowSec, world) {
     const to = chest(player), way = { x: to.x - body.position.x, y: to.y - body.position.y, z: to.z - body.position.z };
     const far = Math.hypot(way.x, way.y, way.z), step = SWORD_THROW.home * dt;
     const caught=room.players.get(body.reel);
-    if (caught?.alive && !unstoppable(caught,nowSec) && !areAllies(room,player,caught) && nowSec-body.homeAt<SWORD_THROW.homeSec) {
+    if (caught && (!championOf(player) || caught.spawnProtectionUntil>nowSec || !caught.alive ||
+        unstoppable(caught,nowSec) || areAllies(room,player,caught) || room.getMachineForPlayer?.(caught.id))) delete body.reel;
+    if (body.reel && caught?.alive && !unstoppable(caught,nowSec) && !areAllies(room,player,caught) && nowSec-body.homeAt<SWORD_THROW.homeSec) {
       // Follow the blade in small collision-checked steps. Lose the hold
       // at a wall or ledge even though the loose sword can still return.
       const p=caught.position, dx=player.position.x-p.x, dz=player.position.z-p.z;
@@ -180,7 +182,7 @@ function stepSword(room, player, body, dt, nowSec, world) {
         const x=p.x+d*dx/length, z=p.z+d*dz/length;
         const y=surfaceHeightAt(x,z,p.y,world);
         if (y===null || Math.abs(y-p.y)>.8) { delete body.reel; break; }
-        const next=resolvePlayerWorld({x,y:p.y,z},MOVEMENT.playerRadius,world.solids??[],postureOf(caught).height);
+        const next=resolvePlayerWorld({x,y,z},MOVEMENT.playerRadius,world.solids??[],postureOf(caught).height);
         if (Math.hypot(next.x-x,next.z-z)>.001) { delete body.reel; break; }
         Object.assign(p,next);
         left-=d;
@@ -329,10 +331,12 @@ function strike(room, player, body, met, nowSec, world) {
   const near = Math.hypot(target.position.x - body.from.x, target.position.z - body.from.z) <= SWORD_THROW.close;
   applyDamage(room, player.id, target.id, armour.amount, 'sword_throw', nowSec, { x: way.x / flat * SWORD_THROW.shove, y: SWORD_THROW.lift, z: way.z / flat * SWORD_THROW.shove },
     { steel: armour.strength, turned: Math.max(0, force.damage - armour.amount), rawDamage: force.damage, ultimate, exemplify: body.exemplify });
-  const hooked=body.exemplify && body.draw>=.99 && body.homing && target.alive && !unstoppable(target,nowSec);
+  const hooked=body.exemplify && body.draw>=.99 && body.homing && target.alive &&
+    !unstoppable(target,nowSec) && target.spawnProtectionUntil<=nowSec && !room.getMachineForPlayer?.(target.id);
   if (hooked) {
     body.reel=target.id;
-    target.impulse={x:way.x*12,z:way.z*12};
+    target.impulse={x:way.x*15,z:way.z*15};
+    target.staggerUntil=Math.max(target.staggerUntil??0,nowSec+.24);
   }
   if (target.alive && (near || hooked)) interruptHitActions(room, target, player.id, nowSec, 'sword_throw');
   staggerBy(room, target, heavy, nowSec, player.id);

@@ -347,7 +347,7 @@ export function swordTechniqueAnimationPlan(action, serverNow, firstPerson=false
     // (the revolution is authored at its own length and played through in the game's: one turn of the clip to one of
     // the blade that cuts)
     return clip(action.galeLift?'Technique_Whirl_GaleLift':'Technique_Whirl_Revolution',
-      age*WHIRL_CLIP_SECONDS/SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds,{loop:true});
+      age*WHIRL_CLIP_SECONDS/(action.turnSec??action.contract?.revolutionSeconds??SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds),{loop:true});
   }
   return null;
 }

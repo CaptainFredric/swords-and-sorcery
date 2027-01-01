@@ -52,9 +52,12 @@ export class ChampionArcs {
   /** Drawn once, unseen, so that its shader is there before the first of them. */
   warm() { const mesh = this.#one(); mesh.material.uniforms.gone.value = 1; return mesh; }
   /** event: the host's word of it (championArc); late: seconds since it was let go. */
-  begin({ point, way, reach, speed, spread, playerId, at, type }, late = 0) {
+  begin({ point, way, reach, speed, spread, playerId, at, type, element }, late = 0) {
     const mesh = this.#one(), u = mesh.material.uniforms, flat = Math.hypot(way.x, way.z) || 1;
     mesh.position.set(point.x, point.y - (type === 'championCrescent' ? 0 : 0.15), point.z); mesh.rotation.set(0, Math.atan2(-way.x, -way.z), 0);
+    const infusion={fireball:0xff5520,frostfire:0x42dfff,gale:0x7fffd9,line_of_conduct:0xffed62};
+    u.violet.value.set(CHAMPION_LIGHT.base);
+    if(infusion[element])u.violet.value.lerp(new THREE.Color(infusion[element]),.72);
     u.crescent.value = Number(type === 'championCrescent');
     u.spread.value = spread * Math.PI / 180; u.slope.value = way.y / flat; u.tilt.value = spread > 30 && spread < 90 ? ARC.tilt : 0; u.seed.value = (point.x * 3.1 + point.z * 1.7) % 40;
     this.parent.add(mesh); this.live.push({ mesh, reach, speed, playerId, at, crescent: type === 'championCrescent', age: Math.max(0, late) });

@@ -1,3 +1,4 @@
+import {REGALIA,bladeFrame} from '../../shared/src/regalia.mjs';
 // The first of each thing a champion of Stabborn does (shared/src/champion.mjs CHAMPION_FIRSTS), as it is performed: his
 // body in it, for everybody; and where he himself watches it from. All in his own frame (he faces -z, his right is +x), as
 // championFilm.mjs has it.
@@ -46,7 +47,14 @@ const AWAY = hand([-0.5, -0.12, 0.06], [-0.8, -0.3, 0.4], [0.3, -0.6, 0.7]), HIL
 export function actAt(kind, since, technique) {
   if (kind==='sprint') return actAt('dash',.13+.32*clamp01(since/CHAMPION_FIRSTS.sprint.enter));
   if (kind==='guard') {
-    const theta = since*16;
+    if(since<.38){
+      const pose=actAt('plunge',.84+since);
+      const u=smooth((since-.22)/.16);
+      pose.sword.aim=[u,-1+1.3*u,-.12*(1-u)];
+      pose.sword.wrist=pose.sword.wrist.map((x,i)=>x+([.54,1.25,-.34][i]-x)*u);
+      return pose;
+    }
+    const theta = (since-.38)*16;
     const pose = actAt('dash',.16);
     pose.sword.wrist = [.54*Math.cos(theta),1.25+.22*Math.sin(theta),-.34];
     pose.sword.aim = [Math.cos(theta),.3*Math.cos(theta),-Math.sin(theta)];
@@ -76,8 +84,22 @@ export function actAt(kind, since, technique) {
 /** That laid over whatever his body was to do. act: championAct(). */
 export function actPose(plan, act) {
   const { free } = CHAMPION_FIRSTS[act.kind], ends = act.kind === 'technique' ? 0.04 : 0.16;
-  if (act.kind==='attack' && act.since>=.48 && act.since<1.21) {
-    flourish(plan,(act.since-.48)*.2475/.144);
+  if(act.returning){
+    const pose=actAt('dash',.36);
+    const u=smooth((act.since-.08)/.21);
+    pose.sword.wrist=[.56-.92*u,1.54-.64*u,-.44];
+    pose.sword.aim=[.77-1.6*u,.64-1.03*u,-.62];
+    pose.twist=.76-1.45*u;
+    layOver(plan,pose,1-smooth((act.since-.23)/.14),act.since);
+    return;
+  }
+  if(act.kind==='spell' && act.since>=REGALIA.project) {
+    const t=act.since,p=actAt('spell',.5),f=bladeFrame(act,t);
+    const cut=Math.sin((t-REGALIA.project)*Math.PI/REGALIA.interval)*(1-smooth((t-REGALIA.gather+.15)/.15));
+    p.sword.wrist=[.37+.46*cut,1.22+.18*cut,-.4];
+    p.sword.aim=[cut*.75,Math.sin(f.elevation),-Math.cos(f.elevation)];
+    p.twist=.68*cut;
+    layOver(plan,p,1-smooth((t-free+.18)/.18),t);
     return;
   }
   layOver(plan, actAt(act.kind, act.since, act.technique), smooth(act.since / 0.07) * (1 - smooth((act.since - free + ends) / ends)), 0.4 + act.since * 0.3);
@@ -89,7 +111,7 @@ const SHOTS = Object.freeze({
   // Keep the cut broadside, with space for the crescent to leave frame.
   attack: [[0, 72, 3.2, 0.57, 1.14, -0.2, 48], [0.38, 92, 3.85, 1.12, 1.1, -0.98, 52], [0.84, 116, 4.3, 2.5, 1, -1.1, 55], [1.24, 137, 4.8, 2.7, 1, -1.7, 58]],
   // The hand draws the charge up. Cut over the opposite shoulder for the flame.
-  spell: [[0, -39, 2.95, 1.1, 1.41, -0.22, 47], [0.39, -31, 2.7, 1.42, 1.58, -0.25, 48], [0.39, 151, 3.1, 2.05, 1.28, -2.1, 57], [0.86, 157, 3.35, 2.55, 1.15, -3.8, 61]],
+  spell: [[0,-38,2.8,1.1,1.35,-.3,48],[.25,9,1.66,1.82,1.42,-.36,57],[.48,99,2,.67,1.46,-.2,68],[.72,172,3.3,1.87,1.27,-2,61]],
   // Chase down the causeway from behind the sword shoulder.
   dash: [[0, 171, 3.55, 1.88, 1.25, -1.6, 54], [.34, 177, 4, 1.55, 1.26, -2.5, 65], [.65, 171, 3.4, 1.94, 1.15, -1.4, 54], [.78, 171, 3.4, 1.94, 1.15, -1.4, 54]],
   riposte: [[0, -54, 3.35, 0.72, 1.36, -0.22, 51], [0.42, -82, 4.4, 1.3, 1.22, -1.33, 53], [1, -95, 4.6, 1.4, 1.1, -1.8, 54]],
@@ -100,10 +122,12 @@ const SHOTS = Object.freeze({
 // Continue the same shot across the handoff to the live Technique.
 // Repeated revolutions don't restart the film or hold the controls.
 export function exemplifyShot(player, now, act, previous) {
+  if(act?.kind==='spell' && act.since>=REGALIA.project)return null;
   if (act) return act.kind === 'plunge' && act.since >= CHAMPION_FIRSTS.plunge.cut ? null : act;
   const action = player?.swordTechnique;
   if (!action?.exemplified || !championOf(player)) return null;
   const start = action.initialStartedAt ?? action.startedAt;
+  if(action.id==="whirl_wind" && now-start>.24)return null;
   const since = now - start + CHAMPION_FIRSTS.technique.blow;
   if (since >= 1.35) return null;
   const technique = { rigid_riposte: 'riposte', whirl_wind: 'whirl', to_the_point: 'throw' }[action.id];
@@ -120,8 +144,9 @@ export function actCamera(act, { calm = false } = {}) {
   if (act.kind === 'jump') {
     const t = clamp01(act.since/CHAMPION_FIRSTS.jump.free);
     const height = CHAMPION_FIRSTS.jump.height;
-    return {at:[1.4,calm ? 1 : 1.25-smooth(t*4),calm ? 12 : 6.4], groundAnchored:true,
-      look:[0,calm ? height/2+1 : height*t*(2-t)+1,0], fov:calm ? 83 : 58, from:0};
+    const rise=calm ? .7 : smooth(t);
+    return {at:[2,7+13*rise,4+2*rise],groundAnchored:true,
+      look:[1.9*rise,height*t*(2-t)+rise,1.35*rise],fov:calm?63:48+19*rise,from:0};
   }
   if (act.kind === 'plunge') {
     const p = CHAMPION_FIRSTS.plunge, height = (act.hoverY ?? p.minHeight) - (act.groundY ?? 0);
@@ -138,7 +163,7 @@ export function actCamera(act, { calm = false } = {}) {
 // Check the lens edges too, so a clear centre ray cannot graze a wall.
 export function clearActAngle(shot, base, yaw, reach) {
   const heart = [base.x, base.y + (shot.groundAnchored ? 0.35 : 1.3), base.z];
-  const [x, y, z] = shot.at, low = shot.groundAnchored ? y : Math.min(y, 1.15);
+  const [x, y, z] = shot.at, low = Math.min(y, 1.15);
   const angles = [shot.at, [-x, low, Math.abs(z)<1.6 ? -2.4 : -z], [2.2, low, 0], [-2.2, low, 0], [0, low, 1.7], [0, low, -1.7]];
   for (const angle of angles) {
     const point = inWorld(angle, base, yaw);

@@ -345,7 +345,7 @@ export function createChivalryBlade(instance, { blade = VORTEX_BLADES.thirdPerso
         burst.position.copy(_from); burstHeart.position.copy(_from); burst.scale.setScalar(size); burstHeart.scale.setScalar(size * 0.5); burst.material.opacity = (over ? 0.55 : 0.8) * lit; burstHeart.material.opacity = 0.6 * lit;
       }
       showThrown(now, bladeSpell(who), element, time, champion);
-      if (now.ribbon && now.ribbon !== shown) { for (const more of [wide, stand]) { more.reset(); more.tint(now.ribbon === 'slash' ? element : gold); } ribbon.reset(); ribbon.tint(now.ribbon === 'slash' ? element : now.ribbon === 'stab' ? prowess : gold); }
+      if (now.ribbon && now.ribbon !== shown) { for (const more of [wide, stand]) { more.reset(); more.tint(now.ribbon === 'slash' ? (champion ? ELEMENT_LIGHT[elementalSlash(slashSpell(who)).id] : element) : gold); } ribbon.reset(); ribbon.tint(now.ribbon === 'slash' ? element : now.ribbon === 'stab' ? prowess : gold); }
       if (now.ribbon) shown = now.ribbon;
       ribbon.set(Boolean(now.ribbon), timeSec, { dt, interrupted: time === null });
       for (const more of [wide, stand]) more.set(now.ribbon === 'slash' || now.ribbon === 'spin', timeSec, { dt, interrupted: time === null });

@@ -466,7 +466,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       grounded: Boolean(p.grounded),
       jumpHeld: Boolean(p.jumpHeld),
       dashDir: p.dashDir ? { ...p.dashDir } : null,
-      dashBolt: Boolean(p.dashBolt),
+      dashBolt: Boolean(p.dashBolt), ...(p.dashBolt && p.dashCarry ? {dashCarry:p.dashCarry}:{}),
       sprintBlend: p.sprintBlend ?? 0,
       impulse: p.impulse ?? { x: 0, z: 0 },
       yaw: p.yaw,
@@ -532,7 +532,7 @@ export function serializeSnapshot(room, nowSec, recipientId = null) {
       } : {}),
       // a chain begun Sundering: every strike of it a slam (the heavy strike's shape)
       attackSlam: Boolean(p.attackSlam),
-      alive: p.alive,
+      alive: p.alive, ...(p.swordsOnly?{swordsOnly:true}:{}),
       restlessAsleep:Boolean(p.restlessAsleep),
       restlessCarrying:p.restlessCarrying??null,
       kills: p.kills,
@@ -930,6 +930,11 @@ export function applyRoomCommand(room, player, message, time) {
     // the gauntlet on its own key: the fist, whether or not the spell is ready
     case 'gauntlet': tryGauntletStrike(room, player.id, time, compensatedInputTime(message.clientTime, time)); return {};
     case 'dash':
+      if(message.charging===true) {
+        const c=player.ultimateState?.champion;
+        if(c?.exemplifyArmed && !c.spent?.dash)c.chargingAt=time;
+        return {};
+      }
       if(player.operatingFightFlightId)return {rejected:'Hold Dash to initiate Flight to the Valkyrie.'};
       tryDash(room, player.id, message.direction || { x: 0, z: -1 }, time); return {};
     case 'flightHop': {

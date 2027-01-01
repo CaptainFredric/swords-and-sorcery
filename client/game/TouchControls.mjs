@@ -677,7 +677,7 @@ export class TouchControls {
     this.practice = Boolean(practice);
     const options=exemplifyAvailable(local,serverNow);
     const armed=exemplifyArmed(local,serverNow);
-    this.royalFlame=armed && options.includes('spell');
+    this.projectedBlade=armed && options.includes('spell');
     this.inRealm=championAct(local,serverNow)?.kind==='sprint';
     const ready=armed && options.includes('sprint');
     if (ready && !this.realmReady) this.stickState.realm=false;
@@ -813,7 +813,7 @@ export class TouchControls {
     } else {
       this.buttons.spell.hidden = false;
       this.buttons.spell.classList.remove('steel-ward-active');
-      if (this.royalFlame) this.#showSpell({...spellFor('fireball'),short:'FLAME',label:'Royal Flame'},false,null,false,local);
+      if (this.projectedBlade) this.#showSpell({id:'projectedBlade',cooldownSec:1,short:'BLADE',label:'Projected Sword'},false,null,false,local);
       else this.#showSpell(spellFor(local.spell), local.spell === null || !this.prepared.visible && !local.preparedSpellSelected && (local.spellReadyAt ?? 0) - serverNow > 0.01 && !practice, shieldTileView(local), local.spell === null, local);
     }
     if (this.preparedTouch) this.#showPreparedTouch();
@@ -840,7 +840,7 @@ export class TouchControls {
         continue;
       }
       const preparedCurrent = key === 'spellReadyAt' && this.prepared.visible ? this.prepared.spells.find((spell) => spell.current) : null;
-      const remaining = key==='spellReadyAt' && this.royalFlame ? 0 : preparedCurrent?.remaining ?? Math.max(0, (local[key] ?? 0) - serverNow);
+      const remaining = key==='spellReadyAt' && this.projectedBlade ? 0 : preparedCurrent?.remaining ?? Math.max(0, (local[key] ?? 0) - serverNow);
       const ready = remaining <= 0.01;
       element.classList.toggle('cooling', !ready);
       element.style.setProperty('--cooldown', String(Math.min(1, remaining / seconds)));
@@ -1654,7 +1654,7 @@ export class TouchControls {
     if (!shield) button.setAttribute('aria-label', bare ? 'GAUNTLET' : cooling ? `GAUNTLET (${spell.label.toUpperCase()} RECHARGING)` : spell.label.toUpperCase());
     button.setAttribute('aria-disabled', 'false');
     button.querySelector('span').textContent = shield ? shield.short : cooling ? 'FIST' : called;
-    button.querySelector('svg').innerHTML = ICONS[shield ? shield.icon : cooling ? 'gauntlet' : spell.id] ?? ICONS.fireball;
+    button.querySelector('svg').innerHTML = ICONS[shield ? shield.icon : cooling ? 'gauntlet' : spell.id === 'projectedBlade' ? 'attack' : spell.id] ?? ICONS.fireball;
     let badge = button.querySelector('.touch-badge');
     if (!badge) {
       badge = document.createElement('i');
@@ -1955,7 +1955,7 @@ export class TouchControls {
       if (onStick && this.stick && this.stick.id !== event.pointerId) this.#endStick();
       if (!this.stick) this.#startStick(event, point);
     } else if (!this.look) {
-      this.look = { id: event.pointerId, clientX:event.clientX, clientY:event.clientY };
+      this.look = { id: event.pointerId, realmTap:this.inRealm && point.x > this.layer.clientWidth / 2, down:event.timeStamp, x0:event.clientX,y0:event.clientY, clientX:event.clientX, clientY:event.clientY };
       this.#gateHeld('look', true, `touch-look:${event.pointerId}`, false);
     }
   };
@@ -2015,6 +2015,7 @@ export class TouchControls {
       this.#moveStick(event);
       return;
     }
+    if(this.look?.id===event.pointerId && Math.hypot(event.clientX-this.look.x0,event.clientY-this.look.y0)>10)this.look.realmTap=false;
     const looking = this.look?.id === event.pointerId ? this.look : null;
     const held = this.held.get(event.pointerId);
     if(held==='technique'&&this.techniqueGesture?.id===event.pointerId&&
@@ -2100,7 +2101,13 @@ export class TouchControls {
       }
     }
     if (this.stick?.id === event.pointerId) this.#endStick();
-    if (this.look?.id === event.pointerId) this.look = null;
+    if (this.look?.id === event.pointerId) {
+      if(this.inRealm && this.look.realmTap && event.type==='pointerup' && event.timeStamp-this.look.down<260 &&
+          Math.hypot(event.clientX-this.look.x0,event.clientY-this.look.y0)<=10){
+        this.input.socket.attack(true);this.input.socket.attack(false);
+      }
+      this.look=null;
+    }
     const action = this.held.get(event.pointerId);
 
     if(action==='siegeView'&&this.viewGesture?.id===event.pointerId){
@@ -2236,7 +2243,7 @@ export class TouchControls {
         return;
       }
       if (this.dragPaxMounted && !this.dragPaxSpellEligible) return;
-      if (this.royalFlame && !this.mounted) { this.input.castCurrentSpell(); return; }
+      if (this.projectedBlade && !this.mounted) { this.input.castCurrentSpell(); return; }
       if (this.galeAvailable && !this.prepared?.visible) {
         this.galeGesture = { id: event.pointerId, ...gamePoint(event, this.layer), mode: 'balanced' };
         this.input.cast();
@@ -2364,6 +2371,10 @@ export class TouchControls {
       if (this.skillSwipe?.id === pointerId) this.skillSwipe = null;
       if (this.input.skillKeyUp) this.input.skillKeyUp(cancelled);
       else if (this.input.mountedDragOon || this.dragMounted) this.input.siegeSkillRelease?.();
+    }
+    if (action === 'dash') {
+      if (cancelled) this.input.dashCharging = false;
+      else this.input.releaseDash?.();
     }
     if (action === 'dash' && (this.input.mountedFlight || this.flightMounted)) this.input.flightDash(false, `touch:${pointerId}`);
     if (action === 'ultimate') {

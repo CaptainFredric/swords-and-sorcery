@@ -1,3 +1,4 @@
+import { swordsOnly } from '../src/regalia.mjs';
 import { SWORD_TECHNIQUE_CONTRACTS } from '../src/swordTechniqueContracts.mjs';
 import { swordInHand } from '../src/thrownSword.mjs';
 import { stepSwordThrow } from './thrownSword.mjs';
@@ -22,6 +23,7 @@ export function requestSwordTechnique(room, playerId, down, nowSec, options = {}
   if(room.state!=='PLAYING'||room.localTutorial||player.swordTechnique||player.plunge||player.restlessCarrying||
      player.inspectionFrozen||nowSec<(player.staggerUntil??-Infinity)||
      nowSec<(player.oneHitFrozenUntil??-Infinity))return false;
+  if (!options.first && swordsOnly(room,player,nowSec)) return false;
   const contract=SWORD_TECHNIQUE_CONTRACTS[player.technique];
   // (Edge of Victory: none until its book is found)
   if(!contract)return false;
@@ -106,6 +108,7 @@ export function stepLiveSwordTechnique(room, player, nowSec, world, onContact) {
 export function techniqueView(player,nowSec=Infinity) {
   const a=player.swordTechnique;
   if(a)return {id:a.id,phase:a.phase,startedAt:a.startedAt,
+    ...(a.contract?.kind==='whirl' && championOf(player)?{turnSec:a.contract.revolutionSeconds}:{}),
     ...(a.exemplify ? { exemplified: true } : {}),
     initialStartedAt:a.initialStartedAt,revolutions:a.revolutions,
     aerial:Boolean(a.aerial),galeLift:Boolean(a.galeLift),

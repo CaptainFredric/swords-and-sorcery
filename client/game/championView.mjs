@@ -281,7 +281,7 @@ export class ChampionLook {
     const act = championAct(pb, nowSec);
     const release = act && CHAMPION_FIRSTS[act.kind].blow;
     const trace = act && act.kind !== 'plunge' && act.since >= release - 0.14 && act.since <= release + 0.32;
-    this.trail.set(Boolean(trace || (scene && scene.since >= FLIP.from + 0.32 && scene.since < 2.72)), nowSec, { dt });
+    this.trail.set(Boolean((changed && (nowSec-pb.ultimateState?.champion?.volleyAt<.74 || act?.kind==="guard" || act?.kind==="spell")) || trace || (scene && scene.since >= FLIP.from + 0.32 && scene.since < 2.72)), nowSec, { dt });
     this.stones.set(scene, feet, early);
     const speed = this.wake?.update(heart, eye, dt, this.level * arrived, this.time, seen && !early) ?? 0;
     this.#motes(dt, this.level * arrived, flare, speed, this.wake?.vel ?? null); this.motes.mesh.visible = seen;
@@ -447,7 +447,10 @@ export class ChampionPlungeVfx {
         rise: (inner ? 3.4 : 0.6 + Math.random() * 1.4) * scale,
         ttl: 0.42 + Math.random() * 0.22, size: distance * (0.58 + Math.random() * 0.42) });
     }
-    // Persistent ground emblem lasting until the player's Paragone ends
+  }
+  emblem(event) {
+    const p=event.point,radius=event.radius;
+    // Each footprint has its own lifetime, even under a second seal.
     this.clear(event.playerId);
     const mat = new THREE.MeshBasicMaterial({ map: makeEmblemTexture(), color: 0xffffff, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);

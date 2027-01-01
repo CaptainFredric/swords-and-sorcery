@@ -294,6 +294,29 @@ export class SpellbladeAnimator {
     if (free) solveArm(this.characterApi, { ...GESTURE_ARMS.R, pole: free.pole ?? GESTURE_ARMS.R.pole }, free, free.weight);
   }
 
+  // Sample an alternate sword pose without advancing the mixer or touching
+  // the player's animation history. Only the spectral copy keeps this pose.
+  snapshotArms(solve, capture) {
+    const saved = new Map();
+    this.root.updateWorldMatrix(true, true);
+    _rootInv.copy(this.root.matrixWorld).invert();
+    this.root.getWorldQuaternion(_rootQuatInv).invert();
+    try {
+      solve({
+        ...this.boneApi,
+        rotate: (name, axis, angle) => this.#rotateInRootSpace(this.bone(name), axis, angle, saved),
+        shift: (name, offset) => this.#offsetInRootSpace(this.bone(name), offset, saved),
+      });
+      return capture();
+    } finally {
+      for (const [bone, {q,p}] of saved) {
+        bone.quaternion.copy(q);
+        bone.position.copy(p);
+      }
+      this.root.updateWorldMatrix(true, true);
+    }
+  }
+
   #restoreCharacter() {
     for (const [bone, saved] of this.characterSaved) {
       bone.quaternion.copy(saved.q);

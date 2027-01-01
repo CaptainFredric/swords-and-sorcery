@@ -161,7 +161,7 @@ export class ChampionHymn {
     }
     this.engine.hushMusic?.(1 - (1 - HYMN.under) * (n.mine ? 1 : Math.min(1, (place?.gain ?? 0) * 1.4)));
   }
-  #loud(place, n) { return n.mine ? HYMN.mine : HYMN.others * (place?.gain ?? 0); }
+  #loud(place, n) { return (this.distant?.46:1)*(n.mine ? HYMN.mine : HYMN.others * (place?.gain ?? 0)); }
   /** He is not the champion any more. */
   end(id = null, fade = HYMN.lets, any = false) {
     if (!this.now || (!any && id !== null && this.now.id !== id)) return;

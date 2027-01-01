@@ -14,29 +14,7 @@ export function arcSound(index) {
 // Two tapered ribbons, with the gold edge leading the violet wake.
 export class ChampionArcs {
   constructor(scene) { this.scene = scene; this.live = []; }
-  flame(event) {
-    const root=new THREE.Group();
-    const core=new THREE.IcosahedronGeometry(.66,1);
-    for (const [color,scale,opacity] of [[0xfff8e8,1,1],[0xffbf32,1.34,.58],[0x9124ff,1.73,.52]]) {
-      const mesh=new THREE.Mesh(core,new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false}));
-      mesh.scale.setScalar(scale);
-      root.add(mesh);
-    }
-    const trail=new THREE.TorusGeometry(.89,.085,6,32,4.7);
-    for (let i=0;i<9;i++) {
-      const ribbon=new THREE.Mesh(trail,new THREE.MeshBasicMaterial({color:i%2?0xffd256:0xb747ff,transparent:true,opacity:1-i/11,depthWrite:false}));
-      ribbon.position.z=-i*.46;
-      ribbon.scale.setScalar(1-i/11);
-      root.add(ribbon);
-    }
-    root.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),new THREE.Vector3().copy(event.way).normalize());
-    this.scene.add(root);
-    (this.flames??=[]).push({root,event,core,trail});
-  }
-  end(id) {
-    for (const f of this.flames??[]) if (f.event.playerId===id) f.done=true;
-  }
-  echo(model,point,yaw,at,life=.2475,approach=0) {
+  echo(model,point,yaw,at,life=.2475,approach=0,stance=null) {
     if (!model) return;
     const root=new THREE.Group(), tint=new THREE.MeshBasicMaterial({color:0xcbacff,transparent:true,opacity:.45,depthWrite:false});
     model.updateWorldMatrix(true,true);
@@ -66,7 +44,8 @@ export class ChampionArcs {
     });
     root.scale.copy(model.getWorldScale(new THREE.Vector3()));
     this.scene.add(root);
-    (this.echoes??=[]).push({root,tint,point,yaw,at,life,approach});
+    (this.echoes??=[]).push({root,tint,point,yaw,at,life,approach,stance});
+    return root;
   }
   draw({point, life, rise=0, sector=false, yaw = 0, lean = 0, index, at, radius = 2.35, glint = false, ground = false}) {
     const root = new THREE.Group();
@@ -131,23 +110,13 @@ export class ChampionArcs {
     }
   }
   update(now) {
-    if(this.flames) this.flames=this.flames.filter(({root,event,core,trail,done})=>{
-      if (done || now>=event.until) {
-        root.removeFromParent();
-        core.dispose(); trail.dispose();
-        root.children.forEach(m=>m.material.dispose());
-        return false;
-      }
-      const age=now-event.at;
-      root.position.copy(event.point).addScaledVector(event.way,age*CHAMPION_FIRSTS.spell.speed);
-      root.children.forEach((m,i)=>{m.rotation.z=i*2.4+age*(i%2?8:-6);});
-      return true;
-    });
-    if(this.echoes) this.echoes=this.echoes.filter(({root,tint,point,yaw,at,life,approach})=>{
+    if(this.echoes) this.echoes=this.echoes.filter(({root,tint,point,yaw,at,life,approach,stance})=>{
       const t=Math.min(1,Math.max(0,(now-at)/life));
-      const offset=approach ? -approach*(1-t)**3 : Math.sin(t*Math.PI)*1.05;
+      const offset = stance === 'spin' ? 0 : stance === 'brace' ? .67 - .16 * Math.sin(t*Math.PI)
+        : approach ? -approach*(1-t)**3 : Math.sin(t*Math.PI)*1.05;
       root.position.set(point.x-offset*Math.sin(yaw),point.y,point.z-offset*Math.cos(yaw));
-      root.rotation.y=approach ? yaw : yaw+(t-.5)*1.6;
+      root.rotation.y = stance === 'spin' ? yaw + 2 * Math.PI * t
+        : stance || approach ? yaw : yaw + (t - .5) * 1.6;
       tint.opacity=.52*Math.sin(Math.PI*Math.sqrt(t));
       if(t>=1){
         for (const m of root.children) if (m.userData.baked) m.geometry.dispose();

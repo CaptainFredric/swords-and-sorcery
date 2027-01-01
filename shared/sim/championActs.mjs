@@ -6,21 +6,21 @@ const cut = (v) => Math.round(v * 1000) / 1000, point = ({ x, y, z }) => ({ x: c
 
 /** more: { spell } its spell, { technique } which kind, { way } where a Dash goes, { groundY, hoverY, costSec } for Plunge/cost. */
 export function beginChampionAct(room, player, kind, nowSec, more = {}) {
-  const champion = championOf(player), rules = CHAMPION_FIRSTS[kind], until = kind==='sprint' ? player.ultimateState.until : nowSec + rules.free;
+  const champion = championOf(player), rules = CHAMPION_FIRSTS[kind], until = kind==='sprint' ? player.ultimateState.until : nowSec + (more.technique==="whirl" ? .12 : more.technique==="riposte" ? .09 : rules.free) + (more.charge??0)*.14;
   champion.exemplifyArmed = false;
   champion.spent = { ...champion.spent, [kind]: true };
   (champion.spentAt ??= {})[kind] = nowSec;
   champion.act = { receipt: { ownerId: player.id, kind, at: nowSec, costSec: more.costSec }, kind, at: nowSec, until, yaw: player.yaw, from: { ...player.position }, let: false, cut: [], ...more };
   // (it is his to watch, and not to be killed in)
-  if (kind !== 'guard') player.spawnProtectionUntil = Math.max(player.spawnProtectionUntil ?? -Infinity, until);
+  if (!['guard','spell','attack'].includes(kind) && more.technique!=='riposte') player.spawnProtectionUntil = Math.max(player.spawnProtectionUntil ?? -Infinity, until);
   if (rules.rooted) { player.guarding = false; player.attackRestartAt = until; player.sprinting = false; player.sprintBlend = 0; }
   room.events.push({ type: 'championAct', yaw:player.yaw, playerId: player.id, kind, ...(more.spell ? { spell: more.spell } : {}), ...(more.technique ? { technique: more.technique } : {}), ...(Number.isFinite(more.costSec) ? { costSec: more.costSec } : {}), ...(Number.isFinite(more.groundY) ? { groundY: cut(more.groundY), hoverY: cut(more.hoverY ?? more.groundY + 4.4) } : {}), from: point(player.position), at: nowSec });
   return true;
 }
 
 /** What is told of him: which way he faced, his live Mantle HP, armed Exemplify state, what he has had the first of, and the one he is in. */
-export function championTold({ volleyAt, yaw, mantle, exemplifyArmed, spent, act }) {
-  return { yaw, ...(volleyAt ? { volleyAt } : {}), ...(Number.isFinite(mantle) ? { mantle: Math.round(mantle * 10) / 10 } : {}), ...(exemplifyArmed ? { exemplifyArmed: true } : {}), ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}), ...(Number.isFinite(act.groundY) ? { groundY: cut(act.groundY), hoverY: cut(act.hoverY ?? act.groundY + 4.4) } : {}) } } : {}) };
+export function championTold({ returnAt, volleyAt, yaw, mantle, exemplifyArmed, spent, act }) {
+  return { yaw, ...(returnAt?{returnAt}:{}), ...(volleyAt ? { volleyAt } : {}), ...(Number.isFinite(mantle) ? { mantle: Math.round(mantle * 10) / 10 } : {}), ...(exemplifyArmed ? { exemplifyArmed: true } : {}), ...(spent ? { spent: { ...spent } } : {}), ...(act ? { act: { kind: act.kind, at: act.at, until: act.until, yaw: act.yaw, pitch:act.pitch, charge:act.charge, exit:act.exit, from: point(act.from), ...(act.spell ? { spell: act.spell } : {}), ...(act.technique ? { technique: act.technique } : {}), ...(act.way ? { way: point(act.way) } : {}), ...(Number.isFinite(act.groundY) ? { groundY: cut(act.groundY), hoverY: cut(act.hoverY ?? act.groundY + 4.4) } : {}) } } : {}) };
 }
 
 export function abandonRealm(player) {
