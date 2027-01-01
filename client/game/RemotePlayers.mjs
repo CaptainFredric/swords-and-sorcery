@@ -45,6 +45,7 @@ import { endhancedNext } from '../../shared/src/greatSunder.mjs';
 import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
 import { CHAMPION, CHAMPION_FIRSTS, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
+import { flurryOrbit, updateMirror } from './flurryOrbit.mjs';
 import { actPose, flourish } from './championActs.mjs';
 import { ChampionLook } from './championView.mjs';
 import { spellInHand, spellSize } from './handSpell.mjs';
@@ -838,6 +839,7 @@ export class RemotePlayers {
         shell.steelSheen?.dispose();
         shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
+      updateMirror(shell,null);
       shell.greatTrail?.dispose(); shell.championLook?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
         shell.vortexBlade?.dispose();
         shell.whirlBlade?.dispose();
@@ -1094,7 +1096,7 @@ export class RemotePlayers {
       }
     }
     seatInMachine(shell, player);
-    const selfPlayer = { ...player, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw };
+    const selfPlayer = { ...player, dashTrip: at.dashTrip, position: at.position, velocity: at.velocity ?? player.velocity, yaw: at.yaw ?? player.yaw };
     const selfCloth = shell.visualInstance?.animator?.cloth;
     if (selfCloth?.setAmbientWind) {
       const insideMachine = Boolean(player.operatingDragOonId || player.aboardDragOonId || player.operatingMedescisionId || player.medescisionPatientOf);
@@ -1540,8 +1542,23 @@ export class RemotePlayers {
     d.crowned = crowned;
     // ...and the first of each thing he does then (championActs.mjs)
     const acting = inHand || state === 'dead' ? null : championAct(pb, serverNow);
-    if (acting) { actPose(plan, acting); shell.root.rotation.y = acting.kind==='dash' && acting.since>=.18 && acting.way
-        ? Math.atan2(acting.way.x,acting.way.z) : acting.yaw; }
+    if (acting) {
+      actPose(plan, acting);
+      const dash = acting.kind==='dash' && acting.way;
+      shell.root.rotation.y = dash && acting.since>=.18 ? Math.atan2(dash.x,dash.z) : acting.yaw;
+      if (dash && pb.dashTrip) {
+        // Match the live stride to road distance and pivot into the skid.
+        const turn=THREE.MathUtils.smoothstep(acting.since,.44,.60);
+        shell.root.rotation.y=Math.atan2(-dash.x,-dash.z)+turn*Math.PI;
+        if (acting.since<.54) {
+          Object.assign(plan,{clip:'Sprint',fallback:'Run',time:pb.dashTrip.progress*1.35,loop:true,planted:false});
+          plan.motion.crouch*=.35;
+          plan.motion.extra=plan.motion.extra.filter(({bone})=>!/^(thigh|shin|foot)\./.test(bone));
+        } else {
+          plan.motion.crouch+=.44*Math.sin((acting.since-.54)*Math.PI/.11);
+        }
+      }
+    }
     const landingAge=serverNow-d.boltLanding;
     if (championOf(pb) && landingAge>=0 && landingAge<.26 && !acting) {
       const sink=(1-landingAge/.26)**2;
@@ -1549,17 +1566,18 @@ export class RemotePlayers {
       plan.motion.extra.push({bone:'spine',axis:[1,0,0],angle:.46*sink});
     }
     if (acting?.kind==='attack') shell.root.rotation.y+=2*Math.PI*THREE.MathUtils.smoothstep(acting.since,.52,1.2);
+    const orbitAge=serverNow-championOf(pb)?.volleyAt;
+    const orbit=(!acting && !crowned && state!=='dead' && state!=='stagger') ? flurryOrbit(orbitAge) : null;
     if (championOf(pb) && !acting && !crowned) {
       const cut = plan.chivalryChain && plan.layers?.sword;
       // Short chains already have an idle upper body during the return step.
       const settling = !cut && state === 'idle' && chivalryChainPresentation(pb, serverNow)?.idle;
-      const age = serverNow - championOf(pb).volleyAt;
-      const coil = age >= 0 && age < .7425 ? age : null;
-      if (coil !== null) {
+      const coil=orbit ? orbitAge : null;
+      if (orbit) {
         flourish(plan,coil);
-        // A small wind-up on the first sector, then through the other two
-        // and back to the initial heading for the thrust.
-        shell.root.rotation.y+=Math.PI*2*THREE.MathUtils.smoothstep(coil,0,.7425);
+        shell.root.rotation.y+=orbit.angle;
+        shell.root.position.x-=Math.sin(shell.root.rotation.y)*orbit.radius;
+        shell.root.position.z-=Math.cos(shell.root.rotation.y)*orbit.radius;
       }
       if ((settling || (coil !== null && state === 'idle') || (cut && plan.layers.locomotion === cut)) && pb.grounded !== false) {
         plan.planted = true;
@@ -1821,6 +1839,7 @@ export class RemotePlayers {
         if (shell.championLookOf !== shell.visualInstance) { shell.championLook?.dispose(); shell.championLook = new ChampionLook(shell.visualInstance, this.scene); shell.championLookOf = shell.visualInstance; }
         shell.championLook.set(pb, serverNow, dt, pb.position, { ready: mayBe, hot: shell.chivalryBlade?.steel, eye: (shell === this.self ? this.filmedFrom : null) ?? this.seenFrom ?? null });
       }
+      if (orbit || shell.flurryTwin) updateMirror(shell,orbit);
       // an ordinary cut: the streak its blade leaves in the air
       const cut = pb.alive && !inDragOon && !mountedOther && /^(Slash|Chop)_/.test(plan.layers?.sword?.clip ?? plan.clip ?? '')
         ? cutDrawn(serverNow - pb.attackStartedAt, { strikes: Math.max(pb.attackCommitted ?? 0, pb.attackLanded ?? 0), variant: pb.attackVariant ?? 0 }) : null;
@@ -1943,6 +1962,7 @@ export class RemotePlayers {
       shell.steelSheen?.dispose();
       shell.heldShield?.clear();
       shell.sunderBlade?.dispose();
+      updateMirror(shell,null);
       shell.greatTrail?.dispose(); shell.championLook?.dispose(); shell.pieceGlow?.dispose(); shell.limbTrail?.dispose();
       shell.vortexBlade?.dispose();
       shell.chivalryBlade?.dispose();

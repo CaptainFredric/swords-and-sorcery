@@ -5899,7 +5899,7 @@ function stepVolley(room, player, now, world) {
       if (targetBlockedByWorld(player, transformFor(t, now), world)) continue;
       const guarded = swordGuards(t, player, now);
       if (!guarded) applyDamage(room, player.id, t.id, Math.round(rules.damage * (v.quick ? SWORD_TEMPO.damage/GAME.swordDamage : 1)), 'sword', now, null, { ultimate: true });
-      room.events.push({ type: 'championCut', volley: true, playerId: t.id, ownerId: player.id, guarded, point: {...t.position, y:t.position.y+1}, at });
+      room.events.push({ type: 'championCut', volley: true, flurry: true, playerId: t.id, ownerId: player.id, guarded, point: {...t.position, y:t.position.y+1}, at });
     }
   }
   if (v.index === rules.cuts) delete c.volley;
