@@ -1040,7 +1040,7 @@ body.touch-layout-editor-open #practice-overlay {
 
 /* Practice readiness is independent of the measured Prowess fill. */
 .touch-ultimate.practice-meter::after {display:block;}
-.touch-ultimate[data-prowess-value] .touch-face::before {content:var(--practice-prowess-label,'');position:absolute;right:5%;top:8%;z-index:4;font:800 9px/1 system-ui,sans-serif;color:#f5e0b0;text-shadow:0 1px 3px #000;pointer-events:none;}
+.touch-ultimate[data-prowess-value] .touch-face::before {content:var(--practice-prowess-label,'');position:absolute;left:0;right:0;top:5px;z-index:4;text-align:center;font:800 8px/1 system-ui,sans-serif;color:#f5e0b0;text-shadow:0 1px 3px #000;pointer-events:none;}
 
 /* The on-foot Mount control must remain on top of other touch surfaces. */
 .touch-controls:not(.touch-mounted) .touch-interact[data-mount-target] {z-index:5;}
