@@ -50,6 +50,7 @@ import { getBiByeOperatorTransform } from '../../shared/sim/biByeLlista.mjs';
 import { combatActionPolicy, combatBlocksSprint } from '../../shared/src/combatActionPolicy.mjs';
 import { heldActions } from '../../shared/src/heldActions.mjs';
 import { flurrySound } from './sound/flurrySound.mjs';
+import { ChampionDash, dashTrip } from './championDash.mjs';
 import { ChampionRealm } from './championRealm.mjs';
 import { ChampionArcs, arcSound } from './championArcs.mjs';
 import * as THREE from 'three';
@@ -2646,14 +2647,11 @@ export class GameRuntime {
         this.arcs.draw(event);
         this.#play(arcSound(event.index),event.point,.6);
       }
-      if (event.type==='championArrival' && this.view.cameraMotion>=.5) {
-        // Only the afterimage enters from beyond the landing site.
-        // The server never sends a body through a wall or across the map.
-        this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.yaw,event.at,.26,10);
-      }
-      if (event.type==='royalBurst' || event.type==='championArrival') {
-        this.championPlungeVfx?.boltSlam(event);
-        this.#play(boltSlamRecipe(Math.random,{power:.44}),event.point,.65);
+      if (event.type==='championArrival' && event.playerId===me && this.view.cameraMotion>=.5 && !this.inspectionFree && !this.inspectionSplit) {
+        // Only the traveller sees the lap. Everyone else sees the impact now.
+        this.dashLanding={...event,at:event.at+.37};
+      } else if (event.type==='royalBurst' || event.type==='championArrival') {
+        this.#showArrival(event);
       }
       if (event.type==='championBrace') {
         this.arcs.draw({...event,index:2,ground:true,radius:1.15,life:1.25});
@@ -2667,12 +2665,6 @@ export class GameRuntime {
       if (event.type === 'championAct') {
         const mine = event.playerId === me;
         this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8);
-        if (event.kind==='dash' && mine && this.view.cameraMotion>=.5) {
-          this.renderer.domElement.animate?.([
-            {filter:'none'}, {filter:'blur(4px) brightness(1.4)',offset:.32},
-            {filter:'blur(1px) brightness(1.2)',offset:.65}, {filter:'none'}
-          ],{duration:350});
-        }
         if (event.kind === 'sprint') {
           this.arcs.draw({...event,point:event.from,index:0,sector:true,radius:1.9});
           this.arcs.draw({...event,point:event.from,index:3,life:.94,radius:1.23});
@@ -2728,7 +2720,9 @@ export class GameRuntime {
           const cut={...event,sector:true,radius:2.8};
           this.arcs.draw(cut);
           this.arcs.draw({...cut,yaw:event.yaw+Math.PI});
-          this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.ghostYaw,event.at);
+          // The third-person rig carries its own continuous, opposing twin.
+          if (event.playerId===me && !this.remotePlayers.self?.root.visible)
+            this.arcs.echo(this.remotePlayers.modelOf(me),event.point,event.yaw+Math.PI,event.at);
         } else this.arcs.draw(event);
         const source = event.playerId === me ? null : event.point;
         if (!Number.isFinite(event.volleyAt)) this.#play(arcSound(event.index), source, .68);
@@ -2746,7 +2740,7 @@ export class GameRuntime {
         this.flurrySounds?.get(event.playerId)?.handle?.stop(.025);
         this.flurrySounds?.delete(event.playerId);
       }
-      if (event.volley && event.type === 'championCut') this.#play(wallClangRecipe(), event.point, .55);
+      if (event.volley && event.type === 'championCut' && (!event.flurry || event.guarded)) this.#play(wallClangRecipe(), event.point, event.flurry ? .35 : .55);
       if (event.type === 'championCut') { const p = event.point, he = this.#bodyPosition(event.ownerId) ?? p; if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); this.effects.chivalryHit(p, { champion: true, strike: 'slash', way: { x: p.x - he.x, y: 0, z: p.z - he.z || 0.01 }, close: event.playerId === me }); }
       if (event.type === 'wakeCaught') { if (event.playerId === me) this.cameraKick = Math.max(this.cameraKick, 0.1); else this.remotePlayers.flashHit(event.playerId); if (event.ownerId === me) this.hud.hit('hit'); }
       if (event.type === 'championGaze' && event.targets?.includes(me)) {
@@ -4042,6 +4036,14 @@ export class GameRuntime {
     this.camera.position.lerp(film.position, share); this.camera.quaternion.slerp(film.quaternion, share); this.#setFov(THREE.MathUtils.lerp(wide, fovBetween(shot.fov, this.cinema.share), share));
   }
 
+  #showArrival(event, echoLife=.26) {
+    if (event.type==='championArrival' && this.view.cameraMotion>=.5) {
+      this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.yaw,event.at,echoLife,10);
+    }
+    this.championPlungeVfx?.boltSlam(event);
+    this.#play(boltSlamRecipe(Math.random,{power:.44}),event.point,.65);
+  }
+
   // ...and the first of each thing I do as him (championActs.mjs). The shot keeps its opening yaw while input remains live.
   #performAct(doing, motion) {
     if (!doing || this.inspectionFree || this.inspectionSplit) return;
@@ -4052,7 +4054,10 @@ export class GameRuntime {
       this.#setFov(this.view.fov);
       return;
     }
-    const yaw = doing.kind === 'dash' && doing.way ? Math.atan2(-doing.way.x, -doing.way.z) : doing.yaw;
+    // Cut behind the new heading under the landing dust instead of orbiting the actor.
+    const yaw = doing.kind === 'dash' && doing.way
+      ? Math.atan2(-doing.way.x, -doing.way.z) + (doing.since >= (motion < .5 ? .18 : .58) ? Math.PI : 0)
+      : doing.yaw;
     const here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm;
     const base = shot.groundAnchored ? { x: here.x, y: Number.isFinite(doing.groundY) ? doing.groundY : here.y, z: here.z }
       : shot.from > 0 ? { x: THREE.MathUtils.lerp(here.x, doing.from.x, shot.from), y: THREE.MathUtils.lerp(here.y, doing.from.y, shot.from), z: THREE.MathUtils.lerp(here.z, doing.from.z, shot.from) } : here;
@@ -4106,6 +4111,10 @@ export class GameRuntime {
   // the champion's hymn goes with him, and no further than he does
   #hymnHeard() {
     this.championSilence.update(); this.#championWords();
+    if (this.dashLanding && this.socket.serverNow()>=this.dashLanding.at) {
+      if (this.exemplify?.kind==='dash' && this.socket.serverNow()-this.dashLanding.at<.22) this.#showArrival(this.dashLanding,.22);
+      this.dashLanding=null;
+    }
     this.arcs?.fields(this.latestSnapshot?.players ?? [],this.socket.serverNow());
     this.arcs?.update(this.socket.serverNow());
     if (this.jumpWakeAt && this.socket.serverNow()>=this.jumpWakeAt) {
@@ -6767,6 +6776,7 @@ export class GameRuntime {
       this.inspectionBodyOutside=outside;
       this.remotePlayers.staged = Boolean(act && act.since < act.beats.cut && !this.inspectionFree && !this.inspectionSplit); // (against its backdrop he comes at the glass; in the world he goes up where he stands)
       this.remotePlayers.showSelf(this.localAuth, {
+        dashTrip: !this.inspectionFree && !this.inspectionSplit && dashTrip(doing,motion),
         position: this.localState.position, velocity: this.localState.velocity,
           // The camera still turns freely under Blustered. The body, sword
           // and Guard follow the actual slower authoritative fighting yaw.
@@ -7547,6 +7557,13 @@ export class GameRuntime {
     camera.layers.set(this.pieceStage.on && camera === this.camera ? STAGE_LAYER : 0);
     const ballista=this.world?.biByeLlista;
     const clear=Boolean(firstPerson&&this.localAuth?.alive&&this.localAuth?.operatingBallistaId&&(this.siegeView==='clear'||this.clearBlend>.02));
+    const trip=camera===this.camera && !this.inspectionFree && !this.inspectionSplit &&
+      dashTrip(this.exemplify,this.view.cameraMotion);
+    const runner=this.remotePlayers.self?.root;
+    if (trip && runner?.visible) {
+      (this.worldDash??=new ChampionDash()).render(renderer,scene,camera,runner,trip);
+      return;
+    }
     if(ballista)ballista.renderMountedView(clear,()=>renderer.render(scene,camera),camera);
     else renderer.render(scene,camera);
     if (this.realm?.render(renderer,scene,camera,this.exemplify,this.socket.serverNow(),this.view.cameraMotion<.5)) return;
@@ -7605,7 +7622,8 @@ export class GameRuntime {
   dispose() {
     this.disposed = true;
     this.looseShields.dispose();
-    this.arcs.fields([],Infinity); this.arcs.update(Infinity); this.realm?.dispose(); this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
+    this.arcs.fields([],Infinity); this.arcs.update(Infinity); this.worldDash?.dispose();
+    this.realm?.dispose(); this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
     this.lifeStream.dispose();
     if (this.pendingEffectTimers) {
       for (const timer of this.pendingEffectTimers) clearTimeout(timer);

@@ -1,25 +1,25 @@
 import { CHAMPION_SWING } from '../../../shared/src/champion.mjs';
 
-// One transient per cut. Air under the edge gives the blade direction,
-// a short, inharmonic scrape gives it steel even when it misses.
+// Draw a narrow metallic ring out of each air sweep. Slightly detuned
+// partials decay at different rates so the edge sings without an impact.
 const air = (freq, sweepTo, q, attack, decay, gain, at = 0) =>
   ({ type:'noise', filter:'bandpass', freq, sweepTo, q, attack, decay, gain, at });
-const edge = (freq, slideTo, decay, gain) =>
-  ({ type:'tone', wave:'triangle', freq, slideTo, attack:.002, decay, gain, at:.009 });
+const ring = (freq, gain, decay, at) =>
+  ({ type:'tone', wave:'sine', freq, slideTo:freq*.978, attack:.006, decay, gain, at });
 
 export function flurrySlash(index) {
-  switch(index) {
-    case 0: // right — broad, low, tearing across the guard
-      return [air(690,230,.74,.009,.114,1.35), air(3350,720,1.8,.005,.079,1.47),
-        air(6700,2700,2,.002,.038,.52,.008), edge(440,116,.076,.34)];
-    case 1: // left — a short, dry backsnap
-      return [air(850,3800,1.4,.013,.066,1.52), air(5200,1310,2,.003,.061,1.64),
-        air(1300,510,1,.004,.062,.87,.014), edge(710,260,.052,.25)];
-    case 2: // around — a longer, hollow swish behind a serrated attack
-      return [air(1290,390,.78,.012,.132,1.19), air(4200,730,2.7,.007,.117,1.53),
-        air(7600,2100,1.8,.002,.048,.83), edge(940,440,.088,.23)];
-    default: throw new RangeError('Unknown flourish cut');
-  }
+  const pitch=[1090,1540,1090][index];
+  if (!pitch) throw new RangeError('Unknown flourish cut');
+  const high=index===1;
+  return [
+    air(high?560:1200,high?3300:320,.8,.014,index===2 ? .122:.093,1.03),
+    air(high?5300:4150,high?1900:860,1.45,.007,.081,1.05),
+    air(pitch*1.8,pitch*3.4,2.1,.016,.052,.52,.006),
+    ring(pitch,high ? .39:.43,index===2 ? .218:.198,.009),
+    ring(pitch*1.007,.19,.158,.012),
+    ring(pitch*2.37,.14,.126,.015),
+    ring(pitch*3.86,.066,.082,.018)
+  ];
 }
 
 // Queue the three strokes in a single Web Audio call. If the first packet
