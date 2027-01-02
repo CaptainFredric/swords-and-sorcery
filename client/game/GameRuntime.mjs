@@ -2632,7 +2632,7 @@ export class GameRuntime {
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
       if (event.type === 'airWake') this.#airWake(event);
-      if(event.type==='regalOrbit' && event.targets.includes(me))this.regalia.shot={...event,at:this.socket.serverNow()};
+      if(event.type==='regalOrbit' && (event.playerId===me || event.targets.includes(me)))this.regalia.shot={...event,at:this.socket.serverNow()};
       if(event.type==='regalLift'){
         const source=event.playerId===me?null:event.point;
         this.#play(regalShingRecipe(),source,1.35);
@@ -2727,12 +2727,12 @@ export class GameRuntime {
       }
       if (event.type === 'championFlurry') {
         if (Number.isFinite(event.ghostYaw)) {
-          const cut={...event,sector:true,radius:2.8};
-          this.arcs.draw(cut);
-          this.arcs.draw({...cut,yaw:event.yaw+Math.PI});
-          // The third-person rig carries its own continuous, opposing twin.
-          if (event.playerId===me && !this.remotePlayers.self?.root.visible)
-            this.arcs.echo(this.remotePlayers.modelOf(me),event.point,event.yaw+Math.PI,event.at);
+          // Third person already samples the moving sword. First person
+          // needs a cue for the opposing sector outside the hand rig.
+          if (event.playerId===me && !this.remotePlayers.self?.root.visible) {
+            this.arcs.draw({...event,sector:true,radius:2.8,yaw:event.ghostYaw});
+            this.arcs.echo(this.remotePlayers.modelOf(me),event.point,event.ghostYaw,event.at);
+          }
         } else this.arcs.draw(event);
         const source = event.playerId === me ? null : event.point;
         if (!Number.isFinite(event.volleyAt)) this.#play(arcSound(event.index), source, .68);
@@ -4084,11 +4084,15 @@ export class GameRuntime {
     const here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm;
     const base = shot.groundAnchored ? { x: here.x, y: Number.isFinite(doing.groundY) ? doing.groundY : here.y, z: here.z }
       : shot.from > 0 ? { x: THREE.MathUtils.lerp(here.x, doing.from.x, shot.from), y: THREE.MathUtils.lerp(here.y, doing.from.y, shot.from), z: THREE.MathUtils.lerp(here.z, doing.from.z, shot.from) } : here;
-    const clear = clearActAngle(shot, base, yaw, this.#reach);
+    const clear = clearActAngle(shot, base, yaw, this.#reach, here);
     if (!clear) return;
     film.position.fromArray(clear);
     film.up.set(0, 1, 0);
-    film.lookAt(_heart.fromArray(inWorld(shot.look, base, yaw)));
+    const focus = inWorld(shot.look, base, yaw);
+    if (shot.groundAnchored && (this.#reach(clear,focus)<1 || clear[1]>base.y+1.15 && doing.kind==='plunge')) {
+      focus.splice(0,3,here.x,here.y+1.05,here.z);
+    }
+    film.lookAt(_heart.fromArray(focus));
     this.camera.position.copy(film.position);
     this.camera.quaternion.copy(film.quaternion);
     this.#setFov(fovBetween(shot.fov, this.cinema.share));

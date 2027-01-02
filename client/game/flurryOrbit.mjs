@@ -7,7 +7,7 @@ export function flurryOrbit(age) {
   const duration=CHAMPION_SWING.cuts*CHAMPION_SWING.interval;
   if (!(age>=0 && age<duration)) return null;
   const envelope=THREE.MathUtils.smoothstep(Math.min(age,duration-age),0,.085);
-  return {angle:2*Math.PI*age/duration,radius:.76*envelope,opacity:.48*envelope};
+  return {angle:2*Math.PI*age/duration,radius:(.43+.09*Math.sin(age*Math.PI/CHAMPION_SWING.interval)**2)*envelope,opacity:.42*envelope};
 }
 
 // Mirror the current sword and body pose, including the live skinned rig.
@@ -26,7 +26,7 @@ export function updateMirror(shell,orbit) {
     const root=new THREE.Group(), parts=[];
     const material=new THREE.MeshBasicMaterial({color:0xd7b9ff,transparent:true,depthWrite:false});
     model.traverseVisible(source=>{
-      if (!source.isMesh || source.isInstancedMesh || source.material?.transparent) return;
+      if (!source.isMesh || source.isInstancedMesh || source.material?.transparent || !source.layers.mask) return;
       const copy=source.clone(false);
       copy.material=material;
       copy.castShadow=false;

@@ -11,8 +11,7 @@ function mesh(parent,shape,color,alpha=1) {
   return m;
 }
 
-// Two ribbons trace the growing column. Their curling paths flatten onto
-// the bevels as the last cut settles, leaving one solid sword to lift.
+// Persistent buffers for the two edges of the attack corridor.
 const SEGMENTS = 48;
 function filament(parent, color) {
   const geometry = new THREE.BufferGeometry(), indices = [];
@@ -26,35 +25,54 @@ function filament(parent, color) {
   return strand;
 }
 
-function project(model,t,length,form) {
+// One closed, faceted section along the blade. Duplicate crease vertices so
+// the edge, bevel and recessed fuller keep distinct normals in grazing light.
+function crystal() {
+  const positions=[], colors=[];
+  const stations=[[0,.028],[.055,.22],[.13,.68],[.185,.80],[.68,.75],[.84,.66],[1,0]];
+  const profile=[[-1,0],[-.945,.035],[-.75,.16],[-.15,.24],[-.11,.19],
+    [0,.21],[.11,.19],[.15,.24],[.75,.16],[.945,.035],[1,0]];
+  const palette=[0xffe4a2,0xe7c4ff,0x8036de,0xffca58,0x492090,
+    0x6935cd,0xffda86,0xad65ff,0xf2dcff,0xffefb1].map(c=>new THREE.Color(c));
+  for(const side of [-1,1]) for(let j=1;j<stations.length;j++) {
+    for(let k=0;k<profile.length-1;k++){
+      for(const [s,p] of [[0,0],[0,1],[1,0],[1,0],[0,1],[1,1]]){
+        const [z,width]=stations[j-1+s], [x,y]=profile[k+p];
+        positions.push(R.width*x*width,side*y*width,-z);
+        const color=palette[k], light=.75+.42*z;
+        colors.push(color.r*light,color.g*light,color.b*light);
+      }
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,
+    roughness:.28,metalness:.18,emissive:0x381061,transparent:true,depthWrite:true});
+  material.forceSinglePass=true;
+  return new THREE.Mesh(geo,material);
+}
+
+function project(model,t,length,form,lock,shrink) {
   const {blade,threads,wake}=model;
   const phase=(t-R.project)/R.interval;
-  const lock=ease((t-R.gather+.12)/.23);
-  const pulse=Math.sin(phase*Math.PI);
-  // Each alternating wrist stroke tilts the facets and sends light to the point.
-  blade.rotation.z=.27*pulse*(1-lock);
-  for(const m of blade.children) {
-    const ripple=.5+.5*Math.cos(phase*Math.PI-m.userData.along*7);
-    m.material.opacity=m.userData.alpha*mix(.26+.39*ripple,1,lock);
-  }
+  blade.material.opacity=lock*(1-ease((shrink-.78)/.22));
+  // Narrow paired guide lines show the actual reach while leaving targets clear.
   threads.visible=form>0 && lock<1;
   if(threads.visible)threads.children.forEach((m,i)=>{
     const side=i?1:-1, pos=m.geometry.attributes.position;
     for(let j=0;j<=SEGMENTS;j++){
       const u=j/SEGMENTS;
-      const angle=(u*1.6-phase*.16)*2*Math.PI;
-      const radius=R.width*form*Math.min(1,u*7,(1-u)*5);
-      const x=side*radius*mix(Math.cos(angle),.96-.32*u,lock);
-      const y=side*radius*.6*Math.sin(angle)*(1-lock);
-      const w=.075*radius*(1+.42*Math.cos(angle*2));
-      pos.setXYZ(j*2,x-w,y-w,-u*length);
-      pos.setXYZ(j*2+1,x+w,y+w,-u*length);
+      const x=side*R.width*form*Math.min(1,u*6)*(1-.26*u)*(1-lock);
+      const y=-.68*(1-lock)+.09*Math.sin(u*Math.PI);
+      const w=.018+.025*Math.pow(Math.max(0,Math.cos(6.28*(u-phase*.5))),6);
+      pos.setXYZ(j*2,x-w,y,-u*length);
+      pos.setXYZ(j*2+1,x+w,y,-u*length);
     }
     pos.needsUpdate=true;
-    m.material.opacity=.88*(1-lock);
+    m.material.opacity=.74*(1-lock);
   });
-  // Stagger the wake along the corridor. Each diagonal reaches centre at
-  // the server beat, with the preceding stroke fading on the other diagonal.
   wake.visible=t>=R.project && lock<1;
   if(!wake.visible)return;
   const current=Math.floor(phase);
@@ -63,60 +81,30 @@ function project(model,t,length,form) {
     const age=phase-index-lane*.09;
     m.visible=index>=0 && index<R.strikes.length && age>=0 && age<1.44;
     if(!m.visible)return;
-    const sign=index%2?1:-1;
-    const u=ease(age/.92);
-    const distance=.19+lane*.27+.09*(age-.5);
-    m.position.set(sign*(u-.5)*1.65,.25+.48*Math.sin(u*Math.PI),-length*distance);
-    m.rotation.set(-.68,0,sign*(.4+.24*lane+.35*u));
-    m.scale.set(3.1*ease(age/.44),1.85,1);
-    m.material.opacity=.98*(1-lock)*ease(age/.22)*(1-ease((age-.53)/.91));
+    const sign=index%2?1:-1, stab=index%6===5;
+    const u=ease(age/.93);
+    m.position.set(stab?0:sign*(u-.5)*2,.2+.45*Math.sin(Math.PI*u),
+      -length*(.16+lane*.3+.16*u));
+    m.rotation.set(stab?0:-.24,stab?Math.PI/2:0,stab?0:sign*(.46+.3*u),'ZYX');
+    m.scale.set((stab?length*.19:1.98)*ease(age/.4),.84,1);
+    m.material.opacity=(1-lock)*ease(age/.18)*(1-ease((age-.49)/.95));
   });
 }
 
-// Adjacent facets let scenery and enemies show through the purple crystal.
-// Blade space is in metres across, and fractions of the current reach along.
 function forge() {
-  const root=new THREE.Group(),blade=new THREE.Group(),wake=new THREE.Group(),star=new THREE.Group();
+  const root=new THREE.Group(),blade=crystal(),wake=new THREE.Group(),star=new THREE.Group();
   const threads=new THREE.Group();
   root.add(blade,wake,star,threads);
   filament(threads,0xffdd8c);
   filament(threads,0xe8caff);
-  const panel = (points, color, alpha, order=0) => {
-    const shape = new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(R.width*x,y)));
-    const part = mesh(blade,new THREE.ShapeGeometry(shape),color,alpha);
-    part.rotation.x = -Math.PI/2;
-    part.renderOrder = order;
-    part.userData.alpha = alpha;
-    part.userData.along = points.reduce((sum,point)=>sum+point[1],0)/points.length;
-    return part;
-  };
-  for(const side of [-1,1]) {
-    const half = (points,...style)=>panel(points.map(([x,y])=>[x*side,y]),...style);
-    const profile = [[0,.014],[.85,.084],[1,.15],[.92,.19],[.69,.81],[0,1]];
-    const band = (from,to,...style) => half([
-      ...profile.map(([x,y])=>[x*from,y]),
-      ...profile.slice(1,-1).reverse().map(([x,y])=>[x*to,y]),
-    ],...style);
-    band(1.08,1,0xb768ff,.23);
-    band(1,.955,0xffefbf,.96);
-    band(.955,.78,0xd49aff,.73);
-    band(.78,.12,side>0?0xa546ff:0x721aff,.53);
-    band(.12,0,0x6421df,.7);
-    half([[0,.03],[.035,.2],[0,.97]],0xfff0ff,.9,1);
-    // Swept quillons and an open diamond at the base of the fuller.
-    half([[0,.04],[.87,.064],[1.24,.118],[.85,.093],[0,.078]],0x8e33ef,.8,1);
-    half([[0,.058],[.85,.074],[1.24,.118],[.85,.086]],0xffdf83,.96,2);
-    half([[0,.064],[.39,.14],[0,.25],[.29,.14]],0xffdf83,.96,2);
-  }
-  for (const y of [.14,.29,.36,.74]) {
-    const size=y===.14?.19:.065;
-    panel([[0,y-.24*size],[size,y],[0,y+.24*size],[-size,y]],0xfffaff,.96,3);
-  }
   // A short trail preserves the arc even when a frame skips the middle of the cut.
   const trail = new THREE.Group();
   root.add(trail);
   for(let i=0;i<5;i++) {
-    const plane = mesh(trail,new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0,-.5),
+    const plane = mesh(trail,new THREE.ShapeGeometry(new THREE.Shape([
+      new THREE.Vector2(0,.035),new THREE.Vector2(.5,.15),new THREE.Vector2(.33,.86),
+      new THREE.Vector2(0,1),new THREE.Vector2(-.33,.86),new THREE.Vector2(-.5,.15)
+    ])).rotateX(-Math.PI/2),
       i===0?0xedd5ff:0xac55ff,.14);
     plane.material.blending=THREE.AdditiveBlending;
   }
@@ -132,7 +120,7 @@ function forge() {
     const ray=mesh(star,new THREE.OctahedronGeometry(1),i%2?0xffcb35:0xffffff);
     ray.scale.set(.065,i%2?.72:1.2,.065);ray.rotation.z=i*Math.PI/4;
   }
-  return {root,blade,wake,star,trail,threads};
+  return {root,blade,wake,star,trail,threads,grip:v(),tip:v(),axis:v(),turn:new THREE.Quaternion()};
 }
 
 export function orbitFrame(t) {
@@ -142,6 +130,8 @@ export function orbitFrame(t) {
 
 export class RegalBlade {
   live=new Map();
+  spare=null;
+  seen=new Set();
   // Hold the hand in the same place as the projected hilt. The shared
   // presentation follows confirmed damage, so its clock differs from combat.
   pose(now) {
@@ -160,7 +150,8 @@ export class RegalBlade {
     if(shot && (age>=R.film || !actor?.alive || !actor.ultimateState?.champion ||
        !runtime.localAuth?.alive || runtime.inspectionFree || runtime.inspectionSplit || runtime.view.cameraMotion<.5))this.shot=null;
     if(!this.shot && shot?.figures)for(const fig of shot.figures)if(fig)fig.visible=false;
-    const seen=new Set();
+    const seen=this.seen;
+    seen.clear();
     for(const p of players){
       const act=p.ultimateState?.champion?.act;
       const special=this.shot && p===actor;
@@ -168,12 +159,13 @@ export class RegalBlade {
       const a=special?shot:act, t=special?R.cut:now-a.at;
       seen.add(p.id);
       if(!this.live.has(p.id)){
-        const model=forge();
+        const model=this.spare ?? forge();
+        this.spare=null;
         scene.add(model.root);this.live.set(p.id,model);
       }
       const model=this.live.get(p.id);
       const {root,blade,star,trail}=model;
-      const f=bladeFrame(a,t), o=orbitFrame(age);
+      const f=bladeFrame(a,t), o=special?orbitFrame(age):null;
       const pitch=special?mix(a.pitch,f.end,o.raised):f.elevation;
       const base=p.id===me ? runtime.localState?.position??p.position : p.position;
       root.position.copy(base);
@@ -182,27 +174,43 @@ export class RegalBlade {
       root.rotation.set(pitch,a.yaw,0,'YXZ');
       const form=special?1:ease((t-R.project)/.22);
       const shrink=special?o.shrink:ease((t-R.cut)/.29);
-      const length=mix(f.length,1.1,shrink);
-      if (form > 0) {
-        const grip = runtime.remotePlayers.gripOf(p.id, new THREE.Vector3());
-        if (grip) root.position.lerp(grip, form);
+      const lock=special?1:ease((t-R.gather+.025)/(R.lift-R.gather-.015));
+      const length=mix(f.length,1.5,shrink);
+      const grip=runtime.remotePlayers.gripOf(p.id,model.grip);
+      if(grip)root.position.copy(grip);
+      // Read the actual posed sword. Keep the barrage aligned with the damage
+      // corridor, then follow the hand through the lift and follow-through.
+      const steel=runtime.remotePlayers.regalSwordOf?.(p.id);
+      if(steel?.visible && (lock>0 || t<.31)){
+        steel.updateWorldMatrix(true,false);
+        model.grip.setFromMatrixPosition(steel.matrixWorld);
+        model.tip.set(0,1.5,0).applyMatrix4(steel.matrixWorld);
+        if(t<.31)root.position.copy(model.tip);
+        else {
+          root.position.lerp(model.grip,lock);
+          model.axis.set(0,0,-1).applyQuaternion(root.quaternion);
+          model.turn.setFromUnitVectors(model.axis,model.tip.sub(model.grip).normalize());
+          root.quaternion.premultiply(model.turn);
+        }
       }
-      blade.visible=form>0 && shrink<.997;
-      blade.scale.set(form*(1-.98*shrink),1-shrink,length);
+      blade.visible=lock>0 && shrink<.997;
+      const width=mix(.055,1,Math.pow(clamp01((length-1.5)/(R.far-1.5)),.62))*lock;
+      blade.position.z=-.23;
+      blade.scale.set(width,width,Math.max(.001,length-.23));
       trail.visible=!special && t>=R.lift && t<R.cut+.095;
       if(trail.visible)trail.children.forEach((m,i)=>{
         const previous=bladeFrame(a,t-(i+1)*.019);
         m.rotation.x=previous.elevation-pitch;
         m.visible=m.rotation.x<-.01;
         m.scale.set(R.width*(1.5-i*.21),1,length*(.95-i*.04));
-        m.material.opacity=(.17-i*.027)*(1-shrink);
+        m.material.opacity=(.105-i*.019)*(1-shrink);
       });
       star.visible=t<.31 || (t>=R.gather && t<R.lift);
-      star.position.z=t<.31?-.54:-length;
-      star.position.y=t<.31?.85:0;
+      star.position.z=t<.31?(steel?.visible?0:-.54):-length;
+      star.position.y=t<.31?(steel?.visible?0:.85):0;
       star.rotation.z=t*6;
       star.scale.setScalar(t<.31?.44*Math.sin(Math.PI*clamp01(t/.31)):2.1);
-      project(model,t,length,form);
+      project(model,t,length,form,lock,shrink);
       if(!special) {
         if(t>=R.project && t<R.gather && this.live.get(p.id).cast!==a.at) {
           this.live.get(p.id).cast=a.at;
@@ -227,28 +235,43 @@ export class RegalBlade {
       shot.figures.forEach((fig,i)=>{
         if(!fig?.parent)return;
         const flight=clamp01((age-.21)/.38);
-        fig.position.copy(world((i-(shot.figures.length-1)/2)*.54-.41,.11+flight*2,-2.15+i%2*.55));
-        fig.rotation.set(pitch,a.yaw+flight*4,flight*.8,'YXZ');
+        const step=Math.sin(age*42+i*2.3)*(1-flight);
+        fig.position.copy(world((i-(shot.figures.length-1)/2)*.37,.22+.047*Math.abs(step)+flight*2,-3.2-i%2*.65-age*1.7));
+        fig.rotation.set(pitch+.1*step,a.yaw+flight*4,flight*.8,'YXZ');
         if(fig.children.length)fig.children[0].material.opacity=1-flight;
       });
-      const distance=mix(3.8,7.3,ease(age/.6));
+      const distance=mix(5.7,3.6,ease(age/.6));
       const eye=world(-distance*Math.sin(o.angle),.48+3.5*Math.sin(o.angle),-distance*Math.cos(o.angle));
       // Lift the camera clear of the ground as it moves behind the raised arm.
       eye.y = Math.max(base.y + .55 + 1.7 * ease((age - .41) / .34), eye.y);
       const reach = clear(root.position, eye);
-      if (reach < 1) eye.lerp(root.position, 1 - Math.max(.07, reach - .06));
-      const aim=world(0,.48,-mix(.6,2.1,Math.sin(o.angle)));
+      if(reach<1){
+        const available=eye.distanceTo(root.position)*reach;
+        if(available<1.05)continue;
+        eye.lerp(root.position,1-reach*(1-.22/available));
+      }
+      const aim=world(0,.48,-mix(1.65,.18,ease(age/.72)));
       const live=camera.quaternion.clone();
-      camera.position.lerp(eye,1-o.back);
+      eye.lerp(camera.position,o.back);
+      if(clear(root.position,eye)<1)continue;
+      camera.position.copy(eye);
       camera.lookAt(aim);camera.quaternion.slerp(live,o.back);
       camera.updateMatrixWorld();
     }
     for(const [id,m] of this.live)if(!seen.has(id))this.remove(id,m);
   }
   remove(id,m){
-    m.root.removeFromParent();
-    m.root.traverse(x=>{x.geometry?.dispose();x.material?.dispose();});
     this.live.delete(id);
+    m.root.removeFromParent();
+    m.projection=null;
+    m.cast=null;
+    if(!this.spare)this.spare=m;
+    else this.release(m);
   }
-  dispose(){for(const [id,m] of this.live)this.remove(id,m);}
+  release(m){m.root.traverse(x=>{x.geometry?.dispose();x.material?.dispose();});}
+  dispose(){
+    for(const [id,m] of this.live)this.remove(id,m);
+    if(this.spare)this.release(this.spare);
+    this.spare=this.shot=null;
+  }
 }
