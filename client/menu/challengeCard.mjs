@@ -23,6 +23,8 @@ const SOLO_FOES = Object.freeze({
   BOT_DUEL: 'VS. YOUR RIVAL',
   RESTLESS_DAY: 'VS. SUNDOWN',
 });
+/** Who a solo battle is against: a duel's rival by his own name, when he has one for it. */
+const soloFoe = (mode, rivalName) => (mode === 'BOT_DUEL' && rivalName ? `VS. ${rivalName.toUpperCase()}` : SOLO_FOES[mode]);
 // Every other mode has a foe of its own too; the real people behind it are named underneath, small, in parentheses
 // (a bot or a dummy is never named there: the foe's title is the whole of it).
 const MODE_FOES = Object.freeze({
@@ -44,8 +46,7 @@ export function challengeCopy({ mode, players = [], localId = null, worldId = 'c
   const me = players.find((p) => p.id === localId);
   const you = me?.name || 'YOU';
   const place = `${world} · first to ${scoreToWin ?? 10}`;
-  const named = mode === 'BOT_DUEL' ? rivalName : null;
-  if (SOLO_FOES[mode]) return { kicker: 'THE TRIAL AWAITS', you, foe: named ? `VS. ${named.toUpperCase()}` : SOLO_FOES[mode], copy: mode === 'BOT_DUEL' ? place : world };
+  if (SOLO_FOES[mode]) return { kicker: 'THE TRIAL AWAITS', you, foe: soloFoe(mode, rivalName), copy: mode === 'BOT_DUEL' ? place : world };
   // A team is an arrangement of supporting Squires, not a replacement for
   // the local Spellblade's name. Count the roster, never the living actors:
   // individual deaths must not make the introduction flicker.
@@ -94,7 +95,7 @@ export function challengeCopy({ mode, players = [], localId = null, worldId = 'c
   };
 }
 
-export function arenaGateCopy({ mode, worldId = 'castleward', scoreToWin = 10, team = null, teamSize = 3 } = {}) {
+export function arenaGateCopy({ mode, worldId = 'castleward', scoreToWin = 10, team = null, teamSize = 3, rivalName = null } = {}) {
   const title = worldName(worldId).toUpperCase();
   const first = `FIRST TO ${scoreToWin ?? 10}`;
   if (mode === 'PRACTICE') return { title, sub: 'PRACTICE YARD · UNTIMED' };
@@ -106,7 +107,7 @@ export function arenaGateCopy({ mode, worldId = 'castleward', scoreToWin = 10, t
         : `BREAKTHROUGH · ${teamSize}V${teamSize} SIEGE`;
     return { title, sub };
   }
-  if (SOLO_FOES[mode]) return { title, sub: SOLO_FOES[mode] };
+  if (SOLO_FOES[mode]) return { title, sub: soloFoe(mode, rivalName) };
   if (mode === 'SIEGE_BLADES') return { title, sub: `SIEGE BLADES · ${teamSize}V${teamSize}` };
   if (mode === 'HIGH_GROUNDS') return { title, sub: `HIGH GROUNDS · ${teamSize}V${teamSize}` };
   if (mode === 'DUEL') return { title, sub: `DUEL · ${first}` };

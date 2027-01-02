@@ -694,7 +694,7 @@ function openArenaGate(info, force = false) {
   if (tutorialSession) tutorialOpening.begin();
   const myTeam = (info.players ?? latestSnapshot?.players ?? latestLobby?.players ?? []).find((p) => p.id === socket.playerId)?.team ?? null;
   const copy = tutorialSession ? { title: 'GREENER PASTURES', sub: 'TUTORIAL 1' }
-    : arenaGateCopy({ mode: info.mode, worldId: info.worldId, scoreToWin: info.scoreToWin, team: myTeam, teamSize: info.teamSize ?? 3 });
+    : arenaGateCopy({ mode: info.mode, worldId: info.worldId, scoreToWin: info.scoreToWin, team: myTeam, teamSize: info.teamSize ?? 3, rivalName: info.rivalName });
   wearHeraldry(arenaGate, tutorialSession ? 'DUEL' : info.mode, $('#arena-gate-emblem'));
   $('#arena-gate-title').textContent = copy.title;
   $('#arena-gate-sub').textContent = copy.sub;

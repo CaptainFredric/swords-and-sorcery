@@ -291,6 +291,12 @@ button, input { touch-action: manipulation; }
 }
 .touch-ui .match-info { top: 10px; }
 .touch-ui .duel-score { top:39px; padding:3px 9px; gap:8px; }
+/* (a rival scored under a name of his own takes more room than RIVAL: closer set, and on the smallest phones without YOU,
+   so the panel stays off the Riposte button beside it) */
+.touch-ui .duel-score[data-named] { padding:3px 7px; gap:6px; letter-spacing:.03em; }
+@media (max-width: 600px) and (orientation: landscape) {
+  .touch-ui .duel-score[data-named] > span:first-child { display:none; }
+}
 /* Mobile upper HUD has three independent lanes:
    personal HP at upper-left; a narrow objective card above the sightline;
    recent kills BELOW the Leave/View controls at upper-right. The mounted

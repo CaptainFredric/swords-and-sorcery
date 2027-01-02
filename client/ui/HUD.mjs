@@ -64,7 +64,9 @@ export function duelScoreView(local, snapshot) {
   if (!local || snapshot?.tutorial || !['BOT_DUEL', 'DUEL'].includes(snapshot?.mode) || snapshot.players?.length !== 2) return null;
   const rival = snapshot.players.find(player => player.id !== local.id);
   if (!rival || !snapshot.players.some(player => player.id === local.id)) return null;
-  return { mine: Math.max(0, local.kills ?? 0), theirs: Math.max(0, rival.kills ?? 0), rival: rival.name ?? 'Rival' };
+  return { mine: Math.max(0, local.kills ?? 0), theirs: Math.max(0, rival.kills ?? 0), rival: rival.name ?? 'Rival',
+    // (a rival with a name of his own for this duel, as Ignorance has after the tutorial, is scored under it)
+    title: (snapshot.rivalName || 'Rival').toUpperCase() };
 }
 
 // how long after Spells & Chivalry takes hold its prepared spells still say how to use them (s)
@@ -310,6 +312,7 @@ export class HUD {
     this.duelScore = document.querySelector('#duel-score');
     this.duelMine = this.duelScore?.querySelector('[data-duel-mine]');
     this.duelTheirs = this.duelScore?.querySelector('[data-duel-theirs]');
+    this.duelRival = this.duelScore?.querySelector('[data-duel-rival]');
     this.breakthroughHud = document.createElement('div');
     this.breakthroughHud.id = 'breakthrough-hud';
     this.breakthroughHud.className = 'breakthrough-hud hidden';
@@ -972,9 +975,11 @@ export class HUD {
     const duel = duelScoreView(local, snapshot);
     if (this.duelScore) {
       this.duelScore.classList.toggle('hidden', !duel);
+      this.duelScore.toggleAttribute?.('data-named', Boolean(snapshot.rivalName));
       if (duel) {
         say(this.duelMine, String(duel.mine));
         say(this.duelTheirs, String(duel.theirs));
+        say(this.duelRival, duel.title);
         this.duelScore.setAttribute('aria-label', `You ${duel.mine}, ${duel.rival} ${duel.theirs}`);
       }
     }

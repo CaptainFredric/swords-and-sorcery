@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocalHost } from '../network/LocalHost.mjs';
 import { lobbyView } from '../menu/lobbyView.mjs';
-import { challengeCopy } from '../menu/challengeCard.mjs';
+import { arenaGateCopy, challengeCopy } from '../menu/challengeCard.mjs';
+import { duelScoreView } from '../ui/HUD.mjs';
 import { IgnoranceDuel, IGNORANCE, GAG, NUDGES, behindHim } from './IgnoranceDuel.mjs';
 
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -85,6 +86,10 @@ test('he is Ignorance wherever he is named, and only while he has not turned is 
   assert.equal('unaware' in rival(), false);
   assert.equal(host.latestSnapshot.rivalName, 'Ignorance');
   assert.equal(challengeCopy({ mode: 'BOT_DUEL', rivalName: 'Ignorance' }).foe, 'VS. IGNORANCE');
+  assert.equal(arenaGateCopy({ mode: 'BOT_DUEL', rivalName: 'Ignorance' }).sub, 'VS. IGNORANCE');
+  assert.equal(arenaGateCopy({ mode: 'BOT_DUEL' }).sub, 'VS. YOUR RIVAL', 'and any other bot duel keeps its own words');
+  const score = duelScoreView(host.latestSnapshot.players.find((p) => p.id === host.playerId), host.latestSnapshot);
+  assert.deepEqual([score.rival, score.title], ['Ignorance', 'IGNORANCE'], 'and the score is kept against him by name');
   assert.match(JSON.stringify(lobbyView({ mode: 'BOT_DUEL', roomState: 'COUNTDOWN', rivalName: 'Ignorance', botSkill: 'squire', players: [] }, { solo: true })), /YOU AGAINST IGNORANCE/);
 });
 

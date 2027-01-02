@@ -60,7 +60,7 @@ test('duel score follows authoritative kills and survives rival death or disconn
   assert.equal(typeof hudModule.duelScoreView, 'function');
   const local = { id: 'me', kills: 2 };
   const snapshot = { mode: 'BOT_DUEL', players: [local, { id: 'rival', name: 'Rival', kills: 3, alive: false, connected: false }] };
-  assert.deepEqual(hudModule.duelScoreView(local, snapshot), { mine: 2, theirs: 3, rival: 'Rival' });
+  assert.deepEqual(hudModule.duelScoreView(local, snapshot), { mine: 2, theirs: 3, rival: 'Rival', title: 'RIVAL' });
   snapshot.players[1].kills = 4;
   assert.equal(hudModule.duelScoreView(local, snapshot).theirs, 4);
 });
