@@ -11,16 +11,83 @@ function mesh(parent,shape,color,alpha=1) {
   return m;
 }
 
+// Two ribbons trace the growing column. Their curling paths flatten onto
+// the bevels as the last cut settles, leaving one solid sword to lift.
+const SEGMENTS = 48;
+function filament(parent, color) {
+  const geometry = new THREE.BufferGeometry(), indices = [];
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6*(SEGMENTS+1)),3)
+    .setUsage(THREE.DynamicDrawUsage));
+  for(let i=0;i<SEGMENTS*2;i+=2) indices.push(i,i+1,i+2, i+1,i+3,i+2);
+  geometry.setIndex(indices);
+  const strand=mesh(parent,geometry,color,.8);
+  strand.frustumCulled=false;
+  strand.renderOrder=4;
+  return strand;
+}
+
+function project(model,t,length,form) {
+  const {blade,threads,wake}=model;
+  const phase=(t-R.project)/R.interval;
+  const lock=ease((t-R.gather+.12)/.23);
+  const pulse=Math.sin(phase*Math.PI);
+  // Each alternating wrist stroke tilts the facets and sends light to the point.
+  blade.rotation.z=.27*pulse*(1-lock);
+  for(const m of blade.children) {
+    const ripple=.5+.5*Math.cos(phase*Math.PI-m.userData.along*7);
+    m.material.opacity=m.userData.alpha*mix(.26+.39*ripple,1,lock);
+  }
+  threads.visible=form>0 && lock<1;
+  if(threads.visible)threads.children.forEach((m,i)=>{
+    const side=i?1:-1, pos=m.geometry.attributes.position;
+    for(let j=0;j<=SEGMENTS;j++){
+      const u=j/SEGMENTS;
+      const angle=(u*1.6-phase*.16)*2*Math.PI;
+      const radius=R.width*form*Math.min(1,u*7,(1-u)*5);
+      const x=side*radius*mix(Math.cos(angle),.96-.32*u,lock);
+      const y=side*radius*.6*Math.sin(angle)*(1-lock);
+      const w=.075*radius*(1+.42*Math.cos(angle*2));
+      pos.setXYZ(j*2,x-w,y-w,-u*length);
+      pos.setXYZ(j*2+1,x+w,y+w,-u*length);
+    }
+    pos.needsUpdate=true;
+    m.material.opacity=.88*(1-lock);
+  });
+  // Stagger the wake along the corridor. Each diagonal reaches centre at
+  // the server beat, with the preceding stroke fading on the other diagonal.
+  wake.visible=t>=R.project && lock<1;
+  if(!wake.visible)return;
+  const current=Math.floor(phase);
+  wake.children.forEach((m,i)=>{
+    const index=current-Math.floor(i/3), lane=i%3;
+    const age=phase-index-lane*.09;
+    m.visible=index>=0 && index<R.strikes.length && age>=0 && age<1.44;
+    if(!m.visible)return;
+    const sign=index%2?1:-1;
+    const u=ease(age/.92);
+    const distance=.19+lane*.27+.09*(age-.5);
+    m.position.set(sign*(u-.5)*1.65,.25+.48*Math.sin(u*Math.PI),-length*distance);
+    m.rotation.set(-.68,0,sign*(.4+.24*lane+.35*u));
+    m.scale.set(3.1*ease(age/.44),1.85,1);
+    m.material.opacity=.98*(1-lock)*ease(age/.22)*(1-ease((age-.53)/.91));
+  });
+}
+
 // Adjacent facets let scenery and enemies show through the purple crystal.
 // Blade space is in metres across, and fractions of the current reach along.
 function forge() {
   const root=new THREE.Group(),blade=new THREE.Group(),wake=new THREE.Group(),star=new THREE.Group();
-  root.add(blade,wake,star);
+  const threads=new THREE.Group();
+  root.add(blade,wake,star,threads);
+  filament(threads,0xffdd8c);
+  filament(threads,0xe8caff);
   const panel = (points, color, alpha, order=0) => {
     const shape = new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(R.width*x,y)));
     const part = mesh(blade,new THREE.ShapeGeometry(shape),color,alpha);
     part.rotation.x = -Math.PI/2;
     part.renderOrder = order;
+    part.userData.alpha = alpha;
+    part.userData.along = points.reduce((sum,point)=>sum+point[1],0)/points.length;
     return part;
   };
   for(const side of [-1,1]) {
@@ -53,20 +120,19 @@ function forge() {
       i===0?0xedd5ff:0xac55ff,.14);
     plane.material.blending=THREE.AdditiveBlending;
   }
-  // Long tapered cuts, alternately edged in gold and ivory. A stroke
-  // travels down the lane as the next one leaves the hand.
-  for(let i=0;i<9;i++) {
+  for(let i=0;i<6;i++) {
     const shape=new THREE.Shape();
     shape.moveTo(-1,-.5);
     shape.quadraticCurveTo(.2,.4,1,.42);
-    shape.quadraticCurveTo(.15,.54,-1,-.5);
-    mesh(wake,new THREE.ShapeGeometry(shape,20),[0xffcb49,0xefdcff,0xab49ff][i%3],.76);
+    shape.quadraticCurveTo(.15,.68,-1,-.5);
+    const stroke=mesh(wake,new THREE.ShapeGeometry(shape,20),[0xffe481,0xf8edff,0xd799ff][i%3],.76);
+    stroke.renderOrder=5;
   }
   for(let i=0;i<4;i++){
     const ray=mesh(star,new THREE.OctahedronGeometry(1),i%2?0xffcb35:0xffffff);
     ray.scale.set(.065,i%2?.72:1.2,.065);ray.rotation.z=i*Math.PI/4;
   }
-  return {root,blade,wake,star,trail};
+  return {root,blade,wake,star,trail,threads};
 }
 
 export function orbitFrame(t) {
@@ -105,7 +171,8 @@ export class RegalBlade {
         const model=forge();
         scene.add(model.root);this.live.set(p.id,model);
       }
-      const {root,blade,wake,star,trail}=this.live.get(p.id);
+      const model=this.live.get(p.id);
+      const {root,blade,star,trail}=model;
       const f=bladeFrame(a,t), o=orbitFrame(age);
       const pitch=special?mix(a.pitch,f.end,o.raised):f.elevation;
       const base=p.id===me ? runtime.localState?.position??p.position : p.position;
@@ -135,16 +202,7 @@ export class RegalBlade {
       star.position.y=t<.31?.85:0;
       star.rotation.z=t*6;
       star.scale.setScalar(t<.31?.44*Math.sin(Math.PI*clamp01(t/.31)):2.1);
-      wake.visible=t>=R.project && t<R.gather+.1;
-      wake.children.forEach((m,i)=>{
-        const beat=(t-R.project)/R.interval, n=i%3;
-        const u=((beat+Math.floor(i/3))%3)/3;
-        const sign=Math.floor(beat+Math.floor(i/3))%2?1:-1;
-        m.position.set(0,0,-length*u);
-        m.rotation.set(sign*.31,0,sign*(n*.045+.48-u*.9));
-        m.scale.set(2.1,1+n*.55,1);
-        m.material.opacity=.8*(1-ease((t-R.gather)/.1))*Math.sin(u*Math.PI);
-      });
+      project(model,t,length,form);
       if(!special) {
         if(t>=R.project && t<R.gather && this.live.get(p.id).cast!==a.at) {
           this.live.get(p.id).cast=a.at;

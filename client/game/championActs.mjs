@@ -95,7 +95,9 @@ export function actPose(plan, act) {
   }
   if(act.kind==='spell' && act.since>=REGALIA.project) {
     const t=act.since,p=actAt('spell',.5),f=bladeFrame(act,t);
-    const cut=Math.sin((t-REGALIA.project)*Math.PI/REGALIA.interval)*(1-smooth((t-REGALIA.gather+.15)/.15));
+    // Cross the centre of the corridor at each contact, then brace for the lift.
+    const cut=Math.sin((t-REGALIA.strikes[0])*Math.PI/REGALIA.interval)
+      * smooth((t-REGALIA.project)/.07) * (1-smooth((t-REGALIA.gather+.07)/.13));
     p.sword.wrist=[.37+.46*cut,1.22+.18*cut,-.4];
     p.sword.aim=[cut*.75,Math.sin(f.elevation),-Math.cos(f.elevation)];
     p.twist=.68*cut;
@@ -137,8 +139,12 @@ export function actCamera(act, { calm = false } = {}) {
     const pitch = act.pitch ?? 0;
     const lift = calm ? 0 : smooth((act.since - REGALIA.gather) / .32)
       * (1 - smooth((act.since - REGALIA.cut - .09) / .32));
+    // A short impulse in the shot itself. Ordinary helm kick is overridden here.
+    const age = act.since - REGALIA.lift;
+    const kick = calm || age < 0 ? 0 : (1 - clamp01(age / .25)) ** 2;
     return { at: [2.35, Math.max(1.55, 4.1 - 4 * Math.sin(pitch)) - .5 * lift, 4.35],
-      look: [.35, 1.28 + 4 * Math.sin(pitch) + 1.8 * lift, -3.9],
+      look: [.35 + .085 * kick * Math.sin(57 * age),
+        1.28 + 4 * Math.sin(pitch) + 1.8 * lift + .21 * kick * Math.sin(76 * age), -3.9],
       fov: 61, from: 0, rearOnly: true };
   }
   if (act.kind === 'sprint' && act.since<CHAMPION_FIRSTS.sprint.enter) return {at:[1.6,2,3],look:[0,1,-1],fov:65,from:0};

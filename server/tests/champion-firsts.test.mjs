@@ -589,3 +589,23 @@ test('charging on the server increases displacement but keeps one arrival and on
   }
   assert.ok(run(.8)>run(.03)*1.4);
 });
+
+test('the projected column cuts at 450 BPM as it grows, then hits once on the lift', () => {
+  const f = yard({ b: [0,-4], c: [0,-23], d: [4,-4] });
+  const start = f.now();
+  assert.ok(tryUltimate(f.room,'a',start));
+  assert.ok(castPreparedSpell(f.room,'a','fireball',{x:0,y:0,z:-1},start));
+  f.step(3.22);
+  const hits = id => f.of('championCut').filter(event=>event.playerId===id);
+  const close=hits('b'), far=hits('c');
+  assert.equal(close.length,18);
+  for(let i=1;i<close.length;i++) assert.ok(Math.abs(close[i].at-close[i-1].at-60/450)<1e-6);
+  assert.equal(f.b.health,73);
+  assert.ok(far.length>0 && far.length<close.length && far[0].at>close[0].at);
+  assert.equal(hits('d').length,0);
+  f.step(.55);
+  assert.equal(f.of('regalLift').length,1);
+  assert.equal(hits('b').length,19);
+  assert.equal(f.b.health,47);
+  assert.equal(f.d.health,100);
+});

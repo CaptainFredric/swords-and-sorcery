@@ -2635,7 +2635,8 @@ export class GameRuntime {
       if(event.type==='regalOrbit' && event.targets.includes(me))this.regalia.shot={...event,at:this.socket.serverNow()};
       if(event.type==='regalLift'){
         const source=event.playerId===me?null:event.point;
-        this.#play(regalShingRecipe(),source,1.1);
+        this.#play(regalShingRecipe(),source,1.35);
+        this.#play(championBoomRecipe(),source,.7,.068);
       }
       if(event.type==='swordEmblem')this.championPlungeVfx?.emblem({...event,playerId:event.playerId+':'+event.at});
       if (event.type==='championEcho') {
@@ -2667,9 +2668,10 @@ export class GameRuntime {
         if(['plunge','spell'].includes(event.kind) || event.technique==='whirl')
           this.#play({layers:[1300,2600,3900].map((freq,i)=>({type:'tone',wave:'sine',freq,gain:.24/(i+1),attack:.003,decay:.34,at:.023*i}))},mine?null:event.from,.9);
         if (event.kind === 'spell') {
-          for(let i=0;i<10;i++) {
-            const at=REGALIA.project+i*REGALIA.interval;
-            const handle=this.#play(arcSound(i%3),mine?null:event.from,.32,at);
+          const elapsed = this.socket.serverNow() - event.at;
+          for(const [i, at] of REGALIA.strikes.entries()) {
+            if (at < elapsed - .04) continue;
+            const handle=this.#play(arcSound(i%3),mine?null:event.from,.58,Math.max(0,at-.03-elapsed));
             if(handle)(this.regalSounds??=[]).push({handle,at:event.at,id:event.playerId});
           }
         }

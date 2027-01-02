@@ -5689,8 +5689,11 @@ function projectSword(room,p,a,now,world) {
   p.yaw=a.yaw;p.pitch=a.pitch;
   if(t<r.project)return;
   const final=t>=r.lift;
-  if(!final && (t>=r.gather || t<(a.next??r.project)))return;
-  if(!final)a.next=(a.next??r.project)+r.interval;
+  if (!final) {
+    const i = a.strokeIndex ?? 0;
+    if (i >= r.strikes.length || t < r.strikes[i] || t >= r.gather) return;
+    a.strokeIndex = i + 1;
+  }
   a.hit??=new Set();
   const others=[...room.players.values()].filter(q=>q!==p && q.alive && !q.spectator && q.disconnectedAt==null);
   if(final && !a.participants)a.participants=others.map(q=>q.id);
@@ -5701,13 +5704,13 @@ function projectSword(room,p,a,now,world) {
     const guarded=swordGuards(q,p,now);
     if(final)a.hit.add(q.id);
     if(guarded) {
-      q.guardStamina=Math.max(0,q.guardStamina-(final?18:5));
+      q.guardStamina=Math.max(0,q.guardStamina-(final?18:2.5));
       q.lastGuardDrainAt=now;
       if(!q.guardStamina)q.guarding=false;
       if(final)a.hit.delete(q.id);
       if(final)(a.blocked??=new Set()).add(q.id);
     }
-    if(!guarded && applyDamage(room,p.id,q.id,final?26:3,'sword',now,final?
+    if(!guarded && applyDamage(room,p.id,q.id,final?26:1.5,'sword',now,final?
       {x:-5*Math.sin(a.yaw),y:14,z:-5*Math.cos(a.yaw)}:null,{ultimate:true,exemplify:a.receipt})) {
       room.events.push({type:'championCut',ownerId:p.id,playerId:q.id,point:{...q.position,y:q.position.y+1},at:now});
     } else if(final) (a.missed??=new Set()).add(q.id);

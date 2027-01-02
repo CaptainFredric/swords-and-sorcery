@@ -58,15 +58,19 @@ export const championArcRecipe = (rand = Math.random, { kind = 'attack' } = {}) 
 // Fast draw of steel with a bright, slightly beating tail. Only the upward cut uses it.
 export function regalShingRecipe() {
   return { layers: [
-    { type: 'noise', filter: 'bandpass', freq: 650, sweepTo: 7900, q: 1.35, attack: .059, decay: .093, gain: 1.14 },
+    { type: 'noise', filter: 'bandpass', freq: 410, sweepTo: 6500, q: 1.35, attack: .059, decay: .093, gain: 1.14 },
     { type: 'noise', filter: 'highpass', freq: 4200, attack: .005, decay: .19, gain: .36, at: .043 },
-    { type: 'tone', wave: 'sine', freq: 610, slideTo: 2120, attack: .042, decay: .064, gain: .16 },
+    { type: 'tone', wave: 'sine', freq: 365, slideTo: 1370, attack: .042, decay: .064, gain: .16 },
+    // Low body beneath the storm crack, doubled an octave up for phone speakers.
+    { type: 'tone', wave: 'sine', freq: 114, slideTo: 42, attack: .004, decay: .68, gain: .60, at: .074 },
+    { type: 'tone', wave: 'triangle', freq: 228, slideTo: 84, attack: .006, decay: .46, gain: .23, at: .074 },
     { type: 'ring', at: .055, partials: [
-      { freq: 1450, gain: .28, decay: .84 }, { freq: 1456, gain: .14, decay: .68 },
-      { freq: 2390, gain: .18, decay: .56 }, { freq: 3735, gain: .13, decay: .44 },
-      { freq: 5310, gain: .09, decay: .27 },
+      { freq: 448, gain: .17, decay: .9 },
+      { freq: 862, gain: .34, decay: 1.58 }, { freq: 866, gain: .17, decay: 1.32 },
+      { freq: 1473, gain: .22, decay: 1.15 }, { freq: 2360, gain: .17, decay: .78 },
+      { freq: 3715, gain: .12, decay: .52 }, { freq: 5250, gain: .07, decay: .29 },
     ] },
-  ], hall: .24, reverb: .12 };
+  ], hall: .33, reverb: .18 };
 }
 
 /** Heavy earth-shaking slam when Paragone Plunge hits the ground: deep sub-bass boom, cracked stone, rushing dust cloud. */

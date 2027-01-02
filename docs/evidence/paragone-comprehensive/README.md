@@ -6,7 +6,7 @@ Based on main through #745. This pass keeps the overhead transformation, bell, v
 
 | Capture | What to watch |
 | --- | --- |
-| [Projected sword](spell.mp4) · [quarter-turn](lift.jpg) | The caster stays behind the sword shoulder from the draw through the upward cut, even when the entire opposing team gets hit. Watch the violet blade extend, the point flare and the opponent lift as the steel rings. |
+| [Projected sword](spell.mp4) · [quarter-turn](lift.jpg) | The caster stays behind the sword shoulder from the draw through the upward cut, even when the entire opposing team gets hit. Watch the diagonals alternate through the growing column. The two twisting strands draw onto the edges of the blade, the tip glints, then the opponent lifts as steel rings over the boom. |
 | [Struck opponent](opponent.jpg) | Follow a first-person target into the opponent replay and back to their own hands. Captured before the blade and camera revision. |
 | [Spin finish](spin.jpg) · [paired cuts](fourth.mp4) | The loose, shoulders-up finish before the ghost separates. The two blades cover opposing sectors on three evenly spaced beats. |
 | [Dash](dash.jpg) | Follow the knight from behind through the other scenery. The castle is already ahead when he brakes. |
@@ -35,7 +35,7 @@ These are inspection-mode renders in Castleward using the real game, a local sim
 
 ## Projected sword
 
-The opening lasts 0.72 s. The corridor extends from 12 to 28 m after projection, with steering limited to 1.25 rad/s, limited movement and airborne drift. It deals 3 every 0.24 s, with 5 stamina pressure on a block. At 3.12 s the aim locks. The translucent blade turns from the locked aim to vertical (90° from level) over 3.29–3.39 s, deals 26 once and costs a blocking defender 18 stamina. The simulation tests the angles between ticks. The cast frees at 3.81 s and costs 4 s of hymn balance subject to the finale rules.
+The opening lasts 0.72 s. The corridor extends from 12 to 28 m after projection, with steering limited to 1.25 rad/s, limited movement and airborne drift. The attack has 18 cuts at 450 BPM, each dealing 1.5 damage or draining 2.5 guard stamina on a block. Standing in all 18 takes 27 HP before the lift. Distant targets are hit only once the blade reaches them. At 3.12 s the aim locks. The translucent blade turns from the locked aim to vertical (90° from level) over 3.29–3.39 s, deals 26 once and costs a blocking defender 18 stamina. The simulation tests the angles between ticks. A quarter-second camera shake decays over the impact. Reduced motion disables it. The cast frees at 3.81 s and costs 4 s of hymn balance subject to the finale rules.
 
 The caster always keeps a rear view. The exceptional 1.08 s replay for struck opponents requires actual final hits on every other active combatant. An untouched ally, protected opponent or blocked hit prevents it. Spectators and already defeated or disconnected players do not count. The camera is a short presentation of confirmed contact. It uses scaled spectral copies of the victims on the blade and follows the real airborne knight. It never relocates a target for the shot or inflicts a second hit. Reduced motion bypasses the orbit.
 
@@ -51,4 +51,4 @@ The caster always keeps a rear view. The exceptional 1.08 s replay for struck op
 
 The single full `npm run verify` attempt passed 4,824 of 4,827 tests. The armed Spell control still expected FLAME in a touch test. That assertion and the control icon now match BLADE. Two camera assertions were fixed upstream in 7a68e38f. After rebasing, all 352 focused tests including the three previously failing files passed, and the browser import check passed. Separate runs of the HTML5 suite (22 passed) and smoke check passed. The entire suite has not been rerun on the rebased commit.
 
-For the rear camera and translucent blade revision, 69 focused tests and the browser import check passed. The spell clip samples the upward cut at 30 Hz. Startup, projection and recovery use fewer samples. Its audio is the isolated Spell sound sequence.
+The 450 BPM revision passed 72 focused tests and the browser import check. The spell clip samples all 18 beats and the upward cut at 30 Hz. Startup and recovery use fewer samples. Its audio is the isolated Spell sound sequence.

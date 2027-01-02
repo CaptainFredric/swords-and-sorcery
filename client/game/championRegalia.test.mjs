@@ -72,3 +72,30 @@ test('the shing accompanies a tenth-second quarter-turn that catches targets ove
   const ring=regalShingRecipe().layers.find(layer=>layer.type==='ring');
   assert.ok(ring.at<r.cut-r.lift && ring.partials.some(p=>p.decay>.5));
 });
+
+test('the lift impulse stays brief and leaves the reduced-motion view still',()=>{
+  const look=(since,calm)=>actCamera({kind:'spell',since},{calm}).look;
+  assert.equal(look(r.lift-.01,false)[0],.35);
+  assert.ok(Math.abs(look(r.lift+.025,false)[0]-.35)>.04);
+  assert.equal(look(r.lift+.26,false)[0],.35);
+  for (const dt of [0,.025,.05,.1,.2]) assert.deepEqual(look(r.lift+dt,true),look(0,true));
+});
+
+test('the growing sword alternates its tilt, then settles and solidifies before the lift',()=>{
+  const act={kind:'spell',at:0,until:r.free,yaw:0,pitch:0};
+  const player={id:'a',alive:true,position:{x:0,y:0,z:0},ultimateState:{champion:{act}}};
+  const runtime={scene:{add(){}},latestSnapshot:{players:[player]},localAuth:player,
+    remotePlayers:{gripOf(){},modelOf(){}},arcs:{echo(){}}};
+  const film=new RegalBlade();
+  film.update(runtime,r.strikes[3]);
+  const {blade,threads,wake}=film.live.get('a');
+  const start=blade.scale.z, tilt=blade.rotation.z, alpha=blade.children[3].material.opacity;
+  assert.ok(threads.visible && wake.visible);
+  film.update(runtime,r.strikes[4]);
+  assert.ok(tilt*blade.rotation.z<0 && blade.scale.z>start);
+  film.update(runtime,r.lift-.01);
+  assert.equal(blade.scale.z,r.far);
+  assert.ok(!threads.visible && !wake.visible && !blade.rotation.z);
+  assert.ok(blade.children[3].material.opacity>alpha);
+  film.dispose();
+});
