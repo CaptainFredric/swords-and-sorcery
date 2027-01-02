@@ -264,7 +264,8 @@ try {
   });
   if (await evaluate(`Boolean(document.querySelector('#tutorial-onboarding') && !document.querySelector('#tutorial-onboarding').hidden)`)) {
     await capture('public-game-first-visit.png');
-    await trustedClick('[data-tutorial-onboarding-skip]');
+    // (armored: ten blows)
+    for (let blow = 0; blow < 10; blow += 1) await trustedClick('[data-tutorial-onboarding-skip]');
     await poll(() => evaluate(`document.querySelector('#tutorial-onboarding').hidden`), {
       timeoutMs: 5000, label: 'first visit tutorial choice',
     });

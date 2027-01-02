@@ -60,7 +60,8 @@ import { aimFrame } from '../../shared/src/blade.mjs';
 import { OneHitLiveEffects } from './OneHitLiveEffects.mjs';
 import { windbladeImpactKick } from './disasterWavePresentation.mjs';
 import { getWorld } from '../../shared/worlds/registry.mjs';
-import { greenerPasturesWithBridgeRetries } from '../../shared/worlds/greenerPastures.mjs';
+import { greenerPasturesAs } from '../../shared/worlds/greenerPastures.mjs';
+import { openingSounds } from './sound/openingSounds.mjs';
 import { bastionBreachForObjective } from '../../shared/worlds/bastionBreach.mjs';
 import { computeRivalWaypoint } from '../tutorial/rivalWaypoint.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
@@ -1693,7 +1694,12 @@ export class GameRuntime {
     if (snapshot.tutorial && snapshot.worldId === 'greener-pastures') {
       this.world.setDeadEnd?.(snapshot.tutorialDeadEndOpen);
       const failures = snapshot.tutorialBridgeFailures ?? 0;
-      if (this.world.setBridgeRetries(failures)) this.activeWorld = greenerPasturesWithBridgeRetries(failures);
+      const opening = snapshot.tutorialOpening ?? null;
+      this.world.setBridgeRetries(failures);
+      this.world.setOpening?.(opening);
+      for (const { recipe, at, gain } of openingSounds(this.openingState, opening)) this.#play(recipe, at, gain);
+      this.openingState = opening;
+      this.activeWorld = greenerPasturesAs({ failures, sunk: opening?.sunk, millShut: opening?.shut });
     }
     // Resolve the objective phase using the canonical map template each snapshot.
     const worldTemplate = getWorld(snapshot.worldId);
@@ -3425,6 +3431,8 @@ export class GameRuntime {
   // (ultimate: a line said of an ultimate he is using: only the first said in each activation is said at all)
   #say(line, playerId, { chanceScale = 1, delay = 0, force = false, cry = false, earned = false, opening = false, part = null, ultimate = false, rand = null, disruptedSpeaker = null, highPriority = false, lone = false } = {}) {
     if (!this.voice || !playerId || (!lone && this.championSilence.over(playerId))) return false;
+    // (one of them has not noticed there is a fight yet, IgnoranceDuel.mjs: until he has turned, only what is said of him)
+    if (!force && this.latestSnapshot?.players.some((player) => player.unaware)) return false;
     // (as the champion he mostly has nothing more to say: but an emote is asked of him, and what he has begun he ends)
     if (!highPriority && !earned && this.championWords.quietOn(playerId, line)) return false;
     // (his ultimate's one line for this activation, in turn: none other of it; that one, whatever its odds)

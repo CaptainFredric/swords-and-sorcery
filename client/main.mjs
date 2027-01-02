@@ -8,12 +8,16 @@ import {privateRoomPreview,PRIVATE_MODE_DEFAULTS,privateMode} from './menu/priva
 import {normalizeRoomFilter,applyDraftToRuleForm} from './menu/roomDraft.mjs';
 import { createRepeatActivation } from './menu/repeatActivation.mjs';
 import { TutorialSession } from './tutorial/TutorialSession.mjs';
-import { TutorialView } from './tutorial/TutorialView.mjs';
+import { TutorialView, TUTORIAL_SPEAKER_LABELS } from './tutorial/TutorialView.mjs';
 import { TutorialProgress } from './tutorial/TutorialProgress.mjs';
 import { TutorialOpening } from './tutorial/TutorialOpening.mjs';
 import { TutorialVoice } from './tutorial/tutorialVoice.mjs';
 import { TutorialLookGuide } from './tutorial/TutorialLookGuide.mjs';
 import { TutorialEquipment } from './tutorial/TutorialEquipment.mjs';
+import { TutorialAside } from './tutorial/TutorialAside.mjs';
+import { NewcomerScreen } from './tutorial/newcomerScreen.mjs';
+import { GAVE_UP } from './tutorial/armoredSkip.mjs';
+import { IgnoranceDuel, IGNORANCE, NUDGES } from './tutorial/IgnoranceDuel.mjs';
 import { tutorialTranscript } from './tutorial/tutorialTranscript.mjs';
 import { tutorialVoiceOptions } from './tutorial/tutorialRecordings.mjs';
 import { TUTORIAL_BEATS } from './tutorial/tutorialScript.mjs';
@@ -38,7 +42,7 @@ import { Ambience } from './game/sound/Ambience.mjs';
 import { MusicPlayer } from './game/sound/music/MusicPlayer.mjs';
 import { fightPieceFor, PIECES } from './game/sound/music/score.mjs';
 import { VoiceBank } from './game/sound/VoiceBank.mjs';
-import { linesFor } from './game/sound/voiceLines.mjs';
+import { linesFor, voiceLine } from './game/sound/voiceLines.mjs';
 import { recordMatchResult } from './game/sound/matchStreak.mjs';
 import { rivalRecordText } from './progression/soloRecord.mjs';
 import { captionPlan } from './ui/voiceLibrary.mjs';
@@ -340,7 +344,6 @@ const loadingFill = $('#loading-fill');
 const loadingCopy = $('#loading-copy');
 let veilLifted = false;
 const tutorialProgress = new TutorialProgress();
-const tutorialOffer = $('#tutorial-onboarding');
 // (the veil's words: menuLines.mjs; not the same ones as last visit)
 loadingCopy.textContent = menuLine('loading');
 let raisingLine = null;
@@ -573,7 +576,9 @@ function syncSoundscape() {
     soundtrack !== 'valkyrie' && PIECES[soundtrack]) ? soundtrack : null;
 
   // (a song picked by hand plays as it was written; one that comes with the match saves its climax for the end of it)
-  music.setMoment(overridePiece ? { whole: true } : inArena && runtime ? runtime.musicMoment() : null);
+  // (and the tutorial has all of Sheer Stabbornness, its climax too, and then all of it again, for as long as it goes on)
+  const lesson = inArena && Boolean(latestSnapshot?.tutorial);
+  music.setMoment(overridePiece ? { whole: true } : lesson ? { whole: true, again: true } : inArena && runtime ? runtime.musicMoment() : null);
   if (inArena) music.prepare('battle');
 
   if (!challengeCard.classList.contains('hidden')) {
@@ -634,7 +639,7 @@ let currentRoomState = null;
 
 function showChallenge(message) {
   const appearing = challengeCard.classList.contains('hidden');
-  const copy = challengeCopy({ mode: message.mode, players: message.players ?? [], localId: socket.playerId, worldId: message.worldId, scoreToWin: message.scoreToWin, teamSize: message.teamSize ?? 3 });
+  const copy = challengeCopy({ mode: message.mode, players: message.players ?? [], localId: socket.playerId, worldId: message.worldId, scoreToWin: message.scoreToWin, teamSize: message.teamSize ?? 3, rivalName: message.rivalName });
   wearHeraldry(challengeCard, message.mode, $('#challenge-emblem'));
   challengeCard.dataset.side = (message.players ?? []).find((p) => p.id === socket.playerId)?.team ?? '';
   $('#challenge-kicker').textContent = copy.kicker;
@@ -685,11 +690,13 @@ function syncChallenge(message) {
 function openArenaGate(info, force = false) {
   // once per opening (a countdown ending and the route change can both ask for it)
   if (!force && performance.now() - gateOpenedAt < 1500) return;
+  // (what is being said over the loading is heard out first: the gate opens after it)
+  if (farewell) { farewell.done.then(() => { if (tutorialSession) openArenaGate(info, true); }); return; }
   gateOpenedAt = performance.now();
   if (tutorialSession) tutorialOpening.begin();
   const myTeam = (info.players ?? latestSnapshot?.players ?? latestLobby?.players ?? []).find((p) => p.id === socket.playerId)?.team ?? null;
   const copy = tutorialSession ? { title: 'GREENER PASTURES', sub: 'TUTORIAL 1' }
-    : arenaGateCopy({ mode: info.mode, worldId: info.worldId, scoreToWin: info.scoreToWin, team: myTeam, teamSize: info.teamSize ?? 3 });
+    : arenaGateCopy({ mode: info.mode, worldId: info.worldId, scoreToWin: info.scoreToWin, team: myTeam, teamSize: info.teamSize ?? 3, rivalName: info.rivalName });
   wearHeraldry(arenaGate, tutorialSession ? 'DUEL' : info.mode, $('#arena-gate-emblem'));
   $('#arena-gate-title').textContent = copy.title;
   $('#arena-gate-sub').textContent = copy.sub;
@@ -1388,6 +1395,8 @@ function returnToMenu({ then = null } = {}) {
 function putAwayMatch() {
   const endingTutorial = tutorialSession;
   tutorialSession = null;
+  endFarewell();
+  tutorialAside.stop();
   tutorialOpening.stop();
   tutorialVoice?.stop();
   endingTutorial?.stop();
@@ -1712,6 +1721,7 @@ for (const row of [soloRival, $('#end-rival')]) row.addEventListener('click', (e
   const chip = event.target.closest?.('[data-skill]');
   if (!chip) return;
   menuController.chooseBotSkill(chip.dataset.skill);
+  ignorantDuel = false;
   showSoloRival();
 });
 socket.on('soloRecord', () => showSoloRival());
@@ -2160,21 +2170,64 @@ function createConfiguredPrivate(){
   return runMenuAction(menuController.createPrivate(nameInput.value,preview.settings,preview.team),SCREEN_IDS.PRIVATE_MENU);
 }
 privateForm.addEventListener('submit',event=>{event.preventDefault();privateActivation.run();});
+// A newcomer's banner: BEGIN, or SKIP TUTORIAL under its armor (newcomerScreen.mjs); the menu opens once one is done.
+const tutorialAside = new TutorialAside({ engine: sound, voice: () => tutorialVoice, caption: showAside });
+function showAside(said) {
+  const element = $('#tutorial-aside');
+  element.hidden = !said;
+  if (!said) return;
+  element.querySelector('b').textContent = said.speaker === 'spellblade' ? 'SPELLBLADE' : TUTORIAL_SPEAKER_LABELS[said.speaker] ?? '';
+  element.querySelector('span').textContent = said.text;
+}
+const newcomer = new NewcomerScreen({ root: $('#tutorial-onboarding'), menu: $('#menu'), sound, aside: tutorialAside, lessMotion,
+  onBegin: ({ gaveUp }) => {
+    newcomer.close();
+    if (gaveUp) holdLoadingFor(GAVE_UP);
+    else tutorialAside.stop();
+    startTutorial();
+  },
+  onSkipped: ({ broken }) => {
+    tutorialProgress.recordSkipped();
+    $('#duel-button').focus({ preventScroll: true });
+    if (!broken) return;
+    // (his own words on the matter, over the menu that has just opened)
+    const said = voice.say('masterCall', { speaker: 'newcomer', force: true, gain: 0.9, close: true });
+    if (!said) return;
+    showAside({ speaker: 'spellblade', text: voiceLine('masterCall').text });
+    setTimeout(() => { if (!tutorialAside.speaking) showAside(null); }, (said.seconds + 0.3) * 1000);
+  } });
 function offerTutorial() {
   if (!tutorialProgress.shouldOfferFirstRun({params:new URLSearchParams(location.search)})) return;
-  tutorialOffer.hidden = false;
-  $('[data-tutorial-begin]').focus();
+  newcomer.show();
 }
-function closeTutorialOffer() { tutorialOffer.hidden = true; }
-$('[data-tutorial-onboarding-skip]').addEventListener('click', () => {
-  tutorialProgress.recordSkipped();
-  closeTutorialOffer();
-  $('#duel-button').focus({ preventScroll: true });
-});
-$('[data-tutorial-begin]').addEventListener('click', () => {
-  closeTutorialOffer();
-  startTutorial();
-});
+// Begun after all, the armor dented: the loading takes as long as what is said over it, and a moment more, and the
+// tutorial's own opening waits for that. Unheard (muted, or no take), nothing is waited for.
+let farewell = null;
+function holdLoadingFor({ key, afterSec }) {
+  const mine = farewell = { done: null };
+  loadingVeil.classList.add('farewell');
+  loadingVeil.classList.remove('done');
+  loadingCopy.textContent = 'Maturing…';
+  loadingFill.style.transform = 'scaleX(0.04)';
+  mine.done = tutorialAside.say(key).then(async seconds => {
+    if (seconds && farewell === mine) {
+      const total = (seconds + afterSec) * 1000;
+      loadingFill.animate([{ transform: 'scaleX(0.04)' }, { transform: 'scaleX(0.83)', offset: 0.55, easing: 'linear' }, { transform: 'scaleX(0.86)', offset: 0.92 }, { transform: 'scaleX(1)' }], { duration: total, fill: 'forwards' });
+      await new Promise(resolve => { mine.timer = setTimeout(resolve, total); mine.release = resolve; });
+    }
+    if (farewell === mine) endFarewell();
+  });
+  tutorialOpening.precede(mine.done);
+}
+function endFarewell() {
+  const mine = farewell;
+  if (!mine) return;
+  farewell = null;
+  clearTimeout(mine.timer);
+  mine.release?.();
+  loadingVeil.classList.add('done');
+  for (const animation of loadingFill.getAnimations()) animation.cancel();
+}
 // The transcript: the asides heard (an aside is listed once it has been), the take being heard again, and the lesson
 // paused while it is open (time stopped, the line being said stopped, and said again from its start on closing)
 const tutorialHeardAsides = new Set();
@@ -2225,13 +2278,15 @@ const tutorialView = new TutorialView($('#tutorial-lesson'), {
   onBeginChapter: chapter => restartTutorialFrom(chapter),
   onContinue: () => {
     const director = tutorialSession?.director;
-    if (director?.completeDialogue(director.cue) && director.current?.kind === 'prompt') runtime?.input.requestPointerLock();
+    if (director?.completeDialogue(director.cue, { hurried: true }) && director.current?.kind === 'prompt') runtime?.input.requestPointerLock();
   },
   onOptionalContinue: () => tutorialSession?.director.completeOptionalDialogue(tutorialSession.director.optionalCue),
   onRestart: () => restartTutorialFrom(),
   onSkip: () => { tutorialProgress.recordSkipped(); runtime?.input.releaseInputs(); tutorialSession?.director.skip(); runtime?.input.releaseFocus(); },
   onPractice: () => returnToMenu({then:() => runMenuAction(menuController.practice(nameInput.value),SCREEN_IDS.SOLO_MENU)}),
   onLeave: () => returnToMenu({then:() => openSoloPurpose('training')}),
+  onDuel: () => returnToMenu({ then: startIgnoranceDuel }),
+  onMenu: () => returnToMenu(),
 });
 const tutorialOpening = new TutorialOpening({
   hold: () => tutorialView.holdOpening(),
@@ -2422,7 +2477,26 @@ $('#breakthrough-create-private')?.addEventListener('click', () => {
   const draft = currentMettleDraft();
   openPrivateWithDraft(draft.mode, draft, SCREEN_IDS.BREAKTHROUGH_MENU);
 });
+// The duel the tutorial ends on (IgnoranceDuel.mjs), and FIGHT AGAIN after it: against whoever has come in his place.
+let ignorantDuel = false;
+function startIgnoranceDuel({ again = false } = {}) {
+  const { botSkill, name, again: next } = IGNORANCE;
+  if (!runMenuAction(menuController.botDuel(nameInput.value, { botSkill, rivalName: again ? next : name }), SCREEN_IDS.SOLO_MENU)) return false;
+  ignorantDuel = true;
+  if (!again) {
+    new IgnoranceDuel(socket.local, {
+      onStaged: (me) => { if (runtime) { runtime.input.yaw = me.yaw; runtime.input.pitch = 0; } },
+      onNudge: (key) => tutorialAside.say(key),
+      onQuiet: () => tutorialAside.stop(),
+    });
+    tutorialAside.warm(NUDGES).catch(() => {});
+  }
+  ensureRuntime();
+  runtime.requestPointerLock();
+  return true;
+}
 function startBotDuel() {
+  ignorantDuel = false;
   if (!runMenuAction(menuController.botDuel(nameInput.value), SCREEN_IDS.SOLO_MENU)) return false;
   ensureRuntime();
   runtime.requestPointerLock();
@@ -3993,7 +4067,8 @@ document.addEventListener('keydown', event => {
 rematchButton.addEventListener('click', () => {
   if (latestSnapshot?.mode === 'BOT_DUEL') {
     // another Bot Duel straight away (the same rival), without a reload
-    returnToMenu({ then: startBotDuel });
+    // (the one the tutorial ends on: his successor, unless another rival has been chosen here)
+    returnToMenu({ then: ignorantDuel ? () => startIgnoranceDuel({ again: true }) : startBotDuel });
     return;
   }
   socket.rematch();

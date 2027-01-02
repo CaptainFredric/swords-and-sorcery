@@ -39,7 +39,7 @@ async function menu(p) {
   await p.goto(url,{waitUntil:'domcontentloaded'});
   await p.waitForFunction(() => document.querySelector('#loading-veil')?.classList.contains('done'));
   const skip=p.locator('[data-tutorial-onboarding-skip]');
-  if(await skip.isVisible()) await skip.click();
+  if(await skip.isVisible()) await skip.evaluate(button => button.click());
   const show=p.locator('#show-menu');
   if(await show.isVisible()) await show.click();
 }

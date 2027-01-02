@@ -125,11 +125,14 @@ test('title beats show the existing brand while completion has the proper final 
   }
   display.show({ state: 'complete' });
   assert.equal(get('chapter').textContent, 'TUTORIAL 1 COMPLETE');
-  assert.match(get('line').textContent, /Greener Pastures complete/);
+  // (the game's own name over the one thing to go on to: DEFEAT IGNORANCE)
+  assert.equal(get('title').hidden, false);
+  assert.equal(get('next').hidden, false);
+  assert.equal(classes.get('tutorial-complete'), true);
   assert.equal(get('continue').hidden, true);
   assert.equal(get('practice').hidden, true);
   assert.equal(get('skip').hidden, true);
-  assert.equal(get('options').open, true);
+  assert.equal(get('options').open, false);
   assert.doesNotMatch(get('line').textContent, /preview|prepared|partial/i);
 });
 

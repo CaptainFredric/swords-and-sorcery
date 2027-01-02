@@ -15,6 +15,43 @@ export function tutorialRehearsalSec(line) {
   return Math.round(Math.max(1.5, Math.min(6, words / 3)) * 100) / 100;
 }
 
+/**
+ * The breath after a line (seconds), where it is not the usual third of a second (TutorialDirector). Quick where
+ * somebody is being answered back; longer where a joke has just landed, where he has given a deadpan, or where the talk
+ * turns to something else. Most of what the jokes gain on the way to Rival, the plain lines between them give up.
+ */
+export const BREATHS = Object.freeze({
+  // on the hill
+  'exemplary': .15, 'you-did': .65, 'greener-pastures': .25, 'much-to-do': .45, 'need-look-around': .25, 'nothing-of-value': .5, 'truly-look-around': .25,
+  'look-ah': .7, 'still-nothing': .6, 'another-like-you': .25,
+  // the walk, the field and the mill
+  'introduce-yourself': .25, 'he-may-introduce': .5, 'let-down-forget': .5, 'also-walk': .25, 'quite-a-distance': .4,
+  'run-faster': .25, 'reminding-me': .25, 'think-more': .5, 'what-is-below': .25, 'your-stamina': .25, 'did-not-order': .25,
+  'consumes-energy': .2, 'not-typical': .25, 'clearly': .65, 'time-to-recover': .2, 'sound-recover': .55, 'good-question': 1,
+  // Rival, face to face
+  'say-hello': .25, 'admire-me': .65, 'one-job': .6, 'resemblance': .55, 'despise-this': .55, 'worth-speaking': .25,
+  'seem-certain': .25, 'name-matters': .25, 'properly-defeat': .25, 'remain-strangers': .7,
+  // negotiations, and correspondence
+  'negotiations': .4, 'placate': .25, 'stand-down': .25, 'sword-pen': .25, 'teach-you': .25, 'harsh-lesson': .55, 'opinion': .5,
+  'mixed-message': .3, 'blocked-message': .2, 'guarded': .4, 'technically-correct': .6, 'extra': .55, 'hint': .45,
+  'no-hints': .25, 'imminent-demise': .5, 'not-my-plan': .65,
+  // the duel
+  'taking-a-while': .25, 'not-yet': .4, 'informative': .6, 'what-condition': .25, 'current-constitution': .4,
+  'constitution-amended': .5, 'cannot-settled': .65, 'strike-you-first': .25, 'depends-go-down': .45,
+  // he leaves, and is chased
+  'successful-expulsion': .5, 'not-admired': .55, 'overstayed-welcome': .2, 'never-welcome': .45, 'say-hello-reminder': .5,
+  'time-to-exit': .45, 'remains-ahead': .3, 'few-steps': .5,
+  'took-us-long': .15, 'us': .65, 'minor-tactical-regret': .5, 'final-hello': .2, 'too-late-hello': .3,
+  'reconsider-meeting': .3, 'sword-remains': .2, 'remain-mightier': .25, 'lot-of-things': .6,
+  'why-spellblade': .3, 'spell-blade': .6, 'impressive': .65, 'halt-order': .25,
+  'rival-cold': .25, 'warm-feelings': .35, 'concerning': .6, 'matter-settled': .2, 'how-settled': .2,
+  'rightfully-condemned': .6, 'told-on': .5,
+  'get-over-this': .3, 'decent-suggestion': .25, 'surpass-obstacle': .55, 'grow-maturity': .25,
+  // at his door
+  'fine-we-duel': .25, 'if-you-lose-told': .45, 'when-i-win': .5, 'not-part-terms': .5, 'scripted-against-you': .55,
+  'who-are-you': .5, 'strange-name': .45,
+});
+
 function authored(beat, chapter, segment, presentation = 'blocking', branch = null) {
   const kind = beat.kind ?? 'dialogue';
   const spoken = kind === 'dialogue';
@@ -22,6 +59,7 @@ function authored(beat, chapter, segment, presentation = 'blocking', branch = nu
   return Object.freeze({ kind, speaker: null, line: null, advanceOn: 'continue',
     // (flowing: a conversation that goes on by itself, at the pace of its recordings or of reading, and sooner on Continue)
     ...(spoken ? { presentation: mode, ...(mode === 'reactive' || mode === 'flowing' ? { rehearsalSec: tutorialRehearsalSec(beat.line) } : {}) } : {}),
+    ...(spoken && BREATHS[beat.id] !== undefined ? { breathSec: BREATHS[beat.id] } : {}),
     ...beat, chapter, segment, ...(branch ? { branch } : {}),
     ...(beat.permissions ? { permissions: Object.freeze([...beat.permissions]) } : {}),
     recordingKey: spoken ? beat.recordingKey ?? `tutorial.${beat.id}` : null,
@@ -91,14 +129,16 @@ const segments = [
   },
   {
     // (sent over to him, he may go: the rest is said on the way, and a step already taken answers its own prompt)
-    id: 'approach', chapter: 'approach', permissions: MOVE, branches: ['frolic'], presentation: 'reactive',
+    id: 'approach', chapter: 'approach', permissions: MOVE, branches: ['frolic', 'let-down'], presentation: 'reactive',
     entryCondition: 'player-looked', completionCue: 'approach-progress',
-    scene: { checkpoint: 'opening', gates: ['approach-progress'] },
+    scene: { checkpoint: 'opening', gates: ['approach-progress', 'mill-reached'] },
     beats: [
       { id: 'introduce-yourself', speaker: 'narrator', line: 'Go on. Introduce yourself now. You can do it.' },
       { id: 'he-may-introduce', speaker: 'spellblade', line: 'I am a Knight. And a mage. He may choose to do so himself.' },
       { id: 'also-walk', speaker: 'narrator', line: 'You can also walk.' },
       { id: 'walk-prompt', kind: 'prompt', speaker: 'instruction', line: 'WALK TOWARD RIVAL', advanceOn: 'approach-progress', mechanic: 'move' },
+      // (asked on the tread mill, where he is running and getting no nearer)
+      { id: 'mill-reached', kind: 'stage', advanceOn: 'mill-reached', stageCue: 'mill-reached' },
       { id: 'quite-a-distance', speaker: 'spellblade', line: 'He is quite a distance away. Do I have any method of moving faster?' },
       { id: 'run-faster', speaker: 'narrator', line: 'Yes... you can sprint.', permissions: SPRINT },
       { id: 'reminding-me', speaker: 'spellblade', line: 'Aha! Thank you for reminding me.', permissions: SPRINT },
@@ -106,7 +146,7 @@ const segments = [
     ],
   },
   {
-    id: 'stamina', chapter: 'approach', permissions: SPRINT, branches: ['frolic'],
+    id: 'stamina', chapter: 'approach', permissions: SPRINT, branches: ['frolic', 'let-down'],
     entryCondition: 'approach-progress', completionCue: 'rival-reached', presentation: 'reactive',
     captionRehearsal: Object.freeze({ scale: 0.55, minSec: 1 }),
     scene: { checkpoint: 'opening', gates: ['sprint-started', 'stamina-decreased', 'sprint-sustained', 'player-winded', 'stamina-recovered', 'rival-reached'] },
@@ -441,7 +481,8 @@ const segments = [
       { id: 'dead-end-arrival', place: 'dead-end', kind: 'stage', advanceOn: 'dead-end-rival-over', skipWhen: 'dead-end-first',
         direction: 'Rival vaults the sheepfold wall and calls it the end of the road.' },
       { id: 'your-dead-end', skipWhen: 'dead-end-first', speaker: 'rival', line: 'Yes! Alas we have reached the end of your story. Your dead-end!' },
-      { id: 'more-pages', skipWhen: 'dead-end-crossed', speaker: 'narrator', line: 'You have more pages, Spellblade.' },
+      // (said whether or not he is over already: he stands and gloats, and everybody is)
+      { id: 'more-pages', skipWhen: 'dead-end-past', speaker: 'narrator', line: 'You have more pages, Spellblade.' },
       { id: 'dead-end-crossing', place: 'dead-end-crossing', kind: 'stage', advanceOn: 'dead-end-crossed',
         direction: 'The Spellblade leaps the wall (or takes the side gate).' },
       { id: 'dead-end-sign', kind: 'stage', advanceOn: 'dead-end-sign-near', skipWhen: 'dead-end-past',
@@ -669,6 +710,11 @@ const branchDeclarations = {
       { id: 'remembering-move', exchange: 'frolic', speaker: 'spellblade', line: 'I am not frolicking. I am remembering how to move!' },
     ],
   },
+  // Out again of the field that let him down (openingGround.mjs)
+  'let-down': {
+    segment: 'approach', chapter: 'approach', triggerCue: 'field-climbed', until: 'sprint-started', dialogueType: 'reaction',
+    beats: [{ id: 'let-down-forget', speaker: 'narrator', line: 'Let us forget what just happened.', recordingKey: 'tutorial.scratch-forget', again: true }],
+  },
   // (the pursuit's own asides: one not yet begun when he turns at his door to fight is not had)
   'rival-constitution': {
     segment: 'rival-escape', chapter: 'pursuit', triggerCue: 'rival-survived-lethal', until: 'rival-turned',
@@ -791,6 +837,17 @@ export const TUTORIAL_BRANCHES = Object.freeze(Object.fromEntries(Object.entries
     dialogueType: branch.dialogueType ?? 'travel',
     ...(branch.until ? { until: branch.until } : {}) },
     branch.chapter, branch.segment, 'reactive', id)))])));
+
+// The newcomer's screen (armoredSkip.mjs), before the tutorial has begun: no segment's, and no director's. The only line
+// recorded for it; the others it borrows are said in the tutorial too.
+export const TUTORIAL_NEWCOMER_LINES = Object.freeze([
+  authored({ id: 'rather-stabborn', speaker: 'narrator', line: "You're rather stabborn, aren't you?" }, 'newcomer', 'newcomer', 'reactive'),
+]);
+
+/** A recorded line by its key, wherever in the tutorial it belongs: { speaker, line }, or null. */
+export function tutorialLine(key) {
+  return [...TUTORIAL_NEWCOMER_LINES, ...TUTORIAL_BEATS, ...Object.values(TUTORIAL_BRANCHES).flat()].find(beat => beat.recordingKey === key) ?? null;
+}
 
 // Retained for consumers of the former preview boundary. The full route has no cutoff.
 export const TUTORIAL_PREVIEW_STOP = null;

@@ -6,6 +6,8 @@ import { findSwordWorldHit, resolvePlayerWorld, surfaceHeightAt } from './collis
 import { MOVEMENT, createMovementState, movePlayer, tryStartDash } from './movement.mjs';
 import { navGraph, routeBetween, runClear } from '../sim/botNav.mjs';
 import { millLaneStep, steadingStep } from '../worlds/greenerParkour.mjs';
+import { greenerPasturesAs } from '../worlds/greenerPastures.mjs';
+import { OPENING, SINKING_FIELD, TREAD_MILL } from '../worlds/greenerOpening.mjs';
 
 const WORLD_ID = 'greener-pastures';
 const world = () => getWorld(WORLD_ID);
@@ -67,32 +69,66 @@ test('Greener Pastures is a registered tutorial world and stays outside arena vo
   assert.equal(arenaOrDefault(WORLD_ID), 'castleward');
 });
 
-test('the opening keeps Rival in sight 225 metres off, but the way to him is a slalom of over 430 metres', async () => {
+test('the opening is a straight 140 metres with Rival in sight, through the field and over the mill', async () => {
   const { playerSpawn, rivalMeeting, openingPath } = await route();
-  assert.equal(Math.hypot(playerSpawn.x - rivalMeeting.x, playerSpawn.z - rivalMeeting.z), 225);
-  // seen the whole way, over the low walls and rail fences...
-  const origin = [playerSpawn.x, playerSpawn.y + 1.3, playerSpawn.z];
-  const direction = [rivalMeeting.x - playerSpawn.x, 0, rivalMeeting.z - playerSpawn.z];
-  assert.equal(findSwordWorldHit(origin, direction, 225, world().solids), null);
-  // ...but not reached straight: three staggered field boundaries each leave one gateway, east, west, east
-  assert.equal(runClear(world(), playerSpawn, rivalMeeting), false);
-  assert.deepEqual(openingPath.map(point => point.id), ['opening', 'opening-gate-a', 'opening-gate-b', 'opening-gate-c', 'meeting']);
-  for (let i = 1; i < openingPath.length; i += 1) assert.equal(runClear(world(), openingPath[i - 1], openingPath[i]), true, openingPath[i].id);
-  // the shortest legal way hugs each gateway's inner post: two full Sprints, each walked off to full stamina, cover
-  // about 365 metres (after the walk before Sprint is taught) and still leave well over 50 metres to go
-  const posts = world().solids.filter(solid => solid.kind === 'gatepost');
-  const inner = openingPath.slice(1, -1).map(gate => {
-    const post = posts.filter(solid => solid.center[2] === gate.z).sort((a, b) => Math.abs(a.center[0]) - Math.abs(b.center[0]))[0];
-    return { x: post.center[0] + Math.sign(post.center[0]) * (post.size[0] / 2 + 0.45), z: gate.z };
-  });
-  const way = [playerSpawn, ...inner, rivalMeeting];
-  const shortest = way.slice(1).reduce((sum, point, i) => sum + Math.hypot(point.x - way[i].x, point.z - way[i].z), 0);
-  // (a lower bound: the carts, troughs and hay about the lanes only lengthen it)
-  assert.ok(shortest > 430, `shortest legal way ${shortest.toFixed(1)} m`);
-  // and a straight run toward him is stopped by the first boundary, on the ground
-  const stopped = simulate(playerSpawn, 225 / MOVEMENT.runSpeed);
-  assert.ok(stopped.state.position.z > 160);
-  assert.equal(stopped.state.grounded, true);
+  assert.equal(Math.hypot(playerSpawn.x - rivalMeeting.x, playerSpawn.z - rivalMeeting.z), 140);
+  const origin = [playerSpawn.x, playerSpawn.y + 1.64, playerSpawn.z], head = [0, 0.1, rivalMeeting.z - playerSpawn.z];
+  const length = Math.hypot(...head);
+  for (const shut of [false, true]) assert.equal(findSwordWorldHit(origin, head.map(v => v / length), length, greenerPasturesAs({ millShut: shut }).solids), null, 'seen over the walls and the gate');
+  assert.deepEqual(openingPath.map(point => point.id), ['opening', 'opening-field', 'opening-mill', 'meeting']);
+  const run = simulate(playerSpawn, 140 / MOVEMENT.runSpeed);
+  assert.ok(run.state.position.z < rivalMeeting.z + 2, 'level and wound, it is simply a run');
+  assert.equal(run.state.grounded, true);
+  // and nobody gets round either of them, or back behind where they began
+  for (const x of [-80, -60, -40, -30, -20, -12, 12, 20, 30, 40, 60, 80, 95]) {
+    assert.equal(runClear(world(), { x, y: 0, z: SINKING_FIELD.wallZ + 4 }, { x, y: 0, z: SINKING_FIELD.wallZ - 4 }), false, `beside the field at ${x}`);
+    assert.equal(runClear(world(), { x, y: 0, z: TREAD_MILL.gateZ + 4 }, { x, y: 0, z: TREAD_MILL.gateZ - 4 }), false, `beside the mill at ${x}`);
+    assert.equal(runClear(world(), { x, y: 0, z: OPENING.hedgeZ - 4 }, { x, y: 0, z: OPENING.hedgeZ + 4 }), false, `behind the start at ${x}`);
+  }
+});
+
+function onGround(start, seconds, state, { hz = 30, sprint = false, forward = 1, yaw = 0 } = {}) {
+  let body = Object.assign(createMovementState(start), { grounded: true, sprinting: sprint, sprintBlend: sprint ? 1 : 0 });
+  const on = typeof state === 'function' ? state : () => state;
+  for (let i = 0; i < seconds * hz; i += 1) body = movePlayer(body, { forward, right: 0, yaw }, 1 / hz, i / hz, on(i / hz));
+  return body;
+}
+
+test('the field goes down under a body without ever dropping it, and its slope is the way out', () => {
+  const f = SINKING_FIELD;
+  for (const hz of [30, 60]) {
+    let airborne = 0;
+    let body = Object.assign(createMovementState({ x: 0, y: 0, z: 100 }), { grounded: true });
+    for (let i = 0; i < 2.4 * hz; i += 1) {
+      body = movePlayer(body, { forward: 0, right: 0, yaw: 0 }, 1 / hz, i / hz, greenerPasturesAs({ sunk: i / hz }));
+      airborne += body.grounded ? 0 : 1;
+    }
+    assert.equal(airborne, 0);
+    assert.ok(Math.abs(body.position.y + f.depth) < 0.01);
+    const sunk = greenerPasturesAs({ sunk: f.depth });
+    for (const yaw of [Math.PI / 2, -Math.PI / 2, Math.PI]) {
+      const stuck = onGround({ x: 0, y: -f.depth, z: 96 }, 3, sunk, { hz, yaw });
+      assert.ok(Math.abs(stuck.position.y + f.depth) < 0.01, 'its banks are too steep');
+    }
+    const out = onGround({ x: 3, y: -f.depth, z: 96 }, 3, sunk, { hz });
+    assert.ok(out.position.z < f.minZ && Math.abs(out.position.y) < 0.01, 'straight on, and up');
+  }
+});
+
+test('the tread mill holds a run and a Sprint alike, lets a standing body down, and is a hump once wound', () => {
+  const shut = greenerPasturesAs({ millShut: true }), { centerZ, half, holdZ, gateZ } = TREAD_MILL;
+  for (const hz of [20, 30, 60, 120]) {
+    for (const sprint of [false, true]) {
+      const held = onGround({ x: 0, y: 0, z: centerZ + half + 4 }, 6, shut, { hz, sprint });
+      assert.ok(Math.abs(held.position.z - holdZ) < 0.35, `${sprint ? 'Sprint' : 'run'} held at ${held.position.z.toFixed(2)} (${hz} Hz)`);
+      assert.equal(held.grounded, true);
+    }
+    const stood = onGround({ x: 0, y: 0.9, z: holdZ }, 5, shut, { hz, forward: 0 });
+    assert.ok(stood.position.z >= centerZ + half - 0.1 && stood.position.z < centerZ + half + 0.6, 'set down where the lane begins');
+  }
+  const over = onGround({ x: 0, y: 0, z: centerZ + half + 4 }, 3, world());
+  assert.ok(over.position.z < gateZ - 2);
+  assert.equal(world().treads, undefined);
 });
 
 test('spawns and all checkpoint placements stand on ground with body clearance', async () => {

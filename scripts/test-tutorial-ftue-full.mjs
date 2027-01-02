@@ -12,13 +12,18 @@ import { beginTutorialFromMenu, openGame, until, wait } from './lib/browserGame.
 
 const game = await openGame({ name: 'tutorial-full', serverPort: 3010, debugPort: 9270, query: '' });
 try {
-  // a first visit: offered the tutorial, told where it will be afterwards by the name the menu gives it
+  // a first visit: the tutorial, or the skip under its armor, which takes ten blows; and the menu is behind it
   await until(() => game.evaluate("!document.querySelector('#tutorial-onboarding').hidden"), 'the first visit’s offer');
   await game.shot('00-first-visit.png');
-  const offer = await game.evaluate("document.querySelector('#tutorial-onboarding').textContent");
-  const door = await game.evaluate("document.querySelector('#solo-button span').textContent.trim()");
-  assert.ok(offer.includes(door), `the offer names the menu's own ${door}`);
-  await game.click('[data-tutorial-onboarding-skip]');
+  const offered = () => game.evaluate("!document.querySelector('#tutorial-onboarding').hidden");
+  const menuShown = () => game.evaluate("Boolean(document.querySelector('#play-button').offsetWidth)");
+  assert.equal(await menuShown(), false, 'one thing at a time: the menu waits');
+  for (let blow = 1; blow <= 10; blow += 1) {
+    assert.equal(await offered(), true, `the armor holds until the tenth blow (${blow})`);
+    await game.click('[data-tutorial-onboarding-skip]');
+  }
+  assert.equal(await offered(), false, 'the tenth breaks it');
+  assert.equal(await menuShown(), true, 'and the menu is there');
 
   await game.evaluate("location.search = '?debug'").catch(() => {});
   await until(() => game.evaluate("document.readyState === 'complete' && location.search === '?debug' && Boolean(document.querySelector('#loading-veil.done'))").catch(() => false), 'the menu again', { timeout: 60_000 });

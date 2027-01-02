@@ -173,7 +173,25 @@
           <button type="button" class="foot-link" data-open-credits>CREDITS</button>
         </footer>
       </aside>
-      </div><button id="menu-more" class="menu-scroll-cue" type="button" aria-controls="menu-options" aria-label="Show more menu options" hidden><span>MORE OPTIONS</span><svg class="scroll-cue-chevron" aria-hidden="true" viewBox="0 0 20 12" width="18" height="12"><path d="m2 2 8 8 8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      </div><button id="menu-more" class="menu-scroll-cue" type="button" aria-controls="menu-options" aria-label="Show more menu options" hidden><span>MORE OPTIONS</span><svg class="scroll-cue-chevron" aria-hidden="true" viewBox="0 0 20 12" width="18" height="12"><path d="m2 2 8 8 8-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <!-- a newcomer's first sight of the banner (tutorial/newcomerScreen.mjs): begin, or break the steel off; the menu is put away until then -->
+      <section id="tutorial-onboarding" class="newcomer-offer" role="dialog" aria-labelledby="tutorial-onboarding-title" aria-describedby="tutorial-onboarding-note" hidden>
+        <header class="game-brand">
+          <img class="crest grimoirelee-crest" src="client/assets/heraldry/grimoirelee.svg" alt="" width="64" height="86" decoding="async" />
+          <h2 id="tutorial-onboarding-title">STABBORN</h2>
+        </header>
+        <p id="tutorial-onboarding-note">Display your stab-bility first.</p>
+        <button data-tutorial-begin class="newcomer-begin" type="button"><span>BEGIN</span><small>Learn movement, stamina and combat</small></button>
+        <div class="newcomer-mount"><div class="newcomer-bay" data-newcomer-bay>
+          <button data-tutorial-onboarding-skip class="newcomer-plate" type="button">
+            <svg viewBox="0 0 300 92" preserveAspectRatio="none" aria-hidden="true"><defs><radialGradient id="newcomer-scorch"><stop offset="0" stop-color="#120c08" stop-opacity=".82"/><stop offset=".55" stop-color="#24150c" stop-opacity=".5"/><stop offset="1" stop-color="#3a2110" stop-opacity="0"/></radialGradient></defs><g data-newcomer-damage></g></svg>
+            <b>SKIP TUTORIAL</b>
+            <i class="newcomer-flash" data-newcomer-flash aria-hidden="true"></i>
+          </button>
+          <i class="newcomer-rivet" data-newcomer-rivet aria-hidden="true"></i><i class="newcomer-rivet" data-newcomer-rivet aria-hidden="true"></i><i class="newcomer-rivet" data-newcomer-rivet aria-hidden="true"></i><i class="newcomer-rivet" data-newcomer-rivet aria-hidden="true"></i>
+        </div></div>
+      </section></div>
+      <canvas class="newcomer-fx" data-newcomer-fx aria-hidden="true"></canvas>
       <!-- the Herald's notices, pinned to the banner's edge (on a narrow screen, its foot) -->
       <button type="button" class="herald-tab" data-open-herald aria-controls="herald" aria-expanded="false"><span class="herald-seal" aria-hidden="true"></span><span>HERALD</span></button>
       <section id="herald" class="herald-notice hidden" role="dialog" aria-modal="false" aria-labelledby="herald-title">
@@ -1090,7 +1108,7 @@
           </div>
         </details>
       </aside>
-      <div id="duel-score" class="duel-score hidden" role="group" aria-label="Duel score"><span>YOU</span><b data-duel-mine>0</b><i>:</i><b data-duel-theirs>0</b><span>RIVAL</span></div>
+      <div id="duel-score" class="duel-score hidden" role="group" aria-label="Duel score"><span>YOU</span><b data-duel-mine>0</b><i>:</i><b data-duel-theirs>0</b><span data-duel-rival>RIVAL</span></div>
       <div id="field-map" class="field-map" hidden></div>
       <div id="kill-feed" class="kill-feed"></div>
       <div id="crosshair" class="crosshair"><i></i><i></i><i></i><i></i></div>
@@ -1441,17 +1459,7 @@
       </div>
     </section>
 
-    <section id="tutorial-onboarding" class="tutorial-onboarding" role="dialog" aria-modal="true" aria-labelledby="tutorial-onboarding-title" aria-describedby="tutorial-onboarding-note" hidden>
-      <div class="tutorial-onboarding-card">
-        <h2 id="tutorial-onboarding-title">NEW SPELLBLADE?</h2>
-        <p id="tutorial-onboarding-note">Recommended for first-time players.</p>
-        <div class="tutorial-onboarding-actions">
-          <button data-tutorial-begin type="button">BEGIN TUTORIAL</button>
-          <button data-tutorial-onboarding-skip type="button">SKIP TUTORIAL</button>
-        </div>
-        <small>Skip straight to the menu. The tutorial is always there, under PRACTICE &amp; TUTORIAL.</small>
-      </div>
-    </section>
+    <p id="tutorial-aside" class="tutorial-aside" aria-live="polite" hidden><b></b><span></span></p>
 
     <aside id="tutorial-lesson" class="tutorial-lesson" aria-label="Greener Pastures tutorial" hidden>
       <div class="tutorial-objective" data-tutorial-objective hidden>
@@ -1462,6 +1470,10 @@
         <strong data-tutorial-speaker></strong>
         <p data-tutorial-line aria-live="polite"></p>
         <div class="game-brand tutorial-brand" data-tutorial-title hidden><h1>STABBORN</h1></div>
+        <div class="tutorial-next" data-tutorial-next hidden>
+          <button data-tutorial-duel type="button"><span>DEFEAT IGNORANCE</span><small>Duel against an ignoramus today!</small></button>
+          <button data-tutorial-menu type="button">BACK TO THE MENU</button>
+        </div>
         <div data-tutorial-optional hidden><p data-tutorial-optional-line aria-live="polite"></p><button data-tutorial-optional-continue type="button" hidden>CONTINUE ASIDE</button></div>
         <div class="tutorial-caption-actions">
           <button data-tutorial-back class="tutorial-back" type="button" aria-label="Back to the previous line" hidden>‹</button>

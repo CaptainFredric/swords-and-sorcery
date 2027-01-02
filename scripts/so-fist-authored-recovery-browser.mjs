@@ -69,7 +69,7 @@ async function localPractice(page, { rollback = false, touch = false, wall = fal
   await page.goto(url,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(() => document.querySelector('#loading-veil')?.classList.contains('done'));
   const skip = page.locator('[data-tutorial-onboarding-skip]');
-  if (await skip.isVisible()) await skip.click();
+  if (await skip.isVisible()) await skip.evaluate(button => button.click());
   await page.locator('#player-name').fill('Ram Recovery');
   await page.locator('#solo-button').click();
   await page.locator('#practice-mode').click();
@@ -365,7 +365,7 @@ async function remoteOperation() {
       await page.goto(url,{waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>window.__ssRuntime?.ramRenderer.model&&window.__ssRuntime.localAuth);
       const skip=page.locator('[data-tutorial-onboarding-skip]');
-      if(await skip.isVisible())await skip.click();
+      if(await skip.isVisible())await skip.evaluate(button => button.click());
       assert.equal(await page.evaluate(()=>window.__ssRuntime.socket.playingLocally),false);
       await watchEvents(page);
       // Keep the observer's real snapshot and animation loop running, but

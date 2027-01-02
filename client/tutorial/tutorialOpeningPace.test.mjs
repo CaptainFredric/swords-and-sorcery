@@ -56,7 +56,7 @@ test('setting off early is never asked for again: the walk prompt is answered by
   const { host, session, step } = opening();
   session.director.completeDialogue(session.director.cue);
   const seen = new Set();
-  const [, gate] = GREENER_ROUTE.openingPath;
+  const gate = GREENER_ROUTE.rivalMeeting;
   for (let i = 0; i < 30 * 60 && !seen.has('run-faster'); i += 1) {
     seen.add(session.director.current.id);
     const can = session.allows('move', false), p = host.player.position;
@@ -72,7 +72,7 @@ test('the line of guidance and the marker in the world give one place and one di
   session.director.resumeAt('walk-prompt');
   const rival = host.room.players.get(session.rivalId);
   const camera = { position: { x: 0, y: 1.7, z: 0 }, yaw: 0, pitch: 0, fov: 75, aspect: 16 / 9 };
-  for (const [x, z] of [[0, 210], [40, 190], [60, 160], [-20, 130], [-60, 100], [30, 70], [50, 40], [5, 10]]) {
+  for (const [x, z] of [[0, 125], [40, 118], [60, 98], [-20, 88], [-60, 80], [2, 70], [50, 40], [5, 10]]) {
     Object.assign(host.player.position, { x, z });
     const marker = computeRivalWaypoint({ session, local: host.player, snapshot: { tutorial: true, players: [] }, camera });
     const hint = session.rivalHint();

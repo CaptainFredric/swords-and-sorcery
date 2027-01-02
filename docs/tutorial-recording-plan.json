@@ -2331,5 +2331,18 @@
     "presentation": "reactive",
     "optionalBranch": "final-feelings",
     "rehearsalSec": 2.33
+  },
+  {
+    "key": "tutorial.rather-stabborn",
+    "beatId": "rather-stabborn",
+    "speaker": "narrator",
+    "text": "You're rather stabborn, aren't you?",
+    "sourceFile": "tutorial.rather-stabborn.wav",
+    "fileBase": "narrator/tutorial.rather-stabborn-1",
+    "chapter": "newcomer",
+    "segment": "newcomer",
+    "presentation": "reactive",
+    "optionalBranch": null,
+    "rehearsalSec": 1.67
   }
 ]

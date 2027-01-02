@@ -111,6 +111,18 @@ test('in a match: the opening once, then round and round, each section exactly o
   assert.ok(started.every((s) => s.offset === 0));
 });
 
+test('in the tutorial: all of it with its climax, and then all of it again from the opening', async () => {
+  const { music, started, run } = stage();
+  music.setMoment({ whole: true, again: true });
+  music.play('battle');
+  await run(330);
+  const files = ['opening', 'main', 'build-up', 'climax', 'opening', 'main-again', 'build-up', 'climax', 'opening'];
+  assert.deepEqual(started.map((s) => s.file).slice(0, files.length), files);
+  const lengths = ['opening', 'main', 'buildUp', 'climax', 'opening'].map((name) => SONG.sections[name].length);
+  lengths.forEach((length, i) => assert.ok(Math.abs(started[i + 1].at - started[i].at - length) < 1e-6, `join ${i + 1}`));
+  assert.equal(nextSection(SONG, 'climax', { whole: true }), 'main', 'picked by hand, it goes on from its main part as it always has');
+});
+
 test('a match that turns tense gets the climax at its next chance, and goes back to the main part after it', async () => {
   const { music, started, run } = stage();
   music.play('battle');

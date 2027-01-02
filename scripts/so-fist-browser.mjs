@@ -12,7 +12,7 @@ export async function startRam(page,url,{spawn='meadow',damage=false,fixture=fal
  if(fixture||damage)await page.route('**/shared/sim/Room.mjs',async route=>{const response=await route.fetch();await route.fulfill({response,body:"import {createSoFistication} from './soFistication.mjs';\n"+(await response.text()).replace('this.soFistication = null;',`this.soFistication = createSoFistication({x:17,y:0,z:${encounter?-17:0},heading:0});${damage?'this.soFistication.components.Fist.health=19;':''}`)});});
  if(encounter)await page.route('**/shared/sim/practice.mjs',async route=>{const response=await route.fetch();await route.fulfill({response,body:"import {callSteel} from '../src/steel.mjs';\n"+(await response.text()).replace('  return dummy;',"  dummy.position={x:17,y:0,z:-20.3};dummy.history=[];dummy.spawnProtectionUntil=0;dummy.steel=callSteel(nowSec);return dummy;")});});
  await page.goto(url);await page.waitForFunction(()=>document.querySelector('#loading-veil')?.classList.contains('done'));
- const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.click();
+ const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.evaluate(button => button.click());
  await page.locator('#player-name').fill('So Fist Gameplay');await page.locator('#solo-button').click();await page.locator('#practice-mode').click();
  await page.waitForFunction(()=>window.__ssRuntime?.localAuth&&window.__ssRuntime.latestSnapshot?.mode==='PRACTICE');
  await page.evaluate(()=>{window.__ramEvents=[];window.__ssRuntime.socket.on('events',batch=>window.__ramEvents.push(...batch.events));});

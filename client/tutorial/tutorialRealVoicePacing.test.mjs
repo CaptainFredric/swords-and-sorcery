@@ -5,7 +5,8 @@ import { LocalHost } from '../network/LocalHost.mjs';
 import { TutorialSession } from './TutorialSession.mjs';
 import { TutorialDirector } from './TutorialDirector.mjs';
 import { TutorialVoice } from './tutorialVoice.mjs';
-import { TUTORIAL_BRANCHES } from './tutorialScript.mjs';
+import { BREATHS, TUTORIAL_BEATS, TUTORIAL_BRANCHES } from './tutorialScript.mjs';
+import { overMusic, takeLevel } from './tutorialRecordings.mjs';
 import { GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
 import { SPRINT } from '../../shared/src/movement.mjs';
 
@@ -35,11 +36,11 @@ test('the unchanged voice loader falls back to MP3 when AAC decoding fails and c
   assert.ok(requests[0].endsWith('.m4a'));assert.ok(requests[1].endsWith('.mp3'));
 });
 
-test('one uninterrupted Sprint request earns sustained Sprint and exhaustion during the real recorded explanation', () => {
+test('one uninterrupted Sprint has the whole recorded explanation on the mill, and is winded just after the last of it', () => {
   const { host, session, tick, now } = fixture();
   session.stage('stamina'); session.director.resumeAt('sprint-prompt');
   const d = session.director, started = now(), observed = [], firstEarned = {};
-  let audio = null;
+  let audio = null, allDay = null;
   for (let i = 0; i < 30*40 && d.current?.id !== 'recover-prompt'; i++) {
     const cue = d.cue;
     if (cue && !audio) { d.beginAudio(cue); audio = { cue, end: now()+takes[cue.recordingKey].seconds }; observed.push(cue.id); }
@@ -48,10 +49,12 @@ test('one uninterrupted Sprint request earns sustained Sprint and exhaustion dur
     for (const fact of ['sprint-started', 'stamina-decreased', 'sprint-sustained', 'player-winded']) {
       if (d.facts.has(fact)) firstEarned[fact] ??= now()-started;
     }
-    if (audio && now() >= audio.end) { d.completeDialogue(audio.cue); audio = null; }
+    if (audio && now() >= audio.end) { if (audio.cue.id === 'can-do-all-day') allDay = now()-started; d.completeDialogue(audio.cue); audio = null; }
+    if (allDay === null && host.player.sprinting) assert.ok(host.player.guardStamina >= 10, 'never winded before he has said he can do it all day');
   }
   assert.ok(firstEarned['sprint-sustained'] >= 2.5 && firstEarned['sprint-sustained'] < 3);
-  assert.ok(firstEarned['player-winded'] >= 9.9 && firstEarned['player-winded'] < 10.5);
+  assert.ok(firstEarned['player-winded'] > allDay && firstEarned['player-winded'] < allDay + 3.2, `${allDay} then ${firstEarned['player-winded']}`);
+  assert.equal(session.ground.shut, false);
   assert.ok(observed.includes('can-do-all-day'));
   assert.ok(observed.includes('cannot-sprint'));
   assert.ok(observed.includes('good-question'));
@@ -153,4 +156,35 @@ test('pursuit remains available from escape onset through long VO and never gran
   assert.ok(host.player.position.z < -12);
   assert.equal(session.allows('spell',false),false);
   host.close();
+});
+
+test('a line heard to its end has its breath; one sent on by Continue keeps no more than the usual one', () => {
+  const said = new Set([...TUTORIAL_BEATS, ...Object.values(TUTORIAL_BRANCHES).flat()].map(beat => beat.id));
+  for (const id of Object.keys(BREATHS)) assert.ok(said.has(id), id);
+  const after = (pause, options) => {
+    const d = new TutorialDirector(); d.start(); d.resumeAt('good-question'); d.tick(10);
+    d.beginAudio(d.cue); d.completeDialogue(d.cue, options); d.tick(10 + pause);
+    return d.current.id;
+  };
+  assert.equal(after(BREATHS['good-question'] - .05), 'good-question');
+  assert.equal(after(BREATHS['good-question'] + .01), 'recover-prompt');
+  assert.equal(after(.36, { hurried: true }), 'recover-prompt');
+});
+
+test('"You have more pages, Spellblade." is said to one who is over the wall already, before he answers the dead end', () => {
+  const d = new TutorialDirector(); d.start(); d.resumeAt('your-dead-end'); d.tick(10);
+  d.fact('dead-end-crossed'); d.fact('dead-end-sign-near');
+  d.completeDialogue(d.cue);
+  assert.equal(d.current.id, 'more-pages');
+  d.completeDialogue(d.cue);
+  assert.equal(d.current.id, 'dead-end-alive');
+});
+
+test('a take said low has the music give way to it all the way, and is brought up a little', () => {
+  const tone = level => ({ sampleRate: 48000, getChannelData: () => Float32Array.from({ length: 48000 }, (_, i) => (i < 24000 ? level * Math.sin(i * .2) : 0)) });
+  const clear = overMusic(takeLevel(tone(.3))), low = overMusic(takeLevel(tone(.05)));
+  assert.deepEqual(clear, { duck: .7, gain: 1 });
+  assert.equal(low.duck, 1);
+  assert.ok(low.gain > 1.5 && low.gain < 1.6);
+  assert.deepEqual(overMusic(takeLevel({ duration: 1 })), { duck: .7, gain: 1 });
 });

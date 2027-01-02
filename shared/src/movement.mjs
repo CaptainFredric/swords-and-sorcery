@@ -1,3 +1,4 @@
+import { carriedBack } from '../worlds/greenerOpening.mjs';
 import { ceilingAbove, ladderSurfaceAt, resolvePlayerWorld, surfaceHeightAt, segmentAabbHit } from './collision.mjs';
 import { CROUCH, postureOf, roomToStand } from './body.mjs';
 import { EDGE_LEFT, edgeLimitPoint, edgeResolve } from './edgeBoundary.mjs';
@@ -389,7 +390,8 @@ export function movePlayer(previous, input, dt, nowSec, world) {
   // Sub-step horizontal travel so no single step can carry the body through a thin wall (a dash covers about
   // 0.9 m per 30 Hz server tick; walls and lips are 0.3-0.5 m thick).
   const travelX = state.velocity.x * dt;
-  const travelZ = state.velocity.z * dt;
+  // (on a turning tread, the ground goes the other way: shared/worlds/greenerOpening.mjs)
+  const travelZ = (state.velocity.z + (world.treads && previous.grounded && state.grounded ? carriedBack(world, state.position, state.velocity.z) : 0)) * dt;
   const substeps = Math.max(1, Math.ceil(Math.hypot(travelX, travelZ) / MAX_COLLISION_STEP));
   const startX = state.position.x;
   const startZ = state.position.z;

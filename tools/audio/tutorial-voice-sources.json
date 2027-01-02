@@ -1560,6 +1560,14 @@
       "speaker": "rival",
       "key": "tutorial.clash-agreed",
       "status": "mapped"
+    },
+    {
+      "raw": "loose-2027-01-01/YoureStabbornArent.mp3",
+      "sha256": "c73503044dbca5ff38c7d7ea5c4e8b661ef017ada8bcf61d8242b0e5a8d88b05",
+      "speaker": "narrator",
+      "key": "tutorial.rather-stabborn",
+      "status": "mapped",
+      "note": "The newcomer's screen, the ninth blow on the armored SKIP TUTORIAL (creator, 2027-01-01)."
     }
   ]
 }

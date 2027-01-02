@@ -70,50 +70,23 @@ test('computeRivalWaypoint suppresses marker during title cards, blocking dialog
   assert.equal(computeRivalWaypoint({ session, local, snapshot, camera }), null);
 });
 
-test('computeRivalWaypoint guides through slalom gates in the opening', () => {
+test('computeRivalWaypoint points at Rival down the lane, and at the way through for whoever has strayed from it', () => {
   const camera = createMockCamera({ yaw: 0 });
-  const rivalPos = { x: 0, y: 0, z: -15 };
-  const snapshot = {
-    tutorial: true,
-    players: [
-      { id: 'p1', position: { x: 0, y: 0, z: 200 } },
-      { id: 'rival', position: rivalPos },
-    ],
-  };
-
-  // Player at z = 200 (> 168): should target Gate A (68, 0, 168) as GATEWAY
-  const localA = { id: 'p1', alive: true, health: 100, position: { x: 0, y: 0, z: 200 } };
-  const resA = computeRivalWaypoint({ local: localA, snapshot, camera });
-  assert.ok(resA);
-  assert.equal(resA.name, 'GATEWAY');
-  assert.equal(Math.round(resA.dist), 75); // Distance to Gate A (hypot(68, -32) ~ 75.15m)
-
-  // Gate A (68, 0, 168) is to the right (+X) and in front (-Z relative to z=200):
-  // Since camera yaw=0 faces -Z, +X is to screen right (x > 0.5)
-  assert.ok(resA.x > 0.5, `Expected x > 0.5 for Gate A to the right, got ${resA.x}`);
-
-  // Player at z = 140 (168 >= z > 110): should target Gate B (-68, 0, 110)
-  const localB = { id: 'p1', alive: true, health: 100, position: { x: 0, y: 0, z: 140 } };
-  const resB = computeRivalWaypoint({ local: localB, snapshot, camera });
-  assert.ok(resB);
-  assert.equal(resB.name, 'GATEWAY');
-  // Gate B (-68, 0, 110) is to the left (-X): x < 0.5
-  assert.ok(resB.x < 0.5, `Expected x < 0.5 for Gate B to the left, got ${resB.x}`);
-
-  // Player at z = 80 (110 >= z > 52): should target Gate C (68, 0, 52)
-  const localC = { id: 'p1', alive: true, health: 100, position: { x: 0, y: 0, z: 80 } };
-  const resC = computeRivalWaypoint({ local: localC, snapshot, camera });
-  assert.ok(resC);
-  assert.equal(resC.name, 'GATEWAY');
-  assert.ok(resC.x > 0.5, `Expected x > 0.5 for Gate C to the right, got ${resC.x}`);
-
-  // Player at z = 30 (<= 52): direct path to Rival at (0, 0, -15)
-  const localCleared = { id: 'p1', alive: true, health: 100, position: { x: 0, y: 0, z: 30 } };
-  const resCleared = computeRivalWaypoint({ local: localCleared, snapshot, camera });
-  assert.ok(resCleared);
-  assert.equal(resCleared.name, 'RIVAL');
-  // Rival is at x=0, player is at x=0: x should be centered around 0.5
-  assert.ok(Math.abs(resCleared.x - 0.5) < 0.05, `Expected x ~ 0.5, got ${resCleared.x}`);
+  const snapshot = { tutorial: true, players: [{ id: 'p1', position: { x: 0, y: 0, z: 125 } }, { id: 'rival', position: { x: 0, y: 0, z: -15 } }] };
+  const from = (x, z) => computeRivalWaypoint({ local: { id: 'p1', alive: true, health: 100, position: { x, y: 0, z } }, snapshot, camera });
+  // on the lane: Rival, straight ahead, all the way
+  for (const z of [125, 95, 70, 30]) {
+    const mark = from(0, z);
+    assert.equal(mark.name, 'RIVAL');
+    assert.ok(Math.abs(mark.x - 0.5) < 0.05);
+    assert.equal(Math.round(mark.dist), z + 15);
+  }
+  // far to the left of the field's gap: the gap, to the right; past it and still wide: the mill
+  const field = from(-60, 120);
+  assert.equal(field.name, 'GATEWAY');
+  assert.equal(Math.round(field.dist), Math.round(Math.hypot(60, 28)));
+  const mill = from(40, 80);
+  assert.equal(mill.name, 'GATEWAY');
 });
 
 test('computeRivalWaypoint guides to bridge takeoff ramp before chasm', () => {

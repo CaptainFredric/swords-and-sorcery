@@ -1315,7 +1315,8 @@ export function stepBotControllers(
 
   for (const actor of room.players.values()) {
     // (Practice's Squire Lowe Lee is a dummy no controller plays: practiceAlly.mjs walks him)
-    if (!allowedKinds.has(actor.actorKind) || actor.practiceAlly || !actor.alive || room.inspectionFrozenActors?.has(actor.id)) continue;
+    // (unaware: he has not noticed there is anyone to fight: client/tutorial/IgnoranceDuel.mjs)
+    if (!allowedKinds.has(actor.actorKind) || actor.practiceAlly || actor.unaware || !actor.alive || room.inspectionFrozenActors?.has(actor.id)) continue;
     // Machine AI owns mounted pilots and their ordinary foot navigation
     // back to an intact, unoccupied machine. Regular foot combat resumes
     // when their assigned machine is destroyed or unavailable.
