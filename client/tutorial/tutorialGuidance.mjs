@@ -6,7 +6,7 @@ import { GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
 
 // (each way through the opening's field boundaries, and how far to either side of it one can be and still go through)
 const [, FIELD, MILL] = GREENER_ROUTE.openingPath;
-const GATES = [{ at: FIELD, half: 6 }, { at: MILL, half: 2 }];
+const GATES = [{ at: FIELD, half: 6 }, { at: MILL, half: 3 }];
 const LANE = Object.freeze({ x: 26, y: 0, z: -531.5 });
 const BALES = Object.freeze({ x: 32, y: 1, z: -708 });
 const YARD = GREENER_ROUTE.steading;
