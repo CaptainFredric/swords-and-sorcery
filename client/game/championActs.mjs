@@ -110,8 +110,6 @@ export function actPose(plan, act) {
 const SHOTS = Object.freeze({
   // Keep the cut broadside, with space for the crescent to leave frame.
   attack: [[0, 72, 3.2, 0.57, 1.14, -0.2, 48], [0.38, 92, 3.85, 1.12, 1.1, -0.98, 52], [0.84, 116, 4.3, 2.5, 1, -1.1, 55], [1.24, 137, 4.8, 2.7, 1, -1.7, 58]],
-  // The hand draws the charge up. Cut over the opposite shoulder for the flame.
-  spell: [[0,-38,2.8,1.1,1.35,-.3,48],[.25,9,1.66,1.82,1.42,-.36,57],[.48,99,2,.67,1.46,-.2,68],[.72,172,3.3,1.87,1.27,-2,61]],
   // Chase down the causeway from behind the sword shoulder.
   dash: [[0, 171, 3.55, 1.88, 1.25, -1.6, 54], [.34, 177, 4, 1.55, 1.26, -2.5, 65], [.65, 171, 3.4, 1.94, 1.15, -1.4, 54], [.78, 171, 3.4, 1.94, 1.15, -1.4, 54]],
   riposte: [[0, -54, 3.35, 0.72, 1.36, -0.22, 51], [0.42, -82, 4.4, 1.3, 1.22, -1.33, 53], [1, -95, 4.6, 1.4, 1.1, -1.8, 54]],
@@ -122,7 +120,6 @@ const SHOTS = Object.freeze({
 // Continue the same shot across the handoff to the live Technique.
 // Repeated revolutions don't restart the film or hold the controls.
 export function exemplifyShot(player, now, act, previous) {
-  if(act?.kind==='spell' && act.since>=REGALIA.project)return null;
   if (act) return act.kind === 'plunge' && act.since >= CHAMPION_FIRSTS.plunge.cut ? null : act;
   const action = player?.swordTechnique;
   if (!action?.exemplified || !championOf(player)) return null;
@@ -135,6 +132,15 @@ export function exemplifyShot(player, now, act, previous) {
 }
 
 export function actCamera(act, { calm = false } = {}) {
+  if (act.kind === 'spell') {
+    // Stay above the sword shoulder. Follow the aim, never the quarter-turn itself.
+    const pitch = act.pitch ?? 0;
+    const lift = calm ? 0 : smooth((act.since - REGALIA.gather) / .32)
+      * (1 - smooth((act.since - REGALIA.cut - .09) / .32));
+    return { at: [2.35, Math.max(1.55, 4.1 - 4 * Math.sin(pitch)) - .5 * lift, 4.35],
+      look: [.35, 1.28 + 4 * Math.sin(pitch) + 1.8 * lift, -3.9],
+      fov: 61, from: 0, rearOnly: true };
+  }
   if (act.kind === 'sprint' && act.since<CHAMPION_FIRSTS.sprint.enter) return {at:[1.6,2,3],look:[0,1,-1],fov:65,from:0};
   if (act.kind === 'sprint') return {at:[0,1.64,.04],look:[0,1.6,-6],fov:72,from:0};
   if (act.kind === 'guard') {
@@ -164,7 +170,9 @@ export function actCamera(act, { calm = false } = {}) {
 export function clearActAngle(shot, base, yaw, reach) {
   const heart = [base.x, base.y + (shot.groundAnchored ? 0.35 : 1.3), base.z];
   const [x, y, z] = shot.at, low = Math.min(y, 1.15);
-  const angles = [shot.at, [-x, low, Math.abs(z)<1.6 ? -2.4 : -z], [2.2, low, 0], [-2.2, low, 0], [0, low, 1.7], [0, low, -1.7]];
+  const angles = shot.rearOnly
+    ? [shot.at, [x, low, z], [0, low, 2], [1.8, low, .44], [-1.8, low, .44], [0, low, .35]]
+    : [shot.at, [-x, low, Math.abs(z)<1.6 ? -2.4 : -z], [2.2, low, 0], [-2.2, low, 0], [0, low, 1.7], [0, low, -1.7]];
   for (const angle of angles) {
     const point = inWorld(angle, base, yaw);
     if (reach(heart, point) < 1) continue;

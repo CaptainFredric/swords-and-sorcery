@@ -55,6 +55,20 @@ export const championArcRecipe = (rand = Math.random, { kind = 'attack' } = {}) 
   const size = kind === 'attack' ? 0.85 : 0.65, cut = chivalryStrikeRecipe(rand, { strike: kind === 'technique' ? 'spin' : 'slash', element: 'steel', champion: true, arc: true });
   return { ...cut, layers: [...thum(rand, size), ...cut.layers.map((layer) => (layer.gain ? { ...layer, gain: layer.gain * 0.7 } : layer))], hall: 0.2 };
 };
+// Fast draw of steel with a bright, slightly beating tail. Only the upward cut uses it.
+export function regalShingRecipe() {
+  return { layers: [
+    { type: 'noise', filter: 'bandpass', freq: 650, sweepTo: 7900, q: 1.35, attack: .059, decay: .093, gain: 1.14 },
+    { type: 'noise', filter: 'highpass', freq: 4200, attack: .005, decay: .19, gain: .36, at: .043 },
+    { type: 'tone', wave: 'sine', freq: 610, slideTo: 2120, attack: .042, decay: .064, gain: .16 },
+    { type: 'ring', at: .055, partials: [
+      { freq: 1450, gain: .28, decay: .84 }, { freq: 1456, gain: .14, decay: .68 },
+      { freq: 2390, gain: .18, decay: .56 }, { freq: 3735, gain: .13, decay: .44 },
+      { freq: 5310, gain: .09, decay: .27 },
+    ] },
+  ], hall: .24, reverb: .12 };
+}
+
 /** Heavy earth-shaking slam when Paragone Plunge hits the ground: deep sub-bass boom, cracked stone, rushing dust cloud. */
 export function plungeSlamRecipe(rand = Math.random, { power = 1 } = {}) {
   const p = Math.max(0.8, Math.min(1.5, power));

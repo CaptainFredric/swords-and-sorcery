@@ -198,7 +198,7 @@ import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, boltsNow, ch
 import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { exemplifyShot, actCamera, clearActAngle } from './championActs.mjs';
-import { ChampionHymn, ChampionSilence, HYMN, boltSlamRecipe, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
+import { ChampionHymn, ChampionSilence, HYMN, boltSlamRecipe, championActRecipe, championArcRecipe, regalShingRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
@@ -2632,11 +2632,10 @@ export class GameRuntime {
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
       if (event.type === 'airWake') this.#airWake(event);
-      if(event.type==='regalOrbit' && (event.playerId===me || event.targets.includes(me)))this.regalia.shot={...event,at:this.socket.serverNow()};
+      if(event.type==='regalOrbit' && event.targets.includes(me))this.regalia.shot={...event,at:this.socket.serverNow()};
       if(event.type==='regalLift'){
         const source=event.playerId===me?null:event.point;
-        this.#play(championArcRecipe(),source,1.15);
-        this.#play(championBoomRecipe(),source,.85,.075);
+        this.#play(regalShingRecipe(),source,1.1);
       }
       if(event.type==='swordEmblem')this.championPlungeVfx?.emblem({...event,playerId:event.playerId+':'+event.at});
       if (event.type==='championEcho') {
@@ -4024,7 +4023,9 @@ export class GameRuntime {
     const mine = this.localAuth?.alive && this.playing && !this.inspectionFree && !this.inspectionSplit ? this.localAuth : null, now = this.socket.serverNow();
     const piece = mine && pieceScene(mine, now), great = mine && !piece && greatScene(mine, now), crowned = mine && championScene(mine, now), doing = mine && championAct(mine, now), watching = mine && !crowned && this.#watchedChampion(now);
     if(this.input.dashCharging && (!mine || !this.input.chargeAllowed() || !this.input.enabled))this.input.dashCharging=false;
-    const instant = this.input.dashCharging || Boolean(exemplifyShot(mine, now, doing, this.exemplify));
+    // Restore aiming controls as the blade projects, keeping the rear camera throughout.
+    const instant = this.input.dashCharging || (doing?.kind === 'spell'
+      ? doing.since < REGALIA.project : Boolean(exemplifyShot(mine, now, doing, this.exemplify)));
     if (instant !== Boolean(this.wasExemplifying)) document.body.classList.toggle('exemplifying', instant);
     this.hud.root.classList.toggle('plunge-glint', doing?.kind === 'plunge' && doing.since < CHAMPION_FIRSTS.plunge.find);
     const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : watching ? watching.scene.since < CHAMPION.freeSec - 0.2 : instant);

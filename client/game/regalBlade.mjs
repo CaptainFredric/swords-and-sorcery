@@ -11,22 +11,47 @@ function mesh(parent,shape,color,alpha=1) {
   return m;
 }
 
-// The broad planes and gold inlays share a point, so the silhouette
-// narrows along its entire length as the camera comes round to the wrist.
+// Adjacent facets let scenery and enemies show through the purple crystal.
+// Blade space is in metres across, and fractions of the current reach along.
 function forge() {
   const root=new THREE.Group(),blade=new THREE.Group(),wake=new THREE.Group(),star=new THREE.Group();
   root.add(blade,wake,star);
-  for(const [width,color,h] of [[1,0xffcc57,0],[.94,0xfff3ce,.012],[.79,0x5427a1,.024],[.62,0x9955f9,.036],[.22,0x512297,.05],[.035,0xffdd7a,.06]]) {
-    const w=R.width*width;
-    const s=new THREE.Shape();
-    s.moveTo(0,0);s.lineTo(w,.09);s.lineTo(w*.76,.82);s.lineTo(0,1);s.lineTo(-w*.76,.82);s.lineTo(-w,.09);s.closePath();
-    const m=mesh(blade,new THREE.ShapeGeometry(s),color);
-    m.rotation.x=-Math.PI/2;m.position.y=h;
+  const panel = (points, color, alpha, order=0) => {
+    const shape = new THREE.Shape(points.map(([x,y])=>new THREE.Vector2(R.width*x,y)));
+    const part = mesh(blade,new THREE.ShapeGeometry(shape),color,alpha);
+    part.rotation.x = -Math.PI/2;
+    part.renderOrder = order;
+    return part;
+  };
+  for(const side of [-1,1]) {
+    const half = (points,...style)=>panel(points.map(([x,y])=>[x*side,y]),...style);
+    const profile = [[0,.014],[.85,.084],[1,.15],[.92,.19],[.69,.81],[0,1]];
+    const band = (from,to,...style) => half([
+      ...profile.map(([x,y])=>[x*from,y]),
+      ...profile.slice(1,-1).reverse().map(([x,y])=>[x*to,y]),
+    ],...style);
+    band(1.08,1,0xb768ff,.23);
+    band(1,.955,0xffefbf,.96);
+    band(.955,.78,0xd49aff,.73);
+    band(.78,.12,side>0?0xa546ff:0x721aff,.53);
+    band(.12,0,0x6421df,.7);
+    half([[0,.03],[.035,.2],[0,.97]],0xfff0ff,.9,1);
+    // Swept quillons and an open diamond at the base of the fuller.
+    half([[0,.04],[.87,.064],[1.24,.118],[.85,.093],[0,.078]],0x8e33ef,.8,1);
+    half([[0,.058],[.85,.074],[1.24,.118],[.85,.086]],0xffdf83,.96,2);
+    half([[0,.064],[.39,.14],[0,.25],[.29,.14]],0xffdf83,.96,2);
   }
-  for(let i=0;i<12;i++) {
-    const gem=mesh(blade,new THREE.OctahedronGeometry(.15),i%2?0xffcd58:0xfffaff);
-    gem.position.set(0,.08,-.13-i*.06);
-    gem.scale.z=.09;
+  for (const y of [.14,.29,.36,.74]) {
+    const size=y===.14?.19:.065;
+    panel([[0,y-.24*size],[size,y],[0,y+.24*size],[-size,y]],0xfffaff,.96,3);
+  }
+  // A short trail preserves the arc even when a frame skips the middle of the cut.
+  const trail = new THREE.Group();
+  root.add(trail);
+  for(let i=0;i<5;i++) {
+    const plane = mesh(trail,new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0,-.5),
+      i===0?0xedd5ff:0xac55ff,.14);
+    plane.material.blending=THREE.AdditiveBlending;
   }
   // Long tapered cuts, alternately edged in gold and ivory. A stroke
   // travels down the lane as the next one leaves the hand.
@@ -41,7 +66,7 @@ function forge() {
     const ray=mesh(star,new THREE.OctahedronGeometry(1),i%2?0xffcb35:0xffffff);
     ray.scale.set(.065,i%2?.72:1.2,.065);ray.rotation.z=i*Math.PI/4;
   }
-  return {root,blade,wake,star};
+  return {root,blade,wake,star,trail};
 }
 
 export function orbitFrame(t) {
@@ -80,7 +105,7 @@ export class RegalBlade {
         const model=forge();
         scene.add(model.root);this.live.set(p.id,model);
       }
-      const {root,blade,wake,star}=this.live.get(p.id);
+      const {root,blade,wake,star,trail}=this.live.get(p.id);
       const f=bladeFrame(a,t), o=orbitFrame(age);
       const pitch=special?mix(a.pitch,f.end,o.raised):f.elevation;
       const base=p.id===me ? runtime.localState?.position??p.position : p.position;
@@ -88,7 +113,7 @@ export class RegalBlade {
       root.position.x+=.37*Math.cos(a.yaw);root.position.z-=.37*Math.sin(a.yaw);
       root.position.y+=1.22;
       root.rotation.set(pitch,a.yaw,0,'YXZ');
-      const form=special?1:ease((t-R.gather+.11)/.22);
+      const form=special?1:ease((t-R.project)/.22);
       const shrink=special?o.shrink:ease((t-R.cut)/.29);
       const length=mix(f.length,1.1,shrink);
       if (form > 0) {
@@ -97,6 +122,14 @@ export class RegalBlade {
       }
       blade.visible=form>0 && shrink<.997;
       blade.scale.set(form*(1-.98*shrink),1-shrink,length);
+      trail.visible=!special && t>=R.lift && t<R.cut+.095;
+      if(trail.visible)trail.children.forEach((m,i)=>{
+        const previous=bladeFrame(a,t-(i+1)*.019);
+        m.rotation.x=previous.elevation-pitch;
+        m.visible=m.rotation.x<-.01;
+        m.scale.set(R.width*(1.5-i*.21),1,length*(.95-i*.04));
+        m.material.opacity=(.17-i*.027)*(1-shrink);
+      });
       star.visible=t<.31 || (t>=R.gather && t<R.lift);
       star.position.z=t<.31?-.54:-length;
       star.position.y=t<.31?.85:0;
@@ -110,7 +143,7 @@ export class RegalBlade {
         m.position.set(0,0,-length*u);
         m.rotation.set(sign*.31,0,sign*(n*.045+.48-u*.9));
         m.scale.set(2.1,1+n*.55,1);
-        m.material.opacity=.88*(1-form)*Math.sin(u*Math.PI);
+        m.material.opacity=.8*(1-ease((t-R.gather)/.1))*Math.sin(u*Math.PI);
       });
       if(!special) {
         if(t>=R.project && t<R.gather && this.live.get(p.id).cast!==a.at) {

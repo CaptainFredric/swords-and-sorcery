@@ -1,3 +1,5 @@
+import {actCamera,clearActAngle,exemplifyShot} from './championActs.mjs';
+import {regalShingRecipe} from './sound/championSound.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {REGALIA as r,bladeFrame,inBlade} from '../../shared/src/regalia.mjs';
@@ -46,4 +48,27 @@ test('the shared projection raises and releases the wrist with the blade',()=>{
   assert.ok(film.pose(5.5).since > r.cut);
   assert.equal(film.pose(5.94).since, r.free);
   assert.equal(film.pose(6), null);
+});
+
+test('the caster keeps a rear view through projection, lift and recovery even under a roof',()=>{
+  for(const calm of [false,true]) for(let i=0;i<r.free*60;i++){
+    const act={kind:'spell',since:i/60,pitch:0};
+    const shot=actCamera(exemplifyShot({},i/60,act),{calm});
+    assert.ok(shot.at[2]>0 && shot.look[2]<0);
+    const lens=clearActAngle(shot,{x:0,y:0,z:0},0,(_,to)=>to[1]>1.5 || to[2]>1 ? 0 : 1);
+    assert.ok(lens[2]>0);
+  }
+});
+
+test('the shing accompanies a tenth-second quarter-turn that catches targets overhead and between ticks',()=>{
+  const aim={yaw:0,pitch:0},base={x:0,y:0,z:0};
+  assert.equal(bladeFrame(aim,r.lift).elevation,0);
+  assert.equal(bladeFrame(aim,r.cut).elevation,Math.PI/2);
+  assert.ok(Math.abs(r.cut-r.lift-.1)<1e-6);
+  for(const angle of [0,.23,.8,1.22,Math.PI/2]){
+    const target={x:0,y:22*Math.sin(angle)+.17,z:-22*Math.cos(angle)};
+    assert.ok([1,2,3].some(i=>inBlade(aim,base,target,r.lift+i/30,r.lift+(i-1)/30)));
+  }
+  const ring=regalShingRecipe().layers.find(layer=>layer.type==='ring');
+  assert.ok(ring.at<r.cut-r.lift && ring.partials.some(p=>p.decay>.5));
 });
