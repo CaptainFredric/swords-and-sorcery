@@ -267,6 +267,7 @@ export function flourish(plan,age) {
   layOver(arms,pose,weight);
   if(arms.motion.solve)plan.motion.solve=arms.motion.solve;
   const yaw=-sword.aim[0]*weight;
+  plan.motion.crouch=(plan.motion.crouch??0)+.19*weight*step**2;
   plan.motion.extra.push({bone:'spine',axis:[0,1,0],angle:.4*yaw},
     {bone:'chest',axis:[0,1,0],angle:.28*yaw},
     {bone:'spine',axis:[0,0,1],angle:-.17*step*weight});

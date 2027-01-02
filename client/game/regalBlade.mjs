@@ -128,6 +128,14 @@ export function orbitFrame(t) {
   return {angle:Math.PI*turn,raised,shrink:ease((t-.24)/.69),back:ease((t-.78)/.30)};
 }
 
+export function orbitEye(age,yaw,grip,ground) {
+  const {angle}=orbitFrame(age);
+  const distance=mix(5.7,3.6,ease(age/.6));
+  const height=mix(grip.y+.48,ground+2.35,ease((age-.19)/.59));
+  return v(grip.x-distance*Math.sin(yaw+angle),
+    height+.64*Math.sin(angle),grip.z-distance*Math.cos(yaw+angle));
+}
+
 export class RegalBlade {
   live=new Map();
   spare=null;
@@ -240,10 +248,10 @@ export class RegalBlade {
         fig.rotation.set(pitch+.1*step,a.yaw+flight*4,flight*.8,'YXZ');
         if(fig.children.length)fig.children[0].material.opacity=1-flight;
       });
-      const distance=mix(5.7,3.6,ease(age/.6));
-      const eye=world(-distance*Math.sin(o.angle),.48+3.5*Math.sin(o.angle),-distance*Math.cos(o.angle));
-      // Lift the camera clear of the ground as it moves behind the raised arm.
-      eye.y = Math.max(base.y + .55 + 1.7 * ease((age - .41) / .34), eye.y);
+      // Orbit the caster's vertical axis. Orbiting the blade's local axis
+      // once it is vertical sends the camera under the floor on the return.
+      const eye=orbitEye(age,a.yaw,root.position,base.y);
+      eye.y=Math.max(base.y+.55,eye.y+5.7*Math.sin(a.pitch??0)*(1-ease(age/.38)));
       const reach = clear(root.position, eye);
       if(reach<1){
         const available=eye.distanceTo(root.position)*reach;

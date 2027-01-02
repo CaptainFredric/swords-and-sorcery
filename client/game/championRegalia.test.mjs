@@ -179,3 +179,25 @@ test('the delayed stroke moves the sword at the trigger point after its owner le
   arcs.update(3.5);
   assert.equal(scene.children.length,0);
 });
+
+import {orbitEye} from './regalBlade.mjs';
+import {championFooting} from './chivalryChain.mjs';
+
+test('the participant camera reaches the rear hemisphere before handing back the chase camera',()=>{
+  for(const yaw of [0,1.7,-2.4]){
+    const grip=new THREE.Vector3(2,5,3);
+    const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+    assert.ok(orbitEye(0,yaw,grip,3).sub(grip).dot(forward)>5);
+    assert.ok(orbitEye(.78,yaw,grip,3).sub(grip).dot(forward)<-2.9);
+  }
+});
+
+test('the paired cuts plant alternate feet and leave both down for the stab',()=>{
+  for(let i=0;i<3;i++){
+    const {L,R}=championFooting(0,{coil:(i+.5)*.2475});
+    assert.ok((i%2?R:L).lift>.12);
+    assert.equal((i%2?L:R).lift,0);
+  }
+  const end=championFooting(0,{coil:.7425});
+  assert.ok(end.L.lift+end.R.lift<1e-6);
+});
