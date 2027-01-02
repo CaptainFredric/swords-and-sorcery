@@ -576,7 +576,9 @@ function syncSoundscape() {
     soundtrack !== 'valkyrie' && PIECES[soundtrack]) ? soundtrack : null;
 
   // (a song picked by hand plays as it was written; one that comes with the match saves its climax for the end of it)
-  music.setMoment(overridePiece ? { whole: true } : inArena && runtime ? runtime.musicMoment() : null);
+  // (and the tutorial has all of Sheer Stabbornness, its climax too, and then all of it again, for as long as it goes on)
+  const lesson = inArena && Boolean(latestSnapshot?.tutorial);
+  music.setMoment(overridePiece ? { whole: true } : lesson ? { whole: true, again: true } : inArena && runtime ? runtime.musicMoment() : null);
   if (inArena) music.prepare('battle');
 
   if (!challengeCard.classList.contains('hidden')) {
@@ -2276,7 +2278,7 @@ const tutorialView = new TutorialView($('#tutorial-lesson'), {
   onBeginChapter: chapter => restartTutorialFrom(chapter),
   onContinue: () => {
     const director = tutorialSession?.director;
-    if (director?.completeDialogue(director.cue) && director.current?.kind === 'prompt') runtime?.input.requestPointerLock();
+    if (director?.completeDialogue(director.cue, { hurried: true }) && director.current?.kind === 'prompt') runtime?.input.requestPointerLock();
   },
   onOptionalContinue: () => tutorialSession?.director.completeOptionalDialogue(tutorialSession.director.optionalCue),
   onRestart: () => restartTutorialFrom(),

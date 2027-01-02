@@ -124,6 +124,8 @@
 .tutorial-complete .tutorial-caption { width: min(620px, calc(100cqw - 40px)); padding: 22px 24px 20px; border: 0; background: radial-gradient(ellipse at center, rgba(12, 10, 8, .82), rgba(12, 10, 8, .5) 72%, rgba(12, 10, 8, 0)); text-align: center; overflow: visible; }
 .tutorial-complete .tutorial-brand { margin: 6px 0 20px; }
 .tutorial-complete .tutorial-top-controls { visibility: hidden; }
+/* (there is nothing to be clicked into once it is over) */
+#game-shell:has(.tutorial-complete:not([hidden])) .pointer-hint { display: none; }
 .tutorial-end .tutorial-caption { bottom: auto; top: 50%; transform: translate(-50%, -50%); max-height: calc(100cqh - 120px); }
 .tutorial-title .tutorial-caption { bottom: auto; top: 50%; transform: translate(-50%, -50%); width: min(760px, calc(100cqw - 40px)); text-align: center; background: rgba(12, 10, 8, .7); border: 0; }
 .tutorial-title [data-tutorial-chapter] { display: none; }

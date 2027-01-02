@@ -5,7 +5,7 @@
 // where the recording cannot be had.
 
 import { anvilHit, frameDrum, jingles, kettleDrum, pluck, warDrum } from './instruments.mjs';
-import { nextSection, SongFiles } from './recordedSong.mjs';
+import { sectionsAfter, SongFiles } from './recordedSong.mjs';
 import { midiToFreq, PIECES, STINGERS } from './score.mjs';
 import { choir, drone, flute, horn, strings } from './voices.mjs';
 
@@ -69,7 +69,7 @@ export class MusicPlayer {
     this.pendingIntensity = Math.max(0, Math.min(2, Math.round(level)));
   }
 
-  /** What a recorded song chooses its next section by: { closing, secondsLeft }, { whole: true }, or null (see nextSection). */
+  /** What a recorded song chooses its next section by: { closing, secondsLeft }, { whole, again }, or null (see nextSection). */
   setMoment(moment) {
     this.moment = moment;
   }
@@ -215,10 +215,10 @@ export class MusicPlayer {
     while (state.at < time) {
       // the first section is settled from the start; every other is chosen here, as late as can be
       if (state.playing) {
-        const wanted = nextSection(song, state.playing, this.moment);
-        const section = [wanted, ...song.sections[state.playing].next].find((name) => state.files.ready(this.#songFile(state, name)));
+        const choices = sectionsAfter(song, state.playing, this.moment);
+        const section = choices.find((name) => state.files.ready(this.#songFile(state, name)));
         if (!section) {
-          this.#loadSong(cue, song.sections[state.playing].next.map((name) => this.#songFile(state, name)));
+          this.#loadSong(cue, choices.map((name) => this.#songFile(state, name)));
           // (a moment's grace for a slow connection, then the written notes)
           if (now - state.at > RECORDING_WAIT) this.#writtenNotes(cue);
           return;
@@ -239,7 +239,7 @@ export class MusicPlayer {
       state.at += length;
       state.files.keep([state.file]);
     }
-    if (state.at - now < DECODE_AHEAD) this.#loadSong(cue, song.sections[state.playing].next.map((name) => this.#songFile(state, name)));
+    if (state.at - now < DECODE_AHEAD) this.#loadSong(cue, sectionsAfter(song, state.playing, this.moment).map((name) => this.#songFile(state, name)));
     cue.voices = cue.voices.filter((voice) => voice.end > now);
   }
 

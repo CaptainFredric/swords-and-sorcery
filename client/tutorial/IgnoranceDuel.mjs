@@ -3,10 +3,10 @@ import { surfaceHeightAt, resolvePlayerWorld } from '../../shared/src/collision.
 // The duel the tutorial ends on: DEFEAT IGNORANCE. An ordinary Bot Duel, but for how its first round begins. He is
 // standing behind the Spellblade with his back to him, and neither has noticed the other. Once the Spellblade has
 // turned round far enough to see him, he says what he thinks of the likeness; Ignorance turns at the end of it, or
-// sooner, if he is struck or come up on. From there it is a fight like any other, and every later round begins as any
-// round does.
+// sooner, if he is struck or come up on. The two of them look at one another for a moment (not if he was struck), and
+// from there it is a fight like any other; every later round begins as any round does.
 //
-// It keeps the host's beforeStep for that first round only, and lets it go the moment he has turned.
+// It keeps the host's beforeStep for that first round only, and lets it go as soon as that is over.
 
 export const IGNORANCE = Object.freeze({ name: 'Ignorance', again: 'Ignore Ants', botSkill: 'squire' });
 export const GAG = Object.freeze({
@@ -15,6 +15,7 @@ export const GAG = Object.freeze({
   lineSec: 4.9,              // lookalike-jealousy-1, to the end of its words
   near: 4,                   // come this close, he hears
   turnSec: 0.45,
+  stareSec: 1,               // and then the two of them look at one another, before he comes at him
   settleSec: 3.6,            // (the arena gate has opened, and the eye has settled, before anything is counted)
   nudgeSec: 5, secondNudgeSec: 3.4,
 });
@@ -71,6 +72,7 @@ export class IgnoranceDuel {
     const struck = him.health < this.health;
     const apart = Math.hypot(me.position.x - him.position.x, me.position.z - him.position.z);
     if (this.phase !== 'turning' && (struck || apart < GAG.near)) this.#turn(him, now);
+    if (struck) this.stare = 0;
     if (this.phase === 'back' && now >= this.from + GAG.settleSec) {
       if (Math.abs(wrap(yawFrom(me.position, him.position) - me.yaw)) < GAG.seenWithin) {
         // (his own words, in his own voice: the one line of this that is the Spellblade's)
@@ -86,7 +88,7 @@ export class IgnoranceDuel {
       const t = Math.min(1, (now - this.turnedAt) / GAG.turnSec), eased = t * t * (3 - 2 * t);
       const yaw = this.turnFrom + wrap(yawFrom(him.position, me.position) - this.turnFrom) * eased;
       him.yaw = him.input.yaw = yaw;
-      if (t >= 1) this.end();
+      if (now >= this.turnedAt + GAG.turnSec + this.stare) this.end();
     }
   }
 
@@ -103,7 +105,7 @@ export class IgnoranceDuel {
     this.onStaged(me);
   }
 
-  #turn(him, now) { this.phase = 'turning'; this.turnedAt = now; this.turnFrom = him.yaw; this.onQuiet(); }
+  #turn(him, now) { this.phase = 'turning'; this.turnedAt = now; this.turnFrom = him.yaw; this.stare = GAG.stareSec; this.onQuiet(); }
 
   end() {
     this.phase = 'over';

@@ -48,6 +48,8 @@ test('seen, he is remarked on; he stands through the whole of it, then turns and
   assert.ok(Math.hypot(him.position.x - stood.x, him.position.z - stood.z) < 0.05);
   assert.ok(Math.abs(facing(flat(him), me.position)) > 3);
   pass(0.4 + GAG.turnSec + 0.1);
+  assert.equal(him.unaware, true, 'turned, he looks at him first');
+  pass(GAG.stareSec);
   assert.equal(him.unaware, false);
   assert.ok(Math.abs(facing(flat(him), me.position)) < 0.6);
   assert.equal(host.sessionController, null, 'from here it is any other duel');
@@ -71,7 +73,7 @@ test('struck or come up on, he turns at once', () => {
   const near = duel();
   near.pass(1);
   near.me.position = { ...near.him.position, x: near.him.position.x + 2 };
-  near.pass(GAG.turnSec + 0.1);
+  near.pass(GAG.turnSec + GAG.stareSec + 0.1);
   assert.equal(near.him.unaware, false);
 });
 

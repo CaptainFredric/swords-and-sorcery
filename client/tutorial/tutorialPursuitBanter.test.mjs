@@ -76,7 +76,9 @@ test('conversational travel proceeds directly to the next scene without an orpha
   const d = new TutorialDirector(); d.start(); d.resumeAt('lot-of-things'); d.tick(10);
   d.beginAudio(d.cue); d.tick(30);
   assert.equal(d.current.id, 'lot-of-things');
-  d.completeDialogue(d.cue); d.tick(30.36);
+  d.completeDialogue(d.cue); d.tick(30.5);
+  assert.equal(d.current.id, 'lot-of-things', 'the line has its breath');
+  d.tick(30.61);
   assert.equal(d.current.id, 'why-spellblade');
   const omitted = new TutorialDirector({ segments: tutorialRouteSegments(TUTORIAL_SEGMENTS, { omitSegments: ['pursuit-banter'] }) });
   omitted.start(); omitted.resumeAt('minor-tactical-regret');

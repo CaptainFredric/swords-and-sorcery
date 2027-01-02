@@ -1,7 +1,8 @@
 import * as script from './tutorialScript.mjs';
 const { TUTORIAL_CHAPTERS, TUTORIAL_BRANCHES, TUTORIAL_SEGMENTS, tutorialRouteBeats } = script;
 
-// a recorded line's own pause after it (completeSpoken), and the room an aside leaves before its place (seconds)
+// a recorded line's own pause after it, where the script does not give it a breath of its own (BREATHS), and the room an
+// aside leaves before its place (seconds)
 const OPTIONAL_PAUSE_SEC = .35;
 const ROOM_MARGIN_SEC = 1;
 
@@ -104,10 +105,11 @@ export class TutorialDirector {
     this.enteredAt = this.optionalAt = this.lastTickAt;
   }
 
-  completeSpoken(cue, optional) {
+  // hurried: sent on by Continue before it was over, so its breath is not kept either
+  completeSpoken(cue, optional, hurried = false) {
     if (this.pendingCompletion) return false;
     const recorded = this.audioCue?.id === cue.id && this.audioCue.runId === cue.runId;
-    const pause = cue.pauseAfterSec ?? (recorded ? .35 : 0);
+    const pause = cue.pauseAfterSec ?? (recorded ? Math.min(cue.breathSec ?? OPTIONAL_PAUSE_SEC, hurried ? OPTIONAL_PAUSE_SEC : Infinity) : 0);
     this.audioCue = null;
     if (pause > 0) {
       this.pendingCompletion = { cue, optional, at: (this.lastTickAt ?? 0) + pause };
@@ -143,10 +145,10 @@ export class TutorialDirector {
     this.onChange(this.progress);
   }
 
-  completeDialogue(cue) {
+  completeDialogue(cue, { hurried = false } = {}) {
     if (this.optionalActive || !cue || cue.runId !== this.runId || cue.id !== this.current?.id
       || this.current.kind !== 'dialogue') return false;
-    return this.completeSpoken(cue, false);
+    return this.completeSpoken(cue, false, hurried);
   }
 
   // Wrong inputs are ignored. In particular, a sword swing isn't a sword hit,
@@ -215,7 +217,7 @@ export class TutorialDirector {
     for (let i = this.index; i < this.beats.length; i += 1) {
       const line = this.beats[i];
       if (i > this.index && (!beat.unit || line.unit !== beat.unit)) break;
-      need += (this.lineSeconds(line) ?? line.rehearsalSec ?? 3) + (line.pauseAfterSec ?? OPTIONAL_PAUSE_SEC);
+      need += (this.lineSeconds(line) ?? line.rehearsalSec ?? 3) + (line.pauseAfterSec ?? line.breathSec ?? OPTIONAL_PAUSE_SEC);
     }
     if (this.mainRoom(beat.fitsBefore) >= need) return false;
     if (beat.unit) { this.cutUnits.add(beat.unit); this.facts.add(`${beat.unit}-cut`); }
@@ -381,7 +383,7 @@ export class TutorialDirector {
     for (const line of this.branchQueue) {
       const together = line === first || line.exchange && line.exchange === first.exchange || line.replyGroup && line.replyGroup === first.replyGroup;
       if (!together) break;
-      total += (this.lineSeconds(line) ?? line.rehearsalSec ?? 3) + (line.pauseAfterSec ?? OPTIONAL_PAUSE_SEC);
+      total += (this.lineSeconds(line) ?? line.rehearsalSec ?? 3) + (line.pauseAfterSec ?? line.breathSec ?? OPTIONAL_PAUSE_SEC);
     }
     return total;
   }

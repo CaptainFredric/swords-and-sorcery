@@ -5,7 +5,8 @@ import { LocalHost } from '../network/LocalHost.mjs';
 import { TutorialSession } from './TutorialSession.mjs';
 import { TutorialDirector } from './TutorialDirector.mjs';
 import { TutorialVoice } from './tutorialVoice.mjs';
-import { TUTORIAL_BRANCHES } from './tutorialScript.mjs';
+import { BREATHS, TUTORIAL_BEATS, TUTORIAL_BRANCHES } from './tutorialScript.mjs';
+import { overMusic, takeLevel } from './tutorialRecordings.mjs';
 import { GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
 import { SPRINT } from '../../shared/src/movement.mjs';
 
@@ -155,4 +156,35 @@ test('pursuit remains available from escape onset through long VO and never gran
   assert.ok(host.player.position.z < -12);
   assert.equal(session.allows('spell',false),false);
   host.close();
+});
+
+test('a line heard to its end has its breath; one sent on by Continue keeps no more than the usual one', () => {
+  const said = new Set([...TUTORIAL_BEATS, ...Object.values(TUTORIAL_BRANCHES).flat()].map(beat => beat.id));
+  for (const id of Object.keys(BREATHS)) assert.ok(said.has(id), id);
+  const after = (pause, options) => {
+    const d = new TutorialDirector(); d.start(); d.resumeAt('good-question'); d.tick(10);
+    d.beginAudio(d.cue); d.completeDialogue(d.cue, options); d.tick(10 + pause);
+    return d.current.id;
+  };
+  assert.equal(after(BREATHS['good-question'] - .05), 'good-question');
+  assert.equal(after(BREATHS['good-question'] + .01), 'recover-prompt');
+  assert.equal(after(.36, { hurried: true }), 'recover-prompt');
+});
+
+test('"You have more pages, Spellblade." is said to one who is over the wall already, before he answers the dead end', () => {
+  const d = new TutorialDirector(); d.start(); d.resumeAt('your-dead-end'); d.tick(10);
+  d.fact('dead-end-crossed'); d.fact('dead-end-sign-near');
+  d.completeDialogue(d.cue);
+  assert.equal(d.current.id, 'more-pages');
+  d.completeDialogue(d.cue);
+  assert.equal(d.current.id, 'dead-end-alive');
+});
+
+test('a take said low has the music give way to it all the way, and is brought up a little', () => {
+  const tone = level => ({ sampleRate: 48000, getChannelData: () => Float32Array.from({ length: 48000 }, (_, i) => (i < 24000 ? level * Math.sin(i * .2) : 0)) });
+  const clear = overMusic(takeLevel(tone(.3))), low = overMusic(takeLevel(tone(.05)));
+  assert.deepEqual(clear, { duck: .7, gain: 1 });
+  assert.equal(low.duck, 1);
+  assert.ok(low.gain > 1.5 && low.gain < 1.6);
+  assert.deepEqual(overMusic(takeLevel({ duration: 1 })), { duck: .7, gain: 1 });
 });

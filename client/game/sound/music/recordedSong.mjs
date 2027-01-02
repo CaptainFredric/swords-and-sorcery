@@ -27,16 +27,23 @@ export const SHEER_STABBORNNESS = Object.freeze({
 
 /**
  * The section after `name`. moment: { closing, secondsLeft } from the match (combatHeat.mjs), or { whole: true } for
- * the song as it was written, start to end (it was picked by hand rather than following a fight).
+ * the song as it was written, start to end (it was picked by hand rather than following a fight); with { again: true }
+ * too it is begun over from its opening when it ends, and not taken up again at its main part.
  */
 export function nextSection(song, name, moment = null) {
   const [usual, tense] = song.sections[name].next;
+  if (moment?.again && name === 'climax') return song.first;
   if (!tense) return usual;
   if (moment?.whole) return name === 'buildUp' ? tense : usual;
   if (moment?.closing) return tense;
   // the clock: go now if, by the next chance, less than half of the climax would still be heard
   const left = moment?.secondsLeft ?? Infinity;
   return left < song.sections[usual].length + song.sections[tense].length / 2 ? tense : usual;
+}
+
+/** The sections that could come after `name`, the one wanted first: any of them will do where that one cannot be had. */
+export function sectionsAfter(song, name, moment = null) {
+  return [...new Set([nextSection(song, name, moment), ...song.sections[name].next])];
 }
 
 /** Fetches and decodes a song's files. The small files are kept; the decoded sound is large, so only what is near is. */
