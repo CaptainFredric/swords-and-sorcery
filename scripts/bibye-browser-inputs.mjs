@@ -92,7 +92,7 @@ export async function startPractice(page, url = 'http://127.0.0.1:3228/?debug', 
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('#loading-veil')?.classList.contains('done'));
   const skip = page.locator('[data-tutorial-onboarding-skip]');
-  if(await skip.isVisible()) await skip.click();
+  if(await skip.isVisible()) await skip.evaluate(button => button.click());
   await page.locator('#player-name').fill('Siege Integration');
   await page.locator('#solo-button').click();
   await page.locator(inspection?'#inspection-mode':'#practice-mode').click();

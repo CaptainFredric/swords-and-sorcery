@@ -39,12 +39,13 @@ export function rivalNames(rivals = []) {
   return '(' + (names.length <= 2 ? names.join(' & ') : `${names[0]}, ${names[1]} +${names.length - 2}`) + ')';
 }
 
-export function challengeCopy({ mode, players = [], localId = null, worldId = 'castleward', scoreToWin = 10, teamSize = 3 } = {}) {
+export function challengeCopy({ mode, players = [], localId = null, worldId = 'castleward', scoreToWin = 10, teamSize = 3, rivalName = null } = {}) {
   const world = worldName(worldId);
   const me = players.find((p) => p.id === localId);
   const you = me?.name || 'YOU';
   const place = `${world} · first to ${scoreToWin ?? 10}`;
-  if (SOLO_FOES[mode]) return { kicker: 'THE TRIAL AWAITS', you, foe: SOLO_FOES[mode], copy: mode === 'BOT_DUEL' ? place : world };
+  const named = mode === 'BOT_DUEL' ? rivalName : null;
+  if (SOLO_FOES[mode]) return { kicker: 'THE TRIAL AWAITS', you, foe: named ? `VS. ${named.toUpperCase()}` : SOLO_FOES[mode], copy: mode === 'BOT_DUEL' ? place : world };
   // A team is an arrangement of supporting Squires, not a replacement for
   // the local Spellblade's name. Count the roster, never the living actors:
   // individual deaths must not make the introduction flicker.

@@ -95,7 +95,7 @@ export async function openGame({ name, serverPort, debugPort, query = '?debug', 
 
 /** From the menu into the tutorial as anyone else goes: PRACTICE & TUTORIAL, the tutorial's card, BEGIN TUTORIAL. */
 export async function beginTutorialFromMenu(game) {
-  if (await game.evaluate("!document.querySelector('#tutorial-onboarding').hidden")) await game.click('[data-tutorial-onboarding-skip]');
+  if (await game.evaluate("!document.querySelector('#tutorial-onboarding').hidden")) await game.evaluate("document.querySelector('[data-tutorial-onboarding-skip]').click()");
   await game.click('#solo-button');
   await wait(600);
   await game.click('#tutorial-mode');

@@ -18,7 +18,7 @@ const NOT_A_TAP = 'button, summary, a, input, select, textarea, details[open], [
 
 // Conversational rehearsal waits for Continue. Gameplay captions leave the arena controls available.
 export class TutorialView {
-  constructor(root, { context = () => ({}), onContinue = () => {}, onOptionalContinue = () => {}, onRestart = () => {}, onSkip = () => {}, onPractice = () => {}, onLeave = () => {},
+  constructor(root, { context = () => ({}), onContinue = () => {}, onOptionalContinue = () => {}, onRestart = () => {}, onSkip = () => {}, onPractice = () => {}, onLeave = () => {}, onDuel = () => {}, onMenu = () => {},
     onBack = () => {}, canGoBack = () => false, onTranscript = () => {}, transcript = () => [], onPlayLine = () => {}, onBeginChapter = () => {} } = {}) {
     this.root = root;
     this.context = context;
@@ -42,6 +42,10 @@ export class TutorialView {
     this.skip = select('[data-tutorial-skip]');
     this.options = select('[data-tutorial-options]');
     this.back = select('[data-tutorial-back]');
+    this.next = select('[data-tutorial-next]');
+    this.duel = select('[data-tutorial-duel]');
+    this.duel?.addEventListener('click', () => onDuel());
+    select('[data-tutorial-menu]')?.addEventListener('click', () => onMenu());
     this.transcriptOpen = select('[data-tutorial-transcript-open]');
     this.transcriptPanel = select('[data-tutorial-transcript]');
     this.transcriptList = select('[data-tutorial-transcript-list]');
@@ -159,6 +163,7 @@ export class TutorialView {
     const reactive = !ended && !blocking && !title;
     this.root.hidden = false;
     this.root.classList.toggle('tutorial-end', ended);
+    this.root.classList.toggle('tutorial-complete', completed);
     this.root.classList.toggle('tutorial-reactive', reactive);
     this.root.classList.toggle('tutorial-blocking', blocking);
     this.root.classList.toggle('tutorial-title', title);
@@ -172,12 +177,15 @@ export class TutorialView {
     this.speaker.textContent = ended || title ? '' : TUTORIAL_SPEAKER_LABELS[spoken?.speaker] ?? '';
     this.speaker.hidden = !this.speaker.textContent;
     this.line.textContent = ended
-      ? completed ? 'Greener Pastures complete. Return to Practice & Tutorial to play again, or enter a match.'
+      ? completed ? ''
         : interrupted ? 'The lesson was interrupted. Restart the tutorial, or return to Practice & Tutorial.'
         : 'Tutorial skipped. Return to Practice & Tutorial, or continue in the Practice Yard.'
       : spoken?.line ?? presentedBeat?.line ?? '';
-    this.line.hidden = title || !ended && !spoken;
-    this.brand.hidden = !title;
+    this.line.hidden = title || completed || !ended && !spoken;
+    // (complete: the title stands over the one thing to go on to)
+    this.brand.hidden = !title && !completed;
+    if (this.next) this.next.hidden = !completed;
+    if (completed && !this.ended) this.duel?.focus?.({ preventScroll: true });
     // (a standing instruction stays up under the lines spoken meanwhile, when the beat has none of its own)
     const standing = !ended && beat?.kind !== 'prompt' ? progress.standing : null;
     this.prompt.textContent = ended ? '' : [progress.prompt ?? (tutorialPrompt(beat, context) || tutorialPrompt(standing, context)),progress.rivalHint].filter(Boolean).join(' ');
@@ -193,7 +201,7 @@ export class TutorialView {
     this.continue.textContent = context.touch ? 'CONTINUE' : 'CONTINUE · ENTER';
     this.practice.hidden = !ended || completed || interrupted;
     this.skip.hidden = ended;
-    if (ended) this.options.open = true;
+    if (ended) this.options.open = !completed;
     else if (this.ended) this.options.open = false;
     if (this.lastBeat !== beat?.id || this.ended !== ended) { this.blocked.textContent = ''; this.blocked.hidden = true; }
     this.ended = ended;

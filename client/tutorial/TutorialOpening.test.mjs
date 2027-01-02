@@ -33,3 +33,16 @@ test('restart and leave invalidate old title timers and decoder completion witho
   opening.begin();opening.stop();pending[4].callback();pending[5].callback();resolve(true);await Promise.resolve();
   assert.deepEqual(events,['title','title',{audioReady:true},'title']);
 });
+test('the title waits for what is still being said over the loading, once, and a restart waits for nothing',async()=>{
+  const settle=()=>new Promise(resolve=>setImmediate(resolve));
+  let over;
+  const {opening,pending,events}=setup();opening.precede(new Promise(resolve=>over=resolve));
+  opening.begin();await settle();
+  assert.equal(pending.length,0);assert.equal(opening.waiting,true);assert.equal(opening.audioReady,false);
+  over();await settle();
+  assert.equal(pending[0].ms,TUTORIAL_OPENING_MS);pending[0].callback();
+  assert.deepEqual(events.at(-1),{audioReady:true});
+  opening.begin();assert.equal(pending.length,4);
+  const left=setup();left.opening.precede(new Promise(resolve=>over=resolve));left.opening.begin();left.opening.stop();over();await settle();
+  assert.equal(left.pending.length,0);
+});

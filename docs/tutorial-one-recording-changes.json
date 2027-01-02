@@ -1,5 +1,5 @@
 {
-  "total": 178,
+  "total": 179,
   "priorTotal": 56,
   "added": [
     "tutorial.greener-pastures",
@@ -123,7 +123,8 @@
     "tutorial.not-too-many",
     "tutorial.fight-yourself",
     "tutorial.already-told",
-    "tutorial.feelings-health"
+    "tutorial.feelings-health",
+    "tutorial.rather-stabborn"
   ],
   "changed": [
     {

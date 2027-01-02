@@ -346,6 +346,8 @@ export class Room {
       this.policy.botCount = teamSize * 2 - 1;
     }
     this.siegeBladesSettings = settings.siegeBladesSettings ?? (mode === GAME_MODES.SIEGE_BLADES ? settings : null);
+    // (a Bot Duel against somebody in particular: what he is called everywhere, in place of his rank's name)
+    this.rivalName = mode === GAME_MODES.BOT_DUEL && settings.rivalName ? String(settings.rivalName).slice(0, 32) : null;
     this.worldId = worldId;
     this.world = getWorld(worldId);
     this.structures = createStructureState(this.world);
@@ -431,7 +433,7 @@ export class Room {
   // a bot given the room's skill, and the name that goes with it (its first rival only: a second keeps its number)
   #skilled(actor) {
     actor.botSkill = this.botSkill;
-    if (actor.rivalIndex === 0 && !this.policy.teamMode) actor.name = BOT_SKILLS[this.botSkill].name;
+    if (actor.rivalIndex === 0 && !this.policy.teamMode) actor.name = this.rivalName ?? BOT_SKILLS[this.botSkill].name;
   }
 
   initialSpawnFor(player, index = 0, nowSec = 0) {

@@ -792,5 +792,16 @@ export const TUTORIAL_BRANCHES = Object.freeze(Object.fromEntries(Object.entries
     ...(branch.until ? { until: branch.until } : {}) },
     branch.chapter, branch.segment, 'reactive', id)))])));
 
+// The newcomer's screen (armoredSkip.mjs), before the tutorial has begun: no segment's, and no director's. The only line
+// recorded for it; the others it borrows are said in the tutorial too.
+export const TUTORIAL_NEWCOMER_LINES = Object.freeze([
+  authored({ id: 'rather-stabborn', speaker: 'narrator', line: "You're rather stabborn, aren't you?" }, 'newcomer', 'newcomer', 'reactive'),
+]);
+
+/** A recorded line by its key, wherever in the tutorial it belongs: { speaker, line }, or null. */
+export function tutorialLine(key) {
+  return [...TUTORIAL_NEWCOMER_LINES, ...TUTORIAL_BEATS, ...Object.values(TUTORIAL_BRANCHES).flat()].find(beat => beat.recordingKey === key) ?? null;
+}
+
 // Retained for consumers of the former preview boundary. The full route has no cutoff.
 export const TUTORIAL_PREVIEW_STOP = null;

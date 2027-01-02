@@ -31,7 +31,7 @@ for(const id of cases){
    await context.addInitScript(({token,code,angle})=>{if(angle)localStorage.setItem('ss-settings',JSON.stringify({version:1,values:{'display.orientation':'sideways','display.turnSide':angle>0?'left':'right'}}));localStorage.setItem('ss-session-token',token);localStorage.setItem('ss-room-code',code);},{token:id+'-'+role,code:room.code,angle});
    const page=await context.newPage();pages.push(page);page.on('pageerror',e=>results.errors.push(e.message));const cdp=await context.newCDPSession(page);await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:true});
    await page.goto(`http://127.0.0.1:${game.address().port}/?debug`,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelector('#loading-veil')?.classList.contains('done'),null,{timeout:60000});await page.waitForFunction(()=>window.__ssRuntime?.localAuth&&window.__ssRuntime.ramRenderer?.model);
-   const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.click();
+   const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.evaluate(button => button.click());
    if(touch)await page.locator('#game-canvas canvas').tap({position:{x:500,y:250}});else await focus(page);
    await page.evaluate(()=>{window.__ramContacts=[];window.__ssRuntime.socket.on('events',b=>window.__ramContacts.push(...b.events));});
   }

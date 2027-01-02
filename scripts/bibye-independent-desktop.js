@@ -72,7 +72,7 @@ async function approach(page) {
 
 await page.reload();
 await page.waitForFunction(()=>document.querySelector('#loading-veil')?.classList.contains('done'));
-const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.click();
+const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.evaluate(button => button.click());
 await page.locator('#player-name').fill('Independent Weapons');await page.locator('#solo-button').click();await page.locator('#practice-mode').click();
 await waitFor(page,s=>s.authored,'asset');await approach(page);await page.keyboard.press('t');
 await waitFor(page,s=>s.player.operatingBallistaId,'mount');

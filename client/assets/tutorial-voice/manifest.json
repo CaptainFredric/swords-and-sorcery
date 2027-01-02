@@ -667,6 +667,12 @@
       "seconds": 4.35,
       "onset": 0.06
     },
+    "tutorial.rather-stabborn": {
+      "file": "narrator/tutorial.rather-stabborn-1",
+      "speaker": "narrator",
+      "seconds": 3.0,
+      "onset": 0.05
+    },
     "tutorial.reconsider-meeting": {
       "file": "spellblade/tutorial.reconsider-meeting-1",
       "speaker": "spellblade",

@@ -15,7 +15,7 @@ try{
  // presentation action. Its camera, renderer, asset and gameplay remain original.
  if(before&&!touch){const body=await readFile(new URL('../client/game/InputController.mjs',import.meta.url));await page.route('**/client/game/InputController.mjs',r=>r.fulfill({body,contentType:'text/javascript'}));}
  await page.goto(`http://127.0.0.1:${game.address().port}/?debug`,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelector('#loading-veil')?.classList.contains('done'),null,{timeout:60000});await page.waitForFunction(()=>window.__ssRuntime?.localAuth&&window.__ssRuntime.world.biByeLlista.authoredModel);
- const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.click();
+ const skip=page.locator('[data-tutorial-onboarding-skip]');if(await skip.isVisible())await skip.evaluate(button => button.click());
  const cdp=await context.newCDPSession(page);
  async function shot(name){const s=await cdp.send('Page.captureScreenshot',{format:'png'});await writeFile(dir+version+'-clear-'+name+'.png',Buffer.from(s.data,'base64'));}
  if(touch){await page.locator('#game-canvas canvas').tap({position:{x:500,y:250}});await page.locator('.touch-interact').tap();}else{await focus(page);await page.keyboard.press('t');}

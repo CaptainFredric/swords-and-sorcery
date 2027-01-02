@@ -1,4 +1,4 @@
-import { TUTORIAL_BEATS, TUTORIAL_BRANCHES } from './tutorialScript.mjs';
+import { TUTORIAL_BEATS, TUTORIAL_BRANCHES, TUTORIAL_NEWCOMER_LINES } from './tutorialScript.mjs';
 
 // Stable filenames and actor attribution for the creator's future recordings.
 // These are requested recordings, not assertions that any audio exists.
@@ -22,7 +22,7 @@ export function tutorialCueForDevice(cue, { touch = false } = {}) {
   return { ...cue, line: cue.touchLine, recordingKey: cue.touchRecordingKey ?? cue.recordingKey };
 }
 
-export function tutorialRecordingPlan(beats = [...TUTORIAL_BEATS, ...Object.values(TUTORIAL_BRANCHES).flat()]) {
+export function tutorialRecordingPlan(beats = [...TUTORIAL_BEATS, ...Object.values(TUTORIAL_BRANCHES).flat(), ...TUTORIAL_NEWCOMER_LINES]) {
   // (again: a take another beat has already asked for)
   return beats.filter(beat => beat.recordingKey && !beat.again).flatMap(beat => {
     const base = recordingTake(beat, beat.touchLine ? { device: 'desktop' } : {});

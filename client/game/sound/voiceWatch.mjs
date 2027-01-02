@@ -183,7 +183,8 @@ export class VoiceWatch {
    */
   step(now, knights = [], { self = null, world = null, practice = false, flightBurnZones = [], oneHitFields = [], oneHitBurnZones = [] } = {}) {
     const out = [];
-    const living = knights.filter((k) => k && k.alive !== false && k.position);
+    // (one who has not noticed there is a fight is not met yet, and has nothing to say: client/tutorial/IgnoranceDuel.mjs)
+    const living = knights.filter((k) => k && k.alive !== false && k.position && !k.unaware);
     out.push(...this.#dismissals(now, knights, world));
     const hazards = liveHazards(now, { flightBurnZones, oneHitFields, oneHitBurnZones });
     out.push(...this.#allyHazards(now, living, hazards));

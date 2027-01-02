@@ -87,7 +87,7 @@ export function lobbyStateText(message, serverNow = 0) {
 
 /** Who stands where a room's code would be, in a match with no room to speak of. */
 function soloTitle(message) {
-  if (message.mode === 'BOT_DUEL') return `YOU AGAINST ${rivalTitle(message.botSkill).toUpperCase()}`;
+  if (message.mode === 'BOT_DUEL') return `YOU AGAINST ${(message.rivalName ?? rivalTitle(message.botSkill)).toUpperCase()}`;
   return 'YOU AND THE BOTS';
 }
 
