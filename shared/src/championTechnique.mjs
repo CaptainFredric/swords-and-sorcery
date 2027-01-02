@@ -25,7 +25,11 @@ export function championTechnique(contract) {
         z: base.z + (tip.z-base.z)*techniqueScale,
       },
     }));
-    enhanced.set(contract, { ...contract, track });
+    const quick=contract.kind==='whirl';
+    if (quick) for (const key of track) key.time*=.56;
+    enhanced.set(contract, { ...contract, track, ...(quick ? {
+      activeUntil:contract.activeUntil*.56,revolutionSeconds:contract.revolutionSeconds*.56,recovery:.15
+    } : {}) });
   }
   return enhanced.get(contract);
 }

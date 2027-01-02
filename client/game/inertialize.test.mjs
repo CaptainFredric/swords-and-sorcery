@@ -144,3 +144,18 @@ test('Technique entry while inertial offset is live captures shown pose cleanly 
   assert.equal(anim.inertia.isActive(), false, 'inertial offsets must clear once composition.release takes over');
   assert.ok(jumpM < 0.35, `technique entry tip jump must stay bounded (< 0.35 m), got ${jumpM.toFixed(3)} m`);
 });
+
+test('sampling a Paragone ghost brace leaves the live pose and mixer untouched', async () => {
+  const {actPose} = await import('./championActs.mjs');
+  const gltf = await loadRealGlb('../assets/characters/spellblade/spellblade.glb');
+  const anim = new SpellbladeAnimator(gltf.scene, gltf.animations);
+  anim.apply({clip:'Idle',time:.5,loop:true}, 1/60);
+  const bones = () => [...anim.bones.values()].map(b => [...b.position.toArray(), ...b.quaternion.toArray()]);
+  const ordinary = bones(), at = anim.mixer.time;
+  const plan = {motion:{}};
+  actPose(plan, {kind:'technique',technique:'riposte',since:.19});
+  assert.notDeepEqual(anim.snapshotArms(plan.motion.solve, bones), ordinary);
+  assert.deepEqual(bones(), ordinary);
+  assert.equal(anim.mixer.time, at);
+  anim.dispose();
+});

@@ -635,6 +635,7 @@ export function resetSiegeBladesRound(room, nowSec) {
   room.ruptures = [];
   room.sunderFields = [];
   room.airWakes = [];
+  room.emblems = [];
   room.balletStorms = [];
   room.oneHitBurnZones = [];
   room.oneHitFields = [];

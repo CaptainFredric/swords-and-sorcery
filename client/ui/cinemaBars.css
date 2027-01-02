@@ -26,3 +26,20 @@ body.cinema.touch-ui #hud > .ultimate-name[data-name="disasterpiece"]:not([hidde
 body.cinema.exemplifying :is(#hud > *, .touch-controls) { transition: none !important; }
 body.exemplifying .cinema-bars { z-index: 10; }
 body.exemplifying .cinema-bars i { background: black; }
+
+/* Mask the complete HUD in viewport space so both thumbs and the bars
+   clear the same edge. A ridge of white enamel travels with the cut. */
+body.blade-reveal :is(#hud,.touch-controls) {
+  clip-path: polygon(0 0,calc(var(--sword-clear) + 10%) 0,calc(var(--sword-clear) - 10%) 100%,0 100%);
+}
+body.blade-reveal::after {
+  content:''; position:fixed; inset:0; z-index:20; pointer-events:none;
+  background:linear-gradient(100deg,transparent 4%,#8d33e383 34%,#fffdf1 47%,#ffe08a 50%,#a33df0a3 60%,transparent 94%);
+  left:calc(var(--sword-clear) - 3%); width:6%; transform:skewX(-19deg);
+}
+body.cinema.blade-reveal :is(#hud > :not(.cinema-bars),.touch-controls) {opacity:1 !important}
+body.blade-reveal .cinema-bars {visibility:hidden}
+body.realm-reveal :is(#hud,.touch-controls) {
+  clip-path:polygon(0 calc(80% - var(--realm-opening)),100% calc(36% - var(--realm-opening)),
+    100% calc(36% + var(--realm-opening)),0 calc(80% + var(--realm-opening)));
+}

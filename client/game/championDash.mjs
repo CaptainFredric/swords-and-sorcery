@@ -5,6 +5,7 @@ const smooth = THREE.MathUtils.smoothstep;
 // Integrate a trapezoid of speed rather than accumulating frames. Even a
 // client joining halfway through the shot sees the same stretch of road.
 export function dashTrip(act, motion) {
+  if(act?.charge)act={...act,since:act.since*.65/(.65+.14*act.charge)};
   if (act?.kind !== 'dash' || motion < .5 || !(act.since > .04 && act.since < .65)) return null;
   const t = act.since - .04;
   const left = .61 - t;

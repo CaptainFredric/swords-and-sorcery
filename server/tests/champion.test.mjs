@@ -94,7 +94,7 @@ test('past the bell soft debuffs slide off, while non-soft stagger and Sunder Ru
   assert.ok(f.a.steel, 'positive Steel buff remains');
 });
 
-test('Paragone extends and grows Mantle on enemy hits and defeats; Practice hold-cancel ends it cleanly', () => {
+test('Paragone grows Mantle on hits but only defeats and finishers extend; Practice hold-cancel ends it cleanly', () => {
   const f = field(); f.b.position = { x: f.a.position.x + 8, y: f.a.position.y, z: f.a.position.z };
   tryUltimate(f.room, 'a', 10); f.run(10 + CHAMPION.freeSec + 0.2);
   f.b.alive = true; f.b.health = 100; f.b.spawnProtectionUntil = 0;
@@ -102,7 +102,7 @@ test('Paragone extends and grows Mantle on enemy hits and defeats; Practice hold
   applyDamage(f.room, 'a', 'b', 20, 'sword', f.now());
   const afterHit = f.a.ultimateState.until;
   assert.equal(afterHit, baseUntil);
-  assert.ok(f.a.ultimateState.champion.balance > CHAMPION.activeSec - CHAMPION.hymnAfter);
+  assert.equal(f.a.ultimateState.champion.extended??0,0);
   assert.equal(championMantle(f.a), baseMantle + CHAMPION_MANTLE.perHit);
   killPlayer(f.room, 'b', 'a', 'sword', f.now());
   const afterKill = f.a.ultimateState.until;

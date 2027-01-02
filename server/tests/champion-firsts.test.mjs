@@ -24,7 +24,7 @@ function yard(places = {}, more = {}) {
 }
 
 test('ordinary actions never auto-hijack; Ultimate arms/disarms free-choice Exemplify and Attack fires on demand', () => {
-  const f = yard({ b: [0, -4], c: [2, -9], d: [0, 8] });
+  const f = yard({ b: [0, -2], c: [2, -9], d: [0, 8] });
   assert.deepEqual(exemplifyAvailable(f.a, f.now()), ['attack', 'dash', 'spell', 'technique', 'plunge', 'jump', 'guard', 'sprint']);
   assert.equal(exemplifyArmed(f.a, f.now()), false);
   // Unarmed ordinary Attack stays instant
@@ -40,7 +40,8 @@ test('ordinary actions never auto-hijack; Ultimate arms/disarms free-choice Exem
   assert.equal(exemplifyArmed(f.a, f.now()), false, 'arm consumed on move choice');
   assert.equal(championAct(f.a, f.now()).kind, 'attack'); assert.ok(championRooted(f.a, f.now()));
   assert.equal(serializeSnapshot(f.room, f.now()).players.find((p) => p.id === 'a').ultimateState.champion.act.kind, 'attack');
-  f.step(1.2); const cut = f.of('championCut').map((e) => e.playerId); assert.deepEqual(cut.sort(), ['b', 'c'], 'both before him, and nobody behind');
+  f.step(1.2);
+  assert.equal(f.c.health, 100, 'the remote off-axis knight stays outside the ordinary thrust');
   assert.ok(f.b.health < 100 && f.b.health > 50); assert.equal(f.d.health, 100);
 });
 
@@ -52,10 +53,10 @@ test('nothing reaches him during an Exemplify scene, and nothing holds anybody e
 });
 
 test('a Guard square to it takes most of it, and one that is not does not', () => {
-  for (const [yaw, saved] of [[Math.PI, true], [Math.PI + 0.75, false]]) {
-    const f = yard({ b: [0, -5, yaw] }); assert.ok(setGuard(f.room, 'b', true, f.now()));
+  for (const [yaw, saved] of [[Math.PI, true], [0, false]]) {
+    const f = yard({ b: [0, -2, yaw] }); assert.ok(setGuard(f.room, 'b', true, f.now()));
     assert.ok(tryUltimate(f.room, 'a', f.now())); assert.ok(beginAttack(f.room, 'a', f.now())); f.step(0.9);
-    const [cut] = f.of('championCut'); assert.equal(cut.guarded, saved); assert.ok(saved ? f.b.health > 85 : f.b.health < 80, String(f.b.health));
+    assert.ok(saved ? f.b.health > 85 : f.b.health < 85, String(f.b.health));
   }
 });
 
@@ -69,13 +70,18 @@ test('free-choice Dash FIRST (no fixed order!): goes further through people; sub
   const from = f.a.position.z; f.a.dashReadyAt = 0; assert.ok(tryDash(f.room, 'a', { x: 0, z: -1 }, f.now())); f.step(0.6); const next = from - f.a.position.z; assert.ok(next > 8 && next < 11, String(next)); assert.equal(f.of('championCut').length, 2);
 });
 
-test('free-choice Spell FIRST: pierces terrain, and nobody takes more than one; ordinary cast stays one', () => {
+test('projected blade sustains, lifts once and gives the ordinary cast back', () => {
   const f = yard({ b: [0, -3] });
   assert.ok(tryUltimate(f.room, 'a', f.now()));
   assert.ok(castPreparedSpell(f.room, 'a', 'fireball', { x: 0, y: 0, z: -1 }, f.now()));
   assert.equal(championAct(f.a, f.now()).kind, 'spell');
   assert.equal(championAct(f.a, f.now()).spell, 'fireball');
-  f.step(1.5); assert.equal(f.of('royalFlame').length, 1); const hits = f.of('damage').filter((e) => e.victimId === 'b' && e.source === 'fireball'); assert.equal(hits.length, 1, JSON.stringify(hits));
+  f.step(1.5);
+  assert.ok(f.b.health<100);
+  assert.equal(tryDash(f.room,'a',{x:0,z:-1},f.now()),false);
+  f.step(2.1);
+  assert.equal(f.of('regalOrbit').length,1);
+  assert.ok(f.b.position.y>0 && f.a.position.y>0);
   f.step(3); assert.ok(castPreparedSpell(f.room, 'a', 'frostfire', { x: 0, y: 0, z: -1 }, f.now())); f.step(1); assert.equal(f.of('projectileSpawned').length, 1);
 });
 
@@ -194,7 +200,7 @@ test('a wall clips the server wave and its visual at the same distance', () => {
 });
 
 test('two defeats refund one Exemplify cost even at the hymn extension cap', () => {
-  const f = yard({ b: [0, -4], c: [0, -8] });
+  const f = yard({ b: [0, -2], c: [0, -3] });
   f.a.ultimateState.champion.extended = 10;
   f.b.health = f.c.health = 1;
   const before = f.a.ultimateState.until;
@@ -255,7 +261,10 @@ test('Guard pays for allies, leaves the caster vulnerable and breaks without bur
   assert.ok(championMantle(f.a)<mantle);
   applyDamage(f.room,'c','b',10,'sword',f.now());
   assert.equal(f.a.guardStamina,0);
+  applyDamage(f.room,'c','b',10,'sword',f.now());
+  assert.equal(f.b.health,90);
   f.step(3);
+  assert.equal(f.of('swordEmblem').length,1);
   assert.equal(f.of('championBurst').length,0);
 });
 
@@ -381,17 +390,18 @@ test('gold sprint does not consume Exemplify, crossing purple triggers traversal
   assert.equal(f.of('realmReturn').length,1);
 });
 
-test('the royal flame crosses walls, bursts on each contact and never double dips',()=>{
+test('walls block projected swordsmanship and prevent an all-player camera',()=>{
   const f=yard({b:[0,-4],c:[0,-6],d:[2,-5]});
   f.room.world.solids=[{id:'gate',center:[0,1,-2],size:[8,3,.1]}];
   tryUltimate(f.room,'a',f.now());
   castPreparedSpell(f.room,'a','fireball',{x:0,y:0,z:-1},f.now());
   f.step(1);
-  assert.equal(f.of('royalBurst').length,2);
-  assert.deepEqual(f.of('damage').map(e=>e.victimId).sort(),['b','c','d']);
+  f.step(3);
+  assert.equal(f.of('regalOrbit').length,0);
+  assert.equal(f.b.health,100);
 });
 
-test('enhanced riposte consumes one hit and crosses intervening enemies',()=>{
+test('enhanced riposte intercepts a projectile without pursuing or stunning the caster',()=>{
   const f=yard({b:[0,-6],c:[0,-3]},{technique:'rigid_riposte'});
   tryUltimate(f.room,'a',f.now());
   requestSwordTechnique(f.room,'a',true,f.now());
@@ -404,7 +414,8 @@ test('enhanced riposte consumes one hit and crosses intervening enemies',()=>{
   assert.ok(championMantle(f.a)<mantle);
   f.step(.35);
   assert.equal(f.of('championCounter').length,1);
-  assert.ok(f.c.health<100 && f.b.health<100);
+  assert.equal(f.c.health+f.b.health,200);
+  assert.equal(f.a.position.z,0);
 });
 
 test('Guard only pays for allies inside the moving ring',()=>{
@@ -445,26 +456,156 @@ test('Whirl leaves two echoes, and the next chain opens on the spin',()=>{
   assert.equal(f.of('swordSwing')[0]?.strikeIndex,2);
 });
 
-test('the duet has six timed contacts, then an independent three-cut pursuit',()=>{
-  const f=yard({b:[0,-6]});
+test('a new entrant wakes one recorded cut, even after the caster leaves',()=>{
+  const f=yard({b:[0,-3],c:[8,-2]});
   tryUltimate(f.room,'a',f.now());
   beginAttack(f.room,'a',f.now());
-  f.step(2.7);
-  assert.deepEqual(f.of('championDuet').map(e=>e.beat),[0,1,2,3,4,5]);
-  assert.equal(f.of('championEcho').length,3);
-  assert.ok(f.of('championEcho')[0].point.z<0);
+  f.step(1);
+  assert.equal(f.of('championEcho').length,0);
+  f.a.position.x=15;
+  f.c.position.x=0;
+  f.step(1);
+  assert.equal(f.of('championEcho').length,1);
+  assert.equal(f.of('championEcho')[0].point.x,0);
+  assert.equal(f.c.health,86);
+  assert.equal(f.a.ultimateState.champion.extended??0,0);
 });
 
-test('grounded crouch calls Plunge, whose seal only restores guard once',()=>{
+test('both seals restrict the owner too, until outside the union',()=>{
   const f=yard({b:[2,0]});
-  f.a.team=f.b.team='red';
-  f.b.guardStamina=50;
-  f.b.lastGuardDrainAt=f.now()+3;
   tryUltimate(f.room,'a',f.now());
   f.a.input.crouch=true;
-  f.step(.1);
-  assert.equal(championAct(f.a,f.now())?.kind,'plunge');
+  f.a.team=f.b.team='same';
   f.step(2);
-  assert.equal(f.of('sealGift').filter(e=>e.playerId==='b').length,1);
-  assert.equal(f.b.guardStamina,62);
+  assert.equal(f.of('swordEmblem').length,1);
+  assert.ok(f.a.swordsOnly && f.b.swordsOnly);
+  assert.equal(tryDash(f.room,'a',{x:0,z:-1},f.now()),false);
+  assert.equal(tryUltimate(f.room,'a',f.now()),false);
+  assert.equal(requestSwordTechnique(f.room,'a',true,f.now()),false);
+  assert.equal(beginAttack(f.room,'a',f.now()),true);
+  f.room.emblems.push({...f.room.emblems[0],point:{x:8,y:0,z:0}});
+  f.a.position.x=9;f.step();assert.ok(f.a.swordsOnly);
+  f.a.position.x=22;f.step();assert.equal(f.a.swordsOnly,false);
+  f.step(6);assert.equal(f.room.emblems.length,0);
+});
+
+test('Guard spends stamina for its owner and leaves a harmless seal',()=>{
+  const f=yard({b:[2,0]});
+  tryUltimate(f.room,'a',f.now());setGuard(f.room,'a',true,f.now());
+  applyDamage(f.room,'b','a',10,'sword',f.now());
+  assert.equal(f.a.guardStamina,82);
+  f.step(3);
+  assert.ok(f.a.swordsOnly);
+  const hp=f.b.health;
+  f.b.position.x=1;f.step(2);assert.equal(f.b.health,hp);
+});
+
+test('airborne sword, a late entrant, steering limit and uninvolved bystander',()=>{
+  const f=yard({b:[9,-6],c:[30,0]});
+  f.a.position.y=5;f.a.grounded=false;
+  tryUltimate(f.room,'a',f.now());
+  castPreparedSpell(f.room,'a','fireball',{x:0,y:0,z:-1},f.now());
+  f.a.input.yaw=2;
+  f.step(.1);
+  assert.ok(Math.abs(championAct(f.a,f.now()).yaw)<.2);
+  f.a.input.yaw=0;f.a.input.pitch=-.5;
+  f.step(1);
+  assert.ok(f.a.position.y>4);
+  f.b.position.z=-8;f.b.position.x=0;
+  f.step(2.6);
+  assert.ok(f.b.health<100);
+  assert.equal(f.of('regalOrbit').length,0);
+});
+
+test('realm stair pitch goes both ways and attack exits while sprint is held',()=>{
+  const f=yard();
+  tryUltimate(f.room,'a',f.now());
+  Object.assign(f.a.input,{sprint:true,forward:1,pitch:.6});
+  f.step(.7);const y=f.a.position.y;assert.ok(y>2);
+  f.a.input.pitch=-.5;f.step(.2);assert.ok(f.a.position.y<y);
+  beginAttack(f.room,'a',f.now());f.step(.4);
+  assert.equal(f.of('realmReturn').length,1);
+});
+
+test('ghost parries a melee stroke but never consumes a siege blow',()=>{
+  const f=yard({b:[0,-2]},{technique:'rigid_riposte'});
+  tryUltimate(f.room,'a',f.now());requestSwordTechnique(f.room,'a',true,f.now());f.step(.18);
+  assert.ok(applyDamage(f.room,'b','a',5,'ballista',f.now()));
+  assert.equal(applyDamage(f.room,'b','a',5,'sword',f.now()),false);
+  assert.equal(f.of('parry').length+f.room.events.filter(e=>e.type==='parry').length,1);
+});
+
+test('a held chain only earns credit on the reunion, never for multiple contacts',()=>{
+  const f=yard({b:[0,-1.6],c:[.5,-1.8]});
+  f.a.dashReadyAt=f.a.spellReadyAt=f.a.swordTechniqueReadyAt=f.now()+12;
+  beginAttack(f.room,'a',f.now());
+  for(let i=0;i<187;i++){
+    for(const [n,q] of [f.b,f.c].entries()){
+      q.position={x:n*.55,y:0,z:-1.6};q.impulse={x:0,z:0};q.health=100;
+    }
+    f.step();
+  }
+  assert.ok(f.a.dashReadyAt<f.now() && f.a.spellReadyAt<f.now() && f.a.swordTechniqueReadyAt<f.now());
+  assert.equal(f.of('championExtended').filter(x=>x.kind==='finish').length,1);
+  assert.equal(f.a.ultimateState.champion.extended,1.32);
+  for(const e of f.of('championFlurry'))assert.equal(e.ghostYaw,e.yaw+Math.PI);
+});
+
+test('the spin after Cutting Corners can repay its cooldown once per phrase',()=>{
+  const f=yard({b:[0,-1.4]});
+  tryUltimate(f.room,'a',f.now());
+  requestSwordTechnique(f.room,'a',true,f.now());f.step(.16);
+  requestSwordTechnique(f.room,'a',false,f.now());f.step(.96);
+  assert.ok(f.a.swordTechniqueReadyAt>f.now());
+  f.b.position={x:0,y:0,z:-1.4};f.b.health=100;
+  beginAttack(f.room,'a',f.now());f.step(.42);
+  assert.equal(f.of('swordSwing')[0]?.strikeIndex,2);
+  assert.ok(f.a.swordTechniqueReadyAt<=f.now());
+  assert.ok(f.a.ultimateState.champion.nextSpinReward>f.now());
+  assert.ok(requestSwordTechnique(f.room,'a',true,f.now()));
+  f.step(.05);requestSwordTechnique(f.room,'a',false,f.now());f.step(.9);
+  assert.ok(f.a.swordTechniqueReadyAt>f.now());
+});
+
+test('an untouched ally prevents the cinematic, a hit enemy still launches',()=>{
+  const f=yard({b:[0,-6],c:[0,-3]});
+  f.a.team=f.c.team='red';f.b.team='blue';
+  tryUltimate(f.room,'a',f.now());castPreparedSpell(f.room,'a','fireball',{x:0,y:0,z:-1},f.now());
+  f.step(3.55);
+  assert.ok(f.b.health<75 && f.b.position.y>0);
+  assert.equal(f.c.health,100);assert.equal(f.of('regalOrbit').length,0);
+});
+
+test('charging on the server increases displacement but keeps one arrival and one facing',()=>{
+  function run(hold) {
+    const f=yard();tryUltimate(f.room,'a',f.now());
+    applyRoomCommand(f.room,f.a,{type:'dash',charging:true,direction:{x:0,z:-1}},f.now());
+    f.step(hold);
+    assert.equal(f.a.position.z,0);
+    tryDash(f.room,'a',{x:0,z:-1},f.now());f.step(1);
+    assert.equal(f.of('championArrival').length,1);
+    assert.ok(Math.cos(f.a.yaw)<-.99);
+    return -f.a.position.z;
+  }
+  assert.ok(run(.8)>run(.03)*1.4);
+});
+
+test('the projected column cuts at 450 BPM as it grows, then hits once on the lift', () => {
+  const f = yard({ b: [0,-4], c: [0,-23], d: [4,-4] });
+  const start = f.now();
+  assert.ok(tryUltimate(f.room,'a',start));
+  assert.ok(castPreparedSpell(f.room,'a','fireball',{x:0,y:0,z:-1},start));
+  f.step(3.22);
+  const hits = id => f.of('championCut').filter(event=>event.playerId===id);
+  const close=hits('b'), far=hits('c');
+  assert.equal(close.length,18);
+  for(let i=1;i<close.length;i++) assert.ok(Math.abs(close[i].at-close[i-1].at-60/450)<1e-6);
+  assert.equal(f.b.health,73);
+  assert.ok(far.length>0 && far.length<close.length && far[0].at>close[0].at);
+  assert.equal(hits('d').length,0);
+  f.step(.55);
+  assert.equal(f.of('regalLift').length,1);
+  assert.equal(hits('b').length,19);
+  assert.equal(f.b.health,47);
+  assert.equal(f.d.health,100);
 });

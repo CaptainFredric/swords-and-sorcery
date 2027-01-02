@@ -42,6 +42,7 @@ import { nextWeather } from '../../shared/src/weatheredBlade.mjs';
 import { handsInfused } from '../../shared/src/prowessTheft.mjs';
 import { thirstShare } from '../../shared/src/lifeLoose.mjs';
 import { endhancedNext } from '../../shared/src/greatSunder.mjs';
+import { REGALIA } from '../../shared/src/regalia.mjs';
 import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
 import { CHAMPION, CHAMPION_FIRSTS, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
@@ -754,6 +755,18 @@ export class RemotePlayers {
     const shell=this.#shellOf(id);
     if (shell) shell.root.userData.boltLanding=at;
   }
+  swordEcho(arcs, event, stance) {
+    const visual = this.#shellOf(event.playerId)?.visualInstance;
+    if (!visual?.root) return;
+    const capture = () => arcs.echo(visual.root, event.point, event.yaw, event.at, .37, 0, stance);
+    if (!visual.animator?.snapshotArms) return capture();
+    const plan = { motion: {} };
+    const act = stance === 'brace' ? { kind:'technique', technique:'riposte', since:.19 }
+      : stance === 'spin' ? { kind:'guard', since:.38 }
+      : { kind:'spell', since:REGALIA.gather, pitch:Math.asin(event.way?.y ?? 0), yaw:event.yaw };
+    actPose(plan, act);
+    return visual.animator.snapshotArms(plan.motion.solve, capture);
+  }
   modelOf(id) { return this.#shellOf(id)?.visualInstance?.root ?? null; }
 
   /** Another knight throws the gauntlet (pressed at server time `at`): the left arm drives out, on their own clock. */
@@ -1217,7 +1230,7 @@ export class RemotePlayers {
       // (a teleport set him down in the Disaster's own pose: his legs and weight arrive a moment after him)
       : state === 'one-hit' && (loosed || d.air?.leapt || d.air?.thrown > 0.1) ? 0.85 : 0;
     const air = (d.air ??= new AirMotion()).step(since, { position: shell.root.position, velocity: carried ?? pb.velocity, yaw: d.yaw ?? shell.root.rotation.y, aloft,
-      pose, busy: pose < 1 && !technique && !(hurling && loosed), body: Boolean(body), turning: whirl ? 2 * Math.PI / SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds : 0,
+      pose, busy: pose < 1 && !technique && !(hurling && loosed), body: Boolean(body), turning: whirl ? 2 * Math.PI / (technique.turnSec??SWORD_TECHNIQUE_CONTRACTS.whirl_wind.revolutionSeconds) : 0,
       own: state === 'dash' || Boolean(technique) || (Boolean(action) && !loosed && !['sunder', 'chivalry'].includes(action.id)) || Boolean(pb.slide) || (pb.spell === 'gale' && serverNow - (d.galeOwnAt ?? -Infinity) < 0.35),
       loosed: loosed && hurling ? { ...loosed, age: serverNow - loosed.at } : null, groundAt: this.groundAt,
       // (let out of a machine, or set down by a wave that had him, he has its speed: nobody struck him)
@@ -1541,22 +1554,17 @@ export class RemotePlayers {
     if (crowned) { championPose(plan, crowned.since); shell.root.rotation.y = crowned.yaw; }
     d.crowned = crowned;
     // ...and the first of each thing he does then (championActs.mjs)
-    const acting = inHand || state === 'dead' ? null : championAct(pb, serverNow);
-    if (acting) {
+    const replay = this.regalPose?.playerId === pb.id && championOf(pb) && !pb.attackActive && state !== 'stagger';
+    const acting = inHand || state === 'dead' ? null : replay ? this.regalPose : championAct(pb, serverNow);
+    if (acting && acting.kind !== 'attack') {
       actPose(plan, acting);
       const dash = acting.kind==='dash' && acting.way;
       shell.root.rotation.y = dash && acting.since>=.18 ? Math.atan2(dash.x,dash.z) : acting.yaw;
       if (dash && pb.dashTrip) {
-        // Match the live stride to road distance and pivot into the skid.
-        const turn=THREE.MathUtils.smoothstep(acting.since,.44,.60);
-        shell.root.rotation.y=Math.atan2(-dash.x,-dash.z)+turn*Math.PI;
-        if (acting.since<.54) {
-          Object.assign(plan,{clip:'Sprint',fallback:'Run',time:pb.dashTrip.progress*1.35,loop:true,planted:false});
-          plan.motion.crouch*=.35;
-          plan.motion.extra=plan.motion.extra.filter(({bone})=>!/^(thigh|shin|foot)\./.test(bone));
-        } else {
-          plan.motion.crouch+=.44*Math.sin((acting.since-.54)*Math.PI/.11);
-        }
+        // Reverse the camera and the sliding rig on the same frame.
+        const t=acting.since*.65/(.65+.14*(acting.charge??0));
+        shell.root.rotation.y=Math.atan2(-dash.x,-dash.z)+(t>=.32?Math.PI:0);
+        plan.motion.crouch+=.32*Math.max(0,Math.sin((t-.54)*Math.PI/.11))*(t>.54?1:0);
       }
     }
     const landingAge=serverNow-d.boltLanding;
@@ -1565,9 +1573,17 @@ export class RemotePlayers {
       plan.motion.crouch=Math.min(1,(plan.motion.crouch??0)+.64*sink);
       plan.motion.extra.push({bone:'spine',axis:[1,0,0],angle:.46*sink});
     }
-    if (acting?.kind==='attack') shell.root.rotation.y+=2*Math.PI*THREE.MathUtils.smoothstep(acting.since,.52,1.2);
+    const returned=serverNow-championOf(pb)?.returnAt;
+    if(!acting && returned>=0 && returned<.29 && !pb.attackActive && state!=='dead')
+      actPose(plan,{kind:'sprint',since:returned+.08,returning:true});
     const orbitAge=serverNow-championOf(pb)?.volleyAt;
-    const orbit=(!acting && !crowned && state!=='dead' && state!=='stagger') ? flurryOrbit(orbitAge) : null;
+    const duet=acting?.kind==='spell' && acting.since<.68;
+    const orbit=duet ? flurryOrbit(acting.since*.7425/.68) : (!acting && !crowned && state!=='dead' && state!=='stagger') ? flurryOrbit(orbitAge) : null;
+    if(duet && orbit) {
+      shell.root.rotation.y+=orbit.angle;
+      shell.root.position.x-=Math.sin(shell.root.rotation.y)*orbit.radius;
+      shell.root.position.z-=Math.cos(shell.root.rotation.y)*orbit.radius;
+    }
     if (championOf(pb) && !acting && !crowned) {
       const cut = plan.chivalryChain && plan.layers?.sword;
       // Short chains already have an idle upper body during the return step.

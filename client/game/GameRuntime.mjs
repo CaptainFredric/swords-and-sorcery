@@ -1,3 +1,5 @@
+import { REGALIA } from '../../shared/src/regalia.mjs';
+import { RegalBlade } from './regalBlade.mjs';
 import { SIEGE_SKILL_NAMES } from '../../shared/src/siegeLoadout.mjs';
 import { IS_KIND } from '../ui/nearestMachine.mjs';
 import { oddsAgainst } from './killFeedOdds.mjs';
@@ -196,7 +198,7 @@ import { CHAMPION, CHAMPION_FIRSTS, CHAMPION_MANTLE, CHAMPION_MOVE, boltsNow, ch
 import { ChampionPlungeVfx } from './championView.mjs';
 import { cameraAt as championCamera, inWorld } from './championFilm.mjs';
 import { exemplifyShot, actCamera, clearActAngle } from './championActs.mjs';
-import { ChampionHymn, ChampionSilence, HYMN, boltSlamRecipe, championActRecipe, championArcRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
+import { ChampionHymn, ChampionSilence, HYMN, boltSlamRecipe, championActRecipe, championArcRecipe, regalShingRecipe, championDrawRecipe, championPassRecipe, plungeSlamRecipe, tollAt } from './sound/championSound.mjs';
 import { CANNONIZE, cannonRefusal, cannonShare } from '../../shared/src/cannonize.mjs';
 import { EdgeRestView } from './edgeRestView.mjs';
 import { FindLabels } from '../ui/findLabels.mjs';
@@ -926,6 +928,8 @@ export class GameRuntime {
       const horiz = Math.sqrt(Math.max(0.01, 1 - y * y));
       return { x: base.x * horiz, y, z: base.z * horiz };
     };
+    this.regalia=new RegalBlade();
+    this.input.chargeAllowed=()=>exemplifyArmed(this.localAuth,this.socket.serverNow()) && !championOf(this.localAuth)?.spent?.dash;
     this.input.onDashLocal = (dir) => {
       if (this.trialControlsLocked) return;
       if ((this.localAuth?.operatingBallistaId||this.localAuth?.operatingRamId||this.localAuth?.operatingFightFlightId)) return;
@@ -2628,29 +2632,24 @@ export class GameRuntime {
       // a Sundering blow has ended what a knight was doing
       if (event.type === 'tremor') this.#tremor(event);
       if (event.type === 'airWake') this.#airWake(event);
-      if (event.type==='royalFlame') this.arcs.flame(event);
-      if (event.type==='ultimateEnded') this.arcs.end(event.playerId);
-      if (event.type==='sealGift') {
-        this.arcs.draw({...event,index:2,glint:true,ground:true,radius:.96,rise:1.75,life:.5});
-        if (event.playerId===me) this.hud.flashText('GUARD RESTORED','',650);
+      if(event.type==='regalOrbit' && event.targets.includes(me))this.regalia.shot={...event,at:this.socket.serverNow()};
+      if(event.type==='regalLift'){
+        const source=event.playerId===me?null:event.point;
+        this.#play(regalShingRecipe(),source,1.35);
+        this.#play(championBoomRecipe(),source,.7,.068);
       }
-      if (event.type==='championDuet') {
-        const cut={...event,radius:2.8,life:.18,sector:event.beat>=3};
-        this.arcs.draw(cut);
-        const other=event.beat>=3 ? event.yaw+Math.PI : event.yaw-.64;
-        this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,other,event.at,.19);
-        if (event.beat>=3) this.arcs.draw({...cut,yaw:other});
-        if (event.beat) this.#play(arcSound(event.index),event.point,.55);
-      }
+      if(event.type==='swordEmblem')this.championPlungeVfx?.emblem({...event,playerId:event.playerId+':'+event.at});
       if (event.type==='championEcho') {
-        this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.yaw,event.at,.37);
-        this.arcs.draw(event);
+        this.remotePlayers.swordEcho(this.arcs, event, event.index === 0 ? 'thrust' : 'spin');
+        if(event.index===0)this.effects.championArcs.begin({...event,point:{...event.point,y:event.point.y+1},
+          way:event.way??{x:-Math.sin(event.yaw),y:0,z:-Math.cos(event.yaw)},reach:event.radius,speed:40,spread:10});
+        else this.arcs.draw(event);
         this.#play(arcSound(event.index),event.point,.6);
       }
       if (event.type==='championArrival' && event.playerId===me && this.view.cameraMotion>=.5 && !this.inspectionFree && !this.inspectionSplit) {
         // Only the traveller sees the lap. Everyone else sees the impact now.
-        this.dashLanding={...event,at:event.at+.37};
-      } else if (event.type==='royalBurst' || event.type==='championArrival') {
+        this.dashLanding={...event,at:event.at+.37+.14*(event.charge??0)};
+      } else if (event.type==='championArrival') {
         this.#showArrival(event);
       }
       if (event.type==='championBrace') {
@@ -2658,13 +2657,24 @@ export class GameRuntime {
         if (event.playerId===me) this.hud.flashText('RIPOSTE READY','',1100);
       }
       if (event.type==='championCounter') {
+        this.remotePlayers.swordEcho(this.arcs, event, 'brace');
         this.arcs.draw({...event,index:1,radius:2.4});
         this.#play(championActRecipe(Math.random,{kind:'guard'}),event.playerId===me?null:event.point,.95);
       }
-      if ((event.type==='championArrival'||event.type==='championCounter') && event.playerId===me) this.input.yaw=event.yaw;
+      if(event.type==='championArrival' && event.playerId===me) this.input.yaw=event.yaw;
       if (event.type === 'championAct') {
         const mine = event.playerId === me;
         this.#play(championActRecipe(Math.random, { kind: event.kind }), mine ? null : this.#bodyPosition(event.playerId), mine ? 0.95 : 0.8);
+        if(['plunge','spell'].includes(event.kind) || event.technique==='whirl')
+          this.#play({layers:[1300,2600,3900].map((freq,i)=>({type:'tone',wave:'sine',freq,gain:.24/(i+1),attack:.003,decay:.34,at:.023*i}))},mine?null:event.from,.9);
+        if (event.kind === 'spell') {
+          const elapsed = this.socket.serverNow() - event.at;
+          for(const [i, at] of REGALIA.strikes.entries()) {
+            if (at < elapsed - .04) continue;
+            const handle=this.#play(arcSound(i%3),mine?null:event.from,.58,Math.max(0,at-.03-elapsed));
+            if(handle)(this.regalSounds??=[]).push({handle,at:event.at,id:event.playerId});
+          }
+        }
         if (event.kind === 'sprint') {
           this.arcs.draw({...event,point:event.from,index:0,sector:true,radius:1.9});
           this.arcs.draw({...event,point:event.from,index:3,life:.94,radius:1.23});
@@ -2727,6 +2737,8 @@ export class GameRuntime {
         const source = event.playerId === me ? null : event.point;
         if (!Number.isFinite(event.volleyAt)) this.#play(arcSound(event.index), source, .68);
         else {
+          this.#play(championBoomRecipe(),source,.21);
+          if(!source && this.view.cameraMotion>=.5)this.cameraKick=Math.max(this.cameraKick,.028);
           this.flurrySounds ??= new Map();
           const last = this.flurrySounds.get(event.playerId);
           if (!last || event.volleyAt > last.at) {
@@ -4012,7 +4024,10 @@ export class GameRuntime {
   #cinema(dt) {
     const mine = this.localAuth?.alive && this.playing && !this.inspectionFree && !this.inspectionSplit ? this.localAuth : null, now = this.socket.serverNow();
     const piece = mine && pieceScene(mine, now), great = mine && !piece && greatScene(mine, now), crowned = mine && championScene(mine, now), doing = mine && championAct(mine, now), watching = mine && !crowned && this.#watchedChampion(now);
-    const instant = Boolean(exemplifyShot(mine, now, doing, this.exemplify));
+    if(this.input.dashCharging && (!mine || !this.input.chargeAllowed() || !this.input.enabled))this.input.dashCharging=false;
+    // Restore aiming controls as the blade projects, keeping the rear camera throughout.
+    const instant = this.input.dashCharging || (doing?.kind === 'spell'
+      ? doing.since < REGALIA.project : Boolean(exemplifyShot(mine, now, doing, this.exemplify)));
     if (instant !== Boolean(this.wasExemplifying)) document.body.classList.toggle('exemplifying', instant);
     this.hud.root.classList.toggle('plunge-glint', doing?.kind === 'plunge' && doing.since < CHAMPION_FIRSTS.plunge.find);
     const on = Boolean(piece ? piece.since < piece.beats.blow + 0.16 : great ? great.since < GREAT_SUNDER.freeSec : crowned ? crowned.since < CHAMPION.freeSec - 0.2 : watching ? watching.scene.since < CHAMPION.freeSec - 0.2 : instant);
@@ -4022,6 +4037,14 @@ export class GameRuntime {
     // (its corners of the backdrop, in the order they are lit: fire, frost, lightning, gale)
     const corner = (i, element) => `rgb(${[16, 8, 0].map((b) => (ELEMENT_LOOKS[element].body >> b) & 255).join(' ')} / ${Math.min(1, lit[i].level * 0.8 + lit[i].flare * 0.2).toFixed(2)})`;
     this.cinema.update(on, instant || this.wasExemplifying ? 1 : dt, { still: this.view.cameraMotion < 0.5, corners: lit ? [corner(0, 'fire'), corner(1, 'frost'), corner(3, 'gale'), corner(2, 'lightning')] : null });
+    const edge=doing?.kind==='spell' ? (doing.since-.48)/.24 : -1;
+    const peel=this.realm?.exit!=null ? (now-this.realm.exit)/(this.view.cameraMotion < .5 ? .16 : .42) : -1;
+    const hud=document.body.style;
+    const slash=edge>0 && edge<1 && this.view.cameraMotion>=.5;
+    document.body.classList.toggle('blade-reveal',slash);
+    if(slash)hud.setProperty('--sword-clear',(edge*135-17)+'%');
+    document.body.classList.toggle('realm-reveal',peel>=0 && peel<1);
+    if(peel>=0 && peel<1)hud.setProperty('--realm-opening',Math.max(0,peel-.35)*134+'%');
     this.wasExemplifying = instant;
   }
 
@@ -4041,7 +4064,7 @@ export class GameRuntime {
       this.arcs.echo(this.remotePlayers.modelOf(event.playerId),event.point,event.yaw,event.at,echoLife,10);
     }
     this.championPlungeVfx?.boltSlam(event);
-    this.#play(boltSlamRecipe(Math.random,{power:.44}),event.point,.65);
+    this.#play(boltSlamRecipe(Math.random,{power:.95}),event.point,.95);
   }
 
   // ...and the first of each thing I do as him (championActs.mjs). The shot keeps its opening yaw while input remains live.
@@ -4056,7 +4079,7 @@ export class GameRuntime {
     }
     // Cut behind the new heading under the landing dust instead of orbiting the actor.
     const yaw = doing.kind === 'dash' && doing.way
-      ? Math.atan2(-doing.way.x, -doing.way.z) + (doing.since >= (motion < .5 ? .18 : .58) ? Math.PI : 0)
+      ? Math.atan2(-doing.way.x, -doing.way.z) + (doing.since >= (motion < .5 ? .18 : .32+.069*(doing.charge??0)) ? Math.PI : 0)
       : doing.yaw;
     const here = this.localState.position, shot = actCamera(doing, { calm: motion < 0.5 }), film = this.championFilm;
     const base = shot.groundAnchored ? { x: here.x, y: Number.isFinite(doing.groundY) ? doing.groundY : here.y, z: here.z }
@@ -4111,12 +4134,24 @@ export class GameRuntime {
   // the champion's hymn goes with him, and no further than he does
   #hymnHeard() {
     this.championSilence.update(); this.#championWords();
+    const now=this.socket.serverNow();
+    const hush=this.exemplify?.kind==='dash' && this.exemplify.since<.14;
+    if(hush || this.dashHush)this.sound.hushWorld?.(hush ? .16 : 1,.07);
+    this.dashHush=hush;
+    if(this.localAuth?.swordsOnly && !this.sealed)this.hud.flashText('SWORDS ONLY','',900);
+    this.sealed=this.localAuth?.swordsOnly;
     if (this.dashLanding && this.socket.serverNow()>=this.dashLanding.at) {
       if (this.exemplify?.kind==='dash' && this.socket.serverNow()-this.dashLanding.at<.22) this.#showArrival(this.dashLanding,.22);
       this.dashLanding=null;
     }
     this.arcs?.fields(this.latestSnapshot?.players ?? [],this.socket.serverNow());
     this.arcs?.update(this.socket.serverNow());
+    this.regalia.update(this, now, (from, to) => this.#stoneBetween(from, to));
+    if(this.regalSounds?.length)this.regalSounds=this.regalSounds.filter(({id,at,handle})=>{
+      if(now-at>REGALIA.gather)return false;
+      if(now-at<.22 || this.latestSnapshot?.players?.some(p=>p.id===id && championAct(p,now)?.kind==='spell'))return true;
+      handle.stop?.(.03);return false;
+    });
     if (this.jumpWakeAt && this.socket.serverNow()>=this.jumpWakeAt) {
       if (this.view.cameraMotion>=.5 && this.socket.serverNow()-this.jumpWakeAt<.1) this.cameraKick=Math.max(this.cameraKick,.06);
       this.jumpWakeAt=null;
@@ -4135,6 +4170,7 @@ export class GameRuntime {
     if (!this.playing || !he || he.alive === false) { this.hymn.end(id, HYMN.cut); return; }
     const at = id === this.playerId ? null : this.#bodyPosition(id);
     const leftSec = Math.max(0, (he.ultimateState?.until ?? 0) - this.socket.serverNow());
+    this.hymn.distant=this.exemplify?.kind==='sprint';
     this.hymn.update(at ? spatialize(this.localState?.position ?? this.localAuth?.position, this.input.yaw, at) : { gain: 1, pan: 0 }, { leftSec });
   }
 
@@ -6493,7 +6529,8 @@ export class GameRuntime {
       this.exemplify = doing;
       const rooted = championRooted(this.localAuth, serverNow);
       const watching = !crowned && this.#watchedChampion(serverNow);
-      const moveInput = reeling || performing || rooted || watching
+      const projecting=activeAct?.kind==='spell' && activeAct.since>=REGALIA.project && activeAct.since<REGALIA.gather;
+      const moveInput = projecting ? {...wanted,forward:wanted.forward*.34,right:wanted.right*.34,jump:false,sprint:false} : reeling || performing || rooted || watching
         ? { ...wanted, forward: 0, right: 0, jump: false, sprint: false }
         : plunging
           ? { ...wanted, forward:0,right:0,jump:false,sprint:false,yaw:this.localAuth.yaw,pitch:this.localAuth.pitch }
@@ -6709,7 +6746,7 @@ export class GameRuntime {
           !this.localAuth.operatingBallistaId&&!this.localAuth.operatingRamId&&!this.localAuth.operatingFightFlightId) ||
         chaseWanted(this.localAuth, serverNow) || cinematic, dt);
       if (cutHome) this.chase = Number(Boolean(this.onFootThirdPerson || cinematic));
-      if (doing && !this.inspectionFree) this.chase = 1; // (cut to, not gone out to)
+      if ((doing || (this.regalia.shot && this.view.cameraMotion>=.5 && serverNow-this.regalia.shot.at<.78)) && !this.inspectionFree) this.chase = 1; // (cut to, not gone out to)
       const helm = 1 - this.chase * this.chase * (3 - 2 * this.chase);
       this.camera.rotation.y = this.input.yaw + view.camera.yaw * motion * helm;
       this.camera.position.y -= view.camera.y * (1 - motion);
@@ -6821,6 +6858,7 @@ export class GameRuntime {
       place: { x: this.localState.position.x, y: this.localState.position.y, z: this.localState.position.z, yaw: this.input.yaw },
       eye: { height: this.camera.position.y - this.localState.position.y, pitch: this.input.pitch },
       guarding: Boolean(this.localAuth.guarding && this.localAuth.alive && !this.localAuth.shield && !this.localAuth.looseSword && !this.localAuth.swordTechnique) } : null;
+    this.remotePlayers.regalPose = this.view.cameraMotion >= .5 ? this.regalia.pose(this.socket.serverNow()) : null;
     this.remotePlayers.update(nowMs, dt, { sees: this.lastView ? (p) => this.lastView.intersectsSphere(_seen.set(_seenAt.set(p.x, p.y + 1, p.z), 2.6)) : null, from: this.camera.position, zoom: Math.tan(FP_MOTION.baseFov * Math.PI / 360) / Math.tan(this.camera.fov * Math.PI / 360) });
     this.valkyrieAuras.update(this.socket.serverNow(),this.latestSnapshot?.players,
       id=>this.#bodyPosition(id),this.remotePlayers.self?.root?.visible?null:this.playerId,
@@ -7623,6 +7661,9 @@ export class GameRuntime {
     this.disposed = true;
     this.looseShields.dispose();
     this.arcs.fields([],Infinity); this.arcs.update(Infinity); this.worldDash?.dispose();
+    if(this.dashHush)this.sound.hushWorld?.(1);
+    for(const s of this.regalSounds??[])s.handle.stop?.(.03);
+    this.regalia?.dispose();document.body.classList.remove("blade-reveal","realm-reveal");
     this.realm?.dispose(); this.looseSwords.dispose(); this.pieceStage.dispose(); this.hymn.end(null, 0.1); this.championSilence.end(); this.championPlungeVfx?.dispose();
     this.lifeStream.dispose();
     if (this.pendingEffectTimers) {

@@ -1,3 +1,4 @@
+import { REGALIA } from './regalia.mjs';
 // The greater Spells & Chivalry: what Endhance (greatSunder.mjs) makes of it. Not a blow, nor a run of them, but somebody
 // else: for as long as his hymn lasts he is a champion of Stabborn from before anyone's time. The sword is drawn back, and
 // passed over from one side of him to the other; and behind it as it goes by his cape and his visor are purple, and he is
@@ -27,7 +28,7 @@ export const CHAMPION = Object.freeze({
 // by (combat.mjs swiftPace); `every`: from the beginning of one to the beginning of the next, whatever is left over being
 // the gap. And he does not dodge: he goes where he is looking, as a bolt, a long way and soon again.
 export const CHAMPION_SWING = Object.freeze({ paces: Object.freeze([0.2, 0.2, 0.3]), every: BAR, tap: 0.48, cuts: 3, reach: 2.8, damage: 8, interval: BAR * 3 / 8 });
-export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 1.1 }); // (times an ordinary Dash's distance, in the same time; seconds)
+export const CHAMPION_BOLT = Object.freeze({ carry: 1.9, cooldown: 5 }); // (times an ordinary Dash's distance, in the same time; seconds)
 // Pace while actively fighting as the champion: faster stride than normal walk (7.5 m/s) and ordinary
 // sprint (11 m/s), keeping the bolt Dash meaningful.
 export const CHAMPION_MOVE = Object.freeze({ runSpeed: 9.2, sprintSpeed: 11 });
@@ -108,13 +109,13 @@ export function championShatterHp(player, nowSec) {
   return Math.round(CHAMPION_SHATTER.lateHp + (CHAMPION_SHATTER.earlyHp - CHAMPION_SHATTER.lateHp) * left);
 }
 // Time cost paid out of the remaining hymn when triggering any Exemplify power move.
-export const EXEMPLIFY_COST = Object.freeze({ jump:1.5, attack:2, dash:2, spell:2.5, technique:3, plunge:3, sprint:3, guard:4 });
+export const EXEMPLIFY_COST = Object.freeze({ jump:1.5, attack:2, dash:2, spell:4, technique:3, plunge:3, sprint:3, guard:4 });
 export const moveCost = (state, kind, now) => now >= state.until - CHAMPION_EXTEND.finaleLen - 1e-8 ? 0 : EXEMPLIFY_COST[kind];
 // Keep fractional credit, but expose only complete phrases to the match.
 export const CHAMPION_EXTEND = Object.freeze({
   maxExtraSec: 2 * PHRASE,
   killSec: Object.freeze([3.5, 2.2, 1.4, 0.8, 0.5]),
-  hitBaseSec: 0.25, hitDecay: 0.85,
+  hitBaseSec: PHRASE/2, hitDecay: 0.8,
   finaleStart: 32 * BAR, finaleLen: 8 * BAR, barSec: BAR, crossfade: 0.04,
 });
 export function changeHymn(state, seconds, now) {
@@ -137,7 +138,7 @@ export const championImmune = (player, nowSec) => Boolean(championOf(player))
 /** List of all unspent Exemplify opening moves available right now (free-choice order), or []. */
 export function exemplifyAvailable(player, nowSec) {
   const champion = championOf(player);
-  if (!champion || player?.ultimateState?.phase !== 'active') return [];
+  if (!champion || player.swordsOnly || player?.ultimateState?.phase !== 'active') return [];
   if (nowSec < player.ultimateState.startedAt + CHAMPION.freeSec || nowSec >= player.ultimateState.until) return [];
   if (championAct(player, nowSec)) return [];
   return EXEMPLIFY_ORDER.filter((kind) => !champion.spent?.[kind]);
@@ -213,15 +214,15 @@ export const CHAMPION_FIRSTS = Object.freeze({
   sprint: Object.freeze({ blow:0, enter:.20, free:.42, drain:35, speed:11, damage:18, half:1.5, glint:.3, spacing:1.1, interval:.065, rooted:true }),
   guard: Object.freeze({ blow:0, free:2.85, steer:2.5, jet:.2, cover:2.4, radius:5, height:3, damage:4, interval:.5, blockCost:18, push:11, rooted:false }),
   jump: Object.freeze({ blow:0, free:.78, height:12, hang:.42, rooted:false }),
-  attack: Object.freeze({ blow: 0.38, free: 1.24, sequence:Object.freeze([.38,.53,.68,.82,.96,1.1]), rooted: true, arc: Object.freeze({ reach: 12, speed: 30, spread: 50, high: 1.9, damage: 26, guarded: 0.4, shove: 7, lift: 2.6, stagger: 36, from: 0 }) }),
+  attack: Object.freeze({ blow: .18, free: .56, rooted: true }),
   dash: Object.freeze({ blow: 0, free: 0.78, rooted: false, carry: 2.8, path: Object.freeze({ half: 1.5, high: 1.9, damage: 24, guarded: 0.4, shove: 7.5, lift: 3, stagger: 32 }) }),
-  spell: Object.freeze({ blow: 0.46, free: 0.86, rooted: true, speed:24, radius:1.15, splash:3.1, damage:26, edge:12 }),
+  spell: Object.freeze({ blow:REGALIA.project, free:REGALIA.free, rooted:true }),
   technique: Object.freeze({ blow: 0.42, free: 0.42, rooted: true,
     // (a thrust and a throw go one way; a Whirl goes every way)
     arc: Object.freeze({ reach: 12, speed: 34, spread: 14, high: 1.7, damage: 22, guarded: 0.4, shove: 6, lift: 2, stagger: 30, from: 0 }),
     round: Object.freeze({ reach: 6.5, speed: 20, spread: 180, high: 1.7, damage: 22, guarded: 0.4, shove: 7, lift: 2.6, stagger: 30, from: 0 }) }),
   plunge: Object.freeze({ blow: 1.05, find: 0.35, twinkle: 0.75, drop: 1.05, cut: 1.35, free: 1.6, rooted: true, minHeight: 4.4, maxHeight: 16,
-    gift:12, impact: Object.freeze({ radius: 5.5, coreRadius: 2.3, damage: 26, edgeDamage: 14, guarded: 0.4, shove: 9.5, lift: 3.4, stagger: 100, height: 2.4 }) }),
+    impact: Object.freeze({ radius: 5.5, coreRadius: 2.3, damage: 23, edgeDamage: 14, guarded: 0.4, shove: 9.5, lift: 3.4, stagger: 100, height: 2.4 }) }),
 });
 /** What he is in the middle of, of those: { kind, since, at, until, yaw, ... } or null. */
 export function championAct(player, nowSec) {
@@ -230,7 +231,7 @@ export function championAct(player, nowSec) {
 }
 /** Whether his next `kind` of thing is the first of it. */
 export function firstLeft(player, kind, nowSec) {
-  const champion = championOf(player); if (!champion || champion.spent?.[kind] || player.ultimateState.phase !== 'active') return false;
+  const champion = championOf(player); if (player.swordsOnly || !champion || champion.spent?.[kind] || player.ultimateState.phase !== 'active') return false;
   return nowSec >= player.ultimateState.startedAt + CHAMPION.freeSec && nowSec < player.ultimateState.until && !championAct(player, nowSec);
 }
 /** Whether his hands and feet are not his own: becoming him, or in one of those he stands to do. */

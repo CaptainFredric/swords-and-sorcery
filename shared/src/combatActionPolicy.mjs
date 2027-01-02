@@ -9,7 +9,7 @@ export function combatActionPolicy(player, nowSec) {
   if (!player?.alive) return ORDINARY;
   const ultimate = activeUltimate(player, nowSec);
   if (ultimate?.id !== 'chivalry') return ORDINARY;
-  return { concurrent: true, suppressParryReel: true, projectileGateSec: ultimate.projectileChivalryGateSec };
+  return { concurrent: true, suppressParryReel: true, projectileGateSec: player.ultimateState?.champion ? 0 : ultimate.projectileChivalryGateSec };
 }
 
 /** Shared action exclusions for authoritative Sprint and local prediction. */

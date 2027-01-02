@@ -2504,11 +2504,28 @@ test('holding the gold cap while arming leaves the realm for a deliberate second
   controls.update(local,10);
   assert.equal(input.movement().realmSprint,false);
   assert.equal(controls.plungeOffered,true);
-  assert.equal(controls.buttons.spell.dataset.face,'fireball:FLAME');
+  assert.equal(controls.buttons.spell.dataset.face,'projectedBlade:BLADE');
   send('pointermove',100,270,stick);
   assert.equal(input.movement().realmSprint,true);
   send('pointermove',100,316,stick);
   assert.equal(input.movement().realmSprint,false);
   assert.equal(input.movement().sprint,true);
   send('pointerup',100,316,stick);
+});
+
+test('a right tap exits the realm while a look drag or cancelled touch keeps travelling',()=>{
+  const champion = {spent:{sprint:true},act:{kind:'sprint',at:9,until:20}};
+  const local = {alive:true,grounded:true,spell:'fireball',ultimate:'chivalry',
+    ultimateState:{id:'chivalry',phase:'active',startedAt:0,until:30,champion}};
+  const {controls,send,calls} = setup(local);
+  const target = controls.layer;
+  send('pointerdown',620,300,{target});
+  send('pointermove',705,280,{target});
+  send('pointerup',620,300,{target});
+  send('pointerdown',620,300,{target});
+  send('pointercancel',620,300,{target});
+  assert.equal(calls.filter(([id])=>id==='attack').length,0);
+  send('pointerdown',620,300,{target});
+  send('pointerup',623,299,{target});
+  assert.deepEqual(calls.filter(([id])=>id==='attack'),[['attack',true],['attack',false]]);
 });

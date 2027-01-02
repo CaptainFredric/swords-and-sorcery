@@ -1105,6 +1105,13 @@ export class WeaponView {
       const combo = vortexPose || techniquePose || (ownChain && sourceCombo === ownChain) ? sourceCombo : guardedSwordPose(sourceCombo, this.concurrentGuardBlend, defended);
       // (the spin takes the arms round with the body; the view and the aim stay: fpChivalry.mjs)
       if (!frozen) this.armsTurn = combo?.turn ?? 0;
+      const exitAge=this.combatServerNow-championOf(this.combatPlayer)?.returnAt;
+      if(exitAge>=0 && exitAge<.29){
+        const phase=exitAge/.29;
+        this.group.rotation.z+=.62*Math.sin(phase*Math.PI);
+        this.group.rotation.x+=(.4-1.3*phase)*Math.sin(phase*Math.PI);
+        this.armsTurn=(phase-.5)*2.9*Math.sin(phase*Math.PI);
+      }
       const volleyAge = this.combatServerNow - championOf(this.combatPlayer)?.volleyAt;
       if (volleyAge >= 0 && volleyAge < .7425) this.armsTurn = .93*Math.sin(volleyAge*Math.PI/.2475);
       this.group.rotation.y += this.armsTurn ?? 0;
