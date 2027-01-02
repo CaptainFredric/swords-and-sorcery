@@ -15,7 +15,7 @@ export const GAG = Object.freeze({
   lineSec: 4.9,              // lookalike-jealousy-1, to the end of its words
   near: 4,                   // come this close, he hears
   turnSec: 0.45,
-  settleSec: 2.6,            // (the arena gate has opened, and the eye has settled, before anything is counted)
+  settleSec: 3.6,            // (the arena gate has opened, and the eye has settled, before anything is counted)
   nudgeSec: 5, secondNudgeSec: 3.4,
 });
 export const NUDGES = Object.freeze(['tutorial.need-look-around', 'tutorial.truly-look-around']);
