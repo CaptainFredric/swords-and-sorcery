@@ -86,29 +86,21 @@ export function actAt(kind, since, technique) {
   }
   const up = smooth(since / 0.2); return { ...still, twist: 0.3 * Math.sin(since / 0.42 * Math.PI * 2) * up, tall: 0.1 * up, crouch: 0.2 * bump(since, 0, 0.2) + 0.12 * bump(since, 0.3, 0.46), wide: 0.12 * up, other: held(REST, AWAY, up) };
 }
-// The six-beat phrase crosses, reverses, cuts low, opens, draws and thrusts.
-// Each half-beat is a contact. The endpoints share their velocity.
-const PHRASE = [
-  [0,[.53,1.49,-.18],[.86,.48,-.29],[.64,-.76,0]],
-  [.5,[.17,1.22,-.64],[0,-.1,-1],[.72,.69,0]],
-  [1,[-.23,.94,-.39],[-.91,-.32,-.29],[.71,.7,0]],
-  [1.5,[.1,1.16,-.61],[0,.08,-1],[.72,.69,0]],
-  [2,[.62,1.26,-.21],[.93,.18,-.32],[1,0,0]],
-  [2.5,[.21,1.05,-.63],[0,-.22,-1],[1,0,0]],
-  [3,[-.22,1.01,-.36],[-.97,.02,-.22],[.61,.79,0]],
-  [3.5,[.14,1.3,-.61],[0,.12,-1],[.58,.82,0]],
-  [4,[.48,1.67,-.14],[.62,.76,-.18],[.75,-.64,0]],
-  [4.5,[.18,1.23,-.62],[0,-.12,-1],[.34,-.94,0]],
-  [5,[.42,1.12,-.04],[.16,.07,-1],[.8,-.6,0]],
-  [5.5,[.16,1.28,-.75],[0,0,-1],[1,0,0]],
-  [6,[.53,1.49,-.18],[.86,.48,-.29],[.64,-.76,0]],
-];
+// One extension per damage beat. The arm pulls back while the previous
+// point fades, so a new thrust can start without a gap in the barrage.
 const blend=(a,b,w)=>a.map((x,i)=>x+(b[i]-x)*w);
 export function barragePose(act) {
   const t=act.since, r=REGALIA, phase=Math.max(0,(t-r.project)/r.interval);
-  const enter=smooth((t-r.project)/.085), settle=smooth((t-r.gather+.07)/.16);
+  const enter=smooth((t-r.project)/.048), settle=smooth((t-r.gather+.055)/.15);
   const rise=smooth((t-r.lift)/(r.cut-r.lift)), release=smooth((t-r.cut-.07)/.35);
-  const stroke=swordAlong(PHRASE,phase%6), p=actAt('spell',r.project);
+  const p=actAt('spell',r.project), beat=phase%1;
+  const thrust=smooth(beat/.5)*(1-smooth((beat-.56)/.44));
+  const lane=Math.sin(phase*Math.PI), high=Math.sin(phase*Math.PI*2/3);
+  const stroke={
+    wrist:[.48-.31*thrust+.07*lane,1.16+.12*high+.12*thrust,-.11-.65*thrust],
+    aim:[.14*(1-thrust)+.065*lane,.065*high,-1],
+    roll:[1,.26*lane,0],
+  };
   const pitch=act.pitch??0, c=Math.cos(pitch), s=Math.sin(pitch);
   const incline=([x,y,z])=>[x,y*c-z*s,y*s+z*c];
   const elevation=bladeFrame(act,t).elevation;
@@ -119,9 +111,9 @@ export function barragePose(act) {
   p.sword.aim=blend(blend(p.sword.aim,incline(stroke.aim),enter),aim,settle);
   p.sword.roll=blend(blend(p.sword.roll,incline(stroke.roll),enter),[1,0,0],settle);
   const drive=enter*(1-settle), reach=clamp01((-stroke.wrist[2]-.24)*2);
-  p.twist=p.twist*(1-enter)-.57*stroke.aim[0]*drive+settle*(.32-.7*rise);
+  p.twist=p.twist*(1-enter)+(.56*thrust-.22)*drive+settle*(.32-.7*rise);
   p.bow+=drive*(.13*reach-.07)+settle*(.2-.42*rise);
-  p.crouch+=drive*.13*reach+settle*(.24-.31*rise);
+  p.crouch+=drive*.055*reach+settle*(.24-.31*rise);
   p.tall=.15*rise;
   p.wide+=.11*enter;
   p.other=held(p.other,AWAY,enter*(.68+.3*reach*(1-settle)));
@@ -215,8 +207,8 @@ export function actCamera(act, { calm = false } = {}) {
     const fall = clamp01((act.since - p.twinkle) / (p.drop - p.twinkle));
     const target = calm ? height * 0.46 + 0.7 : height * (1 - fall ** 2) + 0.95;
     const recover=smooth((act.since-p.drop)/(p.cut-p.drop));
-    return { at: [0, 0.34+1.55*recover, Math.max(3, height * .75)*(1-recover)+3.7*recover],
-      look: [0,.34+(target-.34)*(.57+.43*tilt),0],
+    return { at: [0, 0.21+1.68*recover, Math.max(3, height * .75)*(1-recover)+3.7*recover],
+      look: [0,.21+(target-.21)*tilt,0],
       fov: calm ? 78 : 58, from: 0, groundAnchored: true };
   }
   const keys = act.kind === 'technique' ? SHOTS[act.technique] ?? SHOTS.riposte : SHOTS[act.kind];
@@ -248,15 +240,19 @@ export function clearActAngle(shot, base, yaw, reach, actor=base) {
   return null;
 }
 
-// Carry each follow-through straight into the opposite stroke.
+// High forehand, rising backhand, level cut. The endpoint of each cut
+// holds through the rest of its beat and becomes the next starting pose.
+const LOW=[[-.29,.92,-.38],[-.89,-.38,-.32],[.58,.8,0]];
+const HIGH=[[.59,1.57,-.21],[.73,.62,-.32],[.74,-.63,0]];
+const ACROSS=[[-.2,1.17,-.52],[-.55,.03,-.84],[.84,0,-.55]];
 const FLOURISH = [
-  [0,[.54,1.38,-.15],[.93,.24,-.29],[.5,-.82,0]],
-  [.085,[.12,1.21,-.63],[0,-.12,-1],[.85,.52,0]],
-  [.21,[-.28,.98,-.3],[-.92,-.22,-.31],[.5,.8,0]],
-  [.34,[.08,1.22,-.65],[0,.12,-1],[.76,.64,0]],
-  [.46,[.6,1.55,-.17],[.85,.44,-.3],[.74,-.63,0]],
-  [.58,[.17,1.19,-.65],[0,-.14,-1],[.65,.76,0]],
-  [.665,[-.21,1.02,-.41],[-.74,-.26,-.63],[.58,.8,0]],
+  [0,...HIGH],
+  [.072,[.16,1.25,-.67],[0,-.05,-1],[.74,.66,0]],
+  [.123,...LOW],[.241,...LOW],
+  [.32,[.12,1.19,-.65],[0,.05,-1],[.66,.75,0]],
+  [.375,...HIGH],[.487,...HIGH],
+  [.57,[.17,1.23,-.65],[0,.02,-1],[1,0,0]],
+  [.619,...ACROSS],[.664,...ACROSS],
   [.7425,[.36,1.18,-.17],[.08,.03,-1],[1,0,0]],
 ];
 export function flourish(plan,age) {

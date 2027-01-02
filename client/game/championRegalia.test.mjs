@@ -98,11 +98,20 @@ test('the corridor becomes a solid bevelled extension of the posed steel, then r
   film.update(runtime,r.strikes[3]);
   const model=film.live.get('a'), {root,blade,threads,wake}=model;
   assert.ok(threads.visible && wake.visible && !blade.visible);
+  assert.equal(model.guard.visible,false);
+  assert.ok(model.flashes[0].scale.x>0);
+  assert.ok(model.flashes[0].position.distanceTo(new THREE.Vector3())>12);
+  const shaftWidth=wake.children[0].scale.x;
+  film.update(runtime,r.strikes[15]);
+  assert.equal(wake.children[0].scale.x,shaftWidth);
+  assert.ok(wake.children[0].scale.z>24);
   film.update(runtime,r.lift-.01);
+  assert.ok(model.guard.visible && model.guard.children.length>=8);
+  assert.ok(model.flashes.every(f=>f.scale.x===0));
   assert.equal(blade.scale.z-blade.position.z,r.far);
   assert.ok(!threads.visible && !wake.visible && blade.visible);
   blade.geometry.computeBoundingBox();
-  assert.ok(blade.geometry.boundingBox.max.y>.15 && blade.geometry.boundingBox.min.y<-.15);
+  assert.ok(blade.geometry.boundingBox.max.y>.5 && blade.geometry.boundingBox.min.y<-.5);
   steel.rotation.x=-.55;
   film.update(runtime,r.lift+.06);
   const tip=blade.localToWorld(new THREE.Vector3(0,0,-1));
@@ -120,9 +129,9 @@ test('the corridor becomes a solid bevelled extension of the posed steel, then r
   assert.equal(disposed,1);
 });
 
-test('three six-beat phrases stay continuous and extend on each thrust',()=>{
+test('all eighteen contacts extend the arm and recover continuously',()=>{
   const pose=since=>barragePose({since,yaw:0,pitch:-.24}).pose.sword;
-  for(let i=5;i<18;i+=6)assert.ok(pose(r.strikes[i]).wrist[2]<-.7);
+  for(let i=0;i<18;i++)assert.ok(pose(r.strikes[i]).wrist[2]<-.7);
   for(let t=r.project;t<r.free;t+=1/240){
     const a=pose(t),b=pose(t+.001);
     assert.ok(Math.hypot(...a.aim)>.5 && Math.hypot(...a.roll)>.4);
@@ -200,4 +209,17 @@ test('the paired cuts plant alternate feet and leave both down for the stab',()=
   }
   const end=championFooting(0,{coil:.7425});
   assert.ok(end.L.lift+end.R.lift<1e-6);
+});
+
+import {pointAt} from './regalBlade.mjs';
+test('each thrust travels outward to a longer endpoint and stays there through the fade',()=>{
+  let previous=0;
+  for(let i=0;i<r.strikes.length;i++){
+    const end=pointAt(i,.5);
+    assert.ok(end>previous);
+    assert.ok(pointAt(i,.1)<pointAt(i,.3) && pointAt(i,.3)<end);
+    assert.equal(pointAt(i,1),end);
+    assert.equal(end,bladeFrame({yaw:0,pitch:0},r.strikes[i]).length);
+    previous=end;
+  }
 });

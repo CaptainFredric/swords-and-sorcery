@@ -47,7 +47,7 @@ import { REGALIA } from '../../shared/src/regalia.mjs';
 import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
 import { CHAMPION, CHAMPION_FIRSTS, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
-import { flurryOrbit, updateMirror } from './flurryOrbit.mjs';
+import { flurryOrbit, spellOrbit, updateMirror } from './flurryOrbit.mjs';
 import { actPose, flourish } from './championActs.mjs';
 import { ChampionLook } from './championView.mjs';
 import { spellInHand, spellSize } from './handSpell.mjs';
@@ -1588,7 +1588,7 @@ export class RemotePlayers {
       actPose(plan,{kind:'sprint',since:returned+.08,returning:true});
     const orbitAge=serverNow-championOf(pb)?.volleyAt;
     const duet=acting?.kind==='spell' && acting.since>=.205 && acting.since<.71;
-    const orbit=duet ? flurryOrbit((acting.since-.205)*.7425/.505) : (!acting && !crowned && state!=='dead' && state!=='stagger') ? flurryOrbit(orbitAge) : null;
+    const orbit=duet ? spellOrbit((acting.since-.205)*.7425/.505) : (!acting && !crowned && state!=='dead' && state!=='stagger') ? flurryOrbit(orbitAge) : null;
     if(duet && orbit) {
       shell.root.rotation.y+=orbit.angle;
       shell.root.position.x-=Math.sin(shell.root.rotation.y)*orbit.radius;

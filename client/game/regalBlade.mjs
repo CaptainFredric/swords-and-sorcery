@@ -29,16 +29,16 @@ function filament(parent, color) {
 // the edge, bevel and recessed fuller keep distinct normals in grazing light.
 function crystal() {
   const positions=[], colors=[];
-  const stations=[[0,.028],[.055,.22],[.13,.68],[.185,.80],[.68,.75],[.84,.66],[1,0]];
+  const stations=[[0,.12],[.041,.61],[.067,.94],[.105,.84],[.71,.8],[.86,.69],[1,0]];
   const profile=[[-1,0],[-.945,.035],[-.75,.16],[-.15,.24],[-.11,.19],
     [0,.21],[.11,.19],[.15,.24],[.75,.16],[.945,.035],[1,0]];
-  const palette=[0xffe4a2,0xe7c4ff,0x8036de,0xffca58,0x492090,
-    0x6935cd,0xffda86,0xad65ff,0xf2dcff,0xffefb1].map(c=>new THREE.Color(c));
+  const palette=[0xffe4a2,0xe7c4ff,0x5322a0,0xffca58,0x492090,
+    0x6935cd,0xffda86,0xba85ff,0xf2dcff,0xffefb1].map(c=>new THREE.Color(c));
   for(const side of [-1,1]) for(let j=1;j<stations.length;j++) {
     for(let k=0;k<profile.length-1;k++){
       for(const [s,p] of [[0,0],[0,1],[1,0],[1,0],[0,1],[1,1]]){
         const [z,width]=stations[j-1+s], [x,y]=profile[k+p];
-        positions.push(R.width*x*width,side*y*width,-z);
+        positions.push(R.width*x*width,side*y*width*2.35,-z);
         const color=palette[k], light=.75+.42*z;
         colors.push(color.r*light,color.g*light,color.b*light);
       }
@@ -52,6 +52,43 @@ function crystal() {
     roughness:.28,metalness:.18,emissive:0x381061,transparent:true,depthWrite:true});
   material.forceSinglePass=true;
   return new THREE.Mesh(geo,material);
+}
+
+// A single spectral book guard opens from the spine of the real guard.
+function bookGuard() {
+  const guard=new THREE.Group();
+  const leaf=(outline,depth,color)=>{
+    const shape=new THREE.Shape(outline.map(([x,y])=>new THREE.Vector2(x,y)));
+    const geometry=new THREE.ExtrudeGeometry(shape,{depth,bevelSize:.045,
+      bevelThickness:.045,bevelSegments:1}).translate(0,0,-depth/2).rotateX(-Math.PI/2);
+    guard.add(new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({
+      color,metalness:.31,roughness:.28,emissive:color,emissiveIntensity:.19
+    })));
+  };
+  for(const side of [-1,1]){
+    const points=a=>a.map(([x,y])=>[x*side,y]);
+    leaf(points([[0,0],[.72,.16],[1.92,.23],[2.14,.94],[1.08,.68],[0,.48]]),.31,0xf6ba50);
+    leaf(points([[.11,.12],[.7,.27],[1.83,.35],[1.96,.78],[1.03,.56],[.11,.39]]),.36,0x5422a5);
+    leaf(points([[.16,.46],[1.05,.64],[1.98,.91],[1.75,1.02],[.96,.81]]),.21,0xffebbd);
+  }
+  const jewel=mesh(guard,new THREE.OctahedronGeometry(.39),0xffd868);
+  jewel.position.z=-.32;
+  jewel.scale.set(.83,1.11,1.35);
+  // Carry the gold down through the hand so the projected guard never floats.
+  const grip=mesh(guard,new THREE.CylinderGeometry(.095,.074,.63,8),0xb98239);
+  grip.rotation.x=Math.PI/2;
+  grip.position.z=.19;
+  const pommel=mesh(guard,new THREE.OctahedronGeometry(.135),0xffdb82);
+  pommel.position.z=.51;
+  guard.position.z=-.17;
+  return guard;
+}
+
+// The tip leaves the hand, reaches the current limit at contact, then
+// holds there as the shaft fades. Successive strikes share a fixed width.
+export function pointAt(index,age) {
+  const limit=bladeFrame({yaw:0,pitch:0},R.strikes[index]).length;
+  return limit*ease(age/.5);
 }
 
 function project(model,t,length,form,lock,shrink) {
@@ -74,27 +111,39 @@ function project(model,t,length,form,lock,shrink) {
     m.material.opacity=.74*(1-lock);
   });
   wake.visible=t>=R.project && lock<1;
+  for(const flash of model.flashes)flash.scale.setScalar(0);
   if(!wake.visible)return;
   const current=Math.floor(phase);
   wake.children.forEach((m,i)=>{
     const index=current-Math.floor(i/3), lane=i%3;
-    const age=phase-index-lane*.09;
-    m.visible=index>=0 && index<R.strikes.length && age>=0 && age<1.44;
+    const age=phase-index;
+    m.visible=index>=0 && index<R.strikes.length && age>=0 && age<1.55;
     if(!m.visible)return;
-    const sign=index%2?1:-1, stab=index%6===5;
-    const u=ease(age/.93);
-    m.position.set(stab?0:sign*(u-.5)*2,.2+.45*Math.sin(Math.PI*u),
-      -length*(.16+lane*.3+.16*u));
-    m.rotation.set(stab?0:-.24,stab?Math.PI/2:0,stab?0:sign*(.46+.3*u),'ZYX');
-    m.scale.set((stab?length*.19:1.98)*ease(age/.4),.84,1);
-    m.material.opacity=(1-lock)*ease(age/.18)*(1-ease((age-.49)/.95));
+    const reach=pointAt(index,age);
+    const side=index%2===0?1:-1;
+    const x=side*(lane===0?.64:lane===1?-1.37:1.31);
+    const y=.62*Math.sin((index+.5)*2*Math.PI/3)+(lane-1)*.36;
+    const end=Math.max(.001,reach);
+    m.position.set(0,0,0);
+    m.quaternion.setFromUnitVectors(model.axis.set(0,0,-1),
+      model.tip.set(x*ease(age/.5),y*ease(age/.5),-end).normalize());
+    const width=lane===0?.205:.095;
+    m.scale.set(width,width,end);
+    if(lane===0){
+      const flash=model.flashes[i/3];
+      flash.position.set(0,0,-end).applyQuaternion(m.quaternion);
+      flash.scale.setScalar((.24+.024*end)*ease(age/.22)*(1-ease((age-.5)/.38)));
+      flash.rotation.z=(index%2?-.3:.3)+age*.6;
+    }
+    m.material.opacity=(lane===0?1:.65)*(1-lock)*ease(age/.13)*(1-ease((age-.53)/1.02));
   });
 }
 
 function forge() {
   const root=new THREE.Group(),blade=crystal(),wake=new THREE.Group(),star=new THREE.Group();
   const threads=new THREE.Group();
-  root.add(blade,wake,star,threads);
+  const guard=bookGuard();
+  root.add(blade,wake,star,threads,guard);
   filament(threads,0xffdd8c);
   filament(threads,0xe8caff);
   // A short trail preserves the arc even when a frame skips the middle of the cut.
@@ -109,18 +158,23 @@ function forge() {
     plane.material.blending=THREE.AdditiveBlending;
   }
   for(let i=0;i<6;i++) {
-    const shape=new THREE.Shape();
-    shape.moveTo(-1,-.5);
-    shape.quadraticCurveTo(.2,.4,1,.42);
-    shape.quadraticCurveTo(.15,.68,-1,-.5);
-    const stroke=mesh(wake,new THREE.ShapeGeometry(shape,20),[0xffe481,0xf8edff,0xd799ff][i%3],.76);
+    const point=new THREE.OctahedronGeometry(1).scale(1,1,.5).translate(0,0,-.5);
+    const stroke=mesh(wake,point,[0xfff5bd,0xe5c6ff,0xb175ff][i%3],.85);
     stroke.renderOrder=5;
+    stroke.material.forceSinglePass=true;
+  }
+  const flashes=[new THREE.Group(),new THREE.Group()];
+  root.add(...flashes);
+  for(const flash of flashes)for(const angle of [0,Math.PI/2]){
+    const ray=mesh(flash,new THREE.OctahedronGeometry(1),0xfff1bd);
+    ray.scale.set(.113,1,.11);
+    ray.rotation.z=angle;
   }
   for(let i=0;i<4;i++){
     const ray=mesh(star,new THREE.OctahedronGeometry(1),i%2?0xffcb35:0xffffff);
     ray.scale.set(.065,i%2?.72:1.2,.065);ray.rotation.z=i*Math.PI/4;
   }
-  return {root,blade,wake,star,trail,threads,grip:v(),tip:v(),axis:v(),turn:new THREE.Quaternion()};
+  return {root,blade,guard,flashes,wake,star,trail,threads,grip:v(),tip:v(),axis:v(),turn:new THREE.Quaternion()};
 }
 
 export function orbitFrame(t) {
@@ -203,6 +257,10 @@ export class RegalBlade {
       }
       blade.visible=lock>0 && shrink<.997;
       const width=mix(.055,1,Math.pow(clamp01((length-1.5)/(R.far-1.5)),.62))*lock;
+      model.guard.visible=blade.visible;
+      model.guard.scale.setScalar(.69*width);
+      // Turn the ridge into view as the weapon rises, pivoting on its long axis.
+      blade.rotation.z=model.guard.rotation.z=-.26-.36*Math.sin(pitch);
       blade.position.z=-.23;
       blade.scale.set(width,width,Math.max(.001,length-.23));
       trail.visible=!special && t>=R.lift && t<R.cut+.095;
