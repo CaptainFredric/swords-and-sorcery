@@ -1,3 +1,4 @@
+import { replaySwing } from './swingReplay.mjs';
 import { CHAMPION_FIRSTS } from '../../shared/src/champion.mjs';
 import * as THREE from 'three';
 import { swingRecipe } from './sound/soundRecipes.mjs';
@@ -14,37 +15,47 @@ export function arcSound(index) {
 // Two tapered ribbons, with the gold edge leading the violet wake.
 export class ChampionArcs {
   constructor(scene) { this.scene = scene; this.live = []; }
-  echo(model,point,yaw,at,life=.2475,approach=0,stance=null) {
+  echo(model,point,yaw,at,life=.2475,approach=0,stance=null,tape=null) {
     if (!model) return;
     const root=new THREE.Group(), tint=new THREE.MeshBasicMaterial({color:0xcbacff,transparent:true,opacity:.45,depthWrite:false});
     model.updateWorldMatrix(true,true);
     const inverse=model.matrixWorld.clone().invert();
+    // Freeze each skeleton once in the original bind frame. Detached skins
+    // can move with the echo without sampling every vertex on the CPU.
+    const skins=new Map(), rigid=[];
     model.traverseVisible(m=>{
-      if (!m.isMesh || m.material?.transparent || m.isInstancedMesh) return;
-      // Freeze a single pose in mesh space. Sharing a live skin would
-      // apply the owner's world transform again as the echo moves away.
-      let geometry=m.geometry;
-      if (m.isSkinnedMesh) {
-        const count=m.geometry.attributes.position.count;
-        const position=new THREE.BufferAttribute(new Float32Array(3*count),3);
-        const v=new THREE.Vector3();
-        for (let i=0;i<count;i++) {
-          m.getVertexPosition(i,v);
-          position.setXYZ(i,v.x,v.y,v.z);
+      if (!m.isMesh || m.material?.transparent || m.isInstancedMesh || !m.layers.mask) return;
+      let copy;
+      if(m.isSkinnedMesh) {
+        let skin=skins.get(m.skeleton);
+        if(!skin){
+          const bones=m.skeleton.bones.map(b=>({matrixWorld:b.matrixWorld.clone()}));
+          skin=new THREE.Skeleton(bones,m.skeleton.boneInverses);
+          skins.set(m.skeleton,skin);
         }
-        geometry=new THREE.BufferGeometry();
-        geometry.setAttribute('position',position);
-        if (m.geometry.index) geometry.setIndex(m.geometry.index.clone());
+        copy=new THREE.SkinnedMesh(m.geometry,tint);
+        copy.bindMode=THREE.DetachedBindMode;
+        copy.bind(skin,m.bindMatrix);
+        // Attached source meshes use inverse(world) after skinning. Keep
+        // that transform frozen even after the source starts its next pose.
+        const inverseBind=m.bindMode===THREE.AttachedBindMode
+          ? m.matrixWorld.clone().invert() : m.bindMatrixInverse.clone();
+        copy.onBeforeRender=()=>copy.bindMatrixInverse.copy(inverseBind);
+        copy.frustumCulled=false;
+        // Transparent sorting otherwise recomputes a sphere from every skinned vertex.
+        copy.boundingSphere=m.boundingSphere?.clone() ?? new THREE.Sphere(new THREE.Vector3(0,1,0),3);
+      } else {
+        copy=new THREE.Mesh(m.geometry,tint);
+        if(tape)rigid.push([m,copy]);
       }
-      const copy=new THREE.Mesh(geometry,tint);
-      copy.userData.baked=m.isSkinnedMesh;
       copy.matrixAutoUpdate=false;
       copy.matrix.multiplyMatrices(inverse,m.matrixWorld);
       root.add(copy);
     });
     root.scale.copy(model.getWorldScale(new THREE.Vector3()));
     this.scene.add(root);
-    (this.echoes??=[]).push({root,tint,point,yaw,at,life,approach,stance});
+    const play=tape ? replaySwing(tape,skins,rigid) : null;
+    (this.echoes??=[]).push({root,tint,point,yaw,at,life,approach,stance,skins,play});
     return root;
   }
   draw({point, life, rise=0, sector=false, yaw = 0, lean = 0, index, at, radius = 2.35, glint = false, ground = false}) {
@@ -110,16 +121,17 @@ export class ChampionArcs {
     }
   }
   update(now) {
-    if(this.echoes) this.echoes=this.echoes.filter(({root,tint,point,yaw,at,life,approach,stance})=>{
+    if(this.echoes) this.echoes=this.echoes.filter(({root,tint,point,yaw,at,life,approach,stance,skins,play})=>{
       const t=Math.min(1,Math.max(0,(now-at)/life));
-      const offset = stance === 'spin' ? 0 : stance === 'brace' ? .67 - .16 * Math.sin(t*Math.PI)
+      play?.(t);
+      const offset = play || stance === 'spin' ? 0 : stance === 'brace' ? .67 - .16 * Math.sin(t*Math.PI)
         : approach ? -approach*(1-t)**3 : Math.sin(t*Math.PI)*1.05;
       root.position.set(point.x-offset*Math.sin(yaw),point.y,point.z-offset*Math.cos(yaw));
       root.rotation.y = stance === 'spin' ? yaw + 2 * Math.PI * t
         : stance || approach ? yaw : yaw + (t - .5) * 1.6;
       tint.opacity=.52*Math.sin(Math.PI*Math.sqrt(t));
       if(t>=1){
-        for (const m of root.children) if (m.userData.baked) m.geometry.dispose();
+        for(const skin of skins.values())skin.dispose();
         root.removeFromParent();
         tint.dispose();
       }

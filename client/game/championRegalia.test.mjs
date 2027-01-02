@@ -81,21 +81,145 @@ test('the lift impulse stays brief and leaves the reduced-motion view still',()=
   for (const dt of [0,.025,.05,.1,.2]) assert.deepEqual(look(r.lift+dt,true),look(0,true));
 });
 
-test('the growing sword alternates its tilt, then settles and solidifies before the lift',()=>{
+import * as THREE from 'three';
+import {barragePose} from './championActs.mjs';
+import {ChampionArcs} from './championArcs.mjs';
+import {segmentAabbHit} from '../../shared/src/collision.mjs';
+
+test('the corridor becomes a solid bevelled extension of the posed steel, then retracts and is reused',()=>{
   const act={kind:'spell',at:0,until:r.free,yaw:0,pitch:0};
   const player={id:'a',alive:true,position:{x:0,y:0,z:0},ultimateState:{champion:{act}}};
-  const runtime={scene:{add(){}},latestSnapshot:{players:[player]},localAuth:player,
-    remotePlayers:{gripOf(){},modelOf(){}},arcs:{echo(){}}};
+  const steel=new THREE.Group();
+  steel.position.set(.36,1.2,-.44);
+  steel.rotation.x=-Math.PI/2;
+  const runtime={scene:new THREE.Scene(),latestSnapshot:{players:[player]},localAuth:player,
+    remotePlayers:{gripOf(){},modelOf(){},regalSwordOf:()=>steel},arcs:{echo(){}}};
   const film=new RegalBlade();
   film.update(runtime,r.strikes[3]);
-  const {blade,threads,wake}=film.live.get('a');
-  const start=blade.scale.z, tilt=blade.rotation.z, alpha=blade.children[3].material.opacity;
-  assert.ok(threads.visible && wake.visible);
-  film.update(runtime,r.strikes[4]);
-  assert.ok(tilt*blade.rotation.z<0 && blade.scale.z>start);
+  const model=film.live.get('a'), {root,blade,threads,wake}=model;
+  assert.ok(threads.visible && wake.visible && !blade.visible);
+  assert.equal(model.guard.visible,false);
+  assert.ok(model.flashes[0].scale.x>0);
+  assert.ok(model.flashes[0].position.distanceTo(new THREE.Vector3())>12);
+  const shaftWidth=wake.children[0].scale.x;
+  film.update(runtime,r.strikes[15]);
+  assert.equal(wake.children[0].scale.x,shaftWidth);
+  assert.ok(wake.children[0].scale.z>24);
   film.update(runtime,r.lift-.01);
-  assert.equal(blade.scale.z,r.far);
-  assert.ok(!threads.visible && !wake.visible && !blade.rotation.z);
-  assert.ok(blade.children[3].material.opacity>alpha);
+  assert.ok(model.guard.visible && model.guard.children.length>=8);
+  assert.ok(model.flashes.every(f=>f.scale.x===0));
+  assert.equal(blade.scale.z-blade.position.z,r.far);
+  assert.ok(!threads.visible && !wake.visible && blade.visible);
+  blade.geometry.computeBoundingBox();
+  assert.ok(blade.geometry.boundingBox.max.y>.5 && blade.geometry.boundingBox.min.y<-.5);
+  steel.rotation.x=-.55;
+  film.update(runtime,r.lift+.06);
+  const tip=blade.localToWorld(new THREE.Vector3(0,0,-1));
+  assert.ok(tip.distanceTo(steel.localToWorld(new THREE.Vector3(0,r.far,0)))<1e-6);
+  assert.ok(root.position.distanceTo(steel.position)<1e-6);
+  film.update(runtime,r.cut+.145);
+  assert.ok(blade.scale.z<r.far && blade.scale.x>.5);
+  film.update(runtime,r.free);
+  assert.ok(!root.parent && !film.live.size);
+  film.update(runtime,.1);
+  assert.equal(film.live.get('a'),model);
+  let disposed=0;
+  blade.geometry.addEventListener('dispose',()=>disposed++);
   film.dispose();
+  assert.equal(disposed,1);
+});
+
+test('all eighteen contacts extend the arm and recover continuously',()=>{
+  const pose=since=>barragePose({since,yaw:0,pitch:-.24}).pose.sword;
+  for(let i=0;i<18;i++)assert.ok(pose(r.strikes[i]).wrist[2]<-.7);
+  for(let t=r.project;t<r.free;t+=1/240){
+    const a=pose(t),b=pose(t+.001);
+    assert.ok(Math.hypot(...a.aim)>.5 && Math.hypot(...a.roll)>.4);
+    assert.ok(Math.hypot(...a.wrist.map((x,i)=>x-b.wrist[i]))<.04);
+  }
+});
+
+test('the camera stays on the same side of a bridge as the airborne actor',()=>{
+  const slab={center:[0,3,0],size:[20,.6,20]};
+  const reach=(a,b)=>segmentAabbHit(a,b,slab)?.t??1;
+  for(const [kind,y] of [['plunge',6],['jump',0]]){
+    const shot=actCamera({kind,since:.43,groundY:0,hoverY:6});
+    const point=clearActAngle(shot,{x:0,y:0,z:0},0,reach,{x:0,y,z:0});
+    assert.ok(point && (y ? point[1]>3.3 : point[1]<2.7));
+    assert.equal(reach([0,y+1.3,0],point),1);
+  }
+});
+
+test('a displaced echo freezes the old pose and shares the original geometry safely',()=>{
+  const scene=new THREE.Scene(),model=new THREE.Group(),arcs=new ChampionArcs(scene);
+  const geometry=new THREE.BoxGeometry(),n=geometry.attributes.position.count;
+  geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(new Uint16Array(4*n),4));
+  geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(Array.from({length:n*4},(_,i)=>i%4?0:1),4));
+  const mesh=new THREE.SkinnedMesh(geometry,new THREE.MeshBasicMaterial()),bone=new THREE.Bone();
+  model.add(mesh);mesh.add(bone);mesh.bind(new THREE.Skeleton([bone]));
+  model.position.x=5;bone.position.y=2;model.updateMatrixWorld(true);
+  const expected=mesh.getVertexPosition(0,new THREE.Vector3());
+  const echo=arcs.echo(model,new THREE.Vector3(),0,0),copy=echo.children[0];
+  bone.position.y=4;model.updateMatrixWorld(true);arcs.update(.1);
+  echo.updateMatrixWorld(true);copy.onBeforeRender();copy.skeleton.update();
+  assert.equal(copy.geometry,geometry);
+  assert.ok(copy.getVertexPosition(0,new THREE.Vector3()).distanceTo(expected)<1e-5);
+  arcs.update(.3);
+  assert.equal(echo.parent,null);
+});
+
+import {recordSwing} from './swingReplay.mjs';
+
+test('the delayed stroke moves the sword at the trigger point after its owner leaves',()=>{
+  const scene=new THREE.Scene(),model=new THREE.Group(),arcs=new ChampionArcs(scene);
+  const sword=new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+  model.add(sword);
+  model.position.x=8;
+  const tape=recordSwing(null,model,{at:2,since:0});
+  sword.position.z=-1;
+  recordSwing(tape,model,{at:2,since:.1});
+  sword.position.z=-4;
+  model.position.x=19;
+  const echo=arcs.echo(model,new THREE.Vector3(8,0,0),0,3,.4,0,'thrust',tape);
+  arcs.update(3.2);
+  const point=echo.children[0].getWorldPosition(new THREE.Vector3());
+  assert.ok(point.distanceTo(new THREE.Vector3(8,0,-.5))<1e-6);
+  assert.equal(sword.position.z,-4);
+  arcs.update(3.5);
+  assert.equal(scene.children.length,0);
+});
+
+import {orbitEye} from './regalBlade.mjs';
+import {championFooting} from './chivalryChain.mjs';
+
+test('the participant camera reaches the rear hemisphere before handing back the chase camera',()=>{
+  for(const yaw of [0,1.7,-2.4]){
+    const grip=new THREE.Vector3(2,5,3);
+    const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+    assert.ok(orbitEye(0,yaw,grip,3).sub(grip).dot(forward)>5);
+    assert.ok(orbitEye(.78,yaw,grip,3).sub(grip).dot(forward)<-2.9);
+  }
+});
+
+test('the paired cuts plant alternate feet and leave both down for the stab',()=>{
+  for(let i=0;i<3;i++){
+    const {L,R}=championFooting(0,{coil:(i+.5)*.2475});
+    assert.ok((i%2?R:L).lift>.12);
+    assert.equal((i%2?L:R).lift,0);
+  }
+  const end=championFooting(0,{coil:.7425});
+  assert.ok(end.L.lift+end.R.lift<1e-6);
+});
+
+import {pointAt} from './regalBlade.mjs';
+test('each thrust travels outward to a longer endpoint and stays there through the fade',()=>{
+  let previous=0;
+  for(let i=0;i<r.strikes.length;i++){
+    const end=pointAt(i,.5);
+    assert.ok(end>previous);
+    assert.ok(pointAt(i,.1)<pointAt(i,.3) && pointAt(i,.3)<end);
+    assert.equal(pointAt(i,1),end);
+    assert.equal(end,bladeFrame({yaw:0,pitch:0},r.strikes[i]).length);
+    previous=end;
+  }
 });

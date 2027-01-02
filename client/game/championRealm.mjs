@@ -78,19 +78,19 @@ export class ChampionRealm {
         float front=smoothstep(0.,.32,age);
         float edge=smoothstep(front-.08,front,p.x);
         float down=smoothstep(.26,.57,age);
-        float side=p.y-.28-.44*p.x+.085*down+.055*sin(3.14*p.x)+.009*sin(56.*p.x+12.*age)*(1.-calm);
+        float side=p.y-.21-.58*p.x+.045*down;
         float line=abs(side);
         float opening=smoothstep(.35,1.,age);
-        float flare=(1.-smoothstep(.0,.085,line))*(1.-edge)*step(.0001,age);
+        float flare=(1.-smoothstep(.0,.034,line))*(1.-edge)*step(.0001,age);
         float returnEdge=1.-smoothstep(down-.05,down+.05,1.-p.x);
-        flare=max(flare*(1.-down),returnEdge*(1.-smoothstep(.012,.15,line))*(1.-opening));
+        flare=max(flare*(1.-down),returnEdge*(1.-smoothstep(.004,.056,line))*(1.-opening));
         vec2 q=p;
         q.x+=sign(side)*opening*.28*(1.-calm);
         q.y-=sign(side)*opening*.72*(1.-calm);
         if(line<opening*.72 && flare<.01) discard;
         vec3 c=texture2D(picture,q).rgb;
         if(line<opening*.72) c=vec3(.14,.01,.3);
-        c+=flare*vec3(.65,.13,1.1)+vec3(1.8,1.3,.32)*(1.-smoothstep(0.,.014,line))*(1.-edge)*step(.0001,age);
+        c+=flare*vec3(.65,.13,1.1)+vec3(1.8,1.3,.32)*(1.-smoothstep(0.,.005,line))*(1.-edge)*step(.0001,age);
         gl_FragColor=vec4(c,mix(.49,.98,flare)*(1.-smoothstep(.8,1.,age)));
         #include <colorspace_fragment>
       }`,transparent:true,depthTest:false,depthWrite:false});
@@ -124,7 +124,7 @@ export class ChampionRealm {
       return true;
     }
     if(!this.hall) return false;
-    this.exit ??= now-(this.material.uniforms.age.value>.1?.14:0);
+    this.exit ??= now-(this.material.uniforms.age.value>.1?.147:0);
     const age=(now-this.exit)/(calm ? .16 : .42);
     if(age>=1) {this.dispose();return false;}
     const clear=renderer.autoClear;

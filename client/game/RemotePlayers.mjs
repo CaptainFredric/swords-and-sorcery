@@ -1,3 +1,4 @@
+import { recordSwing } from './swingReplay.mjs';
 import { HeldShield, SHIELD_RIDE, bashTurns, rideTurns, throwPose } from './shieldView.mjs';
 import { shieldInHand, shieldStance } from '../../shared/src/shield.mjs';
 import { whirlRevolution } from './techniqueMotion.mjs';
@@ -46,7 +47,7 @@ import { REGALIA } from '../../shared/src/regalia.mjs';
 import { championFooting, chivalryChainPresentation } from './chivalryChain.mjs';
 import { CHAMPION, CHAMPION_FIRSTS, championAct, championOf, championScene } from '../../shared/src/champion.mjs';
 import { championPose } from './championFilm.mjs';
-import { flurryOrbit, updateMirror } from './flurryOrbit.mjs';
+import { flurryOrbit, spellOrbit, updateMirror } from './flurryOrbit.mjs';
 import { actPose, flourish } from './championActs.mjs';
 import { ChampionLook } from './championView.mjs';
 import { spellInHand, spellSize } from './handSpell.mjs';
@@ -747,6 +748,9 @@ export class RemotePlayers {
 
   /** A knight's model as it is drawn (or null), for what is stuck in him. */
   /** Where the grip of the sword is that he is still drawn with (another knight is drawn a moment behind what the server last said of him), or null. */
+  regalSwordOf(id) {
+    return this.#shellOf(id)?.championLook?.sword?.sword?.group;
+  }
   gripOf(id, out) {
     const shell = this.#shellOf(id), grip = shell?.visualInstance?.sockets?.sword;
     return grip && shell.root.visible && !shell.root.userData.swordGone ? grip.getWorldPosition(out) : null;
@@ -756,8 +760,14 @@ export class RemotePlayers {
     if (shell) shell.root.userData.boltLanding=at;
   }
   swordEcho(arcs, event, stance) {
-    const visual = this.#shellOf(event.playerId)?.visualInstance;
+    const shell = this.#shellOf(event.playerId);
+    const visual = shell?.visualInstance;
     if (!visual?.root) return;
+    const tape = shell.swingTape;
+    if (stance === 'thrust' && tape?.model === visual.root && tape.frames.length >= 2 &&
+        event.at >= tape.at && event.at - tape.at <= 4) {
+      return arcs.echo(visual.root, event.point, event.yaw, event.at, .37, 0, stance, tape);
+    }
     const capture = () => arcs.echo(visual.root, event.point, event.yaw, event.at, .37, 0, stance);
     if (!visual.animator?.snapshotArms) return capture();
     const plan = { motion: {} };
@@ -1577,8 +1587,8 @@ export class RemotePlayers {
     if(!acting && returned>=0 && returned<.29 && !pb.attackActive && state!=='dead')
       actPose(plan,{kind:'sprint',since:returned+.08,returning:true});
     const orbitAge=serverNow-championOf(pb)?.volleyAt;
-    const duet=acting?.kind==='spell' && acting.since<.68;
-    const orbit=duet ? flurryOrbit(acting.since*.7425/.68) : (!acting && !crowned && state!=='dead' && state!=='stagger') ? flurryOrbit(orbitAge) : null;
+    const duet=acting?.kind==='spell' && acting.since>=.205 && acting.since<.71;
+    const orbit=duet ? spellOrbit((acting.since-.205)*.7425/.505) : (!acting && !crowned && state!=='dead' && state!=='stagger') ? flurryOrbit(orbitAge) : null;
     if(duet && orbit) {
       shell.root.rotation.y+=orbit.angle;
       shell.root.position.x-=Math.sin(shell.root.rotation.y)*orbit.radius;
@@ -1586,7 +1596,18 @@ export class RemotePlayers {
     }
     if (championOf(pb) && !acting && !crowned) {
       const cut = plan.chivalryChain && plan.layers?.sword;
-      // Short chains already have an idle upper body during the return step.
+      if(cut && !orbit && !plan.turn){
+        // Keep the authored clip and contact times. Carry the thrust into the
+        // diagonal recovery and let the free shoulder lead into the spin.
+        const t=cut.at ?? cut.time;
+        const accent=(at,span)=>Math.max(0,1-Math.abs(t-at)/span)**2;
+        const reach=accent(.4,.24), sweep=accent(1.1,.33);
+        plan.motion.extra.push(
+          {bone:'chest',axis:[0,1,0],angle:.14*reach-.16*sweep},
+          {bone:'spine',axis:[1,0,0],angle:-.09*reach},
+          {bone:'upper_arm.L',axis:[0,0,1],angle:.17*reach+.21*sweep});
+        plan.motion.crouch=(plan.motion.crouch??0)+.095*reach+.06*sweep;
+      }
       const settling = !cut && state === 'idle' && chivalryChainPresentation(pb, serverNow)?.idle;
       const coil=orbit ? orbitAge : null;
       if (orbit) {
@@ -1854,6 +1875,11 @@ export class RemotePlayers {
       if (championOf(pb) || mayBe || shell.championLook) {
         if (shell.championLookOf !== shell.visualInstance) { shell.championLook?.dispose(); shell.championLook = new ChampionLook(shell.visualInstance, this.scene); shell.championLookOf = shell.visualInstance; }
         shell.championLook.set(pb, serverNow, dt, pb.position, { ready: mayBe, hot: shell.chivalryBlade?.steel, eye: (shell === this.self ? this.filmedFrom : null) ?? this.seenFrom ?? null });
+      }
+      if (acting?.kind === 'attack' && shell.visualInstance?.root) {
+        shell.swingTape = recordSwing(shell.swingTape, shell.visualInstance.root, acting);
+      } else if (shell.swingTape && (!pb.alive || serverNow - shell.swingTape.at > 4)) {
+        shell.swingTape = null;
       }
       if (orbit || shell.flurryTwin) updateMirror(shell,orbit);
       // an ordinary cut: the streak its blade leaves in the air

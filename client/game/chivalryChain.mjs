@@ -1,3 +1,4 @@
+import { CHAMPION_SWING } from '../../shared/src/champion.mjs';
 // Spells & Chivalry's chain as it is shown (shared/src/combat.mjs CHIVALRY_CHAIN): one authored performance of the whole
 // chain, 'Chivalry_Chain' (tools/assets/build-chivalry-chain.mjs), played on the server's own clock, so that the sword
 // seen is the sword that hits: the long stab, the elemental slash from left to right, and the spin that goes on round
@@ -141,6 +142,15 @@ export function championFooting(time, { follows = false, stop = 0, coil = null }
   const u = Math.max(0, Math.min(1, ((coil ?? time) - start) / (end - start)));
   const ease = t => t*t*(3-2*t);
   const step = (index) => {
+    // Three alternating plants during the paired cuts. Arrive at the same
+    // stance the following thrust expects, even if the next input is late.
+    if (slot === 3) {
+      const phase = Math.max(0, Math.min(3, coil / CHAMPION_SWING.interval));
+      const beat = Math.min(2, Math.floor(phase)), local = phase - beat;
+      const targets = [from, [from[0], -.32], to, to];
+      const z = targets[beat][index] + (targets[beat+1][index] - targets[beat][index]) * ease(local);
+      return { z, lift: index === (beat+1)%2 ? .13*Math.sin(Math.PI*local)**2 : 0 };
+    }
     const first = returning ? Number(from[0] === 0) : slot % 2;
     const t = Math.max(0, Math.min(1, 2*u - Number(index !== first)));
     return { z: from[index] + (to[index] - from[index]) * ease(t),
