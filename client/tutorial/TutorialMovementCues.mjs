@@ -16,7 +16,7 @@ export class TutorialMovementCues {
     this.runId = this.director.runId;
     this.facts = new Set(); this.start = null; this.previous = null;
     this.travel = 0; this.sprinted = false; this.exhausted = false;
-    this.lookTravel = 0; this.sprintSince = null;
+    this.lookTravel = 0; this.sprintSince = null; this.turned = null;
     // winded now: run out of stamina by a Sprint, and not yet back to where a Sprint may start again
     this.winded = false;
   }
@@ -42,8 +42,11 @@ export class TutorialMovementCues {
     if (this.lookTravel >= 1.2 && (angle(player.yaw, this.start.yaw) >= .7 || Math.abs(player.pitch - this.start.pitch) >= .45)) this.facts.add('player-looked');
     if (this.travel >= 1) this.facts.add('player-moved');
     if (gained >= 4) this.facts.add('approach-progress');
-    if (player.sprinting && step > .01) { this.sprinted = true; this.facts.add('sprint-started'); }
-    if (player.sprinting && step > .01) this.sprintSince ??= snapshot.serverTime;
+    // (on the tread mill he Sprints and gets nowhere: it is the wheel that moves, and that counts as his going)
+    const turned = snapshot.tutorialOpening?.turned ?? 0, going = step > .01 || turned - (this.turned ?? turned) > .01;
+    this.turned = turned;
+    if (player.sprinting && going) { this.sprinted = true; this.facts.add('sprint-started'); }
+    if (player.sprinting && going) this.sprintSince ??= snapshot.serverTime;
     else this.sprintSince = null;
     if (this.sprintSince !== null && snapshot.serverTime - this.sprintSince >= 2.5 && player.guardStamina >= 10) this.facts.add('sprint-sustained');
     if (this.sprinted && this.start.stamina - player.guardStamina >= 5) this.facts.add('stamina-decreased');

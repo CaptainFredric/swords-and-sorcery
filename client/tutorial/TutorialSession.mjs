@@ -4,12 +4,13 @@ import { TutorialCombatCues } from './TutorialCombatCues.mjs';
 import { TutorialRival } from './TutorialRival.mjs';
 import { tutorialSceneCue } from './TutorialSceneCues.mjs';
 import { TUTORIAL_SEGMENTS, TUTORIAL_BRANCHES, jumpCallDistance, tutorialRouteSegments, tutorialRouteBeats } from './tutorialScript.mjs';
-import { GREENER_ROUTE, BRIDGE_RETRY, greenerOpeningProgress, greenerPasturesWithBridgeRetries, greenerBridgeRetryFloor } from '../../shared/worlds/greenerPastures.mjs';
+import { GREENER_ROUTE, BRIDGE_RETRY, greenerOpeningProgress, greenerPasturesAs, greenerBridgeRetryFloor } from '../../shared/worlds/greenerPastures.mjs';
 import { resetPracticePlayer, spawnPracticeDummy, removePracticeDummy } from '../../shared/sim/practice.mjs';
 import { cancelAttack, setGuard } from '../../shared/sim/combat.mjs';
 import { HEALTH_REGEN } from '../../shared/src/combat.mjs';
 import { MOVEMENT, SPRINT } from '../../shared/src/movement.mjs';
 import { rivalGuidance } from './tutorialGuidance.mjs';
+import { OpeningGround } from './openingGround.mjs';
 import { keyLabel } from '../settings/settingsRegistry.mjs';
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
@@ -108,6 +109,7 @@ export class TutorialSession {
     this.active = false; this.off = []; this.lastBeat = null; this.lastSegment = null;
     this.checkpoint = this.route[0].id; this.blockedHeld = new Set();
     this.bridgeFailures = 0;
+    this.ground = new OpeningGround();
     this.bridgeFall = false;
     this.laterFireballs = 0;
     this.finalLosses = 0; this.beenInside = false;
@@ -146,7 +148,7 @@ export class TutorialSession {
   start() {
     if (this.active) return;
     this.active = true; this.stage(this.route[0].id);
-    // (the opening's way to Rival is a slalom: progress is measured along it, not as the crow flies)
+    // (progress toward Rival is measured along the opening's way to him)
     this.movement = new TutorialMovementCues(this.director,{local:true,playerId:this.host.player.id,rivalId:this.rivalId,
       progress:position=>greenerOpeningProgress(position)});
     this.combat = new TutorialCombatCues(this.director,{local:true,playerId:this.host.player.id,rivalId:this.rivalId});
@@ -162,6 +164,8 @@ export class TutorialSession {
     const rival = spawnPracticeDummy(room,'PASSIVE',now);
     const scene = this.route.find(x=>x.id===segment)?.scene;
     const key = scene?.checkpoint ?? 'opening';
+    this.ground.reset({ shut: key === 'opening' });
+    this.layGround();
     // (a rematch puts the Spellblade back down the lane, to walk up to Rival at his door again)
     const at = rematch ? GREENER_ROUTE.checkpointPositions.rematch : GREENER_ROUTE.checkpointPositions[key];
     const rivalAt = ({pursuit:GREENER_ROUTE.waypointById.escape,jump:GREENER_ROUTE.jump?.waitPoint,fireball:GREENER_ROUTE.waypointById.fireball,
@@ -190,6 +194,12 @@ export class TutorialSession {
     this.gateMemory.clear();
     this.lastBeat = null; this.lastSegment = null; this.blockedHeld.clear(); this.rival?.reset();
     if (this.rival) this.rival.waypoint = Math.max(1,GREENER_ROUTE.chaseWaypoints.findIndex(p=>p.id===rivalAt.id));
+  }
+  /** The pasture as it is this moment: the bridge's retries, the field, the mill (greenerPasturesAs). */
+  layGround() {
+    const room = this.host.room;
+    room.world = greenerPasturesAs({ failures: this.bridgeFailures, ...this.ground.state });
+    room.tutorialOpening = this.ground.picture;
   }
   // walking just given: a key already held down walks at once (never let go and pressed again)
   freeFeet() {
@@ -367,6 +377,9 @@ export class TutorialSession {
       this.blockedHeld.delete('move'); this.blockedHeld.delete('sprint'); this.onResumeMovement();
       this.onChange(this.present());
     }
+    this.ground.step(now, me, { maySprint: this.permissions.includes('sprint'), said: id => this.said(id),
+      fact: fact => this.director.fact(fact), letDown: () => this.director.offerBranch('let-down') });
+    this.layGround();
     this.host.room.tutorialDeadEndOpen = this.director.facts.has('dead-end-crossed');
     if (!this.beenInside && insideOffice(me.position)) this.beenInside = true;
     this.stageDuring(now);
@@ -669,7 +682,6 @@ export class TutorialSession {
     }
     const previous = this.bridgeFailures;
     this.bridgeFailures = automatic ? Math.min(BRIDGE_RETRY.maxFailures, previous + (bridgeFall ? 1 : 0)) : 0;
-    this.host.room.world = greenerPasturesWithBridgeRetries(this.bridgeFailures);
     this.host.room.tutorialBridgeFailures = this.bridgeFailures;
     this.bridgeFall = false;
     this.abyssFallAt = null; this.closePursuitDuration = 0;
@@ -685,7 +697,7 @@ export class TutorialSession {
     if (segment === this.route[0]) { this.restart(); return true; }
     this.bridgeFailures = 0; this.bridgeFall = false; this.laterFireballs = 0; this.finalLosses = 0; this.beenInside = false;
     this.abyssFallAt = null; this.closePursuitDuration = 0;
-    this.host.room.world = greenerPasturesWithBridgeRetries(); this.host.room.tutorialBridgeFailures = 0;
+    this.host.room.tutorialBridgeFailures = 0;
     this.checkpoint = segment.id;
     this.stage(segment.id); this.director.resumeAt(segment.beats[0].id);
     this.onRestore(this.host.player);
@@ -695,7 +707,7 @@ export class TutorialSession {
     if (!this.active) return;
     this.bridgeFailures = 0; this.bridgeFall = false; this.laterFireballs = 0; this.finalLosses = 0; this.beenInside = false;
     this.abyssFallAt = null; this.closePursuitDuration = 0;
-    this.host.room.world = greenerPasturesWithBridgeRetries(); this.host.room.tutorialBridgeFailures = 0;
+    this.host.room.tutorialBridgeFailures = 0;
     this.checkpoint = this.route[0].id; this.stage(); this.director.start(); this.onRestore(this.host.player);
   }
   stop() {

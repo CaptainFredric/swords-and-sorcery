@@ -1,5 +1,6 @@
 import { GREENER_NAVIGATION } from './greenerNavigation.mjs';
 import { GREENER_FARM_SOLIDS } from './greenerFarm.mjs';
+import { OPENING, SINKING_FIELD, TREAD_MILL, MILL_SLOPES } from './greenerOpening.mjs';
 function point(id, x, z, yaw = 0, y = 0) {
   return Object.freeze({ id, x, y, z, yaw });
 }
@@ -12,7 +13,7 @@ function solid(id, center, size, kind = 'field-wall', material = 'stone') {
   return Object.freeze({ id, center: Object.freeze(center), size: Object.freeze(size), kind, material });
 }
 
-const PLAYER = point('opening', 0, 210);
+const PLAYER = point('opening', 0, OPENING.startZ);
 const MEETING = point('meeting', 0, -15, Math.PI);
 const JUMP_APPROACH = point('jump-approach', 55, -213);
 const JUMP_TAKEOFF = point('jump-takeoff', 55, -226.8);
@@ -23,11 +24,9 @@ const BRIDGE_TAKEOFF = point('bridge-takeoff', 32, -662.4, 0, 2);
 const BRIDGE_LANDING = point('bridge-landing', 32, -676.1);
 const FINAL = point('final', 36, -1072);
 const ENTRANCE = point('complaint-entrance', 36, -1076);
-// The opening is a slalom of staggered field boundaries: a gateway east, then west, then east again, so the shortest
-// legal way from the opening to Rival is over 430 m (two full Sprints and two full recoveries still fall short of him;
-// movement and stamina are unchanged). Its ways through are the gateways' centres.
-const OPENING_PATH = Object.freeze([PLAYER, point('opening-gate-a', 68, 168), point('opening-gate-b', -68, 110),
-  point('opening-gate-c', 68, 52), MEETING]);
+// The opening: straight to Rival, over the field that lets one down and the tread mill (greenerOpening.mjs), each in the
+// one gap of a field boundary. It is the mill, and not the distance, that gives the Sprint lesson its time.
+const OPENING_PATH = Object.freeze([PLAYER, point('opening-field', 0, SINKING_FIELD.wallZ), point('opening-mill', 0, TREAD_MILL.centerZ, 0, TREAD_MILL.crown), MEETING]);
 // The mill lane, between the sheepfold and the broken bridge: the field is walled across (1.7 m: no Jump clears it)
 // but for a hedged lane run through with things to be jumped, one after another: a felled trunk, a row of bales, a hay
 // wain backed against a tall fence (onto the wain, then over), and the mill brook, too wide for a running Jump (run:
@@ -121,7 +120,7 @@ const DESTINATION = Object.freeze({
 export const GREENER_ROUTE = Object.freeze({
   playerSpawn: PLAYER,
   rivalMeeting: MEETING,
-  initialDistance: 225,
+  initialDistance: PLAYER.z - MEETING.z,
   openingPath: OPENING_PATH,
   exit: EXIT,
   // where Rival waits, looking back, while the Spellblade makes for the exit
@@ -228,13 +227,28 @@ export const GREENER_TREES = Object.freeze([
   { x: 72, z: -690, scale: 1.7 }, { x: -39, z: -745, scale: 1.7 },
   { x: 4, z: -1030, scale: 1.8 }, { x: 77, z: -1060, scale: 1.9 },
   { x: -38, z: -1099, scale: 1.7 },
-  ...[-46, 35].flatMap(x=>[185,210,228].map(z=>({x,z,scale:1.4,kind:'oak'}))),
+  ...[-38, 33].flatMap(x=>[101,119,132].map(z=>({x,z,scale:1.4,kind:'oak'}))),
   ...[-70, -54, -38].flatMap(x => [-226, -247, -268].map(z => ({ x, z, scale: 1.35, kind: 'oak' }))),
   ...[-66, -50].flatMap(x => [98, 121, 144].map(z => ({ x, z, scale: 1.3, kind: 'oak' }))),
 ].map((tree, index) => Object.freeze({ id: `pasture-oak-${index}`, ...tree })));
 
+// The field that lets one down, `sunk` metres of the way, and the slope that is always its way out.
+function sunkenFloor(sunk) {
+  const f = SINKING_FIELD;
+  return floor('sinking-field', f.minX, f.maxX, f.slopeZ, f.maxZ, 'grass', -sunk);
+}
+function sunkenSlope(sunk) {
+  const f = SINKING_FIELD;
+  return Object.freeze({ id: 'sinking-slope', minX: f.minX, maxX: f.maxX, minZ: f.minZ, maxZ: f.slopeZ, axis: 'z', startY: 0, endY: sunk ? -sunk : 0, material: 'grass' });
+}
+
 const FLOORS = Object.freeze([
-  floor('opening-meadow', -85, 100, 40, 245),
+  // (the meadow is open round the field that sinks: openingFloor, and its slope, close it)
+  floor('opening-meadow-north', -85, 100, SINKING_FIELD.maxZ, 245),
+  floor('opening-meadow-west', -85, SINKING_FIELD.minX, SINKING_FIELD.minZ, SINKING_FIELD.maxZ),
+  floor('opening-meadow-east', SINKING_FIELD.maxX, 100, SINKING_FIELD.minZ, SINKING_FIELD.maxZ),
+  floor('opening-meadow', -85, 100, 40, SINKING_FIELD.minZ),
+  sunkenFloor(0),
   floor('meeting-meadow', -85, 100, -35, 40),
   floor('fireball-meadow', -85, 100, -205, -35),
   floor('bridge-meadow', -85, 100, MILL_LANE.brook.maxZ, -205),
@@ -268,11 +282,13 @@ const RAMPS = Object.freeze([
   Object.freeze({ id: 'mill-ford', minX: MILL_LANE.ford.minX, maxX: MILL_LANE.ford.maxX, minZ: MILL_LANE.brook.minZ, maxZ: MILL_LANE.brook.maxZ,
     axis: 'z', startY: MILL_LANE.brook.bed, endY: 0, material: 'earth' }),
   ...STEADING.ramps,
+  sunkenSlope(0),
+  ...MILL_SLOPES.map((slope, i) => Object.freeze({ id: `mill-tread-${i}`, minX: TREAD_MILL.minX - 0.3, maxX: TREAD_MILL.maxX + 0.3, ...slope, axis: 'z', material: 'wood' })),
 ]);
 
-// One staggered field boundary across the opening, west to east at about z, leaving one gateway [gate0, gate1]:
+// One field boundary across the opening, west to east at about z, its pieces leaving at most one way through:
 // low drystone walls (they keep the view over them), hedge stretches, rail fences; pieces meet with no gap.
-function barrier(name, z, gate, pieces) {
+function barrier(name, z, pieces) {
   const out = [];
   for (const [kind, a, b, dz = 0] of pieces) {
     if (b <= a) continue;
@@ -284,13 +300,32 @@ function barrier(name, z, gate, pieces) {
   return out;
 }
 const OPENING_BARRIERS = Object.freeze([
-  ...barrier('a', 168, [61, 75], [['wall', -85, -40], ['hedge', -40, -18], ['wall', -18, 26], ['fence', 26, 61], ['hedge', 75, 100]]),
-  ...barrier('b', 110, [-75, -61], [['hedge', -85, -75], ['wall', -61, -20], ['fence', -20, 14], ['wall', 14, 60], ['hedge', 60, 100]]),
-  ...barrier('c', 52, [61, 75], [['hedge', -85, -50], ['wall', -50, -10], ['fence', -10, 26], ['wall', 26, 61], ['wall', 75, 100]]),
+  // (behind where one begins: no way through)
+  ...barrier('a', OPENING.hedgeZ, [['wall', -85, -40], ['hedge', -40, -16], ['wall', -16, 30], ['fence', 30, 61], ['hedge', 61, 100]]),
+  ...barrier('b', SINKING_FIELD.wallZ, [['hedge', -85, -55], ['wall', -55, -24], ['fence', -24, SINKING_FIELD.minX - 1.2], ['fence', SINKING_FIELD.maxX + 1.2, 26], ['wall', 26, 60], ['hedge', 60, 100]]),
+  ...barrier('c', TREAD_MILL.gateZ, [['hedge', -85, -50], ['wall', -50, -18], ['fence', -18, -4.2], ['fence', 4, 22], ['wall', 22, 62], ['hedge', 62, 100]]),
 ]);
-// stone gateposts mark each way through
-const OPENING_GATEPOSTS = Object.freeze([[168, 61, 75], [110, -75, -61], [52, 61, 75]].flatMap(([z, a, b], i) => [a, b].map((x, side) =>
-  solid(`opening-gatepost-${i}-${side}`, [x + (side ? 0.45 : -0.45), 0.9, z], [0.9, 1.8, 0.9], 'gatepost'))));
+// stone gateposts mark the way through to the field
+const OPENING_GATEPOSTS = Object.freeze([SINKING_FIELD.minX - 0.8, SINKING_FIELD.maxX + 0.8].map((x, side) =>
+  solid(`opening-gatepost-${side}`, [x, 0.9, SINKING_FIELD.wallZ], [0.9, 1.8, 0.9], 'gatepost')));
+// the earth round the hole the field goes down into, below the meadow: whoever is down there leaves by the slope
+const field = SINKING_FIELD, bankTop = -0.02, bankHeight = field.depth + 0.4;
+const bank = (side, x, z, sx, sz) => solid(`sinking-bank-${side}`, [x, bankTop - bankHeight / 2, z], [sx, bankHeight, sz], 'sinking-bank', 'earth');
+const SINKING_BANKS = Object.freeze([
+  bank('west', field.minX - 0.5, (field.minZ + field.maxZ) / 2, 1, field.maxZ - field.minZ),
+  bank('east', field.maxX + 0.5, (field.minZ + field.maxZ) / 2, 1, field.maxZ - field.minZ),
+  bank('north', 0, field.maxZ + 0.5, field.maxX - field.minX + 2, 1),
+]);
+// The tread mill's frame: boarded sides to run between, the gate's two posts, and the great wheel it is geared to, standing
+// beside the lane. (the renderer draws them itself: kind 'mill-tread-…')
+const mill = TREAD_MILL;
+const TREAD_MILL_SOLIDS = Object.freeze([
+  ...[-1, 1].map(side => solid(`mill-tread-side-${side < 0 ? 'west' : 'east'}`, [side * (mill.maxX + 0.5), 0.75, mill.centerZ], [0.4, 1.5, mill.half * 2 + 1.2], 'mill-tread-side', 'timber')),
+  ...[-1, 1].map(side => solid(`mill-tread-post-${side < 0 ? 'west' : 'east'}`, [side * (mill.maxX + 0.55), mill.postHeight / 2, mill.gateZ], [0.6, mill.postHeight, 0.6], 'mill-tread-post', 'timber')),
+  solid('mill-tread-wheel', [5.05, 2.4, mill.centerZ - 1.2], [1.5, 4.8, 5], 'mill-tread-wheel', 'timber'),
+]);
+// down, until it is wound up: the one thing in the lane that is the lesson's and not the pasture's
+const MILL_GATE = solid('mill-tread-gate', [0, mill.gateHeight / 2, mill.gateZ], [mill.maxX * 2 + 0.6, mill.gateHeight, 0.3], 'mill-tread-gate', 'timber');
 
 const L = MILL_LANE, span = (a, b) => [(a + b) / 2, b - a];
 const MILL_LANE_SOLIDS = Object.freeze([
@@ -379,6 +414,8 @@ const SOLIDS = Object.freeze([
   // Field boundaries frame useful open lanes, an orchard and the remains of a farm courtyard.
   ...OPENING_BARRIERS,
   ...OPENING_GATEPOSTS,
+  ...SINKING_BANKS,
+  ...TREAD_MILL_SOLIDS,
   solid('meeting-waystone', [11, 1.15, -23], [1.4, 2.3, 1.1], 'waystone'),
   solid('escape-east-hedge', [80, 1.1, -74], [1.1, 2.2, 44], 'hedge', 'hedge'),
   solid('orchard-stile', [55, 0.4, -230], [20, 0.8, 0.7]),
@@ -462,6 +499,7 @@ function navigationHeight(x, z) {
 
 const NODES = [];
 for (let z = 232; z > GREENER_ROUTE.bounds.minZ + 5; z -= 16) {
+  if (z > OPENING.hedgeZ) continue; // (shut off from the rest, behind where one begins)
   if (z < GREENER_ROUTE.bridge.ravineBounds.maxZ + 2 && z > GREENER_ROUTE.bridge.ravineBounds.minZ - 2) continue;
   for (const x of [-68, -52, -36, -20, -4, 12, 28, 44, 60, 76, 92]) {
     const y = navigationHeight(x, z);
@@ -474,8 +512,8 @@ for (let z = 232; z > GREENER_ROUTE.bounds.minZ + 5; z -= 16) {
     if (!obstructed && !inLane && !inSteading(x, z, 1)) NODES.push(point(`field-${x}-${z}`, x, z, 0, y));
   }
 }
-// the opening's gateways: through each, and a few metres either side of it (the field grid misses the western one)
-for (const gate of OPENING_PATH.slice(1, -1)) for (const dz of [8, 0, -8]) NODES.push(point(`${gate.id}${dz ? (dz > 0 ? '-north' : '-south') : ''}`, gate.x, gate.z + dz));
+// the opening's two ways through: on each, and a few metres either side of it
+for (const gate of OPENING_PATH.slice(1, -1)) for (const dz of [8, 0, -8]) NODES.push(point(`${gate.id}${dz ? (dz > 0 ? '-north' : '-south') : ''}`, gate.x, gate.z + dz, 0, navigationHeight(gate.x, gate.z + dz)));
 NODES.push(point('west-crossing-north', -68, -659), point('west-crossing', -68, -670), point('west-crossing-south', -68, -681));
 // the mill wall's open western end: the way round the lane for a body that cannot Jump
 NODES.push(point('mill-gap-north', -81.2, MILL_LANE.wall.z + 6), point('mill-gap', -81.2, MILL_LANE.wall.z), point('mill-gap-south', -81.2, MILL_LANE.wall.z - 6));
@@ -490,7 +528,7 @@ export const GREENER_PASTURES = Object.freeze({
   name: 'Greener Pastures',
   tutorialOnly: true,
   zones: Object.freeze([
-    Object.freeze({ id: 'opening-vista', name: 'Opening Meadow', center: Object.freeze([0, 0, 210]), radius: 35 }),
+    Object.freeze({ id: 'opening-vista', name: 'Opening Meadow', center: Object.freeze([0, 0, PLAYER.z]), radius: 35 }),
     Object.freeze({ id: 'meeting-clearing', name: 'Meeting Clearing', center: Object.freeze([0, 0, -15]), radius: 20 }),
     Object.freeze({ id: 'orchard-stile', name: 'Orchard Stile', center: Object.freeze([55, 0, -230]), radius: 24 }),
     Object.freeze({ id: 'fireball-clearing', name: 'Lower Hayfield', center: Object.freeze([-50, 0, -170]), radius: 28 }),
@@ -508,7 +546,7 @@ export const GREENER_PASTURES = Object.freeze({
   spawnPoints: Object.freeze([PLAYER, MEETING, point('west-field-spawn', -28, 60), point('east-field-spawn', 48, -44), point('far-field-spawn', -8, -815), point('final-spawn', 36, -1061)]),
   navigation: Object.freeze({ nodes: Object.freeze(NODES), precomputed: GREENER_NAVIGATION }),
   navigationHints: Object.freeze([
-    Object.freeze({ id: 'opening-to-meeting', from: Object.freeze([0, 0, 210]), to: Object.freeze([0, 0, -15]), kind: 'run' }),
+    Object.freeze({ id: 'opening-to-meeting', from: Object.freeze([0, 0, PLAYER.z]), to: Object.freeze([0, 0, -15]), kind: 'run' }),
     Object.freeze({ id: 'orchard-stile', from: Object.freeze([55, 0, -226.8]), to: Object.freeze([55, 0, -233.2]), kind: 'jump' }),
     Object.freeze({ id: 'mill-lane', from: Object.freeze([MILL_LANE.centerX, 0, MILL_LANE.entryZ + 1.5]), to: Object.freeze([MILL_LANE.centerX, 0, MILL_LANE.exitZ - 1.8]), kind: 'jumps-and-sprint-jump' }),
     Object.freeze({ id: 'broken-span', from: Object.freeze([32, 2, -662.4]), to: Object.freeze([32, 0, -676.1]), kind: 'jump-and-airborne-dash' }),
@@ -526,7 +564,25 @@ export function greenerBridgeRetryFloor(failures = 0) {
   const start = GREENER_ROUTE.bridge.gapBounds.minZ;
   return floor('bridge-retry-deck', 26, 38, start, start + count * BRIDGE_RETRY.metresPerFailure, 'stone');
 }
-export function greenerPasturesWithBridgeRetries(failures = 0) {
-  const extension = greenerBridgeRetryFloor(failures);
-  return extension ? { ...GREENER_PASTURES, floors: [...GREENER_PASTURES.floors, extension] } : GREENER_PASTURES;
+/**
+ * The pasture as the lesson has it just now: the bridge's retries, how far down the field has let him (metres, to the
+ * nearest few centimetres), and whether the mill is still to be wound (its tread turning, its gate down). One object
+ * for each such state, however often it is asked for.
+ */
+const STATES = new Map();
+export function greenerPasturesAs({ failures = 0, sunk = 0, millShut = false } = {}) {
+  const extension = greenerBridgeRetryFloor(failures), step = Math.round(Math.min(SINKING_FIELD.depth, Math.max(0, sunk || 0)) * 25);
+  if (!extension && !step && !millShut) return GREENER_PASTURES;
+  const key = `${extension?.size[2] ?? 0}/${step}/${millShut}`;
+  let state = STATES.get(key);
+  if (!state) {
+    const base = GREENER_PASTURES;
+    state = Object.freeze({ ...base, navOf: base,
+      floors: [...base.floors.map(item => item.id === 'sinking-field' ? sunkenFloor(step / 25) : item), ...(extension ? [extension] : [])],
+      ramps: base.ramps.map(item => item.id === 'sinking-slope' ? sunkenSlope(step / 25) : item),
+      ...(millShut ? { solids: [...base.solids, MILL_GATE], treads: [TREAD_MILL] } : {}) });
+    STATES.set(key, state);
+  }
+  return state;
 }
+export const greenerPasturesWithBridgeRetries = (failures = 0) => greenerPasturesAs({ failures });

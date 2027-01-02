@@ -1,6 +1,7 @@
 import { GREENER_FARM_PROPS } from '../../shared/worlds/greenerFarm.mjs';
 import { farmPiece } from './kit/farmPieces.mjs';
 import { drawSteading } from './greenerSteading.mjs';
+import { GreenerOpeningGround, drawOpening, inOpeningHole } from './greenerOpeningGround.mjs';
 import { FIELD_SIGNS, GREENER_SIGNS, letterSign } from './greenerSigns.mjs';
 import * as THREE from 'three';
 import { GREENER_PASTURES, GREENER_ROUTE, greenerBridgeRetryFloor } from '../../shared/worlds/greenerPastures.mjs';
@@ -209,7 +210,8 @@ function gatepost(batch, random, solid) {
 }
 
 // floors that are the tops of things (a wain's bed, the farmyard's roofs): drawn with the things, not as ground
-const raised = (floor) => floor.id === 'mill-wain-bed' || floor.id.startsWith('steading-');
+// (the field that sinks moves, and is drawn apart: greenerOpeningGround.mjs)
+const raised = (floor) => floor.id === 'mill-wain-bed' || floor.id.startsWith('steading-') || floor.id === 'sinking-field';
 
 export class GreenerPasturesRenderer {
   constructor(scene) {
@@ -255,17 +257,17 @@ export class GreenerPasturesRenderer {
       else meadowSurface(batch, floor, this.decor.paths, random);
     }
     this.#fieldPatches(batch, random);
-    for (const ramp of GREENER_PASTURES.ramps) if (ramp.id !== 'mill-ford') this.#ramp(batch, ramp, random);
+    for (const ramp of GREENER_PASTURES.ramps) if (!ramp.id.startsWith('mill-') && ramp.id !== 'sinking-slope') this.#ramp(batch, ramp, random);
     this.groundDetail = scatterGroundDetail(batch, {
       floors: GREENER_PASTURES.floors.filter((floor) => !raised(floor)),
       paths: this.decor.paths,
-      solids: GREENER_PASTURES.solids.filter((solid) => solid.kind !== 'ravine-face' && solid.kind !== 'ramp-footing'),
+      solids: GREENER_PASTURES.solids.filter((solid) => solid.kind !== 'ravine-face' && solid.kind !== 'ramp-footing' && solid.kind !== 'sinking-bank'),
       seed: 108,
       density: { tufts: 0.010, flowers: 0.0015, pebbles: 0.003, clearOfPaths: 1.4, clearOfSolids: 0.5, clearOfEdges: 0.6 },
     });
     for (const solid of GREENER_PASTURES.solids) {
       if (solid.kind.startsWith('farm-') || solid.kind === 'tree' || solid.kind.startsWith('complaint-') || solid.kind.startsWith('clinic-') || solid.kind.startsWith('exit-')
-        || solid.kind === 'dead-end-board' || solid.kind.startsWith('mill-') || solid.kind.startsWith('steading-') || solid.kind === 'ravine-face' || solid.kind === 'ramp-footing') continue; // (drawn by #ravine and #ramp)
+        || solid.kind === 'dead-end-board' || solid.kind.startsWith('mill-') || solid.kind.startsWith('steading-') || solid.kind === 'ravine-face' || solid.kind === 'ramp-footing' || solid.kind === 'sinking-bank') continue; // (drawn by #ravine and #ramp)
       if (solid.kind === 'hedge') pastureHedge(batch, random, solid);
       else if (solid.kind === 'opening-fence') farmPiece(batch, random, { kind: 'fence', center: solid.center, size: solid.size });
       else if (solid.kind === 'gatepost') gatepost(batch, random, solid);
@@ -289,6 +291,7 @@ export class GreenerPasturesRenderer {
     this.#ravine(batch, random);
     this.#millLane(batch, random);
     drawSteading(batch, random);
+    drawOpening(batch, seededRandom(1069));
     this.#landscape(batch, random);
     for (const item of this.decor.forest) tree(batch, random, { ...item, y: greenerBackdropMeshHeight(item.x, item.z) });
     for (const house of this.decor.houses) {
@@ -320,8 +323,13 @@ export class GreenerPasturesRenderer {
       this.triangleCount += builder.triangleCount;
       this.group.add(facetMesh(builder, this.materials[name], { castShadow: name !== 'ground' && name !== 'lamp', receiveShadow: name !== 'lamp', name: `greener-pastures-${name}` }));
     }
+    this.opening = new GreenerOpeningGround(this.materials);
+    this.group.add(this.opening.group);
     this.#sky(random);
   }
+
+  /** The field and the tread mill as the lesson has them (a snapshot's tutorialOpening). */
+  setOpening(state) { this.opening.set(state); }
 
   #cartLanes(batch) {
     // Precise worn strips complement the coarse meadow facets, with smooth bend patches and wheel ruts.
@@ -335,12 +343,12 @@ export class GreenerPasturesRenderer {
         // Never draw earth across a missing ravine floor, elevated bridge deck, or open Mill Brook water.
         if (Math.min(az, bz) < -637 && Math.max(az, bz) > -679) continue;
         const subSegs = (Math.min(az, bz) < L.brook.maxZ + 2 && Math.max(az, bz) > L.brook.minZ - 2)
-          ? Math.max(1, Math.ceil(length / 1.5)) : 1;
+          || Math.max(az, bz) > 70 ? Math.max(1, Math.ceil(length / 1.5)) : 1;
         for (let s = 0; s < subSegs; s++) {
           const t0 = s / subSegs, t1 = (s + 1) / subSegs;
           const sx0 = ax + (bx - ax) * t0, sz0 = az + (bz - az) * t0;
           const sx1 = ax + (bx - ax) * t1, sz1 = az + (bz - az) * t1;
-          if (inBrook((sx0 + sx1) / 2, (sz0 + sz1) / 2)) continue;
+          if (inBrook((sx0 + sx1) / 2, (sz0 + sz1) / 2) || inOpeningHole((sx0 + sx1) / 2, (sz0 + sz1) / 2)) continue;
           const strip = (offset, width, color) => {
             const a = offset - width / 2, b = offset + width / 2;
             const y = offset ? .023 : .018;
@@ -350,7 +358,7 @@ export class GreenerPasturesRenderer {
           strip(0, 3.6, 0x7c7e46); strip(-.85, .2, 0x726344); strip(.85, .2, 0x726344);
         }
         // Soft octagonal bend cap so angled road corners join cleanly without triangular cracks
-        if (i < path.length - 1 && !inBrook(bx, bz) && !(bz < -637 && bz > -679)) {
+        if (i < path.length - 1 && !inBrook(bx, bz) && !inOpeningHole(bx, bz) && !(bz < -637 && bz > -679)) {
           const r = 1.82, y = 0.017, sides = 8;
           for (let k = 0; k < sides; k++) {
             const a0 = (k / sides) * Math.PI * 2, a1 = ((k + 1) / sides) * Math.PI * 2;
@@ -1483,6 +1491,7 @@ export class GreenerPasturesRenderer {
   }
 
   update(timeSec, camera = null, dt = 1 / 60) {
+    this.opening.update(dt);
     this.#turnDeadEnd(dt);
     this.#stepClinicSign(dt, camera);
     if (camera) this.sky.position.copy(camera.position);

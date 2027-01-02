@@ -60,7 +60,8 @@ import { aimFrame } from '../../shared/src/blade.mjs';
 import { OneHitLiveEffects } from './OneHitLiveEffects.mjs';
 import { windbladeImpactKick } from './disasterWavePresentation.mjs';
 import { getWorld } from '../../shared/worlds/registry.mjs';
-import { greenerPasturesWithBridgeRetries } from '../../shared/worlds/greenerPastures.mjs';
+import { greenerPasturesAs } from '../../shared/worlds/greenerPastures.mjs';
+import { openingSounds } from './sound/openingSounds.mjs';
 import { bastionBreachForObjective } from '../../shared/worlds/bastionBreach.mjs';
 import { computeRivalWaypoint } from '../tutorial/rivalWaypoint.mjs';
 import { projectToScreen } from '../ui/screenProjection.mjs';
@@ -1693,7 +1694,12 @@ export class GameRuntime {
     if (snapshot.tutorial && snapshot.worldId === 'greener-pastures') {
       this.world.setDeadEnd?.(snapshot.tutorialDeadEndOpen);
       const failures = snapshot.tutorialBridgeFailures ?? 0;
-      if (this.world.setBridgeRetries(failures)) this.activeWorld = greenerPasturesWithBridgeRetries(failures);
+      const opening = snapshot.tutorialOpening ?? null;
+      this.world.setBridgeRetries(failures);
+      this.world.setOpening?.(opening);
+      for (const { recipe, at, gain } of openingSounds(this.openingState, opening)) this.#play(recipe, at, gain);
+      this.openingState = opening;
+      this.activeWorld = greenerPasturesAs({ failures, sunk: opening?.sunk, millShut: opening?.shut });
     }
     // Resolve the objective phase using the canonical map template each snapshot.
     const worldTemplate = getWorld(snapshot.worldId);

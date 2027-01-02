@@ -91,14 +91,16 @@ const segments = [
   },
   {
     // (sent over to him, he may go: the rest is said on the way, and a step already taken answers its own prompt)
-    id: 'approach', chapter: 'approach', permissions: MOVE, branches: ['frolic'], presentation: 'reactive',
+    id: 'approach', chapter: 'approach', permissions: MOVE, branches: ['frolic', 'let-down'], presentation: 'reactive',
     entryCondition: 'player-looked', completionCue: 'approach-progress',
-    scene: { checkpoint: 'opening', gates: ['approach-progress'] },
+    scene: { checkpoint: 'opening', gates: ['approach-progress', 'mill-reached'] },
     beats: [
       { id: 'introduce-yourself', speaker: 'narrator', line: 'Go on. Introduce yourself now. You can do it.' },
       { id: 'he-may-introduce', speaker: 'spellblade', line: 'I am a Knight. And a mage. He may choose to do so himself.' },
       { id: 'also-walk', speaker: 'narrator', line: 'You can also walk.' },
       { id: 'walk-prompt', kind: 'prompt', speaker: 'instruction', line: 'WALK TOWARD RIVAL', advanceOn: 'approach-progress', mechanic: 'move' },
+      // (asked on the tread mill, where he is running and getting no nearer)
+      { id: 'mill-reached', kind: 'stage', advanceOn: 'mill-reached', stageCue: 'mill-reached' },
       { id: 'quite-a-distance', speaker: 'spellblade', line: 'He is quite a distance away. Do I have any method of moving faster?' },
       { id: 'run-faster', speaker: 'narrator', line: 'Yes... you can sprint.', permissions: SPRINT },
       { id: 'reminding-me', speaker: 'spellblade', line: 'Aha! Thank you for reminding me.', permissions: SPRINT },
@@ -106,7 +108,7 @@ const segments = [
     ],
   },
   {
-    id: 'stamina', chapter: 'approach', permissions: SPRINT, branches: ['frolic'],
+    id: 'stamina', chapter: 'approach', permissions: SPRINT, branches: ['frolic', 'let-down'],
     entryCondition: 'approach-progress', completionCue: 'rival-reached', presentation: 'reactive',
     captionRehearsal: Object.freeze({ scale: 0.55, minSec: 1 }),
     scene: { checkpoint: 'opening', gates: ['sprint-started', 'stamina-decreased', 'sprint-sustained', 'player-winded', 'stamina-recovered', 'rival-reached'] },
@@ -668,6 +670,11 @@ const branchDeclarations = {
       { id: 'frolic-fields', exchange: 'frolic', speaker: 'narrator', line: 'The Spellblade decides to frolic in the fields, as he may one day never do so again' },
       { id: 'remembering-move', exchange: 'frolic', speaker: 'spellblade', line: 'I am not frolicking. I am remembering how to move!' },
     ],
+  },
+  // Out again of the field that let him down (openingGround.mjs)
+  'let-down': {
+    segment: 'approach', chapter: 'approach', triggerCue: 'field-climbed', until: 'sprint-started', dialogueType: 'reaction',
+    beats: [{ id: 'let-down-forget', speaker: 'narrator', line: 'Let us forget what just happened.', recordingKey: 'tutorial.scratch-forget', again: true }],
   },
   // (the pursuit's own asides: one not yet begun when he turns at his door to fight is not had)
   'rival-constitution': {

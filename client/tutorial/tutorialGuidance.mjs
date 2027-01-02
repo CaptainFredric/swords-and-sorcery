@@ -4,8 +4,9 @@ import { GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
 // in the world (rivalWaypoint.mjs) and the line of guidance (TutorialSession.rivalHint) both ask here, so they always
 // point at the same place and give the same distance to it.
 
-const [, GATE_A, GATE_B, GATE_C] = GREENER_ROUTE.openingPath;
-const GATES = [GATE_A, GATE_B, GATE_C];
+// (each way through the opening's field boundaries, and how far to either side of it one can be and still go through)
+const [, FIELD, MILL] = GREENER_ROUTE.openingPath;
+const GATES = [{ at: FIELD, half: 6 }, { at: MILL, half: 2 }];
 const LANE = Object.freeze({ x: 26, y: 0, z: -531.5 });
 const BALES = Object.freeze({ x: 32, y: 1, z: -708 });
 const YARD = GREENER_ROUTE.steading;
@@ -17,10 +18,13 @@ export function rivalGuidance(player, rival, { leaving = false } = {}) {
   const to = (kind, name, target) => ({ kind, name, target, distance: Math.hypot(target.x - player.x, target.z - player.z) });
   // told to leave: the way out, not the one being left
   if (leaving) return to('exit', 'WAY OUT', EXIT);
-  // the opening's field boundaries, each with one gateway in it
+  // the opening's field boundaries, each with one gateway in it: the way to it, for whoever would walk into the wall beside
   if (rival.z <= -10) {
-    const gate = GATES.find((each) => player.z > each.z);
-    if (gate) return to('gate', 'GATEWAY', { x: gate.x, y: 0, z: gate.z });
+    for (const { at, half } of GATES) {
+      if (player.z <= at.z) continue;
+      const crossing = player.x + (rival.x - player.x) * (player.z - at.z) / (player.z - rival.z);
+      if (Math.abs(crossing - at.x) > half) return to('gate', 'GATEWAY', { x: at.x, y: 0, z: at.z });
+    }
   }
   // the mill lane's way in through the field wall
   if (rival.z < -533 && player.z > -533 && player.z < -500) return to('lane', 'PASSAGE', LANE);

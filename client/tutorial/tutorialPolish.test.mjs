@@ -4,7 +4,7 @@ import { LocalHost } from '../network/LocalHost.mjs';
 import { TutorialSession } from './TutorialSession.mjs';
 import { TutorialDirector } from './TutorialDirector.mjs';
 import { playTutorialCue } from './tutorialRecordings.mjs';
-import { GREENER_PASTURES, GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
+import { GREENER_PASTURES, greenerPasturesAs, GREENER_ROUTE } from '../../shared/worlds/greenerPastures.mjs';
 import { surfaceHeightAt } from '../../shared/src/collision.mjs';
 import { serializeSnapshot } from '../../shared/sim/wire.mjs';
 import { killPlayer } from '../../shared/sim/combat.mjs';
@@ -39,7 +39,9 @@ test('only actual player bridge abyss failures grow a capped local floor and res
   }
   session.retry(); assert.equal(session.bridgeFailures, 0);
   assert.equal(host.room.world, GREENER_PASTURES);
-  session.restart(); assert.equal(host.room.world, GREENER_PASTURES);
+  // (from the very beginning again, the tread mill is still to be wound: the one thing in it that is not the pasture's)
+  session.restart(); assert.equal(host.room.world, greenerPasturesAs({ millShut: true }));
+  assert.equal(host.room.world.floors.some(f => f.id === 'bridge-retry-deck'), false);
   host.close();
 });
 

@@ -35,11 +35,11 @@ test('the unchanged voice loader falls back to MP3 when AAC decoding fails and c
   assert.ok(requests[0].endsWith('.m4a'));assert.ok(requests[1].endsWith('.mp3'));
 });
 
-test('one uninterrupted Sprint request earns sustained Sprint and exhaustion during the real recorded explanation', () => {
+test('one uninterrupted Sprint has the whole recorded explanation on the mill, and is winded just after the last of it', () => {
   const { host, session, tick, now } = fixture();
   session.stage('stamina'); session.director.resumeAt('sprint-prompt');
   const d = session.director, started = now(), observed = [], firstEarned = {};
-  let audio = null;
+  let audio = null, allDay = null;
   for (let i = 0; i < 30*40 && d.current?.id !== 'recover-prompt'; i++) {
     const cue = d.cue;
     if (cue && !audio) { d.beginAudio(cue); audio = { cue, end: now()+takes[cue.recordingKey].seconds }; observed.push(cue.id); }
@@ -48,10 +48,12 @@ test('one uninterrupted Sprint request earns sustained Sprint and exhaustion dur
     for (const fact of ['sprint-started', 'stamina-decreased', 'sprint-sustained', 'player-winded']) {
       if (d.facts.has(fact)) firstEarned[fact] ??= now()-started;
     }
-    if (audio && now() >= audio.end) { d.completeDialogue(audio.cue); audio = null; }
+    if (audio && now() >= audio.end) { if (audio.cue.id === 'can-do-all-day') allDay = now()-started; d.completeDialogue(audio.cue); audio = null; }
+    if (allDay === null && host.player.sprinting) assert.ok(host.player.guardStamina >= 10, 'never winded before he has said he can do it all day');
   }
   assert.ok(firstEarned['sprint-sustained'] >= 2.5 && firstEarned['sprint-sustained'] < 3);
-  assert.ok(firstEarned['player-winded'] >= 9.9 && firstEarned['player-winded'] < 10.5);
+  assert.ok(firstEarned['player-winded'] > allDay && firstEarned['player-winded'] < allDay + 3.2, `${allDay} then ${firstEarned['player-winded']}`);
+  assert.equal(session.ground.shut, false);
   assert.ok(observed.includes('can-do-all-day'));
   assert.ok(observed.includes('cannot-sprint'));
   assert.ok(observed.includes('good-question'));
