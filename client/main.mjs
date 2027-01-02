@@ -2186,7 +2186,7 @@ const newcomer = new NewcomerScreen({ root: $('#tutorial-onboarding'), menu: $('
   },
   onSkipped: ({ broken }) => {
     tutorialProgress.recordSkipped();
-    $('#play-button').focus({ preventScroll: true });
+    $('#duel-button').focus({ preventScroll: true });
     if (!broken) return;
     // (his own words on the matter, over the menu that has just opened)
     const said = voice.say('masterCall', { speaker: 'newcomer', force: true, gain: 0.9, close: true });
