@@ -6,6 +6,7 @@ import { InputController } from './InputController.mjs';
 import { planOneHitTeleport } from '../../shared/src/oneHitTrajectory.mjs';
 import { LocalHost } from '../network/LocalHost.mjs';
 import { TutorialSession } from '../tutorial/TutorialSession.mjs';
+import { onMill } from '../../shared/worlds/greenerOpening.mjs';
 
 // DOM event plumbing only. Gesture and controller code are the production implementations.
 class Node extends EventTarget {
@@ -341,6 +342,12 @@ test('one held full stick or Sprint latch earns tutorial stamina milestones whil
       host.input(input.movement()); now+=1/30; host.tick(); controls.update(host.player,now);
       if(!recorded&&session.director.cue){recorded=session.director.cue;session.director.beginAudio(recorded);}
     }
+    // on the tread mill, by stick or latch alike: held there, and not winded while the take is still going
+    assert.ok(onMill(host.player.position)&&host.player.sprinting,style);
+    assert.ok(session.ground.shut&&host.player.guardStamina>=10,style);
+    // (past it, a bar lasts what a bar lasts)
+    session.ground.reset(); host.player.position={x:0,y:0,z:45};
+    for(let i=0;i<30*11;i++) { host.input(input.movement()); now+=1/30; host.tick(); controls.update(host.player,now); }
     for(const fact of ['sprint-started','stamina-decreased','sprint-sustained','player-winded'])assert.ok(session.director.facts.has(fact),`${style}: ${fact}`);
     assert.equal(session.director.cue.id,recorded.id,'real take continues without forcing its end');
     if(style==='latched')assert.equal(controls.sprintLatched,true);
